@@ -559,9 +559,9 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           lead?.synopsis || cloudMeta?.synopsis || `${displayName} short-drama collection.`,
         episodes: filteredEps,
         displayEpisodeCount,
-        isNew: idx < 4 || filteredEps.length === 0,
+        isNew: idx < 4,
       };
-    });
+    }).filter((group) => group.episodes.length > 0);
   }, [sections, episodes, cloudSeries]);
 
   // Hero Carousel slides: custom /admin series with playable episodes first, or top curated modern shows

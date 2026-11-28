@@ -1407,6 +1407,7 @@ export async function ensureAdminSeededData(): Promise<void> {
         clean === 'about:blank' ||
         clean.startsWith('/src/assets/') ||
         /placeholder|example\.com|sample/i.test(clean) ||
+        /geo\.dailymotion\.com\/player\.html/i.test(clean) ||
         /^https?:\/\/(?:www\.)?(?:youtube\.com|youtu\.be|ytimg\.com|i\.ytimg\.com)\/?$/i.test(clean)
       );
     };
@@ -1433,6 +1434,22 @@ export async function ensureAdminSeededData(): Promise<void> {
       }
     }
 
+    const activeEpIdsBySeries = new Map<string, Set<string>>();
+    const registerEpForSeries = (sIdRaw: string | undefined, epId: string) => {
+      const sId = (sIdRaw || '').trim();
+      if (!sId || !epId) return;
+      if (!activeEpIdsBySeries.has(sId)) {
+        activeEpIdsBySeries.set(sId, new Set());
+      }
+      activeEpIdsBySeries.get(sId)!.add(epId);
+    };
+
+    currentEpisodes.docs.forEach((d) => {
+      if (LEGACY_PLACEHOLDER_EPISODE_IDS.includes(d.id)) return;
+      const data = d.data() as Partial<DramaEpisode>;
+      registerEpForSeries(getEpisodeSeriesId(data), d.id);
+    });
+
     for (const ep of CURATED_DEFAULT_EPISODES) {
       const { id, ...rest } = ep;
       const byIdData = existingById.get(id);
@@ -1447,6 +1464,7 @@ export async function ensureAdminSeededData(): Promise<void> {
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
+        registerEpForSeries(getEpisodeSeriesId(ep), id);
         hasWrites = true;
       } else if (
         isPlaceholderField(matchedData.youtubeUrl || matchedData.videoUrl) ||
@@ -1463,6 +1481,28 @@ export async function ensureAdminSeededData(): Promise<void> {
         });
         batch.update(doc(db, 'episodes', matchedId), {
           ...payload,
+          updatedAt: serverTimestamp(),
+        });
+        registerEpForSeries(getEpisodeSeriesId(ep), matchedId);
+        hasWrites = true;
+      } else {
+        registerEpForSeries(getEpisodeSeriesId(ep), matchedId);
+      }
+    }
+
+    const currentSeriesDocs = await getDocs(
+      query(collection(db, 'series'), where('isPublic', '==', true))
+    );
+    for (const sDoc of currentSeriesDocs.docs) {
+      const data = sDoc.data() as Partial<DramaSeries>;
+      const sId = (data.seriesId || sDoc.id || '').trim();
+      const matchingEpIds = Array.from(activeEpIdsBySeries.get(sId) || []);
+      if (matchingEpIds.length === 0) {
+        batch.delete(sDoc.ref);
+        hasWrites = true;
+      } else if (!Array.isArray(data.episodeIds) || data.episodeIds.length === 0) {
+        batch.update(sDoc.ref, {
+          episodeIds: matchingEpIds,
           updatedAt: serverTimestamp(),
         });
         hasWrites = true;

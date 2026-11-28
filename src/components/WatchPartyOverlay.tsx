@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  CURATED_DEFAULT_EPISODES,
   WATCH_PARTY_FREE_EMOJIS,
   WATCH_PARTY_SUPER_COST,
   WATCH_PARTY_VIP_REACTIONS,
@@ -34,6 +35,7 @@ import {
   ModernGenre,
   buildModernPlayerEpisode,
   fetchDailymotionShowsByGenre,
+  getAllCuratedModernEpisodes,
   getCachedDailymotionShowsByGenre,
   getModernCatalogByGenre,
   isEnglishCatalogTitle,
@@ -276,28 +278,30 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
       map.set(ep.id, ep);
     };
 
-    switcherSearchResults.forEach(tryAdd);
     getModernCatalogByGenre(switcherGenre, dmShows)
       .map(buildModernPlayerEpisode)
       .forEach(tryAdd);
-    dmShows.map(buildModernPlayerEpisode).forEach(tryAdd);
+    const allExtra = [...episodes, ...CURATED_DEFAULT_EPISODES, ...getAllCuratedModernEpisodes()];
     if (switcherGenre === 'All') {
-      episodes.forEach(tryAdd);
+      allExtra.forEach(tryAdd);
     } else {
-      episodes
+      allExtra
         .filter((ep) => (ep.category || '').toLowerCase() === switcherGenre.toLowerCase())
         .forEach(tryAdd);
     }
+    dmShows.map(buildModernPlayerEpisode).forEach(tryAdd);
+    switcherSearchResults.forEach(tryAdd);
 
     const all = Array.from(map.values());
     const cleanQ = switcherSearch.trim().toLowerCase();
-    if (!cleanQ) return all.slice(0, 28);
+    if (!cleanQ) return all.slice(0, 50);
+    const tokens = cleanQ.split(/\s+/).filter(Boolean);
     return all
       .filter((ep) => {
-        const hay = `${ep.title} ${ep.series} ${ep.category || ''} ${ep.episodeLabel}`.toLowerCase();
-        return hay.includes(cleanQ);
+        const hay = `${ep.title} ${ep.series} ${ep.category || ''} ${ep.episodeLabel} ${ep.synopsis || ''}`.toLowerCase();
+        return tokens.every((token) => hay.includes(token));
       })
-      .slice(0, 28);
+      .slice(0, 50);
   }, [switcherSearchResults, dmShows, episodes, switcherGenre, switcherSearch]);
 
   const handleSendChat = async (e?: React.FormEvent) => {

@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  CURATED_DEFAULT_EPISODES,
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
   buildWatchPartyInviteLink,
@@ -34,8 +35,8 @@ import { DramaEpisode, WatchPartyRoom } from '../types';
 import {
   buildModernPlayerEpisode,
   fetchDailymotionShowsByGenre,
+  getAllCuratedModernEpisodes,
   getCachedDailymotionShowsByGenre,
-  getModernCatalogByGenre,
   isEnglishCatalogTitle,
   searchDailymotionShows,
 } from '../utils/modernCatalog';
@@ -169,23 +170,25 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     };
 
     tryAdd(initialEpisode);
-    searchResultEpisodes.forEach(tryAdd);
-    getModernCatalogByGenre('All').map(buildModernPlayerEpisode).forEach(tryAdd);
-    dailymotionEpisodes.forEach(tryAdd);
+    getAllCuratedModernEpisodes().forEach(tryAdd);
     episodes.forEach(tryAdd);
+    CURATED_DEFAULT_EPISODES.forEach(tryAdd);
+    dailymotionEpisodes.forEach(tryAdd);
+    searchResultEpisodes.forEach(tryAdd);
 
     return Array.from(map.values());
   }, [initialEpisode, searchResultEpisodes, dailymotionEpisodes, episodes]);
 
   const filteredEpisodes = useMemo(() => {
     const cleanQ = searchQuery.trim().toLowerCase();
-    if (!cleanQ) return allPlayableEpisodes.slice(0, 24);
+    if (!cleanQ) return allPlayableEpisodes.slice(0, 50);
+    const tokens = cleanQ.split(/\s+/).filter(Boolean);
     return allPlayableEpisodes
       .filter((ep) => {
-        const hay = `${ep.title} ${ep.series} ${ep.category || ''} ${ep.episodeLabel}`.toLowerCase();
-        return hay.includes(cleanQ);
+        const hay = `${ep.title} ${ep.series} ${ep.category || ''} ${ep.episodeLabel} ${ep.synopsis || ''}`.toLowerCase();
+        return tokens.every((token) => hay.includes(token));
       })
-      .slice(0, 24);
+      .slice(0, 50);
   }, [allPlayableEpisodes, searchQuery]);
 
   useEffect(() => {

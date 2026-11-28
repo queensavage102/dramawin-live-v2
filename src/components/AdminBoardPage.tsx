@@ -1095,7 +1095,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     try {
       await onRestoreDefaultEpisodes();
       resetEpisodeForm();
-      showAdminToast('Saved! Catalog cleared to clean empty state.');
+      showAdminToast('Restored curated playable series & episodes.');
     } catch (err) {
       setStatusMessage(
         err instanceof Error ? err.message : 'Unable to clear catalog.'

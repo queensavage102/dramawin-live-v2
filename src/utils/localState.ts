@@ -362,11 +362,16 @@ export function isEpisodeDeleted(
 export function loadLocalSections(episodes: DramaEpisode[]): string[] {
   const saved = safeReadJson<string[]>(LOCAL_SECTIONS_KEY, []);
   const deletedSet = new Set(loadDeletedIds());
+  const activeEpisodes = episodes.filter(
+    (ep) => !isLegacyBrokenEpisode(ep) && !isEpisodeDeleted(ep, deletedSet)
+  );
   const activeEpisodeSeries = new Set(
-    episodes
-      .filter((ep) => !isLegacyBrokenEpisode(ep) && !isEpisodeDeleted(ep, deletedSet))
+    activeEpisodes
       .map((ep) => ep.series?.trim().replace(/\s+/g, ' '))
       .filter((s): s is string => Boolean(s))
+  );
+  const activeEpisodeSeriesIds = new Set(
+    activeEpisodes.map((ep) => getEpisodeSeriesId(ep))
   );
   const canonicalMap = new Map<string, string>();
   saved.forEach((s) => {
@@ -375,6 +380,7 @@ export function loadLocalSections(episodes: DramaEpisode[]): string[] {
     if (/gojo|jjk-gojo|satoru|candy\s*man/i.test(clean)) return;
     if (LEGACY_BROKEN_SERIES_NAMES.includes(clean) && !activeEpisodeSeries.has(clean)) return;
     const sId = toSeriesId(clean);
+    if (!activeEpisodeSeries.has(clean) && !activeEpisodeSeriesIds.has(sId)) return;
     if (deletedSet.has(sId) && !activeEpisodeSeries.has(clean)) return;
     if (!canonicalMap.has(sId)) {
       canonicalMap.set(sId, clean);

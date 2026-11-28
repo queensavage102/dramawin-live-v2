@@ -424,7 +424,7 @@ export const CURATED_DEFAULT_EPISODES: Omit<DramaEpisode, 'createdAt' | 'updated
   },
 ];
 
-const LOCAL_STORAGE_MIGRATION_KEY = 'dramawin_catalog_v14_dailymotion_x8lr5';
+const LOCAL_STORAGE_MIGRATION_KEY = 'dramawin_catalog_v15_no_empty_series';
 
 function isPlaceholderCatalogUrl(value?: string): boolean {
   const clean = (value || '').trim();
@@ -500,55 +500,6 @@ export function syncLocalStorageCatalogMigration(): void {
       }
     }
 
-    if (!alreadyMigrated) {
-      const curatedById = new Map(CURATED_DEFAULT_EPISODES.map((ep) => [ep.id, ep]));
-      const curatedByTitle = new Map(
-        CURATED_DEFAULT_EPISODES.map((ep) => [ep.title.trim().toLowerCase(), ep])
-      );
-
-      customEpisodes = customEpisodes.map((ep) => {
-        const seedMatch =
-          curatedById.get(ep.id) || curatedByTitle.get((ep.title || '').trim().toLowerCase());
-        if (!seedMatch) return ep;
-        const currentVid = (ep.videoUrl || ep.youtubeUrl || '').trim();
-        const currentThumb = (ep.thumbnailUrl || ep.coverImage || '').trim();
-        return {
-          ...ep,
-          category: ep.category?.trim() || seedMatch.category,
-          synopsis: ep.synopsis?.trim() || seedMatch.synopsis,
-          youtubeUrl: isPlaceholderCatalogUrl(currentVid) ? seedMatch.youtubeUrl : ep.youtubeUrl,
-          videoUrl: isPlaceholderCatalogUrl(currentVid) ? seedMatch.videoUrl : ep.videoUrl,
-          coverImage: isPlaceholderCatalogUrl(currentThumb) ? seedMatch.coverImage : ep.coverImage,
-          thumbnailUrl: isPlaceholderCatalogUrl(currentThumb)
-            ? seedMatch.thumbnailUrl
-            : ep.thumbnailUrl,
-        };
-      });
-
-      const existingIds = new Set(customEpisodes.map((ep) => ep.id));
-      const existingTitles = new Set(
-        customEpisodes.map((ep) => (ep.title || '').trim().toLowerCase()).filter(Boolean)
-      );
-      for (const seedEp of CURATED_DEFAULT_EPISODES) {
-        const sId = getEpisodeSeriesId(seedEp);
-        if (
-          existingIds.has(seedEp.id) ||
-          existingTitles.has(seedEp.title.trim().toLowerCase()) ||
-          deletedSet.has(seedEp.id) ||
-          deletedSet.has(sId)
-        ) {
-          continue;
-        }
-        customEpisodes.push({ ...seedEp });
-        existingIds.add(seedEp.id);
-      }
-    }
-
-    const sortedEpisodes = customEpisodes.sort(
-      (a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)
-    );
-    window.localStorage.setItem('dramawin_episodes', JSON.stringify(sortedEpisodes));
-
     const existingSectionsRaw = window.localStorage.getItem('dramawin_sections_v1');
     let existingSections: string[] = [];
     if (existingSectionsRaw) {
@@ -561,19 +512,101 @@ export function syncLocalStorageCatalogMigration(): void {
         existingSections = [];
       }
     }
+    const existingSectionSeriesIds = new Set(existingSections.map((s) => toSeriesId(s)));
+
+    if (!alreadyMigrated) {
+      const curatedIds = new Set(CURATED_DEFAULT_EPISODES.map((ep) => ep.id));
+      const curatedSeriesIds = new Set(
+        CURATED_DEFAULT_EPISODES.map((ep) => getEpisodeSeriesId(ep))
+      );
+      let deletedMutated = false;
+      for (const id of Array.from(deletedSet)) {
+        if (curatedIds.has(id) || curatedSeriesIds.has(id)) {
+          deletedSet.delete(id);
+          deletedMutated = true;
+        }
+      }
+      if (deletedMutated) {
+        window.localStorage.setItem(
+          'dramawin_deleted_ids_v1',
+          JSON.stringify(Array.from(deletedSet))
+        );
+      }
+    }
+
+    const curatedById = new Map(CURATED_DEFAULT_EPISODES.map((ep) => [ep.id, ep]));
+    const curatedByTitle = new Map(
+      CURATED_DEFAULT_EPISODES.map((ep) => [ep.title.trim().toLowerCase(), ep])
+    );
+
+    customEpisodes = customEpisodes.map((ep) => {
+      const seedMatch =
+        curatedById.get(ep.id) || curatedByTitle.get((ep.title || '').trim().toLowerCase());
+      if (!seedMatch) return ep;
+      const currentVid = (ep.videoUrl || ep.youtubeUrl || '').trim();
+      const currentThumb = (ep.thumbnailUrl || ep.coverImage || '').trim();
+      return {
+        ...ep,
+        series: ep.series?.trim() || seedMatch.series,
+        seriesId: getEpisodeSeriesId(ep) || seedMatch.seriesId,
+        category: ep.category?.trim() || seedMatch.category,
+        synopsis: ep.synopsis?.trim() || seedMatch.synopsis,
+        youtubeUrl: isPlaceholderCatalogUrl(currentVid) ? seedMatch.youtubeUrl : ep.youtubeUrl,
+        videoUrl: isPlaceholderCatalogUrl(currentVid) ? seedMatch.videoUrl : ep.videoUrl,
+        coverImage: isPlaceholderCatalogUrl(currentThumb) ? seedMatch.coverImage : ep.coverImage,
+        posterUrl: isPlaceholderCatalogUrl(currentThumb) ? seedMatch.posterUrl : ep.posterUrl,
+        thumbnailUrl: isPlaceholderCatalogUrl(currentThumb)
+          ? seedMatch.thumbnailUrl
+          : ep.thumbnailUrl,
+      };
+    });
+
+    const existingIds = new Set(customEpisodes.map((ep) => ep.id));
+    const existingEpSeriesIds = new Set(
+      customEpisodes.map((ep) => getEpisodeSeriesId(ep))
+    );
+    const existingTitles = new Set(
+      customEpisodes.map((ep) => (ep.title || '').trim().toLowerCase()).filter(Boolean)
+    );
+
+    for (const seedEp of CURATED_DEFAULT_EPISODES) {
+      const sId = getEpisodeSeriesId(seedEp);
+      const sectionNeedsHealing = existingSectionSeriesIds.has(sId) && !existingEpSeriesIds.has(sId);
+      const shouldSeed = !alreadyMigrated || sectionNeedsHealing || customEpisodes.length === 0;
+      if (!shouldSeed) continue;
+      if (!sectionNeedsHealing && (deletedSet.has(seedEp.id) || deletedSet.has(sId))) {
+        continue;
+      }
+      if (
+        existingIds.has(seedEp.id) ||
+        existingTitles.has(seedEp.title.trim().toLowerCase()) ||
+        existingEpSeriesIds.has(sId)
+      ) {
+        continue;
+      }
+      customEpisodes.push({ ...seedEp });
+      existingIds.add(seedEp.id);
+      existingEpSeriesIds.add(sId);
+    }
+
+    const sortedEpisodes = customEpisodes.sort(
+      (a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)
+    );
+    window.localStorage.setItem('dramawin_episodes', JSON.stringify(sortedEpisodes));
 
     const activeEpisodeSeries = new Set(
       sortedEpisodes.map((ep) => ep.series?.trim()).filter((s): s is string => Boolean(s))
     );
+    const activeEpisodeSeriesIds = new Set(
+      sortedEpisodes.map((ep) => getEpisodeSeriesId(ep))
+    );
 
+    // Strip any stale 0-episode sections so empty ghost series never persist in catalog/admin
     const filteredSections = existingSections.filter((s) => {
       const clean = s.trim();
-      if (!clean) return false;
-      if (clean === 'Rang Ngao (แรงเงา) [ENG SUB]') return false;
-      if (LEGACY_BROKEN_SERIES_NAMES.includes(clean) && !activeEpisodeSeries.has(clean)) {
-        return false;
-      }
-      return true;
+      if (!clean || clean === 'Rang Ngao (แรงเงา) [ENG SUB]') return false;
+      const sId = toSeriesId(clean);
+      return activeEpisodeSeries.has(clean) || activeEpisodeSeriesIds.has(sId);
     });
 
     const cleanSections = Array.from(

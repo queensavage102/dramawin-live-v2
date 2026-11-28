@@ -9,6 +9,7 @@ import React, {
 import { User } from 'firebase/auth';
 import {
   ADMIN_PASSCODE,
+  CURATED_DEFAULT_EPISODES,
   deduplicateEpisodeList,
   forceSaveDefaultEpisodesToLocalStorage,
   getCanonicalVideoKey,
@@ -175,6 +176,9 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [cloudEpisodesLoaded, setCloudEpisodesLoaded] = useState(false);
   const [cloudSeriesLoaded, setCloudSeriesLoaded] = useState(false);
   const [deletedIds, setDeletedIds] = useState<string[]>(() => loadDeletedIds());
+  const [sessionCreatedSeriesIds, setSessionCreatedSeriesIds] = useState<Set<string>>(
+    () => new Set()
+  );
 
   // Subscribe to Firestore live snapshots & merge cleanly without overwriting local Admin changes
   useEffect(() => {
@@ -202,9 +206,11 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const incomingCloudIds = new Set(items.map((ep) => ep.id).filter(Boolean));
 
         // Any item previously known to be in cloud and now absent was genuinely deleted in Firestore
+        // Never auto-mark curated default episodes as deleted from cloud absence alone
+        const curatedDefaultIds = new Set(CURATED_DEFAULT_EPISODES.map((ep) => ep.id));
         const remotelyDeletedIds: string[] = [];
         prevKnownCloud.forEach((knownId) => {
-          if (!incomingCloudIds.has(knownId)) {
+          if (!incomingCloudIds.has(knownId) && !curatedDefaultIds.has(knownId)) {
             remotelyDeletedIds.push(knownId);
           }
         });
@@ -266,33 +272,64 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const deletedIdSet = useMemo(() => new Set(deletedIds), [deletedIds]);
 
   const episodes: DramaEpisode[] = useMemo(() => {
-    if (!cloudEpisodesLoaded) {
-      return deduplicateEpisodeList(
-        localEpisodes.filter(
-          (ep) => !isLegacyBrokenEpisode(ep) && !isEpisodeDeleted(ep, deletedIdSet)
+    const baseList = !cloudEpisodesLoaded
+      ? deduplicateEpisodeList(
+          localEpisodes.filter(
+            (ep) => !isLegacyBrokenEpisode(ep) && !isEpisodeDeleted(ep, deletedIdSet)
+          )
         )
-      ).sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+      : mergeCatalogEpisodes(cloudEpisodes, localEpisodes, deletedIdSet);
+
+    const presentIds = new Set(baseList.map((ep) => ep.id));
+    const presentSeriesIds = new Set(baseList.map((ep) => getEpisodeSeriesId(ep)));
+    const ensured = [...baseList];
+
+    for (const seedEp of CURATED_DEFAULT_EPISODES) {
+      const sId = getEpisodeSeriesId(seedEp);
+      if (deletedIdSet.has(seedEp.id) || deletedIdSet.has(sId)) continue;
+      if (presentIds.has(seedEp.id) || presentSeriesIds.has(sId)) continue;
+      ensured.push({ ...seedEp });
+      presentIds.add(seedEp.id);
+      presentSeriesIds.add(sId);
     }
-    return mergeCatalogEpisodes(cloudEpisodes, localEpisodes, deletedIdSet);
+
+    return deduplicateEpisodeList(ensured).sort(
+      (a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)
+    );
   }, [cloudEpisodesLoaded, cloudEpisodes, localEpisodes, deletedIdSet]);
 
   const sections: string[] = useMemo(() => {
+    const activeEpisodeSeriesIds = new Set(episodes.map((ep) => getEpisodeSeriesId(ep)));
     const map = new Map<string, string>();
-    const register = (raw: string) => {
+    const register = (raw: string, requireActiveOrSession = true) => {
       const clean = raw.trim().replace(/\s+/g, ' ');
       if (!clean || /gojo|jjk-gojo|satoru|candy\s*man/i.test(clean)) return;
       const sId = toSeriesId(clean);
       if (deletedIdSet.has(sId)) return;
+      if (
+        requireActiveOrSession &&
+        !activeEpisodeSeriesIds.has(sId) &&
+        !sessionCreatedSeriesIds.has(sId)
+      ) {
+        return;
+      }
       if (!map.has(sId)) map.set(sId, clean);
     };
 
-    localSections.forEach(register);
+    localSections.forEach((s) => register(s, true));
     if (cloudSeriesLoaded) {
-      cloudSeries.forEach((s) => register(s.title));
+      cloudSeries.forEach((s) => register(s.title, true));
     }
-    episodes.forEach((ep) => register(ep.series));
+    episodes.forEach((ep) => register(ep.series, false));
     return Array.from(map.values());
-  }, [cloudSeriesLoaded, cloudSeries, episodes, localSections, deletedIdSet]);
+  }, [
+    cloudSeriesLoaded,
+    cloudSeries,
+    episodes,
+    localSections,
+    deletedIdSet,
+    sessionCreatedSeriesIds,
+  ]);
 
   const ensureFirebaseAdminGrant = useCallback(async (): Promise<User | null> => {
     const activeUser = auth.currentUser;
@@ -310,6 +347,11 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const cleanName = name.trim().slice(0, 60);
       if (!cleanName) return;
       const seriesId = toSeriesId(cleanName);
+      setSessionCreatedSeriesIds((prev) => {
+        const next = new Set(prev);
+        next.add(seriesId);
+        return next;
+      });
       setDeletedIds(removeDeletedSeriesMarker(cleanName));
       setLocalSections(saveLocalSection(cleanName));
       setCloudSeries((prev) => {
@@ -479,6 +521,12 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const deleteSection = useCallback(
     async (name: string, removeEpisodes = true) => {
       const targetSeriesId = toSeriesId(name);
+      setSessionCreatedSeriesIds((prev) => {
+        if (!prev.has(targetSeriesId)) return prev;
+        const next = new Set(prev);
+        next.delete(targetSeriesId);
+        return next;
+      });
       const matching = episodes.filter(
         (ep) => ep.series === name || getEpisodeSeriesId(ep) === targetSeriesId
       );
@@ -740,12 +788,19 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const curatedIdSet = new Set(
       restored.flatMap((ep) => [ep.id, getEpisodeSeriesId(ep)]).filter(Boolean)
     );
+    restored.forEach((ep) => {
+      removeDeletedSeriesMarker(ep.series);
+      removeDeletedSeriesMarker(ep.id);
+    });
     const nonCuratedIds = episodes
       .map((ep) => ep.id)
       .filter((id) => id && !curatedIdSet.has(id));
     if (nonCuratedIds.length > 0) {
       setDeletedIds(recordDeletedIds(nonCuratedIds));
+    } else {
+      setDeletedIds(loadDeletedIds().filter((id) => !curatedIdSet.has(id)));
     }
+    setSessionCreatedSeriesIds(new Set());
     setLocalEpisodes(restored);
     setLocalSections(loadLocalSections(restored));
     setCloudEpisodes([]);

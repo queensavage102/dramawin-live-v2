@@ -48,6 +48,7 @@ export interface ModernShowItem {
   coverUrl: string;
   youtubeId?: string;
   dailymotionId?: string;
+  episodes?: DramaEpisode[];
 }
 
 export const SPLASH_MODERN_POSTERS: readonly string[] = [
@@ -377,7 +378,7 @@ function mapDailymotionRawToShow(
   if (!cleanId || !isValidDailymotionId(cleanId) || !title || !thumb) return null;
   if (!isValidEnglishCatalogUpload(raw, title)) return null;
 
-  return {
+  return withPopulatedEpisodes({
     id: `dm-${cleanId}`,
     title,
     genre,
@@ -386,7 +387,7 @@ function mapDailymotionRawToShow(
     description: `Stream "${title}" in HD inside DramaWin and earn coin rewards while watching.`,
     coverUrl: thumb.replace(/^http:\/\//i, 'https://'),
     dailymotionId: cleanId,
-  };
+  });
 }
 
 function getDailymotionGenreSearchQuery(genre: Exclude<ModernGenre, 'All'>): string {
@@ -521,10 +522,13 @@ export async function fetchDailymotionShowsByGenre(
   }
 
   if (items.length === 0) {
-    items =
+    items = (
       genre === 'All'
         ? VERIFIED_DAILYMOTION_FALLBACKS
-        : VERIFIED_DAILYMOTION_FALLBACKS.filter((item) => item.genre === genre);
+        : VERIFIED_DAILYMOTION_FALLBACKS.filter((item) => item.genre === genre)
+    ).map(withPopulatedEpisodes);
+  } else {
+    items = items.map(withPopulatedEpisodes);
   }
 
   if (items.length > 0) {
@@ -541,7 +545,9 @@ export function getModernCatalogByGenre(
     genre === 'All'
       ? MODERN_CURATED_CATALOG
       : MODERN_CURATED_CATALOG.filter((item) => item.genre === genre)
-  ).filter((item) => isEnglishCatalogTitle(item.title));
+  )
+    .filter((item) => isEnglishCatalogTitle(item.title))
+    .map(withPopulatedEpisodes);
 
   if (!extraShows.length) return featured;
 
@@ -551,7 +557,7 @@ export function getModernCatalogByGenre(
     if (!isEnglishCatalogTitle(extra.title)) continue;
     if (!seen.has(extra.id)) {
       seen.add(extra.id);
-      merged.push(extra);
+      merged.push(withPopulatedEpisodes(extra));
     }
   }
   return merged;
@@ -584,4 +590,20 @@ export function buildModernPlayerEpisode(item: ModernShowItem): DramaEpisode {
     isPublic: true,
     archiveIdentifier: item.id,
   };
+}
+
+export function withPopulatedEpisodes(item: ModernShowItem): ModernShowItem {
+  if (Array.isArray(item.episodes) && item.episodes.length > 0) {
+    return item;
+  }
+  return {
+    ...item,
+    episodes: [buildModernPlayerEpisode(item)],
+  };
+}
+
+export function getAllCuratedModernEpisodes(): DramaEpisode[] {
+  return [...MODERN_CURATED_CATALOG, ...VERIFIED_DAILYMOTION_FALLBACKS].map(
+    buildModernPlayerEpisode
+  );
 }
