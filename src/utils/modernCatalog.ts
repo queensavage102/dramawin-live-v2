@@ -555,10 +555,9 @@ export async function fetchDailymotionShowsByGenre(
 }
 
 export function getModernCatalogByGenre(
-  genre: ModernGenre,
-  extraShows: ModernShowItem[] = []
+  genre: ModernGenre
 ): ModernShowItem[] {
-  const featured = (
+  return (
     genre === 'All'
       ? MODERN_CURATED_CATALOG
       : MODERN_CURATED_CATALOG.filter((item) => item.genre === genre)
@@ -566,20 +565,6 @@ export function getModernCatalogByGenre(
     .filter((item) => !isExcludedPlaceholderShow(item))
     .filter((item) => isEnglishCatalogTitle(item.title))
     .map(withPopulatedEpisodes);
-
-  if (!extraShows.length) return featured;
-
-  const seen = new Set(featured.map((item) => item.id));
-  const merged = [...featured];
-  for (const extra of extraShows) {
-    if (isExcludedPlaceholderShow(extra)) continue;
-    if (!isEnglishCatalogTitle(extra.title)) continue;
-    if (!seen.has(extra.id)) {
-      seen.add(extra.id);
-      merged.push(withPopulatedEpisodes(extra));
-    }
-  }
-  return merged;
 }
 
 export function buildModernPlayerEpisode(item: ModernShowItem): DramaEpisode {
@@ -651,12 +636,7 @@ export function withPopulatedEpisodes(item: ModernShowItem): ModernShowItem {
 }
 
 export function getAllCuratedModernEpisodes(): DramaEpisode[] {
-  return [...MODERN_CURATED_CATALOG, ...VERIFIED_DAILYMOTION_FALLBACKS].map(
-    buildModernPlayerEpisode
-  ).filter((episode) => {
-    const title = episode.title || '';
-    return !EXCLUDED_PLACEHOLDER_SERIES.some((name) =>
-      title.toLowerCase().includes(name.toLowerCase())
-    );
-  });
+  return MODERN_CURATED_CATALOG
+    .filter((item) => !isExcludedPlaceholderShow(item))
+    .flatMap((show) => withPopulatedEpisodes(show).episodes || []);
 }

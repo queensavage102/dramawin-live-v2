@@ -35,12 +35,8 @@ import {
   FULL_EPISODE_UNLOCK_COINS,
   MODERN_GENRES,
   ModernGenre,
-  ModernShowItem,
   PREVIEW_FREE_SECONDS,
-  buildModernPlayerEpisode,
-  fetchDailymotionShowsByGenre,
-  getCachedDailymotionShowsByGenre,
-  getModernCatalogByGenre,
+  getAllCuratedModernEpisodes,
 } from '../utils/modernCatalog';
 import {
   FeaturedShortDrama,
@@ -156,9 +152,6 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   onSwitchToHome,
 }) => {
   const [selectedGenre, setSelectedGenre] = useState<ModernGenre>('All');
-  const [dailymotionShows, setDailymotionShows] = useState<ModernShowItem[]>(
-    () => getCachedDailymotionShowsByGenre('All') || []
-  );
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
   const [isFitMode, setIsFitMode] = useState(false);
@@ -313,30 +306,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     [scheduleStallPill]
   );
 
-  useEffect(() => {
-    const cached = getCachedDailymotionShowsByGenre(selectedGenre);
-    if (cached && cached.length > 0) {
-      setDailymotionShows(cached);
-      return;
-    }
-    setDailymotionShows([]);
-    const controller = new AbortController();
-    fetchDailymotionShowsByGenre(selectedGenre, controller.signal)
-      .then((items) => {
-        if (!controller.signal.aborted) {
-          setDailymotionShows(items);
-        }
-      })
-      .catch(() => {
-        // Keep featured curated shows playing if offline or rate-limited
-      });
-    return () => controller.abort();
-  }, [selectedGenre]);
-
-  const modernShows = useMemo(
-    () => getModernCatalogByGenre(selectedGenre, dailymotionShows),
-    [selectedGenre, dailymotionShows]
-  );
+  const curatedEpisodes = useMemo(() => getAllCuratedModernEpisodes(), []);
 
   const playableAdminEpisodes = useMemo(
     () =>
@@ -351,19 +321,17 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   );
 
   const feedEpisodes: ForYouFeedItem[] = useMemo(() => {
-    const modernItems: ForYouFeedItem[] = modernShows.map((show, idx) => {
-      const base = buildModernPlayerEpisode(show);
-      return {
-        ...base,
-        sortOrder: idx + 1,
-      };
-    });
+    const modernItems = curatedEpisodes.filter(
+      (episode) =>
+        selectedGenre === 'All' ||
+        episode.category?.toLowerCase() === selectedGenre.toLowerCase()
+    );
 
     if (selectedGenre === 'All' && playableAdminEpisodes.length > 0) {
       return [...playableAdminEpisodes, ...modernItems];
     }
     return modernItems;
-  }, [modernShows, selectedGenre, playableAdminEpisodes]);
+  }, [curatedEpisodes, selectedGenre, playableAdminEpisodes]);
 
   useEffect(() => {
     if (activeIndex >= feedEpisodes.length && feedEpisodes.length > 0) {

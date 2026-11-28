@@ -14,7 +14,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  getCanonicalVideoKey,
   getEpisodeSeriesId,
   getYouTubeFallbackThumbnailUrl,
   getYouTubeThumbnailUrl,
@@ -33,9 +32,7 @@ import {
   MODERN_GENRES,
   ModernGenre,
   ModernShowItem,
-  buildModernPlayerEpisode,
-  fetchDailymotionShowsByGenre,
-  getCachedDailymotionShowsByGenre,
+  getAllCuratedModernEpisodes,
   getModernCatalogByGenre,
 } from '../utils/modernCatalog';
 import { resolveEpisodeCover } from '../utils/localState';
@@ -367,12 +364,12 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   const [selectedSeriesId, setSelectedSeriesId] = useState<string | null>(null);
   const [activePlayerEpisode, setActivePlayerEpisode] = useState<DramaEpisode | null>(null);
   const [heroIndex, setHeroIndex] = useState(0);
-  const [dailymotionShows, setDailymotionShows] = useState<ModernShowItem[]>(
-    () => getCachedDailymotionShowsByGenre('All') || []
-  );
   const heroTouchStartX = useRef<number | null>(null);
   const originalCatalogEpisodes = useMemo(
-    () => episodes.filter((ep) => !isLegacySeededCatalogEpisode(ep)),
+    () => [
+      ...episodes.filter((ep) => !isLegacySeededCatalogEpisode(ep)),
+      ...getAllCuratedModernEpisodes(),
+    ],
     [episodes]
   );
 
@@ -408,34 +405,14 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
     }
   }, [closePlayerSignal, onLeaveWatchParty]);
 
-  useEffect(() => {
-    const cached = getCachedDailymotionShowsByGenre(selectedCategory);
-    if (cached && cached.length > 0) {
-      setDailymotionShows(cached);
-      return;
-    }
-    setDailymotionShows([]);
-    const controller = new AbortController();
-    fetchDailymotionShowsByGenre(selectedCategory, controller.signal)
-      .then((items) => {
-        if (!controller.signal.aborted) {
-          setDailymotionShows(items);
-        }
-      })
-      .catch(() => {
-        // Keep featured curated shows visible when offline or rate-limited
-      });
-    return () => controller.abort();
-  }, [selectedCategory]);
-
   const modernShows = useMemo(
-    () => getModernCatalogByGenre(selectedCategory, dailymotionShows),
-    [selectedCategory, dailymotionShows]
+    () => getModernCatalogByGenre(selectedCategory),
+    [selectedCategory]
   );
 
   const handleWatchModernShow = (show: ModernShowItem) => {
-    setSelectedSeriesId(null);
-    setActivePlayerEpisode(buildModernPlayerEpisode(show));
+    setActivePlayerEpisode(null);
+    setSelectedSeriesId(`series-${show.id}`);
   };
 
   const watchedEpisodeIdSet = useMemo(() => {
@@ -471,7 +448,6 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
       const sId = getEpisodeSeriesId({ series: clean, seriesId: ep.seriesId });
       const entry = map.get(sId) || { displayName: clean, episodes: [] };
 
-      const epVideoKey = getCanonicalVideoKey(ep.videoUrl || ep.youtubeUrl);
       const epSig = `${(ep.episodeLabel || '').trim().toLowerCase()}::${(
         ep.videoUrl ||
         ep.youtubeUrl ||
@@ -483,9 +459,6 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
 
       const alreadyHas = entry.episodes.some((existing) => {
         if (existing.id === ep.id) return true;
-        if (epVideoKey && getCanonicalVideoKey(existing.videoUrl || existing.youtubeUrl) === epVideoKey) {
-          return true;
-        }
         const exSig = `${(existing.episodeLabel || '').trim().toLowerCase()}::${(
           existing.videoUrl ||
           existing.youtubeUrl ||
@@ -609,7 +582,10 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   }, [heroSlides.length]);
 
   const playableSeriesGroups = useMemo(
-    () => seriesGroups.filter((g) => g.episodes.length > 0),
+    () =>
+      seriesGroups.filter(
+        (g) => g.episodes.length > 0 && !g.seriesId.startsWith('series-modern-')
+      ),
     [seriesGroups]
   );
 
@@ -619,17 +595,11 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
     if (!baseGroup) return null;
 
     const seenIds = new Set<string>();
-    const seenVideoKeys = new Set<string>();
     const strictlyFiltered = originalCatalogEpisodes
       .filter((ep) => {
         if (!ep?.id || seenIds.has(ep.id)) return false;
         if (getEpisodeSeriesId(ep) !== baseGroup.seriesId) return false;
         if (isStrayJjkGojoEpisodeForSeries(ep)) return false;
-        const vKey = getCanonicalVideoKey(ep.videoUrl || ep.youtubeUrl);
-        if (vKey) {
-          if (seenVideoKeys.has(vKey)) return false;
-          seenVideoKeys.add(vKey);
-        }
         seenIds.add(ep.id);
         return true;
       })
@@ -1156,10 +1126,10 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
             effectivePlayerEpisode.archiveIdentifier ||
             (watchPartyRoom && watchPartyRoom.status === 'active')
               ? effectivePlayerEpisode
-              : episodes.find((ep) => ep.id === effectivePlayerEpisode.id) ||
+              : originalCatalogEpisodes.find((ep) => ep.id === effectivePlayerEpisode.id) ||
                 effectivePlayerEpisode
           }
-          episodes={episodes}
+          episodes={originalCatalogEpisodes}
           referralUserId={referralUserId}
           sponsorAdUrl={sponsorAdUrl}
           playerWeeklyCoins={playerWeeklyCoins}
