@@ -36,6 +36,7 @@ import {
   buildWatchPartyInviteLink,
   getCleanDailymotionId,
   getEpisodeSeriesId,
+  isLegacySeededCatalogEpisode,
   isValidDailymotionId,
   resolveVideoSource,
   sanitizeMediaUrl,
@@ -251,7 +252,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         seekRequest.nonce !== appliedSeekNonceRef.current
           ? seekRequest.time
           : latestWatchPartyTimeRef.current;
-      return Math.max(0, requestedTime);
+      return Math.floor(Math.max(0, requestedTime));
       // Capture start offset only when video/play/mute/manual-reload/seek state changes (not every 3s heartbeat)
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [resolvedWatchPartyDailymotionId, paused, muted, manualReloadNonce, seekRequest?.nonce]);
@@ -1103,7 +1104,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
 
     const wpIframeClassName = fitMode
       ? 'pointer-events-none absolute inset-0 z-10 w-full h-full border-0 block bg-black scale-100 origin-center transition-transform duration-300 ease-out'
-      : 'pointer-events-none absolute inset-0 z-10 w-full h-full border-0 block bg-black scale-[2.2] origin-center transition-transform duration-300 ease-out';
+      : 'pointer-events-none absolute inset-0 z-10 w-full h-full border-0 block bg-black scale-[2.35] origin-center transition-transform duration-300 ease-out';
 
     if (inWatchParty) {
       const wpDmId = resolvedWatchPartyDailymotionId;
@@ -1122,7 +1123,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       }
       const wpSrc = `https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?${wpParams.toString()}`;
       return (
-        <div className="absolute inset-0 w-full h-full overflow-hidden bg-black">
+        <div className="fixed inset-0 z-10 h-[100dvh] w-screen overflow-hidden bg-black">
           <iframe
             ref={wpIframeRef}
             key={`wp-dm-${wpDmId}-${paused ? 'paused' : 'play'}-${muted ? 'muted' : 'unmuted'}-${manualReloadNonce}-${seekRequest?.nonce || 0}`}
@@ -1136,7 +1137,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
                   ? Math.max(0, seekRequest.time)
                   : wpMountStartSec;
               if (targetTime >= 1) {
-                postDailymotionCommand(wpIframeRef.current, 'seek', [targetTime]);
+                postDailymotionCommand(wpIframeRef.current, 'seek', [Math.floor(targetTime)]);
               }
               if (seekRequest?.nonce) {
                 appliedSeekNonceRef.current = seekRequest.nonce;
@@ -2062,15 +2063,22 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     effectiveDurationSecRef.current = effectiveDurationSec;
   }, [effectiveDurationSec]);
 
-  const resolvedNextEpisode = useMemo(() => {
-    if (!episodes || episodes.length === 0) return null;
+  const seasonEpisodes = useMemo(() => {
     const seriesId = getEpisodeSeriesId(episode);
-    const seasonEpisodes = episodes
-      .filter((candidate) => getEpisodeSeriesId(candidate) === seriesId)
+    const sameSeries = episodes
+      .filter(
+        (candidate) =>
+          !isLegacySeededCatalogEpisode(candidate) &&
+          getEpisodeSeriesId(candidate) === seriesId
+      )
       .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
-    const seasonIndex = seasonEpisodes.findIndex((candidate) => candidate.id === episode.id);
-    return seasonIndex >= 0 ? seasonEpisodes[seasonIndex + 1] || null : null;
+    return sameSeries.some((candidate) => candidate.id === episode.id)
+      ? sameSeries
+      : [episode, ...sameSeries];
   }, [episodes, episode]);
+  const currentSeasonIndex = seasonEpisodes.findIndex((candidate) => candidate.id === episode.id);
+  const resolvedNextEpisode = seasonEpisodes[currentSeasonIndex + 1] || null;
+  const partyEpisodeProgress = `Ep ${currentSeasonIndex + 1} / ${seasonEpisodes.length}`;
 
   const scrubFillPct =
     effectiveDurationSec > 0
@@ -2193,6 +2201,24 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                 </button>
               </div>
             </div>
+            <div className="mt-1 flex items-center justify-between gap-2 px-0.5">
+              <span className="rounded-full bg-amber-400/15 border border-amber-300/30 px-2 py-0.5 font-mono-num text-[10px] font-bold text-amber-100">
+                {partyEpisodeProgress}
+              </span>
+              {watchPartyRole === 'host' && resolvedNextEpisode && onNextEpisode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPartyMovieFinished(false);
+                    onNextEpisode();
+                  }}
+                  className="min-h-[27px] px-2.5 rounded-full gold-gradient-bg text-[#181307] text-[10px] font-black inline-flex items-center gap-1 shadow-[0_0_12px_rgba(251,191,36,0.35)] cursor-pointer"
+                >
+                  <span>Next Ep</span>
+                  <SkipForward className="w-3 h-3 fill-current" />
+                </button>
+              )}
+            </div>
           </header>
         )}
 
@@ -2287,7 +2313,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
           )}
 
           {!inWatchParty && (
-            <div className="pointer-events-none absolute top-[max(3.25rem,calc(env(safe-area-inset-top)+2.85rem))] left-3 z-30">
+            <div className="pointer-events-none absolute top-[max(4.5rem,calc(env(safe-area-inset-top)+4rem))] left-3 z-30">
               <div className="pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/75 backdrop-blur-md border border-[#D4AF37]/50 shadow-[0_4px_16px_rgba(0,0,0,0.6)] text-xs font-bold text-[#FCE7A2]">
                 <Trophy className="w-3.5 h-3.5 text-[#FBBF24] shrink-0" />
                 <span className="hidden xs:inline text-[11px] text-zinc-300">Tournament:</span>
@@ -2372,9 +2398,25 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                     <span className="text-[11px] font-semibold text-zinc-200 truncate max-w-[140px] sm:max-w-[260px] drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
                       {episode.title}
                     </span>
+                    <span className="rounded-full bg-amber-400/15 border border-amber-300/30 px-1.5 py-0.5 font-mono-num text-[9px] font-bold text-amber-100 shrink-0">
+                      {partyEpisodeProgress}
+                    </span>
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
+                    {watchPartyRole === 'host' && resolvedNextEpisode && onNextEpisode && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPartyMovieFinished(false);
+                          onNextEpisode();
+                        }}
+                        className="min-h-[26px] px-2 rounded-full gold-gradient-bg text-[#181307] text-[10px] font-black inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <span>Next Ep</span>
+                        <SkipForward className="w-3 h-3 fill-current" />
+                      </button>
+                    )}
                     {watchPartyRole === 'host' && onSwitchWatchPartyEpisode && (
                       <button
                         type="button"
@@ -2509,7 +2551,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
           {/* 3. Minimal Circular +1000 Coin Pot Ring Only (Positioned symmetrically at top right) */}
           {!inWatchParty && (
-            <div className="pointer-events-none absolute top-[max(3.25rem,calc(env(safe-area-inset-top)+2.85rem))] right-3 z-30 flex flex-col items-end gap-1.5">
+            <div className="pointer-events-none absolute top-[max(4.5rem,calc(env(safe-area-inset-top)+4rem))] right-3 z-30 flex flex-col items-end gap-1.5">
               <div
                 aria-label={`Coin Pot +${potReward}`}
                 className="relative w-12 h-12 rounded-full bg-black/75 backdrop-blur-md flex items-center justify-center shadow-[0_0_20px_rgba(251,191,36,0.45)] border border-[#D4AF37]/50"

@@ -185,6 +185,7 @@ export interface WatchPartyRoom {
   hostId?: string;
   hostName: string;
   episodeId: string;
+  seriesId?: string;
   title?: string;
   episodeTitle: string;
   seriesTitle: string;

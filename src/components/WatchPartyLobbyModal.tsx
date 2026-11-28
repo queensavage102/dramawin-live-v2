@@ -20,6 +20,7 @@ import {
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
   buildWatchPartyInviteLink,
+  isLegacySeededCatalogEpisode,
 } from '../constants';
 import {
   ensureWatchPartyAuth,
@@ -105,11 +106,15 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       map.set(ep.id, ep);
     };
 
-    episodes.forEach(tryAdd);
-    tryAdd(initialEpisode);
+    episodes.filter((ep) => !isLegacySeededCatalogEpisode(ep)).forEach(tryAdd);
 
     return Array.from(map.values());
-  }, [initialEpisode, episodes]);
+  }, [episodes]);
+
+  const originalPublicRooms = useMemo(() => {
+    const episodeIds = new Set(allCatalogEpisodes.map((episode) => episode.id));
+    return publicRooms.filter((room) => episodeIds.has(room.episodeId));
+  }, [allCatalogEpisodes, publicRooms]);
 
   const filteredEpisodes = useMemo(() => {
     const cleanQ = searchQuery.trim().toLowerCase();
@@ -645,13 +650,13 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   <div className="flex items-center gap-2">
                     <Flame className="w-4 h-4 text-amber-400" />
                     <h3 className="text-xs sm:text-sm font-bold text-white uppercase tracking-wider">
-                      Live Public Lobbies ({publicRooms.length})
+                      Live Public Lobbies ({originalPublicRooms.length})
                     </h3>
                   </div>
                   <span className="text-[11px] text-zinc-400">Real-time Firebase Sync</span>
                 </div>
 
-                {publicRooms.length === 0 ? (
+                {originalPublicRooms.length === 0 ? (
                   <div className="rounded-2xl bg-white/[0.03] border border-white/[0.07] p-5 text-center space-y-1.5">
                     <Film className="w-6 h-6 text-amber-400/60 mx-auto" />
                     <p className="text-xs font-semibold text-zinc-300">
@@ -663,7 +668,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {publicRooms.map((room) => {
+                    {originalPublicRooms.map((room) => {
                       const capacity = getWatchPartyCapacity(room);
                       const viewerCount = Math.max(1, room.viewerCount || 1);
                       const isFull = viewerCount >= capacity;

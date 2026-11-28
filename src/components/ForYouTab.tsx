@@ -26,6 +26,7 @@ import {
   DAILYMOTION_PLAYER_ID,
   DEFAULT_SPONSOR_URL,
   getCleanDailymotionId,
+  isLegacySeededCatalogEpisode,
   resolveVideoSource,
   sanitizeMediaUrl,
 } from '../constants';
@@ -34,12 +35,7 @@ import {
   FULL_EPISODE_UNLOCK_COINS,
   MODERN_GENRES,
   ModernGenre,
-  ModernShowItem,
   PREVIEW_FREE_SECONDS,
-  buildModernPlayerEpisode,
-  fetchDailymotionShowsByGenre,
-  getCachedDailymotionShowsByGenre,
-  getModernCatalogByGenre,
 } from '../utils/modernCatalog';
 import {
   FeaturedShortDrama,
@@ -155,9 +151,6 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   onSwitchToHome,
 }) => {
   const [selectedGenre, setSelectedGenre] = useState<ModernGenre>('All');
-  const [dailymotionShows, setDailymotionShows] = useState<ModernShowItem[]>(
-    () => getCachedDailymotionShowsByGenre('All') || []
-  );
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
   const [isFitMode, setIsFitMode] = useState(false);
@@ -312,56 +305,19 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     [scheduleStallPill]
   );
 
-  useEffect(() => {
-    const cached = getCachedDailymotionShowsByGenre(selectedGenre);
-    if (cached && cached.length > 0) {
-      setDailymotionShows(cached);
-      return;
-    }
-    setDailymotionShows([]);
-    const controller = new AbortController();
-    fetchDailymotionShowsByGenre(selectedGenre, controller.signal)
-      .then((items) => {
-        if (!controller.signal.aborted) {
-          setDailymotionShows(items);
-        }
-      })
-      .catch(() => {
-        // Keep featured curated shows playing if offline or rate-limited
-      });
-    return () => controller.abort();
-  }, [selectedGenre]);
-
-  const modernShows = useMemo(
-    () => getModernCatalogByGenre(selectedGenre, dailymotionShows),
-    [selectedGenre, dailymotionShows]
-  );
-
-  const playableAdminEpisodes = useMemo(
-    () =>
-      episodes.filter((ep) => {
-        const raw = (ep.videoUrl || ep.youtubeUrl || '').trim();
-        if (!raw) return false;
-        const kind = resolveVideoSource(raw).kind;
-        return kind !== 'empty' && kind !== 'youtube';
-      }),
-    [episodes]
-  );
-
   const feedEpisodes: ForYouFeedItem[] = useMemo(() => {
-    const modernItems: ForYouFeedItem[] = modernShows.map((show, idx) => {
-      const base = buildModernPlayerEpisode(show);
-      return {
-        ...base,
-        sortOrder: idx + 1,
-      };
-    });
-
-    if (selectedGenre === 'All' && playableAdminEpisodes.length > 0) {
-      return [...playableAdminEpisodes, ...modernItems];
-    }
-    return modernItems;
-  }, [modernShows, selectedGenre, playableAdminEpisodes]);
+    return episodes
+      .filter((ep) => {
+        if (isLegacySeededCatalogEpisode(ep)) return false;
+        const raw = (ep.videoUrl || ep.youtubeUrl || '').trim();
+        if (!raw || resolveVideoSource(raw).kind === 'empty') return false;
+        return (
+          selectedGenre === 'All' ||
+          (ep.category || '').toLowerCase() === selectedGenre.toLowerCase()
+        );
+      })
+      .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+  }, [episodes, selectedGenre]);
 
   useEffect(() => {
     if (activeIndex >= feedEpisodes.length && feedEpisodes.length > 0) {

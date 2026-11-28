@@ -424,6 +424,14 @@ export const CURATED_DEFAULT_EPISODES: Omit<DramaEpisode, 'createdAt' | 'updated
   },
 ];
 
+const LEGACY_SEEDED_EPISODE_IDS = new Set(CURATED_DEFAULT_EPISODES.map((episode) => episode.id));
+
+export function isLegacySeededCatalogEpisode(
+  episode: Pick<DramaEpisode, 'id'> | null | undefined
+): boolean {
+  return Boolean(episode?.id && LEGACY_SEEDED_EPISODE_IDS.has(episode.id));
+}
+
 const LOCAL_STORAGE_MIGRATION_KEY = 'dramawin_catalog_v15_no_empty_series';
 
 function isPlaceholderCatalogUrl(value?: string): boolean {

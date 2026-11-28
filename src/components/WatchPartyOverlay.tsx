@@ -15,6 +15,7 @@ import {
   WATCH_PARTY_SUPER_COST,
   WATCH_PARTY_VIP_REACTIONS,
   WATCH_PARTY_VOLUNTARY_AD_COINS,
+  isLegacySeededCatalogEpisode,
 } from '../constants';
 import {
   sendWatchPartyMessage,
@@ -217,8 +218,9 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
     episodes
       .filter(
         (ep) =>
-          switcherGenre === 'All' ||
-          (ep.category || '').toLowerCase() === switcherGenre.toLowerCase()
+          !isLegacySeededCatalogEpisode(ep) &&
+          (switcherGenre === 'All' ||
+            (ep.category || '').toLowerCase() === switcherGenre.toLowerCase())
       )
       .forEach(tryAdd);
 
@@ -582,9 +584,9 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-12 h-16 rounded-lg overflow-hidden bg-black shrink-0 border border-white/10">
-                          {ep.coverImage ? (
+                          {ep.coverImage || ep.posterUrl || ep.thumbnailUrl ? (
                             <img
-                              src={ep.coverImage}
+                              src={ep.coverImage || ep.posterUrl || ep.thumbnailUrl}
                               alt={ep.title}
                               referrerPolicy="no-referrer"
                               className="w-full h-full object-cover"

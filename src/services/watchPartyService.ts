@@ -33,7 +33,6 @@ import {
   WatchPartyReaction,
   WatchPartyRoom,
 } from '../types';
-import { isEnglishCatalogTitle } from '../utils/modernCatalog';
 
 const PARTY_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ACTIVE_WATCH_PARTY_STORAGE_KEY = 'dramawin_active_watch_party_v2';
@@ -266,9 +265,11 @@ function buildEpisodeFields(episode: DramaEpisode) {
   ).slice(0, 2000);
   const archiveIdentifier = (episode.archiveIdentifier || '').trim().slice(0, 128);
   const cleanTitle = (episode.title || 'Featured Episode').trim().slice(0, 120);
+  const seriesId = (episode.seriesId || '').trim().slice(0, 128);
 
   return {
     episodeId: (episode.id || 'episode-1').trim().slice(0, 128),
+    ...(seriesId ? { seriesId } : {}),
     title: cleanTitle,
     episodeTitle: cleanTitle,
     seriesTitle: (episode.series || cleanTitle || 'DramaWin').trim().slice(0, 80),
@@ -282,22 +283,25 @@ function buildEpisodeFields(episode: DramaEpisode) {
   };
 }
 
+function getEpisodeStartTime(episode: DramaEpisode): number {
+  return typeof episode.startTime === 'number' && Number.isFinite(episode.startTime)
+    ? Math.max(0, Math.floor(episode.startTime))
+    : 0;
+}
+
 export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
   const dmId =
     getCleanDailymotionId(room.dailymotionId || room.dmId || room.videoUrl) ||
     WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
   const playerUrl = buildCleanDailymotionPlayerUrl(dmId);
   const rawRoomTitle = room.title || room.episodeTitle || '';
-  const safeTitle = isEnglishCatalogTitle(rawRoomTitle)
-    ? rawRoomTitle
-    : isEnglishCatalogTitle(room.seriesTitle)
-      ? room.seriesTitle
-      : 'Featured HD Episode';
+  const safeTitle = rawRoomTitle.trim() || room.seriesTitle?.trim() || 'Featured HD Episode';
 
   return {
     id: room.episodeId,
+    seriesId: room.seriesId,
     title: safeTitle,
-    series: isEnglishCatalogTitle(room.seriesTitle) ? room.seriesTitle : safeTitle,
+    series: room.seriesTitle?.trim() || safeTitle,
     category: room.category,
     episodeLabel: room.episodeLabel,
     duration: 'Watch Party · 1.5x',
@@ -337,6 +341,7 @@ export async function createWatchPartyRoom(params: {
   const safeHostName = sanitizeUsername(params.hostName);
   const epFields = buildEpisodeFields(params.episode);
   const nowMs = Date.now();
+  const startTime = getEpisodeStartTime(params.episode);
   const roomPath = `watchParties/${roomId}`;
   const isPublic = params.isPublic !== false;
   const isPrivate = !isPublic;
@@ -350,8 +355,8 @@ export async function createWatchPartyRoom(params: {
     hostName: safeHostName,
     ...epFields,
     isPlaying: true,
-    currentTime: 0,
-    basePosition: 0,
+    currentTime: startTime,
+    basePosition: startTime,
     startedAt: nowMs,
     playbackUpdatedAtMs: nowMs,
     status: 'active' as const,
@@ -441,8 +446,7 @@ export function subscribePublicWatchParties(
           (r) =>
             r.status === 'active' &&
             r.isPublic === true &&
-            r.isPrivate !== true &&
-            isEnglishCatalogTitle(r.title || r.episodeTitle)
+            r.isPrivate !== true
         )
         .sort((a, b) => (b.playbackUpdatedAtMs || 0) - (a.playbackUpdatedAtMs || 0));
       onData(list);
@@ -698,13 +702,14 @@ export async function switchWatchPartyEpisode(
   const epFields = buildEpisodeFields(episode);
   const path = `watchParties/${cleanId}`;
   const nowMs = Date.now();
+  const startTime = getEpisodeStartTime(episode);
 
   try {
     await updateDoc(doc(db, 'watchParties', cleanId), {
       ...epFields,
       isPlaying: true,
-      currentTime: 0,
-      basePosition: 0,
+      currentTime: startTime,
+      basePosition: startTime,
       startedAt: nowMs,
       playbackUpdatedAtMs: nowMs,
       updatedAt: serverTimestamp(),
