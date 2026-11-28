@@ -185,6 +185,12 @@ export interface WatchPartyRoom {
   hostId?: string;
   hostName: string;
   episodeId: string;
+  /** Stable catalog series identifier for the currently playing original episode. */
+  seriesId?: string;
+  /** Zero-based index of the currently playing episode within its original series. */
+  episodeIndex?: number;
+  /** Total episodes in the original series, used for the room episode badge. */
+  seriesEpisodeCount?: number;
   title?: string;
   episodeTitle: string;
   seriesTitle: string;
