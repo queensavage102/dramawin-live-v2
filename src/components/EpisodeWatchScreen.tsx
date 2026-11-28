@@ -35,6 +35,7 @@ import {
   WATCH_PARTY_PUBLIC_CAPACITY,
   buildWatchPartyInviteLink,
   getCleanDailymotionId,
+  getEpisodeSeriesId,
   isValidDailymotionId,
   resolveVideoSource,
   sanitizeMediaUrl,
@@ -240,10 +241,17 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     }, [watchPartyDailymotionId, videoSource.dailymotionId, rawVideoUrl]);
 
     const latestWatchPartyTimeRef = useRef(0);
+    const appliedSeekNonceRef = useRef(0);
     latestWatchPartyTimeRef.current = Math.max(0, watchPartyCurrentTime || 0);
 
     const wpMountStartSec = useMemo(() => {
-      return Math.max(0, Math.floor(latestWatchPartyTimeRef.current));
+      const requestedTime =
+        seekRequest &&
+        seekRequest.nonce > 0 &&
+        seekRequest.nonce !== appliedSeekNonceRef.current
+          ? seekRequest.time
+          : latestWatchPartyTimeRef.current;
+      return Math.max(0, requestedTime);
       // Capture start offset only when video/play/mute/manual-reload/seek state changes (not every 3s heartbeat)
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [resolvedWatchPartyDailymotionId, paused, muted, manualReloadNonce, seekRequest?.nonce]);
@@ -1114,15 +1122,24 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       }
       const wpSrc = `https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?${wpParams.toString()}`;
       return (
-        <div className="relative flex-1 w-full h-full overflow-hidden bg-black flex items-center justify-center">
+        <div className="absolute inset-0 w-full h-full overflow-hidden bg-black">
           <iframe
             ref={wpIframeRef}
             key={`wp-dm-${wpDmId}-${paused ? 'paused' : 'play'}-${muted ? 'muted' : 'unmuted'}-${manualReloadNonce}-${seekRequest?.nonce || 0}`}
             src={wpSrc}
             title={episode.title}
             onLoad={() => {
-              if (wpMountStartSec >= 1) {
-                postDailymotionCommand(wpIframeRef.current, 'seek', [wpMountStartSec]);
+              const targetTime =
+                seekRequest &&
+                seekRequest.nonce > 0 &&
+                seekRequest.nonce !== appliedSeekNonceRef.current
+                  ? Math.max(0, seekRequest.time)
+                  : wpMountStartSec;
+              if (targetTime >= 1) {
+                postDailymotionCommand(wpIframeRef.current, 'seek', [targetTime]);
+              }
+              if (seekRequest?.nonce) {
+                appliedSeekNonceRef.current = seekRequest.nonce;
               }
               postDailymotionCommand(wpIframeRef.current, pausedRef.current ? 'pause' : 'play');
             }}
@@ -1573,6 +1590,10 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
   const handleVideoEnded = useCallback(() => {
     markEpisodeFullyCompleted();
+    if (inWatchParty && watchPartyRole === 'host' && hasNextEpisode && onNextEpisode) {
+      onNextEpisode();
+      return;
+    }
     setUserPaused(true);
     isVideoPlayingRef.current = false;
     setPartyMovieFinished(true);
@@ -1585,7 +1606,13 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         startedAt: Date.now(),
       });
     }
-  }, [markEpisodeFullyCompleted, inWatchParty, watchPartyRole]);
+  }, [
+    markEpisodeFullyCompleted,
+    inWatchParty,
+    watchPartyRole,
+    hasNextEpisode,
+    onNextEpisode,
+  ]);
 
   const handleStageTimeUpdate = useCallback(
     (timeSec: number, durSec: number) => {
@@ -2035,21 +2062,15 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     effectiveDurationSecRef.current = effectiveDurationSec;
   }, [effectiveDurationSec]);
 
-  const currentEpIndex = useMemo(() => {
-    if (!episodes || episodes.length === 0) return -1;
-    return episodes.findIndex((e) => e.id === episode.id);
-  }, [episodes, episode.id]);
-
   const resolvedNextEpisode = useMemo(() => {
     if (!episodes || episodes.length === 0) return null;
-    if (currentEpIndex >= 0 && currentEpIndex + 1 < episodes.length) {
-      return episodes[currentEpIndex + 1];
-    }
-    if (episodes.length > 1) {
-      return episodes[(Math.max(0, currentEpIndex) + 1) % episodes.length];
-    }
-    return null;
-  }, [episodes, currentEpIndex]);
+    const seriesId = getEpisodeSeriesId(episode);
+    const seasonEpisodes = episodes
+      .filter((candidate) => getEpisodeSeriesId(candidate) === seriesId)
+      .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+    const seasonIndex = seasonEpisodes.findIndex((candidate) => candidate.id === episode.id);
+    return seasonIndex >= 0 ? seasonEpisodes[seasonIndex + 1] || null : null;
+  }, [episodes, episode]);
 
   const scrubFillPct =
     effectiveDurationSec > 0
@@ -2660,12 +2681,12 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
                 {watchPartyRole === 'host' ? (
                   <div className="flex flex-col w-full gap-2 pt-1">
-                    {resolvedNextEpisode && onSwitchWatchPartyEpisode && (
+                    {resolvedNextEpisode && onNextEpisode && hasNextEpisode && (
                       <button
                         type="button"
                         onClick={() => {
                           setPartyMovieFinished(false);
-                          void handleHostRequestSwitchEpisode(resolvedNextEpisode);
+                          onNextEpisode();
                         }}
                         className="w-full min-h-[44px] px-4 rounded-xl gold-gradient-bg text-[#181307] text-xs font-black inline-flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(251,191,36,0.4)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer"
                       >

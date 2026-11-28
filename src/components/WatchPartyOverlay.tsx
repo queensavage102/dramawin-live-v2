@@ -11,12 +11,10 @@ import {
   X,
 } from 'lucide-react';
 import {
-  CURATED_DEFAULT_EPISODES,
   WATCH_PARTY_FREE_EMOJIS,
   WATCH_PARTY_SUPER_COST,
   WATCH_PARTY_VIP_REACTIONS,
   WATCH_PARTY_VOLUNTARY_AD_COINS,
-  getCleanDailymotionId,
 } from '../constants';
 import {
   sendWatchPartyMessage,
@@ -33,13 +31,6 @@ import {
 import {
   MODERN_GENRES,
   ModernGenre,
-  buildModernPlayerEpisode,
-  fetchDailymotionShowsByGenre,
-  getAllCuratedModernEpisodes,
-  getCachedDailymotionShowsByGenre,
-  getModernCatalogByGenre,
-  isEnglishCatalogTitle,
-  searchDailymotionShows,
 } from '../utils/modernCatalog';
 
 interface FloatingBurstReaction {
@@ -99,9 +90,6 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
 
   const [switcherGenre, setSwitcherGenre] = useState<ModernGenre>('All');
   const [switcherSearch, setSwitcherSearch] = useState('');
-  const [switcherSearchResults, setSwitcherSearchResults] = useState<DramaEpisode[]>([]);
-  const [searchingSwitcher, setSearchingSwitcher] = useState(false);
-  const [dmShows, setDmShows] = useState(() => getCachedDailymotionShowsByGenre('All') || []);
 
   const seenReactionIdsRef = useRef<Set<string>>(new Set());
   const initialReactionSnapDoneRef = useRef(false);
@@ -219,85 +207,31 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
     }
   }, [messages, chatDrawerOpen]);
 
-  useEffect(() => {
-    if (!episodeSwitcherOpen) return;
-    const cached = getCachedDailymotionShowsByGenre(switcherGenre);
-    if (cached && cached.length > 0) {
-      setDmShows(cached);
-      return;
-    }
-    const controller = new AbortController();
-    fetchDailymotionShowsByGenre(switcherGenre, controller.signal)
-      .then((items) => {
-        if (!controller.signal.aborted) setDmShows(items);
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, [episodeSwitcherOpen, switcherGenre]);
-
-  useEffect(() => {
-    if (!episodeSwitcherOpen) return;
-    const clean = switcherSearch.trim();
-    if (clean.length < 2) {
-      setSwitcherSearchResults([]);
-      setSearchingSwitcher(false);
-      return;
-    }
-    const controller = new AbortController();
-    setSearchingSwitcher(true);
-    const timer = window.setTimeout(() => {
-      void searchDailymotionShows(clean, controller.signal)
-        .then((shows) => {
-          if (!controller.signal.aborted) {
-            setSwitcherSearchResults(shows.map(buildModernPlayerEpisode));
-          }
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (!controller.signal.aborted) setSearchingSwitcher(false);
-        });
-    }, 400);
-
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [episodeSwitcherOpen, switcherSearch]);
-
   const switcherCatalog = useMemo(() => {
     const map = new Map<string, DramaEpisode>();
     const tryAdd = (ep: DramaEpisode) => {
       if (!ep?.id || map.has(ep.id)) return;
-      if (!isEnglishCatalogTitle(ep.title)) return;
-      if (!getCleanDailymotionId((ep.videoUrl || ep.youtubeUrl || '').trim())) return;
       map.set(ep.id, ep);
     };
 
-    getModernCatalogByGenre(switcherGenre, dmShows)
-      .map(buildModernPlayerEpisode)
+    episodes
+      .filter(
+        (ep) =>
+          switcherGenre === 'All' ||
+          (ep.category || '').toLowerCase() === switcherGenre.toLowerCase()
+      )
       .forEach(tryAdd);
-    const allExtra = [...episodes, ...CURATED_DEFAULT_EPISODES, ...getAllCuratedModernEpisodes()];
-    if (switcherGenre === 'All') {
-      allExtra.forEach(tryAdd);
-    } else {
-      allExtra
-        .filter((ep) => (ep.category || '').toLowerCase() === switcherGenre.toLowerCase())
-        .forEach(tryAdd);
-    }
-    dmShows.map(buildModernPlayerEpisode).forEach(tryAdd);
-    switcherSearchResults.forEach(tryAdd);
 
     const all = Array.from(map.values());
     const cleanQ = switcherSearch.trim().toLowerCase();
-    if (!cleanQ) return all.slice(0, 50);
+    if (!cleanQ) return all;
     const tokens = cleanQ.split(/\s+/).filter(Boolean);
     return all
       .filter((ep) => {
         const hay = `${ep.title} ${ep.series} ${ep.category || ''} ${ep.episodeLabel} ${ep.synopsis || ''}`.toLowerCase();
         return tokens.every((token) => hay.includes(token));
-      })
-      .slice(0, 50);
-  }, [switcherSearchResults, dmShows, episodes, switcherGenre, switcherSearch]);
+      });
+  }, [episodes, switcherGenre, switcherSearch]);
 
   const handleSendChat = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -624,13 +558,9 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-2">
-              {searchingSwitcher && switcherCatalog.length === 0 ? (
+              {switcherCatalog.length === 0 ? (
                 <div className="rounded-xl bg-black/40 border border-white/10 p-4 text-center text-xs text-zinc-400">
-                  Searching English HD catalog...
-                </div>
-              ) : switcherCatalog.length === 0 ? (
-                <div className="rounded-xl bg-black/40 border border-white/10 p-4 text-center text-xs text-zinc-400">
-                  No matching English titles found for &ldquo;{switcherSearch}&rdquo;.
+                  No matching catalog episodes found for &ldquo;{switcherSearch}&rdquo;.
                 </div>
               ) : (
                 switcherCatalog.map((ep) => {

@@ -17,11 +17,9 @@ import {
   X,
 } from 'lucide-react';
 import {
-  CURATED_DEFAULT_EPISODES,
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
   buildWatchPartyInviteLink,
-  getCleanDailymotionId,
 } from '../constants';
 import {
   ensureWatchPartyAuth,
@@ -32,14 +30,6 @@ import {
   subscribePublicWatchParties,
 } from '../services/watchPartyService';
 import { DramaEpisode, WatchPartyRoom } from '../types';
-import {
-  buildModernPlayerEpisode,
-  fetchDailymotionShowsByGenre,
-  getAllCuratedModernEpisodes,
-  getCachedDailymotionShowsByGenre,
-  isEnglishCatalogTitle,
-  searchDailymotionShows,
-} from '../utils/modernCatalog';
 
 interface WatchPartyLobbyModalProps {
   open: boolean;
@@ -72,12 +62,6 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
   const [isPublicRoom, setIsPublicRoom] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedEpisodeId, setSelectedEpisodeId] = useState<string>('');
-  const [dailymotionEpisodes, setDailymotionEpisodes] = useState<DramaEpisode[]>(() => {
-    const cached = getCachedDailymotionShowsByGenre('All') || [];
-    return cached.map(buildModernPlayerEpisode);
-  });
-  const [searchResultEpisodes, setSearchResultEpisodes] = useState<DramaEpisode[]>([]);
-  const [searchingCatalog, setSearchingCatalog] = useState(false);
   const [creatingRoom, setCreatingRoom] = useState(false);
   const [createdRoom, setCreatedRoom] = useState<WatchPartyRoom | null>(null);
   const [joining, setJoining] = useState(false);
@@ -114,102 +98,49 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     };
   }, [open]);
 
-  useEffect(() => {
-    if (!open || dailymotionEpisodes.length > 0) return;
-    const controller = new AbortController();
-    fetchDailymotionShowsByGenre('All', controller.signal)
-      .then((shows) => {
-        if (!controller.signal.aborted && shows.length > 0) {
-          setDailymotionEpisodes(shows.map(buildModernPlayerEpisode));
-        }
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, [open, dailymotionEpisodes.length]);
-
-  useEffect(() => {
-    if (!open) return;
-    const trimmed = searchQuery.trim();
-    if (trimmed.length < 2) {
-      setSearchResultEpisodes([]);
-      setSearchingCatalog(false);
-      return;
-    }
-
-    const controller = new AbortController();
-    setSearchingCatalog(true);
-    const timer = window.setTimeout(() => {
-      void searchDailymotionShows(trimmed, controller.signal)
-        .then((shows) => {
-          if (!controller.signal.aborted) {
-            setSearchResultEpisodes(shows.map(buildModernPlayerEpisode));
-          }
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (!controller.signal.aborted) {
-            setSearchingCatalog(false);
-          }
-        });
-    }, 380);
-
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [open, searchQuery]);
-
-  const allPlayableEpisodes = useMemo(() => {
+  const allCatalogEpisodes = useMemo(() => {
     const map = new Map<string, DramaEpisode>();
     const tryAdd = (ep: DramaEpisode | null | undefined) => {
       if (!ep?.id || map.has(ep.id)) return;
-      if (!isEnglishCatalogTitle(ep.title)) return;
-      const cleanDmId = getCleanDailymotionId((ep.videoUrl || ep.youtubeUrl || '').trim());
-      if (!cleanDmId) return;
       map.set(ep.id, ep);
     };
 
-    tryAdd(initialEpisode);
-    getAllCuratedModernEpisodes().forEach(tryAdd);
     episodes.forEach(tryAdd);
-    CURATED_DEFAULT_EPISODES.forEach(tryAdd);
-    dailymotionEpisodes.forEach(tryAdd);
-    searchResultEpisodes.forEach(tryAdd);
+    tryAdd(initialEpisode);
 
     return Array.from(map.values());
-  }, [initialEpisode, searchResultEpisodes, dailymotionEpisodes, episodes]);
+  }, [initialEpisode, episodes]);
 
   const filteredEpisodes = useMemo(() => {
     const cleanQ = searchQuery.trim().toLowerCase();
-    if (!cleanQ) return allPlayableEpisodes.slice(0, 50);
+    if (!cleanQ) return allCatalogEpisodes;
     const tokens = cleanQ.split(/\s+/).filter(Boolean);
-    return allPlayableEpisodes
+    return allCatalogEpisodes
       .filter((ep) => {
         const hay = `${ep.title} ${ep.series} ${ep.category || ''} ${ep.episodeLabel} ${ep.synopsis || ''}`.toLowerCase();
         return tokens.every((token) => hay.includes(token));
-      })
-      .slice(0, 50);
-  }, [allPlayableEpisodes, searchQuery]);
+      });
+  }, [allCatalogEpisodes, searchQuery]);
 
   useEffect(() => {
     if (!open) return;
-    if (initialEpisode?.id && allPlayableEpisodes.some((ep) => ep.id === initialEpisode.id)) {
+    if (initialEpisode?.id && allCatalogEpisodes.some((ep) => ep.id === initialEpisode.id)) {
       setSelectedEpisodeId(initialEpisode.id);
-    } else if (allPlayableEpisodes[0]?.id) {
+    } else if (allCatalogEpisodes[0]?.id) {
       setSelectedEpisodeId((prev) =>
-        prev && allPlayableEpisodes.some((ep) => ep.id === prev)
+        prev && allCatalogEpisodes.some((ep) => ep.id === prev)
           ? prev
-          : allPlayableEpisodes[0].id
+          : allCatalogEpisodes[0].id
       );
     }
-  }, [open, initialEpisode, allPlayableEpisodes]);
+  }, [open, initialEpisode, allCatalogEpisodes]);
 
   if (!open) return null;
 
   const selectedEpisode =
-    allPlayableEpisodes.find((ep) => ep.id === selectedEpisodeId) ||
+    allCatalogEpisodes.find((ep) => ep.id === selectedEpisodeId) ||
     filteredEpisodes[0] ||
-    allPlayableEpisodes[0] ||
+    allCatalogEpisodes[0] ||
     null;
 
   const copyTextWithFeedback = async (value: string, type: 'code' | 'link', toastMsg: string) => {
@@ -596,13 +527,9 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   </div>
 
                   <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
-                    {searchingCatalog && filteredEpisodes.length === 0 ? (
+                    {filteredEpisodes.length === 0 ? (
                       <div className="rounded-xl bg-black/40 border border-white/10 p-4 text-center text-xs text-zinc-400">
-                        Searching English HD catalog...
-                      </div>
-                    ) : filteredEpisodes.length === 0 ? (
-                      <div className="rounded-xl bg-black/40 border border-white/10 p-4 text-center text-xs text-zinc-400">
-                        No matching English movies found for &ldquo;{searchQuery}&rdquo;.
+                        No matching catalog episodes found for &ldquo;{searchQuery}&rdquo;.
                       </div>
                     ) : (
                       filteredEpisodes.map((ep) => {

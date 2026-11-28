@@ -669,20 +669,13 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
 
   const nextEpisodeForActivePlayer = useMemo(() => {
     if (!activePlayerEpisode || activePlayerEpisode.archiveIdentifier) return null;
-    const orderedSeries = seriesGroups.flatMap((g) => g.episodes);
-    if (orderedSeries.length > 1) {
-      const currentIdx = orderedSeries.findIndex((ep) => ep.id === activePlayerEpisode.id);
-      if (currentIdx >= 0) {
-        const candidate = orderedSeries[(currentIdx + 1) % orderedSeries.length];
-        return candidate && candidate.id !== activePlayerEpisode.id ? candidate : null;
-      }
-    }
-    const fallbackSorted = [...episodes].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
-    if (fallbackSorted.length <= 1) return null;
-    const fbIdx = fallbackSorted.findIndex((ep) => ep.id === activePlayerEpisode.id);
-    const candidate = fbIdx >= 0 ? fallbackSorted[(fbIdx + 1) % fallbackSorted.length] : fallbackSorted[0];
-    return candidate && candidate.id !== activePlayerEpisode.id ? candidate : null;
-  }, [activePlayerEpisode, seriesGroups, episodes]);
+    const seriesId = getEpisodeSeriesId(activePlayerEpisode);
+    const orderedSeries = episodes
+      .filter((ep) => getEpisodeSeriesId(ep) === seriesId)
+      .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+    const currentIdx = orderedSeries.findIndex((ep) => ep.id === activePlayerEpisode.id);
+    return currentIdx >= 0 ? orderedSeries[currentIdx + 1] || null : null;
+  }, [activePlayerEpisode, episodes]);
 
   const activeHero = heroSlides[heroIndex] || null;
 
@@ -1193,6 +1186,12 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           onGoToBoost={onGoToBoost}
           onNextEpisode={() => {
             if (!nextEpisodeForActivePlayer) return;
+            if (
+              watchPartyRole === 'host' &&
+              onSwitchWatchPartyEpisode
+            ) {
+              void onSwitchWatchPartyEpisode(nextEpisodeForActivePlayer);
+            }
             setActivePlayerEpisode(nextEpisodeForActivePlayer);
             if (selectedSeriesId) {
               setSelectedSeriesId(getEpisodeSeriesId(nextEpisodeForActivePlayer));
