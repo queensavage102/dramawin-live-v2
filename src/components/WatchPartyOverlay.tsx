@@ -139,11 +139,6 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
         if (!initialMessageSnapDoneRef.current) {
           list.forEach((m) => {
             seenMessageIdsRef.current.add(m.id);
-            const createdMs =
-              typeof m.createdAt?.toMillis === 'function' ? m.createdAt.toMillis() : 0;
-            if (createdMs && nowMs - createdMs < 8000) {
-              freshlyArrived.push({ localKey: `${m.id}_init`, message: m });
-            }
           });
           initialMessageSnapDoneRef.current = true;
         } else {

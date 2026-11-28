@@ -973,20 +973,11 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       onVideoEndedRef.current?.();
     }, [clearRecoveryTimers, clearStallPill]);
 
-    const isAnime = (episode.category || '').toLowerCase() === 'anime';
-    const scaleClass = watchParty16x9
-      ? 'scale-100'
-      : isAnime
-        ? 'scale-[1.85] -translate-y-4'
-        : 'scale-[1.85]';
+    const iframeClassName =
+      'pointer-events-none absolute inset-0 z-10 w-full h-full border-0 block bg-transparent object-contain scale-100 transition-transform duration-300 ease-out';
 
-    const iframeClassName = fitMode || watchParty16x9
-      ? 'pointer-events-none absolute inset-0 z-10 w-full h-full border-0 block bg-transparent scale-100 transition-transform duration-300 ease-out'
-      : `pointer-events-none absolute inset-0 z-10 w-full h-full border-0 block bg-transparent ${scaleClass} transition-transform duration-300 ease-out`;
-
-    const directVideoClassName = `pointer-events-none absolute inset-0 z-0 w-full h-full bg-transparent transition-transform duration-300 ease-out ${
-      fitMode || watchParty16x9 ? 'object-contain scale-100' : `object-cover ${scaleClass}`
-    }`;
+    const directVideoClassName =
+      'pointer-events-none absolute inset-0 z-0 w-full h-full bg-transparent transition-transform duration-300 ease-out object-contain scale-100';
 
     const hasPoster = Boolean(episode.coverImage && episode.coverImage !== 'none');
 
@@ -1047,12 +1038,15 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       wpParams.set('mute', muted ? '1' : '0');
       wpParams.set('ui-logo', '0');
       wpParams.set('sharing-enable', '0');
+      wpParams.set('ui-start_screen_info', '0');
+      wpParams.set('ui-start-screen-info', '0');
+      wpParams.set('controls', '0');
       if (wpMountStartSec >= 1) {
         wpParams.set('start', String(wpMountStartSec));
       }
       const wpSrc = `https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?${wpParams.toString()}`;
       return (
-        <div className="relative flex-1 w-full h-full overflow-hidden bg-black">
+        <div className="relative flex-1 w-full h-full overflow-hidden bg-black flex items-center justify-center">
           <iframe
             ref={wpIframeRef}
             key={`wp-dm-${wpDmId}-${paused ? 'paused' : 'play'}-${muted ? 'muted' : 'unmuted'}-${manualReloadNonce}-${seekRequest?.nonce || 0}`}
@@ -1078,7 +1072,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       return (
         <iframe
           key={`dm-embed-${episode.id}-${dmId}-${manualReloadNonce}`}
-          src={`https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(dmId)}&autoplay=1&mute=${initialMutedRef.current ? '1' : '0'}&ui-logo=0&sharing-enable=0`}
+          src={`https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(dmId)}&autoplay=1&mute=${initialMutedRef.current ? '1' : '0'}&ui-logo=0&sharing-enable=0&ui-start_screen_info=0&ui-start-screen-info=0`}
           title={episode.title}
           referrerPolicy="strict-origin-when-cross-origin"
           allow={YOUTUBE_IFRAME_ALLOW}
@@ -1249,14 +1243,14 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   const [partySwitcherOpen, setPartySwitcherOpen] = useState(false);
   const [partyChatDrawerOpen, setPartyChatDrawerOpen] = useState(false);
   const [partyUnreadCount, setPartyUnreadCount] = useState(0);
-  const [partyTapToUnmute, setPartyTapToUnmute] = useState<boolean>(() => Boolean(inWatchParty));
+  const [partyTapToUnmute, setPartyTapToUnmute] = useState<boolean>(false);
   const [inviteCopied, setInviteCopied] = useState(false);
   const [ccSubtitlesOn, setCcSubtitlesOn] = useState(true);
 
   useEffect(() => {
     setPartyChatDrawerOpen(false);
     setPartyUnreadCount(0);
-    setPartyTapToUnmute(Boolean(inWatchParty));
+    setPartyTapToUnmute(false);
   }, [inWatchParty, watchPartyRoom?.roomId]);
 
   const effectiveMuted = muted || (inWatchParty && partyTapToUnmute);
@@ -2026,7 +2020,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
           className={
             inWatchParty
               ? 'relative flex-1 w-full h-full min-h-0 flex flex-col overflow-hidden bg-black'
-              : 'relative w-full flex-1 min-h-0 bg-[#060608] overflow-hidden'
+              : 'relative w-full flex-1 min-h-0 bg-[#060608] flex items-center justify-center overflow-hidden'
           }
         >
           <WatchVideoStage
@@ -2112,27 +2106,23 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
           )}
 
           {!inWatchParty && (
-            <div className="pointer-events-none absolute top-[max(3.5rem,calc(env(safe-area-inset-top)+3.15rem))] left-3 right-3 sm:max-w-md z-30">
-              <div className="pointer-events-auto flex flex-col gap-1.5 px-4 py-2.5 rounded-2xl bg-slate-950/80 backdrop-blur-md border border-cyan-400/50 shadow-[0_0_24px_rgba(0,240,255,0.35)]">
-                <div className="flex items-center justify-between gap-3 text-xs font-extrabold text-[#FCE7A2]">
-                  <span className="inline-flex items-center gap-1.5 text-cyan-300">
-                    <Trophy className="w-4 h-4 text-[#FBBF24] shrink-0" />
-                    <span>Sunday Tournament Progress</span>
-                  </span>
-                  <span className="font-mono-num text-amber-200 font-bold">
-                    {playerWeeklyCoins.toLocaleString()} / {safeThreshold.toLocaleString()} ({weeklyPct.toFixed(1)}%)
-                  </span>
-                </div>
+            <div className="pointer-events-none absolute top-[max(3.25rem,calc(env(safe-area-inset-top)+2.85rem))] left-3 z-30">
+              <div className="pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/75 backdrop-blur-md border border-[#D4AF37]/50 shadow-[0_4px_16px_rgba(0,0,0,0.6)] text-xs font-bold text-[#FCE7A2]">
+                <Trophy className="w-3.5 h-3.5 text-[#FBBF24] shrink-0" />
+                <span className="hidden xs:inline text-[11px] text-zinc-300">Tournament:</span>
+                <span className="font-mono-num text-[11px] text-amber-200 font-extrabold">
+                  {playerWeeklyCoins.toLocaleString()} / {safeThreshold.toLocaleString()}
+                </span>
                 <div
                   role="progressbar"
                   aria-valuenow={Math.round(weeklyPct)}
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-label="Sunday Tournament Progress"
-                  className="h-2 w-full rounded-full bg-white/20 overflow-hidden"
+                  className="w-12 sm:w-16 h-1.5 rounded-full bg-white/20 overflow-hidden shrink-0"
                 >
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-amber-400 via-cyan-400 to-teal-300 shadow-[0_0_12px_rgba(0,240,255,0.8)] transition-[width] duration-300 ease-out"
+                    className="h-full rounded-full gold-gradient-bg shadow-[0_0_8px_rgba(251,191,36,0.6)] transition-[width] duration-300 ease-out"
                     style={{ width: `${Math.min(100, Math.max(0, weeklyPct))}%` }}
                   />
                 </div>
@@ -2336,9 +2326,9 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             </header>
           )}
 
-          {/* 3. Minimal Circular +1000 Coin Pot Ring Only (Positioned below Sunday Tournament Progress card at top-[175px] right-3) */}
+          {/* 3. Minimal Circular +1000 Coin Pot Ring Only (Positioned symmetrically at top right) */}
           {!inWatchParty && (
-            <div className="pointer-events-none absolute top-[175px] right-3 z-30 flex flex-col items-end gap-1.5">
+            <div className="pointer-events-none absolute top-[max(3.25rem,calc(env(safe-area-inset-top)+2.85rem))] right-3 z-30 flex flex-col items-end gap-1.5">
               <div
                 aria-label={`Coin Pot +${potReward}`}
                 className="relative w-12 h-12 rounded-full bg-black/75 backdrop-blur-md flex items-center justify-center shadow-[0_0_20px_rgba(251,191,36,0.45)] border border-[#D4AF37]/50"

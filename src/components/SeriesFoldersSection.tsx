@@ -40,7 +40,6 @@ import {
 import { resolveEpisodeCover } from '../utils/localState';
 import { useResolvedMediaUrl } from '../utils/mediaStore';
 import { EpisodeWatchScreen } from './EpisodeWatchScreen';
-import { InstallAppWidget } from './InstallAppWidget';
 
 interface SeriesFoldersSectionProps {
   sections: string[];
@@ -876,38 +875,39 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           </div>
         ) : null}
 
-        {/* Install DramaWin App (PWA) Widget below Hero Carousel */}
-        <InstallAppWidget storageKey="dramawin_install_home_dismissed_v1" />
-
-        {/* Live Watch Party 1.5x Coins Lobby Launcher */}
+        {/* Prominent Live Watch Party (1.5X COINS) Banner with Vibrant Animated Rainbow Neon Glow */}
         {onOpenWatchPartyLobby && (
-          <div className="rounded-2xl bg-gradient-to-r from-[#1c1507] via-[#13121a] to-[#0f1715] border border-[#D4AF37]/40 px-3.5 py-2.5 flex items-center justify-between gap-3 shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="w-9 h-9 rounded-xl gold-gradient-bg text-[#181307] flex items-center justify-center shrink-0 shadow-[0_0_14px_rgba(212,175,55,0.4)]">
-                <Users className="w-4 h-4" />
-              </span>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <p className="text-xs sm:text-sm font-extrabold text-white truncate">
-                    Watch Party Lobby
-                  </p>
-                  <span className="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/45 text-[9px] font-black text-amber-300 uppercase shrink-0">
-                    1.5x Coins
+          <div className="relative p-[2px] rounded-2xl watch-party-neon-border group transition-all duration-300">
+            <div className="rounded-[14px] bg-slate-950/85 backdrop-blur-xl px-4 py-3 sm:px-5 sm:py-3.5 flex items-center justify-between gap-3 shadow-[0_12px_36px_rgba(0,0,0,0.7)] border border-white/10">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-amber-400 via-fuchsia-500 to-cyan-400 p-[1.5px] shrink-0 shadow-[0_0_18px_rgba(0,240,255,0.4)] flex items-center justify-center">
+                  <span className="w-full h-full rounded-[10px] bg-[#0d0c14] flex items-center justify-center">
+                    <Users className="w-5 h-5 text-amber-300" />
                   </span>
+                </span>
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                    <p className="text-sm sm:text-base font-extrabold text-white tracking-tight truncate">
+                      Watch Party
+                    </p>
+                    <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-yellow-500 text-zinc-950 text-[10px] sm:text-[11px] font-black uppercase tracking-wider shadow-[0_0_12px_rgba(251,191,36,0.6)] shrink-0">
+                      1.5X Coins
+                    </span>
+                  </div>
+                  <p className="text-[11px] sm:text-xs text-zinc-300 truncate">
+                    Watch in sync with friends, live chat &amp; Gold Super-Reactions
+                  </p>
                 </div>
-                <p className="text-[11px] text-zinc-400 truncate">
-                  Watch in sync with friends, live chat &amp; Gold Super-Reactions
-                </p>
               </div>
-            </div>
 
-            <button
-              type="button"
-              onClick={() => onOpenWatchPartyLobby(null)}
-              className="min-h-[36px] px-3.5 rounded-xl gold-gradient-bg text-[#181307] text-xs font-black whitespace-nowrap shrink-0 shadow hover:brightness-105 cursor-pointer"
-            >
-              Host / Join
-            </button>
+              <button
+                type="button"
+                onClick={() => onOpenWatchPartyLobby(null)}
+                className="min-h-[40px] px-4 sm:px-5 rounded-xl gold-gradient-bg text-[#181307] text-xs sm:text-sm font-black whitespace-nowrap shrink-0 shadow-[0_0_20px_rgba(251,191,36,0.4)] hover:brightness-110 active:scale-[0.98] cursor-pointer transition-all"
+              >
+                Host / Join
+              </button>
+            </div>
           </div>
         )}
 

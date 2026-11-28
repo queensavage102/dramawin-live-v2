@@ -27,6 +27,7 @@ import {
   InlineGoldMemoryMatch,
 } from './BoostMiniGames';
 import { RealisticGoldCoin } from './RealisticGoldCoin';
+import { InstallAppWidget } from './InstallAppWidget';
 
 const VERIFICATION_DURATION_MS = 20_000;
 const SPEED_BOOST_COOLDOWN_MS = 60 * 60 * 1000; // 1 hour
@@ -627,6 +628,9 @@ export const BoostTab: React.FC<BoostTabProps> = ({
               })}
             </div>
           </div>
+
+          {/* Install DramaWin App (PWA) Card inside Boost Tab */}
+          <InstallAppWidget storageKey="dramawin_install_boost_dismissed_v1" />
 
           {/* All Compact Single-Row Boost Tasks */}
           <div className="space-y-1.5">

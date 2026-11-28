@@ -406,6 +406,36 @@
   will-change: transform, opacity;
 }
 
+@keyframes rainbowNeonShift {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes rainbowNeonPulse {
+  0%, 100% {
+    box-shadow: 0 0 16px rgba(0, 240, 255, 0.5), 0 0 32px rgba(236, 72, 153, 0.35);
+  }
+  33% {
+    box-shadow: 0 0 20px rgba(236, 72, 153, 0.6), 0 0 36px rgba(251, 191, 36, 0.45);
+  }
+  66% {
+    box-shadow: 0 0 20px rgba(16, 185, 129, 0.6), 0 0 36px rgba(0, 240, 255, 0.45);
+  }
+}
+
+.watch-party-neon-border {
+  background: linear-gradient(115deg, #00f0ff, #a855f7, #ec4899, #f59e0b, #10b981, #00f0ff);
+  background-size: 300% 300%;
+  animation: rainbowNeonShift 5s ease infinite, rainbowNeonPulse 3s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mystery-box-shimmer,
   .mystery-box-halo,

@@ -2749,8 +2749,8 @@ function DramaWinApp() {
         onOpenAdmin={navigateToAdmin}
       />
 
-      {/* Bright Animated Floating Coin Earned Toast / Daily Streak Reminder / Warning */}
-      {toast && (
+      {/* Bright Animated Floating Coin Earned Toast / Daily Streak Reminder / Warning (Hidden in Watch Party) */}
+      {toast && !(activeWatchPartyRoom && activeWatchPartyRoom.status === 'active') && (
         <div className="fixed top-4 sm:top-5 left-1/2 -translate-x-1/2 z-[2147483640] px-4 w-full max-w-md pointer-events-none">
           <div
             role="status"

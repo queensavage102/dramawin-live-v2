@@ -1233,6 +1233,8 @@ export function getDailymotionEmbedUrl(
   params.set('video', videoId);
   params.set('ui-logo', '0');
   params.set('sharing-enable', '0');
+  params.set('ui-start_screen_info', '0');
+  params.set('ui-start-screen-info', '0');
   if (typeof options?.autoplay === 'boolean') {
     params.set('autoplay', options.autoplay ? '1' : '0');
   }

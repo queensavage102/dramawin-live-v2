@@ -196,7 +196,7 @@ export const VipSplashScreen: React.FC<VipSplashScreenProps> = ({ onComplete }) 
       </div>
 
       {/* Sleek Translucent Frosted Glass Pill Wrapper */}
-      <div className="relative z-20 w-full max-w-sm rounded-3xl bg-slate-950/65 backdrop-blur-md border border-cyan-400/50 px-6 py-5 shadow-[0_0_30px_rgba(0,240,255,0.4)] flex flex-col items-center text-center space-y-3.5">
+      <div className="relative z-20 w-full max-w-sm rounded-3xl bg-slate-950/40 backdrop-blur-md border border-white/15 px-6 py-5 shadow-[0_0_30px_rgba(0,240,255,0.25)] flex flex-col items-center text-center space-y-3.5">
         <LuxuryMetallicCrown />
 
         <div className="space-y-1.5">
