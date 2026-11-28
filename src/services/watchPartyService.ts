@@ -347,7 +347,7 @@ export async function createWatchPartyRoom(params: {
   const hostId = getOrCreateDramawinUserId();
   const roomId = generateWatchPartyRoomId();
   const safeHostName = sanitizeUsername(params.hostName);
-  const epFields = buildEpisodeFields(params.episode);
+  const { seriesId, ...epFields } = buildEpisodeFields(params.episode);
   const nowMs = Date.now();
   const startTime = getEpisodeStartTime(params.episode);
   const roomPath = `watchParties/${roomId}`;
@@ -387,6 +387,7 @@ export async function createWatchPartyRoom(params: {
 
   return {
     ...roomDocData,
+    ...(seriesId ? { seriesId } : {}),
     createdAt: undefined,
     updatedAt: undefined,
   };
