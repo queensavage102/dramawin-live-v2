@@ -290,8 +290,8 @@ export const CURATED_DEFAULT_EPISODES: Omit<DramaEpisode, 'createdAt' | 'updated
     synopsis:
       'Stream "Delicious Short (Full Episodes) - Short Drama" in HD inside DramaWin and earn coin rewards while watching.',
     sponsorUrl: DEFAULT_SPONSOR_URL,
-    youtubeUrl: 'https://geo.dailymotion.com/player.html?video=xby7b5e',
-    videoUrl: 'https://geo.dailymotion.com/player.html?video=xby7b5e',
+    youtubeUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=xby7b5e',
+    videoUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=xby7b5e',
     startTime: 0,
     sortOrder: 1,
     isPublic: true,
@@ -311,8 +311,8 @@ export const CURATED_DEFAULT_EPISODES: Omit<DramaEpisode, 'createdAt' | 'updated
     synopsis:
       'Riveting short-drama tension unfolds as loyalty and secrets collide across every twist of Two Wolves.',
     sponsorUrl: DEFAULT_SPONSOR_URL,
-    youtubeUrl: 'https://geo.dailymotion.com/player.html?video=xbyle8u',
-    videoUrl: 'https://geo.dailymotion.com/player.html?video=xbyle8u',
+    youtubeUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=xbyle8u',
+    videoUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=xbyle8u',
     startTime: 0,
     sortOrder: 2,
     isPublic: true,
@@ -332,8 +332,8 @@ export const CURATED_DEFAULT_EPISODES: Omit<DramaEpisode, 'createdAt' | 'updated
     synopsis:
       'High-stakes betrayal and hidden motives drive this binge-worthy full-episode short drama series.',
     sponsorUrl: DEFAULT_SPONSOR_URL,
-    youtubeUrl: 'https://geo.dailymotion.com/player.html?video=xbwm1eq',
-    videoUrl: 'https://geo.dailymotion.com/player.html?video=xbwm1eq',
+    youtubeUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=xbwm1eq',
+    videoUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=xbwm1eq',
     startTime: 0,
     sortOrder: 3,
     isPublic: true,
@@ -353,8 +353,8 @@ export const CURATED_DEFAULT_EPISODES: Omit<DramaEpisode, 'createdAt' | 'updated
     synopsis:
       'Power struggles and dangerous ambition come to a head in this sleek full-episode short drama.',
     sponsorUrl: DEFAULT_SPONSOR_URL,
-    youtubeUrl: 'https://geo.dailymotion.com/player.html?video=xc054pm',
-    videoUrl: 'https://geo.dailymotion.com/player.html?video=xc054pm',
+    youtubeUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=xc054pm',
+    videoUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=xc054pm',
     startTime: 0,
     sortOrder: 4,
     isPublic: true,
@@ -374,8 +374,8 @@ export const CURATED_DEFAULT_EPISODES: Omit<DramaEpisode, 'createdAt' | 'updated
     synopsis:
       'A chilling late-night suspense short film where every sound in the dark hides something sinister.',
     sponsorUrl: DEFAULT_SPONSOR_URL,
-    youtubeUrl: 'https://geo.dailymotion.com/player.html?video=x8gtcq3',
-    videoUrl: 'https://geo.dailymotion.com/player.html?video=x8gtcq3',
+    youtubeUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=x8gtcq3',
+    videoUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=x8gtcq3',
     startTime: 0,
     sortOrder: 5,
     isPublic: true,
@@ -395,8 +395,8 @@ export const CURATED_DEFAULT_EPISODES: Omit<DramaEpisode, 'createdAt' | 'updated
     synopsis:
       'An unexpected spark between strangers turns into an unforgettable romantic twist.',
     sponsorUrl: DEFAULT_SPONSOR_URL,
-    youtubeUrl: 'https://geo.dailymotion.com/player.html?video=x2w5rxh',
-    videoUrl: 'https://geo.dailymotion.com/player.html?video=x2w5rxh',
+    youtubeUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=x2w5rxh',
+    videoUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=x2w5rxh',
     startTime: 0,
     sortOrder: 6,
     isPublic: true,
@@ -416,21 +416,22 @@ export const CURATED_DEFAULT_EPISODES: Omit<DramaEpisode, 'createdAt' | 'updated
     synopsis:
       'Step into an action-packed academy anime premiere filled with rivalries, secrets, and magic.',
     sponsorUrl: DEFAULT_SPONSOR_URL,
-    youtubeUrl: 'https://geo.dailymotion.com/player.html?video=xbji0my',
-    videoUrl: 'https://geo.dailymotion.com/player.html?video=xbji0my',
+    youtubeUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=xbji0my',
+    videoUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=xbji0my',
     startTime: 0,
     sortOrder: 7,
     isPublic: true,
   },
 ];
 
-const LOCAL_STORAGE_MIGRATION_KEY = 'dramawin_catalog_v13_dailymotion_live';
+const LOCAL_STORAGE_MIGRATION_KEY = 'dramawin_catalog_v14_dailymotion_x8lr5';
 
 function isPlaceholderCatalogUrl(value?: string): boolean {
   const clean = (value || '').trim();
   if (!clean || clean === 'none' || clean === 'about:blank') return true;
   if (clean.startsWith('/src/assets/')) return true;
   if (isYouTubeDomainOnly(clean) || isPlaceholderStockOrNonImageUrl(clean)) return true;
+  if (/geo\.dailymotion\.com\/player\.html/i.test(clean)) return true;
   return /placeholder|example\.com|sample/i.test(clean);
 }
 
@@ -1100,7 +1101,7 @@ export function getYouTubeWatchUrl(rawUrl: string): string | null {
   return extractYouTubeMedia(rawUrl).watchUrl;
 }
 
-export const WATCH_PARTY_FALLBACK_DAILYMOTION_ID = 'x84sh87';
+export const WATCH_PARTY_FALLBACK_DAILYMOTION_ID = 'xby7b5e';
 
 export function isValidDailymotionId(id: string | null | undefined): boolean {
   if (!id) return false;
@@ -1186,13 +1187,26 @@ export function extractDailymotionVideoId(rawUrl: string): string | null {
   return getCleanDailymotionId(rawUrl);
 }
 
+export const DAILYMOTION_PLAYER_ID = 'x8lr5';
+
 export function getDailymotionEmbedUrl(
   rawUrl: string,
-  _options?: { autoplay?: boolean; muted?: boolean; startSeconds?: number; ccSubtitles?: boolean }
+  options?: { autoplay?: boolean; muted?: boolean; startSeconds?: number; ccSubtitles?: boolean }
 ): string | null {
   const videoId = getCleanDailymotionId(rawUrl);
   if (!videoId) return null;
-  return `https://geo.dailymotion.com/player.html?video=${encodeURIComponent(videoId)}`;
+  const params = new URLSearchParams();
+  params.set('video', videoId);
+  if (typeof options?.autoplay === 'boolean') {
+    params.set('autoplay', options.autoplay ? '1' : '0');
+  }
+  if (typeof options?.muted === 'boolean') {
+    params.set('mute', options.muted ? '1' : '0');
+  }
+  if (typeof options?.startSeconds === 'number' && Number.isFinite(options.startSeconds) && options.startSeconds > 1) {
+    params.set('start', String(Math.floor(options.startSeconds)));
+  }
+  return `https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?${params.toString()}`;
 }
 
 export function extractVimeoVideoId(rawUrl: string): { id: string; hash?: string } | null {

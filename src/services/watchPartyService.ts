@@ -15,9 +15,12 @@ import {
   Unsubscribe,
 } from 'firebase/firestore';
 import {
+  DAILYMOTION_PLAYER_ID,
   WATCH_PARTY_FALLBACK_DAILYMOTION_ID,
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
+  extractYouTubeId,
+  extractYouTubeMedia,
   getCleanDailymotionId,
   isValidDailymotionId,
   sanitizeMediaUrl,
@@ -225,17 +228,23 @@ function sanitizeUsername(raw: string): string {
 
 export function buildCleanDailymotionPlayerUrl(rawIdOrUrl?: string | null): string {
   const cleanId = getCleanDailymotionId(rawIdOrUrl) || WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
-  return `https://geo.dailymotion.com/player.html?video=${encodeURIComponent(cleanId)}`;
+  return `https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(cleanId)}`;
 }
 
 function buildEpisodeFields(episode: DramaEpisode) {
   const rawVideoUrl = sanitizeMediaUrl((episode.videoUrl || episode.youtubeUrl || '').trim());
-  const extracted = getCleanDailymotionId(rawVideoUrl);
+  const extractedDm = getCleanDailymotionId(rawVideoUrl);
+  const ytMedia = !extractedDm ? extractYouTubeMedia(rawVideoUrl) : null;
+  const isYouTubeEpisode = Boolean(ytMedia?.embedUrl && ytMedia.videoId);
+
   const dmId =
-    extracted && isValidDailymotionId(extracted)
-      ? extracted.slice(0, 32)
+    extractedDm && isValidDailymotionId(extractedDm)
+      ? extractedDm.slice(0, 32)
       : WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
-  const safeVideoUrl = buildCleanDailymotionPlayerUrl(dmId).slice(0, 500);
+  const dailymotionId = isYouTubeEpisode ? '' : dmId;
+  const safeVideoUrl = isYouTubeEpisode && ytMedia?.embedUrl
+    ? ytMedia.embedUrl.slice(0, 500)
+    : buildCleanDailymotionPlayerUrl(dmId).slice(0, 500);
   const coverImage = sanitizePosterUrl(
     episode.coverImage || episode.posterUrl || episode.thumbnailUrl || ''
   ).slice(0, 2000);
@@ -250,7 +259,7 @@ function buildEpisodeFields(episode: DramaEpisode) {
     episodeLabel: (episode.episodeLabel || 'EP 01').trim().slice(0, 32),
     category: (episode.category || 'Drama').trim().slice(0, 32),
     dmId,
-    dailymotionId: dmId,
+    dailymotionId,
     videoUrl: safeVideoUrl,
     ...(coverImage ? { coverImage } : {}),
     ...(archiveIdentifier ? { archiveIdentifier } : {}),
@@ -258,10 +267,13 @@ function buildEpisodeFields(episode: DramaEpisode) {
 }
 
 export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
+  const hasExplicitYouTube = !room.dailymotionId && Boolean(extractYouTubeId(room.videoUrl || ''));
   const dmId =
-    getCleanDailymotionId(room.dmId || room.dailymotionId || room.videoUrl) ||
+    getCleanDailymotionId(room.dailymotionId || room.dmId || room.videoUrl) ||
     WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
-  const playerUrl = buildCleanDailymotionPlayerUrl(dmId);
+  const playerUrl = hasExplicitYouTube
+    ? room.videoUrl
+    : buildCleanDailymotionPlayerUrl(dmId);
   const rawRoomTitle = room.title || room.episodeTitle || '';
   const safeTitle = isEnglishCatalogTitle(rawRoomTitle)
     ? rawRoomTitle

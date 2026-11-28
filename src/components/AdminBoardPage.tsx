@@ -28,6 +28,7 @@ import {
   ADMIN_NOTIFICATION_EMAIL,
   ADMIN_PASSCODE,
   BRAND_NAME,
+  DAILYMOTION_PLAYER_ID,
   DEFAULT_LIVE_TICKER_NAMES,
   DEFAULT_POOL_PRIZE_ZAR,
   DEFAULT_REAL_AD_SCRIPT,
@@ -208,10 +209,10 @@ const AdminVideoPreview: React.FC<{ videoUrl: string; title: string }> = ({
     return (
       <iframe
         key={`dm-admin-preview-${source.dailymotionId}`}
-        src={`https://geo.dailymotion.com/player.html?video=${encodeURIComponent(source.dailymotionId)}`}
+        src={`https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(source.dailymotionId)}`}
         title={title || 'Video Preview'}
-        referrerPolicy="no-referrer"
-        allow="autoplay; fullscreen; picture-in-picture"
+        referrerPolicy="strict-origin-when-cross-origin"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
         allowFullScreen
         className="w-full h-full border-0 block bg-[#060608] transform-gpu"
       />

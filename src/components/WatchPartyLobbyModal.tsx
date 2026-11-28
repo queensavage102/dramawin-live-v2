@@ -20,7 +20,7 @@ import {
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
   buildWatchPartyInviteLink,
-  getCleanDailymotionId,
+  resolveVideoSource,
 } from '../constants';
 import {
   ensureWatchPartyAuth,
@@ -163,19 +163,16 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     const tryAdd = (ep: DramaEpisode | null | undefined) => {
       if (!ep?.id || map.has(ep.id)) return;
       if (!isEnglishCatalogTitle(ep.title)) return;
-      const cleanId = getCleanDailymotionId(ep.videoUrl || ep.youtubeUrl);
-      if (!cleanId) return;
+      const source = resolveVideoSource((ep.videoUrl || ep.youtubeUrl || '').trim());
+      if (source.kind === 'empty') return;
       map.set(ep.id, ep);
     };
 
     tryAdd(initialEpisode);
     searchResultEpisodes.forEach(tryAdd);
+    getModernCatalogByGenre('All').map(buildModernPlayerEpisode).forEach(tryAdd);
     dailymotionEpisodes.forEach(tryAdd);
     episodes.forEach(tryAdd);
-    getModernCatalogByGenre('All')
-      .filter((item) => Boolean(item.dailymotionId))
-      .map(buildModernPlayerEpisode)
-      .forEach(tryAdd);
 
     return Array.from(map.values());
   }, [initialEpisode, searchResultEpisodes, dailymotionEpisodes, episodes]);

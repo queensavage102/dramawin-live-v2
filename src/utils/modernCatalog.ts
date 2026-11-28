@@ -18,6 +18,7 @@ import silentDynastyCover from '../assets/images/drama_silent_dynasty_1794573508
 import velvetCrownCover from '../assets/images/drama_velvet_crown_1794573505264.jpg';
 import {
   COIN_POT_BASE_REWARD,
+  DAILYMOTION_PLAYER_ID,
   DEFAULT_SPONSOR_URL,
   getCleanDailymotionId,
   isValidDailymotionId,
@@ -275,6 +276,7 @@ interface DailymotionVideoRaw {
   id?: string;
   title?: string;
   thumbnail_720_url?: string;
+  duration?: number;
   language?: string;
   allow_embed?: boolean;
 }
@@ -282,6 +284,59 @@ interface DailymotionVideoRaw {
 interface DailymotionSearchResponse {
   list?: DailymotionVideoRaw[];
 }
+
+const VERIFIED_DAILYMOTION_FALLBACKS: ModernShowItem[] = [
+  {
+    id: 'dm-xby7b5e',
+    title: 'Delicious Short (Full Episodes) - Short Drama',
+    genre: 'Drama',
+    episodesLabel: 'Drama HD',
+    tagline: 'Full HD Drama · Watch & Earn',
+    description: 'Stream "Delicious Short (Full Episodes) - Short Drama" in HD inside DramaWin and earn coin rewards while watching.',
+    coverUrl: 'https://s1.dmcdn.net/v/h4Q8o1h2i8g5gc0xU/x720',
+    dailymotionId: 'xby7b5e',
+  },
+  {
+    id: 'dm-xbyle8u',
+    title: 'Two Wolves - Short Drama (Full Episodes)',
+    genre: 'Drama',
+    episodesLabel: 'Drama HD',
+    tagline: 'Full HD Drama · Watch & Earn',
+    description: 'Stream "Two Wolves - Short Drama (Full Episodes)" in HD inside DramaWin and earn coin rewards while watching.',
+    coverUrl: 'https://s2.dmcdn.net/v/h6wbU1h1sfs0puk44/x720',
+    dailymotionId: 'xbyle8u',
+  },
+  {
+    id: 'dm-x8gtcq3',
+    title: 'Horror Short Film — Midnight Shadow',
+    genre: 'Horror',
+    episodesLabel: 'Horror HD',
+    tagline: 'Full HD Horror · Watch & Earn',
+    description: 'Stream "Horror Short Film — Midnight Shadow" in HD inside DramaWin and earn coin rewards while watching.',
+    coverUrl: 'https://s2.dmcdn.net/v/UX1Mh1gqkrj1QSVl1/x720',
+    dailymotionId: 'x8gtcq3',
+  },
+  {
+    id: 'dm-x2w5rxh',
+    title: 'Love Interrupted - Romance Short Film',
+    genre: 'Romance',
+    episodesLabel: 'Romance HD',
+    tagline: 'Full HD Romance · Watch & Earn',
+    description: 'Stream "Love Interrupted - Romance Short Film" in HD inside DramaWin and earn coin rewards while watching.',
+    coverUrl: 'https://s2.dmcdn.net/v/AROIb1g3XrxJRxfDc/x720',
+    dailymotionId: 'x2w5rxh',
+  },
+  {
+    id: 'dm-xbji0my',
+    title: 'Academy Story EP 01 - Anime Episode',
+    genre: 'Anime',
+    episodesLabel: 'HD Anime',
+    tagline: 'Full HD Anime · Watch & Earn',
+    description: 'Stream "Academy Story EP 01 - Anime Episode" in HD inside DramaWin and earn coin rewards while watching.',
+    coverUrl: 'https://s2.dmcdn.net/v/fcDAw1gvB9n5A8hqy/x720',
+    dailymotionId: 'xbji0my',
+  },
+];
 
 const dailymotionGenreCache = new Map<ModernGenre, ModernShowItem[]>();
 
@@ -314,6 +369,7 @@ function mapDailymotionRawToShow(
   genre: Exclude<ModernGenre, 'All'>
 ): ModernShowItem | null {
   if (raw.allow_embed === false) return null;
+  if (typeof raw.duration === 'number' && raw.duration <= 0) return null;
   const cleanId = getCleanDailymotionId(raw.id);
   const title = typeof raw.title === 'string' ? raw.title.trim() : '';
   const thumb =
@@ -353,7 +409,8 @@ async function queryDailymotionGenre(
 ): Promise<ModernShowItem[]> {
   const searchQuery = getDailymotionGenreSearchQuery(genre);
   const fetchLimit = Math.min(50, Math.max(12, limit * 3));
-  const url = `https://api.dailymotion.com/videos?search=${searchQuery}&fields=id,title,thumbnail_720_url,language,allow_embed&allow_embed=1&limit=${fetchLimit}&family_filter=1&flags=no_live&languages=en`;
+  // Note: Dailymotion GET /videos uses flags=exportable for allow_embed filtering (?allow_embed=1 returns HTTP 400)
+  const url = `https://api.dailymotion.com/videos?search=${searchQuery}&private=0&is_created_for_kids=0&flags=no_live,exportable&fields=id,title,thumbnail_720_url,duration,allow_embed&limit=${fetchLimit}&family_filter=1&languages=en`;
 
   const response = await fetch(url, { signal });
   if (!response.ok) {
@@ -373,6 +430,10 @@ async function queryDailymotionGenre(
     if (items.length >= limit) break;
   }
 
+  if (items.length === 0) {
+    return VERIFIED_DAILYMOTION_FALLBACKS.filter((item) => item.genre === genre);
+  }
+
   return items;
 }
 
@@ -382,7 +443,7 @@ export async function searchDailymotionShows(
 ): Promise<ModernShowItem[]> {
   const clean = searchText.trim();
   if (clean.length < 2) return [];
-  const url = `https://api.dailymotion.com/videos?search=${encodeURIComponent(clean)}&fields=id,title,thumbnail_720_url,language,allow_embed&allow_embed=1&limit=18&family_filter=1&flags=no_live&languages=en`;
+  const url = `https://api.dailymotion.com/videos?search=${encodeURIComponent(clean)}&private=0&is_created_for_kids=0&flags=no_live,exportable&fields=id,title,thumbnail_720_url,duration,allow_embed&limit=18&family_filter=1&languages=en`;
   const response = await fetch(url, { signal });
   if (!response.ok) return [];
   const payload = (await response.json()) as DailymotionSearchResponse;
@@ -454,7 +515,16 @@ export async function fetchDailymotionShowsByGenre(
     }
     items = interleaved.slice(0, 25);
   } else {
-    items = await queryDailymotionGenre(genre, 25, signal);
+    items = await queryDailymotionGenre(genre, 25, signal).catch(() =>
+      VERIFIED_DAILYMOTION_FALLBACKS.filter((item) => item.genre === genre)
+    );
+  }
+
+  if (items.length === 0) {
+    items =
+      genre === 'All'
+        ? VERIFIED_DAILYMOTION_FALLBACKS
+        : VERIFIED_DAILYMOTION_FALLBACKS.filter((item) => item.genre === genre);
   }
 
   if (items.length > 0) {
@@ -490,7 +560,7 @@ export function getModernCatalogByGenre(
 export function buildModernPlayerEpisode(item: ModernShowItem): DramaEpisode {
   const cleanDmId = item.dailymotionId ? getCleanDailymotionId(item.dailymotionId) : null;
   const embedUrl = cleanDmId
-    ? `https://geo.dailymotion.com/player.html?video=${encodeURIComponent(cleanDmId)}`
+    ? `https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(cleanDmId)}`
     : `https://www.youtube-nocookie.com/embed/${item.youtubeId || ''}?enablejsapi=1&controls=0&modestbranding=1&rel=0&iv_load_policy=3&playsinline=1`;
 
   return {

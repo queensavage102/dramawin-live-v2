@@ -23,6 +23,7 @@ import {
 import {
   COIN_POT_BASE_REWARD,
   COIN_POT_CYCLE_SECONDS,
+  DAILYMOTION_PLAYER_ID,
   DEFAULT_SPONSOR_URL,
   getCleanDailymotionId,
   resolveVideoSource,
@@ -1318,10 +1319,10 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
               return (
                 <iframe
                   key={`fy-dm-embed-${currentEpisode.id}-${cleanDmId}-${retryCount}`}
-                  src={`https://geo.dailymotion.com/player.html?video=${encodeURIComponent(cleanDmId)}`}
+                  src={`https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(cleanDmId)}&autoplay=1&mute=${muted ? '1' : '0'}`}
                   title={currentEpisode.title}
-                  referrerPolicy="no-referrer"
-                  allow="autoplay; fullscreen; picture-in-picture"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  allow={FORYOU_YOUTUBE_ALLOW}
                   allowFullScreen
                   className={isFitMode ? FORYOU_IFRAME_FIT_CLASS : FORYOU_IFRAME_FILL_CLASS}
                   style={{ width: '100%', height: '100%', border: 0 }}

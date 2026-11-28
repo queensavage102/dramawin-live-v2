@@ -15,7 +15,7 @@ import {
   WATCH_PARTY_SUPER_COST,
   WATCH_PARTY_VIP_REACTIONS,
   WATCH_PARTY_VOLUNTARY_AD_COINS,
-  getCleanDailymotionId,
+  resolveVideoSource,
 } from '../constants';
 import {
   sendWatchPartyMessage,
@@ -272,11 +272,14 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
     const tryAdd = (ep: DramaEpisode) => {
       if (!ep?.id || map.has(ep.id)) return;
       if (!isEnglishCatalogTitle(ep.title)) return;
-      if (!getCleanDailymotionId(ep.videoUrl || ep.youtubeUrl)) return;
+      if (resolveVideoSource((ep.videoUrl || ep.youtubeUrl || '').trim()).kind === 'empty') return;
       map.set(ep.id, ep);
     };
 
     switcherSearchResults.forEach(tryAdd);
+    getModernCatalogByGenre(switcherGenre, dmShows)
+      .map(buildModernPlayerEpisode)
+      .forEach(tryAdd);
     dmShows.map(buildModernPlayerEpisode).forEach(tryAdd);
     if (switcherGenre === 'All') {
       episodes.forEach(tryAdd);
@@ -285,9 +288,6 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
         .filter((ep) => (ep.category || '').toLowerCase() === switcherGenre.toLowerCase())
         .forEach(tryAdd);
     }
-    getModernCatalogByGenre(switcherGenre, dmShows)
-      .map(buildModernPlayerEpisode)
-      .forEach(tryAdd);
 
     const all = Array.from(map.values());
     const cleanQ = switcherSearch.trim().toLowerCase();

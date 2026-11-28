@@ -25,6 +25,7 @@ import {
 import {
   COIN_POT_BASE_REWARD,
   COIN_POT_CYCLE_SECONDS,
+  DAILYMOTION_PLAYER_ID,
   DEFAULT_SPONSOR_URL,
   WATCH_PARTY_COINS_MULTIPLIER,
   WATCH_PARTY_FALLBACK_DAILYMOTION_ID,
@@ -208,6 +209,13 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       [rawVideoUrl, customStart, ccSubtitles]
     );
 
+    const isWatchPartyYouTube = Boolean(
+      inWatchParty &&
+        videoSource.kind === 'youtube' &&
+        videoSource.url &&
+        !getCleanDailymotionId(watchPartyDailymotionId)
+    );
+
     const resolvedWatchPartyDailymotionId = useMemo(() => {
       const candidate =
         getCleanDailymotionId(watchPartyDailymotionId) ||
@@ -226,6 +234,22 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       // Capture start offset only when video/play/mute/manual-reload state changes (not every 3s heartbeat)
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [resolvedWatchPartyDailymotionId, paused, muted, manualReloadNonce, seekRequest?.nonce]);
+
+    const wpYtMountSrc = useMemo(() => {
+      if (!isWatchPartyYouTube) return videoSource.url;
+      try {
+        const parsed = new URL(videoSource.url);
+        const initialStart = Math.max(0, Math.floor(latestWatchPartyTimeRef.current));
+        if (initialStart > 1) {
+          parsed.searchParams.set('start', String(initialStart));
+        }
+        return parsed.toString();
+      } catch {
+        return videoSource.url;
+      }
+      // Only re-evaluate YouTube Watch Party URL on episode/source change or manual reload
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isWatchPartyYouTube, episode.id, videoSource.url, manualReloadNonce]);
 
     const resolvedDirectUrl = useResolvedMediaUrl(
       videoSource.kind === 'direct' ? videoSource.url : ''
@@ -1015,6 +1039,25 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       </div>
     );
 
+    if (inWatchParty && isWatchPartyYouTube) {
+      return (
+        <div className="relative flex-1 w-full h-full overflow-hidden bg-black">
+          <IsolatedYouTubeIframe
+            iframeRef={iframeRef}
+            iframeKey={`wp-yt-${episode.id}-${wpYtMountSrc}-r${retryCount}-${manualReloadNonce}`}
+            src={wpYtMountSrc}
+            title={episode.title}
+            onLoad={handleIframeLoad}
+            referrerPolicy="strict-origin-when-cross-origin"
+            allow={YOUTUBE_IFRAME_ALLOW}
+            allowFullScreen
+            className={iframeClassName}
+          />
+          {recoveryOverlay}
+        </div>
+      );
+    }
+
     if (inWatchParty) {
       const wpDmId = resolvedWatchPartyDailymotionId;
       const wpParams = new URLSearchParams();
@@ -1024,15 +1067,15 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       if (wpMountStartSec > 1) {
         wpParams.set('start', String(wpMountStartSec));
       }
-      const wpSrc = `https://geo.dailymotion.com/player.html?${wpParams.toString()}`;
+      const wpSrc = `https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?${wpParams.toString()}`;
       return (
         <div className="relative flex-1 w-full h-full overflow-hidden bg-black">
           <iframe
             key={`wp-dm-${wpDmId}-${paused ? 'paused' : 'play'}-${muted ? 'muted' : 'unmuted'}-${manualReloadNonce}-${seekRequest?.nonce || 0}`}
             src={wpSrc}
             title={episode.title}
-            referrerPolicy="no-referrer"
-            allow="autoplay; fullscreen; picture-in-picture"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allow={YOUTUBE_IFRAME_ALLOW}
             allowFullScreen
             className={iframeClassName}
             style={{ width: '100%', height: '100%', display: 'block', border: 0, zIndex: 10 }}
@@ -1045,23 +1088,20 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     }
 
     if (videoSource.kind === 'dailymotion' && videoSource.dailymotionId) {
-  const dmId = videoSource.dailymotionId!;
-  return (
-    <iframe
-      key={`dm-embed-${episode.id}-${dmId}`}
-      src={`https://geo.dailymotion.com/player.html?video=${dmId}`}
-      
-      
-      
-      title={episode.title}
-      referrerPolicy="no-referrer"
-      
-      
-      className={iframeClassName}
-      style={{ width: '100%', height: '100%', border: 0 }}
-    />
-  );
-  }  
+      const dmId = videoSource.dailymotionId;
+      return (
+        <iframe
+          key={`dm-embed-${episode.id}-${dmId}-${manualReloadNonce}`}
+          src={`https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(dmId)}&autoplay=1&mute=${initialMutedRef.current ? '1' : '0'}`}
+          title={episode.title}
+          referrerPolicy="strict-origin-when-cross-origin"
+          allow={YOUTUBE_IFRAME_ALLOW}
+          allowFullScreen
+          className={iframeClassName}
+          style={{ width: '100%', height: '100%', border: 0 }}
+        />
+      );
+    }
     
     
 
@@ -1964,7 +2004,13 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             ccSubtitles={ccSubtitlesOn}
             watchParty16x9={inWatchParty && !isFitMode}
             inWatchParty={inWatchParty}
-            watchPartyDailymotionId={watchPartyRoom?.dmId || watchPartyRoom?.dailymotionId}
+            watchPartyDailymotionId={
+              watchPartyRoom?.dailymotionId === '' ||
+              (!watchPartyRoom?.dailymotionId &&
+                Boolean(episode.videoUrl && /youtube|youtu\.be/i.test(episode.videoUrl)))
+                ? ''
+                : watchPartyRoom?.dailymotionId || watchPartyRoom?.dmId
+            }
             watchPartyCurrentTime={currentTimeSec}
             onTimeUpdate={handleStageTimeUpdate}
             onPreviewLimitReached={() => {
