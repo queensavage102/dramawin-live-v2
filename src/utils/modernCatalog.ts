@@ -16,7 +16,7 @@ import goldenAlibiCover from '../assets/images/drama_golden_alibi_1794573506492.
 import obsidianHeirCover from '../assets/images/drama_obsidian_heir_1794573505731.jpg';
 import silentDynastyCover from '../assets/images/drama_silent_dynasty_1794573508735.jpg';
 import velvetCrownCover from '../assets/images/drama_velvet_crown_1794573505264.jpg';
-import { COIN_POT_BASE_REWARD, DEFAULT_SPONSOR_URL } from '../constants';
+import { COIN_POT_BASE_REWARD, DEFAULT_SPONSOR_URL, isValidDailymotionId } from '../constants';
 import { DramaEpisode } from '../types';
 
 export const MODERN_GENRES = [
@@ -271,6 +271,7 @@ interface DailymotionVideoRaw {
   title?: string;
   thumbnail_720_url?: string;
   language?: string;
+  allow_embed?: boolean;
 }
 
 interface DailymotionSearchResponse {
@@ -307,11 +308,12 @@ function mapDailymotionRawToShow(
   raw: DailymotionVideoRaw,
   genre: Exclude<ModernGenre, 'All'>
 ): ModernShowItem | null {
+  if (raw.allow_embed === false) return null;
   const id = typeof raw.id === 'string' ? raw.id.trim() : '';
   const title = typeof raw.title === 'string' ? raw.title.trim() : '';
   const thumb =
     typeof raw.thumbnail_720_url === 'string' ? raw.thumbnail_720_url.trim() : '';
-  if (!id || !title || !thumb) return null;
+  if (!id || !isValidDailymotionId(id) || !title || !thumb) return null;
   if (!isValidEnglishCatalogUpload(raw, title)) return null;
 
   return {
@@ -326,17 +328,27 @@ function mapDailymotionRawToShow(
   };
 }
 
+function getDailymotionGenreSearchQuery(genre: Exclude<ModernGenre, 'All'>): string {
+  switch (genre) {
+    case 'Drama':
+      return 'short+drama+full+episode';
+    case 'Horror':
+      return 'horror+short+film';
+    case 'Romance':
+      return 'romance+short+film';
+    case 'Anime':
+      return 'anime+full+episode';
+  }
+}
+
 async function queryDailymotionGenre(
   genre: Exclude<ModernGenre, 'All'>,
   limit: number,
   signal?: AbortSignal
 ): Promise<ModernShowItem[]> {
-  const searchQuery =
-    genre === 'Anime'
-      ? 'english+dub+anime+full+episode'
-      : encodeURIComponent(`${genre} short film english`);
-  const fetchLimit = Math.min(50, limit * 3);
-  const url = `https://api.dailymotion.com/videos?search=${searchQuery}&fields=id,title,thumbnail_720_url,language&limit=${fetchLimit}&family_filter=1&flags=no_live&languages=en`;
+  const searchQuery = getDailymotionGenreSearchQuery(genre);
+  const fetchLimit = Math.min(50, Math.max(12, limit * 3));
+  const url = `https://api.dailymotion.com/videos?search=${searchQuery}&fields=id,title,thumbnail_720_url,language,allow_embed&allow_embed=1&limit=${fetchLimit}&family_filter=1&flags=no_live&languages=en`;
 
   const response = await fetch(url, { signal });
   if (!response.ok) {
@@ -365,7 +377,7 @@ export async function searchDailymotionShows(
 ): Promise<ModernShowItem[]> {
   const clean = searchText.trim();
   if (clean.length < 2) return [];
-  const url = `https://api.dailymotion.com/videos?search=${encodeURIComponent(clean)}+english&fields=id,title,thumbnail_720_url,language&limit=15&family_filter=1&flags=no_live&languages=en`;
+  const url = `https://api.dailymotion.com/videos?search=${encodeURIComponent(clean)}&fields=id,title,thumbnail_720_url,language,allow_embed&allow_embed=1&limit=18&family_filter=1&flags=no_live&languages=en`;
   const response = await fetch(url, { signal });
   if (!response.ok) return [];
   const payload = (await response.json()) as DailymotionSearchResponse;
@@ -472,7 +484,7 @@ export function getModernCatalogByGenre(
 
 export function buildModernPlayerEpisode(item: ModernShowItem): DramaEpisode {
   const embedUrl = item.dailymotionId
-    ? `https://www.dailymotion.com/embed/video/${item.dailymotionId}?autoplay=1&mute=0&ui-logo=0&queue-enable=false&subtitles-default=en&playsinline=1&api=postMessage&ui-start-screen-info=false`
+    ? `https://geo.dailymotion.com/player.html?video=${encodeURIComponent(item.dailymotionId)}`
     : `https://www.youtube-nocookie.com/embed/${item.youtubeId || ''}?enablejsapi=1&controls=0&modestbranding=1&rel=0&iv_load_policy=3&playsinline=1`;
 
   return {

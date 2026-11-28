@@ -203,6 +203,7 @@ export const DailymotionSdkPlayer: React.FC<DailymotionSdkPlayerProps> = React.m
     );
     const adIsPlayingRef = useRef(false);
     const loadedRef = useRef(false);
+    const apiEventsReceivedRef = useRef(false);
     const lastRemoteTimeEventAtRef = useRef(0);
 
     const onTimeUpdateRef = useRef(onTimeUpdate);
@@ -214,6 +215,8 @@ export const DailymotionSdkPlayer: React.FC<DailymotionSdkPlayerProps> = React.m
     const onStateProviderReadyRef = useRef(onStateProviderReady);
 
     const [localRetryNonce, setLocalRetryNonce] = useState(0);
+    const [unmuteReloadNonce, setUnmuteReloadNonce] = useState(0);
+    const [mountUnmutedOverride, setMountUnmutedOverride] = useState(() => !muted);
     const [mountStartSeconds, setMountStartSeconds] = useState(() =>
       Math.max(0, Math.floor(startSeconds || 0))
     );
@@ -270,7 +273,9 @@ export const DailymotionSdkPlayer: React.FC<DailymotionSdkPlayerProps> = React.m
       savedTimeRef.current = Math.max(0, startSeconds || 0);
       pendingSeekRef.current = startSeconds && startSeconds > 0.5 ? startSeconds : null;
       setMountStartSeconds(nextStart);
+      setMountUnmutedOverride(!mutedRef.current);
       loadedRef.current = false;
+      apiEventsReceivedRef.current = false;
       adIsPlayingRef.current = false;
       lastRemoteTimeEventAtRef.current = 0;
       setUnavailableReason(cleanVideoId ? null : 'Missing or invalid Dailymotion video ID.');
@@ -292,13 +297,20 @@ export const DailymotionSdkPlayer: React.FC<DailymotionSdkPlayerProps> = React.m
       };
     }, [cleanVideoId]);
 
-    // Build direct Dailymotion embed iframe URL
+    // Build geo.dailymotion.com embed iframe URL (matching verified working format)
     const embedSrc = useMemo(() => {
       if (!cleanVideoId) return '';
-      if (minimalEmbed) {
-        return `https://www.dailymotion.com/embed/video/${encodeURIComponent(cleanVideoId)}?autoplay=1&mute=1`;
-      }
       const params = new URLSearchParams();
+      if (minimalEmbed) {
+        params.set('video', cleanVideoId);
+        params.set('autoplay', '1');
+        params.set('mute', mountUnmutedOverride && !muted ? '0' : '1');
+        if (mountStartSeconds > 0) {
+          params.set('start', String(mountStartSeconds));
+        }
+        return `https://geo.dailymotion.com/player.html?${params.toString()}`;
+      }
+      params.set('video', cleanVideoId);
       params.set('autoplay', autoplay && !pausedRef.current ? '1' : '0');
       params.set('mute', mutedRef.current ? '1' : '0');
       params.set('playsinline', '1');
@@ -314,8 +326,8 @@ export const DailymotionSdkPlayer: React.FC<DailymotionSdkPlayerProps> = React.m
       if (mountStartSeconds > 0) {
         params.set('start', String(mountStartSeconds));
       }
-      return `https://www.dailymotion.com/embed/video/${encodeURIComponent(cleanVideoId)}?${params.toString()}`;
-    }, [cleanVideoId, minimalEmbed, autoplay, ccSubtitles, mountStartSeconds]);
+      return `https://geo.dailymotion.com/player.html?${params.toString()}`;
+    }, [cleanVideoId, minimalEmbed, mountUnmutedOverride, muted, autoplay, ccSubtitles, mountStartSeconds]);
 
     const reportProgress = useCallback((nextTime: number, nextDuration?: number) => {
       if (typeof nextDuration === 'number' && Number.isFinite(nextDuration) && nextDuration > 0) {
@@ -355,6 +367,7 @@ export const DailymotionSdkPlayer: React.FC<DailymotionSdkPlayerProps> = React.m
         if (!parsed) return;
 
         const evt = parsed.eventName;
+        apiEventsReceivedRef.current = true;
 
         if (evt === 'apiready' || evt === 'player_apiready') {
           loadedRef.current = true;
@@ -545,7 +558,7 @@ export const DailymotionSdkPlayer: React.FC<DailymotionSdkPlayerProps> = React.m
       }
     }, [paused]);
 
-    // Sync muted state to iframe
+    // Sync muted state to iframe (with automatic unmuted reload fallback if SDK postMessage isn't active)
     useEffect(() => {
       if (!loadedRef.current) return;
       postDailymotionCommand(iframeRef.current, 'muted', [muted]);
@@ -555,8 +568,13 @@ export const DailymotionSdkPlayer: React.FC<DailymotionSdkPlayerProps> = React.m
         if (!pausedRef.current) {
           postDailymotionCommand(iframeRef.current, 'play');
         }
+        if (minimalEmbed && !apiEventsReceivedRef.current && !mountUnmutedOverride) {
+          setMountStartSeconds(Math.max(0, Math.floor(savedTimeRef.current || 0)));
+          setMountUnmutedOverride(true);
+          setUnmuteReloadNonce((prev) => prev + 1);
+        }
       }
-    }, [muted]);
+    }, [muted, minimalEmbed, mountUnmutedOverride]);
 
     // Sync playback rate
     useEffect(() => {
@@ -591,15 +609,15 @@ export const DailymotionSdkPlayer: React.FC<DailymotionSdkPlayerProps> = React.m
     }, [replayNonce]);
 
     return (
-      <div className="relative flex-1 w-full h-full overflow-hidden">
+      <div className="relative flex-1 w-full h-full overflow-hidden bg-black">
         {embedSrc && (
           <iframe
             ref={iframeRef}
-            key={`dm-iframe-${cleanVideoId}-r${reloadNonce}-l${localRetryNonce}-cc${ccSubtitles ? '1' : '0'}`}
+            key={`dm-iframe-${cleanVideoId}-r${reloadNonce}-l${localRetryNonce}-u${unmuteReloadNonce}-cc${ccSubtitles ? '1' : '0'}`}
             src={embedSrc}
             title={title}
             onLoad={handleIframeLoad}
-            referrerPolicy="no-referrer-when-downgrade"
+            referrerPolicy="strict-origin-when-cross-origin"
             allow="autoplay; fullscreen; picture-in-picture"
             allowFullScreen
             style={{ width: '100%', height: '100%', display: 'block', zIndex: 10 }}

@@ -76,8 +76,10 @@ import {
   createWatchPartyRoom,
   endWatchPartyRoom,
   fetchWatchPartyRoom,
+  getOrCreateDramawinUserId,
   heartbeatWatchPartyParticipant,
   isWatchPartyRoomFull,
+  isWatchPartyRoomHost,
   joinWatchPartyRoom,
   leaveWatchPartyRoom,
   loadRestorableWatchPartySession,
@@ -2019,7 +2021,7 @@ function DramaWinApp() {
   const handleRequestJoinWatchLobby = useCallback(
     async (room: WatchPartyRoom) => {
       setWatchPartyModalOpen(false);
-      const isHost = Boolean(auth.currentUser?.uid && room.hostUid === auth.currentUser.uid);
+      const isHost = isWatchPartyRoomHost(room);
 
       if (activeWatchPartyRoomRef.current?.roomId === room.roomId) {
         handleEnterWatchPartyRoom(room, isHost ? 'host' : activeWatchPartyRoleRef.current);
@@ -2054,6 +2056,22 @@ function DramaWinApp() {
     [handleEnterWatchPartyRoom, showToast]
   );
 
+  // Ensure persistent dramawin_user_id exists on startup and lock host role when creator returns
+  useEffect(() => {
+    getOrCreateDramawinUserId();
+  }, []);
+
+  useEffect(() => {
+    if (
+      activeWatchPartyRoom &&
+      activeWatchPartyRole !== 'host' &&
+      isWatchPartyRoomHost(activeWatchPartyRoom)
+    ) {
+      setActiveWatchPartyRole('host');
+      void saveWatchPartySessionState(activeWatchPartyRoom.roomId, 'host');
+    }
+  }, [activeWatchPartyRoom, activeWatchPartyRole, firebaseUser?.uid]);
+
   // Auto-join ?room=CODE invite link OR restore previously active Watch Party session (100% free)
   useEffect(() => {
     if (isAdminRoute || !splashDone || autoJoinedPartyRef.current) return;
@@ -2073,7 +2091,7 @@ function DramaWinApp() {
             );
             return;
           }
-          const isHost = Boolean(auth.currentUser?.uid && room.hostUid === auth.currentUser.uid);
+          const isHost = isWatchPartyRoomHost(room);
           if (!isHost) {
             const capacityCheck = await isWatchPartyRoomFull(room);
             if (capacityCheck.full) {
@@ -2089,7 +2107,9 @@ function DramaWinApp() {
           }
           handleEnterWatchPartyRoom(room, isHost ? 'host' : 'guest');
           showToast(
-            `Joined ${room.hostName}'s Watch Lobby ${room.roomId}! 1.5x Coins active.`,
+            isHost
+              ? `Resumed your Watch Lobby ${room.roomId}!`
+              : `Joined ${room.hostName}'s Watch Lobby ${room.roomId}! 1.5x Coins active.`,
             undefined,
             'gold',
             undefined,
@@ -2111,8 +2131,7 @@ function DramaWinApp() {
           await clearActiveWatchPartySessionState();
           return;
         }
-        const resolvedRole: 'host' | 'guest' =
-          auth.currentUser?.uid && room.hostUid === auth.currentUser.uid ? 'host' : saved.role;
+        const resolvedRole: 'host' | 'guest' = isWatchPartyRoomHost(room) ? 'host' : saved.role;
         handleEnterWatchPartyRoom(room, resolvedRole);
         showToast(
           `Resumed your Watch Party ${room.roomId}!`,

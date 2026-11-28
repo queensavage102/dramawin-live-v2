@@ -173,7 +173,10 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     searchResultEpisodes.forEach(tryAdd);
     dailymotionEpisodes.forEach(tryAdd);
     episodes.forEach(tryAdd);
-    getModernCatalogByGenre('All').map(buildModernPlayerEpisode).forEach(tryAdd);
+    getModernCatalogByGenre('All')
+      .filter((item) => Boolean(item.dailymotionId))
+      .map(buildModernPlayerEpisode)
+      .forEach(tryAdd);
 
     return Array.from(map.values());
   }, [initialEpisode, searchResultEpisodes, dailymotionEpisodes, episodes]);
@@ -459,12 +462,12 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   </p>
                   <div className="py-3 px-4 rounded-2xl bg-black/70 border border-[#D4AF37]/50 inline-block min-w-[220px]">
                     <p className="font-mono-num text-2xl sm:text-3xl font-black tracking-[0.2em] text-[#FCE7A2]">
-                      {createdRoom.roomId}
+                      {createdRoom.roomCode || createdRoom.roomId}
                     </p>
                   </div>
                   <p className="text-xs text-zinc-300 pt-1 line-clamp-1">
                     {createdRoom.isPublic ? 'Public Room (up to 25)' : 'Private Room (up to 8)'} ·{' '}
-                    <strong className="text-white">{createdRoom.episodeTitle}</strong>
+                    <strong className="text-white">{createdRoom.title || createdRoom.episodeTitle}</strong>
                   </p>
                 </div>
 
@@ -473,9 +476,9 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                     type="button"
                     onClick={() =>
                       void copyTextWithFeedback(
-                        createdRoom.roomId,
+                        createdRoom.roomCode || createdRoom.roomId,
                         'code',
-                        `Room Code ${createdRoom.roomId} copied!`
+                        `Room Code ${createdRoom.roomCode || createdRoom.roomId} copied!`
                       )
                     }
                     className="min-h-[44px] px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-xs sm:text-sm font-bold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
@@ -492,9 +495,9 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                     type="button"
                     onClick={() =>
                       void copyTextWithFeedback(
-                        buildWatchPartyInviteLink(createdRoom.roomId),
+                        buildWatchPartyInviteLink(createdRoom.roomCode || createdRoom.roomId),
                         'link',
-                        `Invite link copied! (?room=${createdRoom.roomId})`
+                        `Invite link copied! (?room=${createdRoom.roomCode || createdRoom.roomId})`
                       )
                     }
                     className="min-h-[44px] px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-[#D4AF37]/50 text-xs sm:text-sm font-bold text-[#FCE7A2] inline-flex items-center justify-center gap-1.5 cursor-pointer transition"

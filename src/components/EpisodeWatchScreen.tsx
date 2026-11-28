@@ -1038,6 +1038,38 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       </div>
     );
 
+    if (inWatchParty) {
+      return (
+        <DailymotionSdkPlayer
+          key={`wp-dm-${episode.id}-${resolvedWatchPartyDailymotionId}-${manualReloadNonce}`}
+          videoId={resolvedWatchPartyDailymotionId}
+          title={episode.title}
+          posterUrl={hasPoster ? episode.coverImage : undefined}
+          paused={paused}
+          muted={muted}
+          autoplay={true}
+          startSeconds={customStart || 0}
+          seekRequest={seekRequest}
+          replayNonce={previewReplayNonce}
+          reloadNonce={manualReloadNonce}
+          isPreviewLocked={isPreviewLocked}
+          interactive={false}
+          minimalEmbed={true}
+          showIdBadge={true}
+          fallbackToTestId={true}
+          className={iframeClassName}
+          onTimeUpdate={onTimeUpdate}
+          onPreviewLimitReached={onPreviewLimitReached}
+          onPlayingChange={onPlayingChange}
+          onVideoEnded={onVideoEnded}
+          onStallStateChange={onStallStateChange}
+          onSdkSyncEvent={onSdkSyncEvent}
+          onStateProviderReady={onStateProviderReady}
+          onFallbackNextEpisode={onFallbackNextEpisode}
+        />
+      );
+    }
+
     if (videoSource.kind === 'dailymotion' && videoSource.dailymotionId) {
   const dmId = videoSource.dailymotionId!;
   return (
@@ -1235,16 +1267,10 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     onToggleMute();
   }, [inWatchParty, partyTapToUnmute, muted, onToggleMute]);
 
-  const handleUnmuteFromOverlay = useCallback(
-    (e?: React.SyntheticEvent) => {
-      e?.stopPropagation();
-      setPartyTapToUnmute(false);
-      if (muted) {
-        onToggleMute();
-      }
-    },
-    [muted, onToggleMute]
-  );
+  const userPausedRef = useRef(userPaused);
+  useEffect(() => {
+    userPausedRef.current = userPaused;
+  }, [userPaused]);
 
   const handleShareInviteLink = useCallback(() => {
     if (!watchPartyRoom) return;
@@ -1467,14 +1493,39 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         !previewLockOpenRef.current &&
         (eventName === 'VIDEO_PLAY' || eventName === 'VIDEO_PAUSE' || eventName === 'VIDEO_SEEKEND')
       ) {
-        isVideoPlayingRef.current = snapshot.isPlaying;
+        if (eventName === 'VIDEO_PAUSE' && !userPausedRef.current) {
+          return;
+        }
+        const effectivePlaying = eventName === 'VIDEO_PAUSE' ? false : !userPausedRef.current;
+        isVideoPlayingRef.current = effectivePlaying;
         onSyncHostPlaybackRef.current?.({
-          isPlaying: snapshot.isPlaying,
+          isPlaying: effectivePlaying,
           currentTime: snapshot.currentTime,
         });
       }
     },
     [inWatchParty, watchPartyRole, syncGuestToRoomState]
+  );
+
+  const handleUnmuteFromOverlay = useCallback(
+    (e?: React.SyntheticEvent) => {
+      e?.stopPropagation();
+      setPartyTapToUnmute(false);
+      if (muted) {
+        onToggleMute();
+      }
+      if (inWatchParty && watchPartyRole === 'guest' && watchPartyRoomRef.current?.roomId) {
+        const roomId = watchPartyRoomRef.current.roomId;
+        void fetchWatchPartyRoom(roomId)
+          .then((latestRoom) => {
+            void syncGuestToRoomState(latestRoom || watchPartyRoomRef.current, true);
+          })
+          .catch(() => {
+            void syncGuestToRoomState(watchPartyRoomRef.current, true);
+          });
+      }
+    },
+    [muted, onToggleMute, inWatchParty, watchPartyRole, syncGuestToRoomState]
   );
 
   const handlePlayingChange = useCallback(
@@ -1483,6 +1534,9 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         return;
       }
       if (!rewardModalOpenRef.current && !previewLockOpenRef.current) {
+        if (inWatchParty && watchPartyRole === 'host' && !playing && !userPausedRef.current) {
+          return;
+        }
         isVideoPlayingRef.current = playing;
         if (inWatchParty && watchPartyRole === 'host' && !dmAdPlayingRef.current) {
           onSyncHostPlaybackRef.current?.({
@@ -1596,6 +1650,8 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     inWatchParty,
     watchPartyRole,
     watchPartyRoom?.episodeId,
+    watchPartyRoom?.dmId,
+    watchPartyRoom?.dailymotionId,
     watchPartyRoom?.isPlaying,
     watchPartyRoom?.currentTime,
     watchPartyRoom?.playbackUpdatedAtMs,
@@ -2070,7 +2126,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             ccSubtitles={ccSubtitlesOn}
             watchParty16x9={inWatchParty && !isFitMode}
             inWatchParty={inWatchParty}
-            watchPartyDailymotionId={watchPartyRoom?.dailymotionId}
+            watchPartyDailymotionId={watchPartyRoom?.dmId || watchPartyRoom?.dailymotionId}
             onTimeUpdate={handleStageTimeUpdate}
             onPreviewLimitReached={() => {
               if (!effectiveArchiveLocked) return;
@@ -2122,17 +2178,18 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             </div>
           )}
 
-          {/* Mobile Chrome Autoplay Unblock: Compact Floating Pill (No Overlay Div Blocking Video) */}
+          {/* Mobile Guest Autoplay Unblock: Bold Centered 'Tap to Unmute & Sync' Button (Transparent Wrapper) */}
           {inWatchParty && partyTapToUnmute && !previewLockOpen && !rewardModalOpen && (
-            <button
-              type="button"
-              onClick={handleUnmuteFromOverlay}
-              aria-label="Tap to unmute Watch Party audio"
-              className="pointer-events-auto absolute top-2 right-2 z-[25] px-3.5 py-1.5 rounded-full bg-black/80 backdrop-blur-md border border-[#D4AF37]/80 text-[#FCE7A2] text-xs font-black inline-flex items-center gap-1.5 shadow-[0_0_20px_rgba(251,191,36,0.45)] animate-pulse cursor-pointer focus:outline-none"
-            >
-              <VolumeX className="w-3.5 h-3.5 text-[#FBBF24]" />
-              <span>Tap to Unmute</span>
-            </button>
+            <div className="pointer-events-none absolute inset-0 z-[25] flex items-center justify-center p-4 bg-transparent">
+              <button
+                type="button"
+                onClick={handleUnmuteFromOverlay}
+                aria-label="Tap to unmute and sync Watch Party audio"
+                className="pointer-events-auto px-6 py-3.5 rounded-full gold-gradient-bg border-2 border-[#FFF3B0] text-[#181307] text-sm sm:text-base font-black inline-flex items-center gap-2 shadow-[0_0_32px_rgba(251,191,36,0.65)] hover:brightness-105 active:scale-95 cursor-pointer focus:outline-none transition"
+              >
+                <span>🔊 Tap to Unmute &amp; Sync</span>
+              </button>
+            </div>
           )}
 
           {!inWatchParty && (

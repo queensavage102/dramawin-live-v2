@@ -1406,7 +1406,8 @@ export async function ensureAdminSeededData(): Promise<void> {
         clean === 'none' ||
         clean === 'about:blank' ||
         clean.startsWith('/src/assets/') ||
-        /placeholder|example\.com|sample/i.test(clean)
+        /placeholder|example\.com|sample/i.test(clean) ||
+        /^https?:\/\/(?:www\.)?(?:youtube\.com|youtu\.be|ytimg\.com|i\.ytimg\.com)\/?$/i.test(clean)
       );
     };
 

@@ -37,6 +37,36 @@ import { isEnglishCatalogTitle } from '../utils/modernCatalog';
 const PARTY_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ACTIVE_WATCH_PARTY_STORAGE_KEY = 'dramawin_active_watch_party_v1';
 const UNLOCKED_WATCH_PARTIES_STORAGE_KEY = 'dramawin_unlocked_watch_parties_v1';
+const DRAMAWIN_USER_ID_STORAGE_KEY = 'dramawin_user_id';
+
+export function getOrCreateDramawinUserId(): string {
+  const fallbackId = `dw_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return fallbackId;
+  }
+  try {
+    const existing = (window.localStorage.getItem(DRAMAWIN_USER_ID_STORAGE_KEY) || '').trim();
+    if (/^[a-zA-Z0-9_\-]{6,128}$/.test(existing)) {
+      return existing;
+    }
+    window.localStorage.setItem(DRAMAWIN_USER_ID_STORAGE_KEY, fallbackId);
+    return fallbackId;
+  } catch {
+    return fallbackId;
+  }
+}
+
+export function isWatchPartyRoomHost(room: Partial<WatchPartyRoom> | null | undefined): boolean {
+  if (!room) return false;
+  const persistentUserId = getOrCreateDramawinUserId();
+  if (room.hostId && room.hostId.trim() === persistentUserId) {
+    return true;
+  }
+  if (auth.currentUser?.uid && room.hostUid && room.hostUid === auth.currentUser.uid) {
+    return true;
+  }
+  return false;
+}
 
 export interface StoredWatchPartySession {
   roomId: string;
@@ -239,9 +269,14 @@ export async function checkWatchPartyUnlockAccess(
   const cleanId = normalizeRoomCode(room.roomId);
   const localRole = getLocalWatchPartyUnlockRole(cleanId);
 
+  if (isWatchPartyRoomHost(room)) {
+    markLocalWatchPartyUnlocked(cleanId, 'host');
+    return { hasAccess: true, role: 'host' };
+  }
+
   try {
     const user = await ensureWatchPartyAuth();
-    if (room.hostUid === user.uid) {
+    if (isWatchPartyRoomHost(room)) {
       markLocalWatchPartyUnlocked(cleanId, 'host');
       return { hasAccess: true, role: 'host' };
     }
@@ -310,7 +345,8 @@ function sanitizeUsername(raw: string): string {
 }
 
 function buildCleanDailymotionLobbyUrl(dmId: string): string {
-  return `https://www.dailymotion.com/embed/video/${dmId}?autoplay=1&mute=1`;
+  const clean = isValidDailymotionId(dmId) ? dmId.trim() : WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
+  return `https://geo.dailymotion.com/player.html?video=${encodeURIComponent(clean)}&autoplay=1&mute=1`;
 }
 
 function buildEpisodeFields(episode: DramaEpisode) {
@@ -319,24 +355,21 @@ function buildEpisodeFields(episode: DramaEpisode) {
   const dmId = isValidDailymotionId(extractedId)
     ? extractedId.slice(0, 32)
     : WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
-  console.log('[WatchParty] buildEpisodeFields media check:', {
-    episodeId: episode.id,
-    videoUrl: rawVideoUrl,
-    extractedId,
-    finalDailymotionId: dmId,
-  });
   const safeVideoUrl = buildCleanDailymotionLobbyUrl(dmId).slice(0, 500);
   const coverImage = sanitizePosterUrl(
     episode.coverImage || episode.posterUrl || episode.thumbnailUrl || ''
   ).slice(0, 2000);
   const archiveIdentifier = (episode.archiveIdentifier || '').trim().slice(0, 128);
+  const cleanTitle = (episode.title || 'Featured Episode').trim().slice(0, 120);
 
   return {
     episodeId: (episode.id || 'episode-1').trim().slice(0, 128),
-    episodeTitle: (episode.title || 'Featured Episode').trim().slice(0, 120),
-    seriesTitle: (episode.series || episode.title || 'DramaWin').trim().slice(0, 80),
+    title: cleanTitle,
+    episodeTitle: cleanTitle,
+    seriesTitle: (episode.series || cleanTitle || 'DramaWin').trim().slice(0, 80),
     episodeLabel: (episode.episodeLabel || 'EP 01').trim().slice(0, 32),
     category: (episode.category || 'Drama').trim().slice(0, 32),
+    dmId,
     dailymotionId: dmId,
     videoUrl: safeVideoUrl,
     ...(coverImage ? { coverImage } : {}),
@@ -345,23 +378,20 @@ function buildEpisodeFields(episode: DramaEpisode) {
 }
 
 export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
-  const candidateId = (
+  const candidateRaw = (
+    room.dmId ||
     room.dailymotionId ||
-    extractDailymotionVideoId(room.videoUrl || '') ||
+    room.videoUrl ||
     ''
   ).trim();
-  const dmId = isValidDailymotionId(candidateId)
-    ? candidateId
+  const extracted = extractDailymotionVideoId(candidateRaw) || candidateRaw;
+  const dmId = isValidDailymotionId(extracted)
+    ? extracted
     : WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
-  console.log('[WatchParty] episodeFromWatchPartyRoom media check:', {
-    roomId: room.roomId,
-    roomVideoUrl: room.videoUrl,
-    roomDailymotionId: room.dailymotionId,
-    resolvedCleanId: dmId,
-  });
   const resolvedMediaUrl = buildCleanDailymotionLobbyUrl(dmId);
-  const safeTitle = isEnglishCatalogTitle(room.episodeTitle)
-    ? room.episodeTitle
+  const rawRoomTitle = room.title || room.episodeTitle || '';
+  const safeTitle = isEnglishCatalogTitle(rawRoomTitle)
+    ? rawRoomTitle
     : isEnglishCatalogTitle(room.seriesTitle)
       ? room.seriesTitle
       : 'Featured HD Episode';
@@ -404,6 +434,7 @@ export async function createWatchPartyRoom(params: {
   isPublic?: boolean;
 }): Promise<WatchPartyRoom> {
   const user = await ensureWatchPartyAuth();
+  const hostId = getOrCreateDramawinUserId();
   const roomId = generateWatchPartyRoomId();
   const safeHostName = sanitizeUsername(params.hostName);
   const epFields = buildEpisodeFields(params.episode);
@@ -415,7 +446,9 @@ export async function createWatchPartyRoom(params: {
 
   const roomDocData = {
     roomId,
+    roomCode: roomId,
     hostUid: user.uid,
+    hostId,
     hostName: safeHostName,
     ...epFields,
     isPlaying: true,
@@ -436,6 +469,8 @@ export async function createWatchPartyRoom(params: {
     handleFirestoreError(error, OperationType.CREATE, roomPath);
   }
 
+  saveLocalActiveWatchPartySession(roomId, 'host');
+  markLocalWatchPartyUnlocked(roomId, 'host');
   await joinWatchPartyRoom(roomId, safeHostName, 'host');
 
   return {
@@ -524,6 +559,7 @@ export async function isWatchPartyRoomFull(
   const cleanId = normalizeRoomCode(room.roomId);
   const capacity = getWatchPartyCapacity(room);
   const cutoff = Date.now() - 120_000;
+  const isHostUser = isWatchPartyRoomHost(room);
 
   try {
     const q = query(
@@ -532,7 +568,7 @@ export async function isWatchPartyRoomFull(
       limit(40)
     );
     const snap = await getDocs(q);
-    let alreadyInRoom = room.hostUid === user.uid;
+    let alreadyInRoom = isHostUser;
     let activeCount = 0;
 
     snap.docs.forEach((d) => {
@@ -554,7 +590,7 @@ export async function isWatchPartyRoomFull(
   } catch {
     const fallbackCount = Math.max(1, room.viewerCount || 1);
     return {
-      full: room.hostUid !== user.uid && fallbackCount >= capacity,
+      full: !isHostUser && fallbackCount >= capacity,
       viewerCount: fallbackCount,
       capacity,
     };

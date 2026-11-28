@@ -180,13 +180,17 @@ export type WatchPartyEmoji = '😂' | '😱' | '❤️' | '🔥' | '👑';
 
 export interface WatchPartyRoom {
   roomId: string;
+  roomCode?: string;
   hostUid: string;
+  hostId?: string;
   hostName: string;
   episodeId: string;
+  title?: string;
   episodeTitle: string;
   seriesTitle: string;
   episodeLabel: string;
   category: string;
+  dmId?: string;
   dailymotionId: string;
   videoUrl: string;
   coverImage?: string;
