@@ -16,7 +16,6 @@ import {
 } from 'firebase/firestore';
 import {
   DAILYMOTION_PLAYER_ID,
-  WATCH_PARTY_FALLBACK_DAILYMOTION_ID,
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
   getCleanDailymotionId,
@@ -248,17 +247,20 @@ export function computeWatchPartyLiveTime(
 }
 
 export function buildCleanDailymotionPlayerUrl(rawIdOrUrl?: string | null): string {
-  const cleanId = getCleanDailymotionId(rawIdOrUrl) || WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
+  const cleanId = getCleanDailymotionId(rawIdOrUrl);
+  if (!cleanId || !isValidDailymotionId(cleanId)) {
+    throw new Error('This episode does not have a valid Dailymotion video.');
+  }
   return `https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(cleanId)}&loop=0&ui-start_screen_info=0&ui-start-screen-info=0`;
 }
 
 function buildEpisodeFields(episode: DramaEpisode) {
   const rawVideoUrl = sanitizeMediaUrl((episode.videoUrl || episode.youtubeUrl || '').trim());
   const extractedDm = getCleanDailymotionId(rawVideoUrl);
-  const dmId =
-    extractedDm && isValidDailymotionId(extractedDm)
-      ? extractedDm.slice(0, 32)
-      : WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
+  if (!extractedDm || !isValidDailymotionId(extractedDm)) {
+    throw new Error('This episode does not have a valid Dailymotion video.');
+  }
+  const dmId = extractedDm.slice(0, 32);
   const safeVideoUrl = buildCleanDailymotionPlayerUrl(dmId).slice(0, 500);
   const coverImage = sanitizePosterUrl(
     episode.coverImage || episode.posterUrl || episode.thumbnailUrl || ''
@@ -291,9 +293,12 @@ function getEpisodeStartTime(episode: DramaEpisode): number {
 
 export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
   const dmId =
-    getCleanDailymotionId(room.dailymotionId || room.dmId || room.videoUrl) ||
-    WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
-  const playerUrl = buildCleanDailymotionPlayerUrl(dmId);
+    getCleanDailymotionId(room.dailymotionId) ||
+    getCleanDailymotionId(room.dmId) ||
+    getCleanDailymotionId(room.videoUrl);
+  const playerUrl = dmId && isValidDailymotionId(dmId)
+    ? buildCleanDailymotionPlayerUrl(dmId)
+    : '';
   const rawRoomTitle = room.title || room.episodeTitle || '';
   const safeTitle = rawRoomTitle.trim() || room.seriesTitle?.trim() || 'Featured HD Episode';
 

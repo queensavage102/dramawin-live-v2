@@ -30,7 +30,6 @@ import {
   DEFAULT_SPONSOR_URL,
   MONETAG_LINK,
   WATCH_PARTY_COINS_MULTIPLIER,
-  WATCH_PARTY_FALLBACK_DAILYMOTION_ID,
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
   buildWatchPartyInviteLink,
@@ -238,7 +237,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         getCleanDailymotionId(rawVideoUrl) ||
         '';
       const valid = isValidDailymotionId(candidate);
-      return valid ? candidate : WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
+      return valid ? candidate : '';
     }, [watchPartyDailymotionId, videoSource.dailymotionId, rawVideoUrl]);
 
     const latestWatchPartyTimeRef = useRef(0);
@@ -1108,6 +1107,13 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
 
     if (inWatchParty) {
       const wpDmId = resolvedWatchPartyDailymotionId;
+      if (!wpDmId) {
+        return (
+          <div className="fixed inset-0 z-10 flex h-[100dvh] w-screen items-center justify-center bg-black px-6 text-center text-sm font-semibold text-zinc-300">
+            This episode does not have a valid Dailymotion video.
+          </div>
+        );
+      }
       const wpParams = new URLSearchParams();
       wpParams.set('video', wpDmId);
       wpParams.set('autoplay', paused ? '0' : '1');

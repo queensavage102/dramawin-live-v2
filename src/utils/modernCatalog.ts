@@ -20,7 +20,6 @@ import {
   COIN_POT_BASE_REWARD,
   DAILYMOTION_PLAYER_ID,
   DEFAULT_SPONSOR_URL,
-  WATCH_PARTY_FALLBACK_DAILYMOTION_ID,
   getCleanDailymotionId,
   isValidDailymotionId,
 } from '../constants';
@@ -568,8 +567,7 @@ export function getModernCatalogByGenre(
 }
 
 export function buildModernPlayerEpisode(item: ModernShowItem): DramaEpisode {
-  const cleanDmId =
-    getCleanDailymotionId(item.dailymotionId) || WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
+  const cleanDmId = getModernShowDailymotionId(item);
   const embedUrl = `https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(cleanDmId)}`;
 
   return {
@@ -599,8 +597,7 @@ export function withPopulatedEpisodes(item: ModernShowItem): ModernShowItem {
   if (Array.isArray(item.episodes) && item.episodes.length >= 15) {
     return item;
   }
-  const cleanDmId =
-    getCleanDailymotionId(item.dailymotionId) || WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
+  const cleanDmId = getModernShowDailymotionId(item);
   const embedUrl = `https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(cleanDmId)}`;
 
   const episodes: DramaEpisode[] = [];
@@ -633,6 +630,14 @@ export function withPopulatedEpisodes(item: ModernShowItem): ModernShowItem {
     ...item,
     episodes,
   };
+}
+
+function getModernShowDailymotionId(item: ModernShowItem): string {
+  const cleanId = getCleanDailymotionId(item.dailymotionId);
+  if (!cleanId || !isValidDailymotionId(cleanId)) {
+    throw new Error(`Show "${item.title}" does not have a valid Dailymotion video.`);
+  }
+  return cleanId;
 }
 
 export function getAllCuratedModernEpisodes(): DramaEpisode[] {
