@@ -15,7 +15,7 @@ import {
   WATCH_PARTY_SUPER_COST,
   WATCH_PARTY_VIP_REACTIONS,
   WATCH_PARTY_VOLUNTARY_AD_COINS,
-  resolveVideoSource,
+  getCleanDailymotionId,
 } from '../constants';
 import {
   sendWatchPartyMessage,
@@ -272,7 +272,7 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
     const tryAdd = (ep: DramaEpisode) => {
       if (!ep?.id || map.has(ep.id)) return;
       if (!isEnglishCatalogTitle(ep.title)) return;
-      if (resolveVideoSource((ep.videoUrl || ep.youtubeUrl || '').trim()).kind === 'empty') return;
+      if (!getCleanDailymotionId(ep.videoUrl || ep.youtubeUrl)) return;
       map.set(ep.id, ep);
     };
 

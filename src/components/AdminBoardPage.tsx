@@ -63,7 +63,6 @@ import {
   uploadPosterImageToFirebaseStorage,
   useResolvedMediaUrl,
 } from '../utils/mediaStore';
-import { DailymotionSdkPlayer } from './DailymotionSdkPlayer';
 
 export interface AdminEpisodeFormInput {
   title: string;
@@ -207,13 +206,13 @@ const AdminVideoPreview: React.FC<{ videoUrl: string; title: string }> = ({
 
   if (source.kind === 'dailymotion' && source.dailymotionId) {
     return (
-      <DailymotionSdkPlayer
+      <iframe
         key={`dm-admin-preview-${source.dailymotionId}`}
-        videoId={source.dailymotionId}
+        src={`https://geo.dailymotion.com/player.html?video=${encodeURIComponent(source.dailymotionId)}`}
         title={title || 'Video Preview'}
-        autoplay={false}
-        paused={true}
-        interactive={true}
+        referrerPolicy="no-referrer"
+        allow="autoplay; fullscreen; picture-in-picture"
+        allowFullScreen
         className="w-full h-full border-0 block bg-[#060608] transform-gpu"
       />
     );

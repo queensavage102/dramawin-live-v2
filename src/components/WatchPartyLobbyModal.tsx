@@ -20,13 +20,13 @@ import {
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
   buildWatchPartyInviteLink,
-  resolveVideoSource,
+  getCleanDailymotionId,
 } from '../constants';
 import {
-  checkWatchPartyUnlockAccess,
   ensureWatchPartyAuth,
   fetchWatchPartyRoom,
   getWatchPartyCapacity,
+  isWatchPartyRoomFull,
   normalizeRoomCode,
   subscribePublicWatchParties,
 } from '../services/watchPartyService';
@@ -114,8 +114,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
   }, [open]);
 
   useEffect(() => {
-    if (!open) return;
-    if (dailymotionEpisodes.length > 0) return;
+    if (!open || dailymotionEpisodes.length > 0) return;
     const controller = new AbortController();
     fetchDailymotionShowsByGenre('All', controller.signal)
       .then((shows) => {
@@ -151,7 +150,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
             setSearchingCatalog(false);
           }
         });
-    }, 400);
+    }, 380);
 
     return () => {
       window.clearTimeout(timer);
@@ -164,8 +163,8 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     const tryAdd = (ep: DramaEpisode | null | undefined) => {
       if (!ep?.id || map.has(ep.id)) return;
       if (!isEnglishCatalogTitle(ep.title)) return;
-      const src = resolveVideoSource((ep.videoUrl || ep.youtubeUrl || '').trim());
-      if (src.kind === 'empty') return;
+      const cleanId = getCleanDailymotionId(ep.videoUrl || ep.youtubeUrl);
+      if (!cleanId) return;
       map.set(ep.id, ep);
     };
 
@@ -291,16 +290,12 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
         setErrorMsg(`Lobby "${cleanCode}" was not found or has already ended.`);
         return;
       }
-      const access = await checkWatchPartyUnlockAccess(room);
-      if (!access.hasAccess) {
-        const capacity = getWatchPartyCapacity(room);
-        const viewerCount = Math.max(1, room.viewerCount || 1);
-        if (viewerCount >= capacity) {
-          setErrorMsg(
-            `Room Full (${viewerCount}/${capacity} watching). This Watch Lobby has reached maximum capacity.`
-          );
-          return;
-        }
+      const capacityCheck = await isWatchPartyRoomFull(room);
+      if (capacityCheck.full) {
+        setErrorMsg(
+          `Room Full (${capacityCheck.viewerCount}/${capacityCheck.capacity} watching). This Watch Lobby has reached maximum capacity.`
+        );
+        return;
       }
       onRequestJoinRoom(room);
     } catch {
@@ -337,7 +332,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-zinc-400 truncate">
-                Host free rooms, invite friends &amp; watch uninterrupted in sync
+                Host public or private rooms &amp; watch live in sync
               </p>
             </div>
           </div>
@@ -403,14 +398,14 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
             </div>
           )}
 
-          {/* Active Room Banner (when already watching inside a room) */}
+          {/* Active Room Banner */}
           {activeRoom && activeRoom.status === 'active' && !createdRoom && (
             <div className="rounded-2xl bg-gradient-to-br from-[#211807] to-[#121218] border border-[#D4AF37]/60 p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Radio className="w-4 h-4 text-emerald-400 animate-pulse" />
                   <span className="text-xs font-extrabold uppercase tracking-wider text-[#FCE7A2]">
-                    Active Room: {activeRoom.roomId}
+                    Active Room: {activeRoom.roomCode || activeRoom.roomId}
                   </span>
                 </div>
                 <span className="text-[11px] text-amber-200/80 truncate">
@@ -422,9 +417,9 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   type="button"
                   onClick={() =>
                     void copyTextWithFeedback(
-                      buildWatchPartyInviteLink(activeRoom.roomId),
+                      buildWatchPartyInviteLink(activeRoom.roomCode || activeRoom.roomId),
                       'link',
-                      `Invite link copied! (?room=${activeRoom.roomId})`
+                      `Invite link copied! (?room=${activeRoom.roomCode || activeRoom.roomId})`
                     )
                   }
                   className="flex-1 min-h-[40px] px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-[#D4AF37]/45 text-xs font-bold text-[#FCE7A2] inline-flex items-center justify-center gap-1.5 cursor-pointer"
@@ -449,7 +444,6 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
 
           {modalTab === 'create' ? (
             createdRoom ? (
-              /* Instant Room Created! Card with Large Room Code, Copy Code, Copy Invite Link & Enter Room */
               <div className="rounded-2xl bg-gradient-to-b from-[#1e1708] via-[#13131b] to-[#0e0e14] border-2 border-[#D4AF37]/70 p-5 sm:p-6 text-center space-y-4 shadow-[0_0_40px_rgba(212,175,55,0.22)]">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-xs font-black text-emerald-200 uppercase tracking-wider">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400" />
@@ -529,7 +523,6 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                 </button>
               </div>
             ) : (
-              /* Create Tab: Public / Private + Movie Search & Picker + Free Create Button */
               <div className="rounded-2xl bg-[#13131b] border border-[#D4AF37]/30 p-3.5 sm:p-4 space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -572,13 +565,13 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   </div>
                 </div>
 
-                {/* Search Movie / Episode Input + Poster Thumbnail Picker */}
+                {/* Search Movie / Episode Input + Picker */}
                 <div className="space-y-2">
                   <label
                     htmlFor="watch-party-movie-search"
                     className="block text-[11px] font-semibold text-zinc-400"
                   >
-                    Pick Movie / Episode ({isPublicRoom ? 'Visible in Live Public Lobbies' : 'Invite Code Only'})
+                    Pick Movie / Episode ({isPublicRoom ? 'Visible in Public Lobbies' : 'Hidden · Join by Code Only'})
                   </label>
                   <div className="relative flex items-center">
                     <Search className="w-4 h-4 text-amber-400/80 absolute left-3 pointer-events-none" />
@@ -685,7 +678,6 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
               </div>
             )
           ) : (
-            /* Join Tab: Centered ENTER PARTY CODE + Join Room + Live Public Lobbies */
             <div className="space-y-5">
               <div className="rounded-2xl bg-[#13131b] border border-[#D4AF37]/35 p-4 sm:p-5 text-center space-y-3">
                 <label
@@ -721,7 +713,6 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                 </button>
               </div>
 
-              {/* Live Public Lobbies List */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between px-0.5">
                   <div className="flex items-center gap-2">
@@ -760,7 +751,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                               {room.coverImage ? (
                                 <img
                                   src={room.coverImage}
-                                  alt={room.episodeTitle}
+                                  alt={room.title || room.episodeTitle}
                                   referrerPolicy="no-referrer"
                                   className="w-full h-full object-cover"
                                 />
@@ -774,7 +765,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
                                 <span className="font-mono-num text-[11px] font-bold text-[#FCE7A2]">
-                                  {room.roomId}
+                                  {room.roomCode || room.roomId}
                                 </span>
                                 <span className="px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-semibold text-zinc-300">
                                   {room.category}
@@ -789,7 +780,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                 )}
                               </div>
                               <p className="text-xs sm:text-sm font-bold text-white truncate">
-                                {room.episodeTitle}
+                                {room.title || room.episodeTitle}
                               </p>
                               <p className="text-[11px] text-zinc-400 truncate">
                                 Host: {room.hostName} · {room.episodeLabel}

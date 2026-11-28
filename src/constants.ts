@@ -1110,18 +1110,20 @@ export function isValidDailymotionId(id: string | null | undefined): boolean {
 function cleanDailymotionCandidateId(candidate: string | null | undefined): string | null {
   if (!candidate) return null;
   const stripped = candidate.trim().split(/[_?#&/]/)[0].trim();
-  return /^[a-zA-Z0-9]{4,24}$/.test(stripped) ? stripped : null;
+  return isValidDailymotionId(stripped) ? stripped : null;
 }
 
-export function extractDailymotionVideoId(rawUrl: string): string | null {
-  const unwrapped = normalizeYouTubeInput(rawUrl);
+/**
+ * Extracts ONLY the clean alphanumeric Dailymotion video ID (e.g. "x8abcde")
+ * from any raw ID or Dailymotion URL (dailymotion.com/video/id, dai.ly/id,
+ * geo.dailymotion.com/player.html?video=id).
+ */
+export function getCleanDailymotionId(raw?: string | null): string | null {
+  const unwrapped = normalizeYouTubeInput(raw || '');
   if (!unwrapped) return null;
 
-  // Support bare Dailymotion video IDs (e.g. "x8abcde", "x8abcde_title?foo=1", or "k5m9abc123")
-  if (/^[xk][a-zA-Z0-9]{4,20}(?:[_?#&/]|$)/i.test(unwrapped)) {
-    const bareClean = cleanDailymotionCandidateId(unwrapped);
-    if (bareClean) return bareClean;
-  }
+  const bareClean = cleanDailymotionCandidateId(unwrapped);
+  if (bareClean) return bareClean;
 
   const regexPatterns = [
     /(?:dai\.ly\/)([a-zA-Z0-9]+)(?:[?#&_/]|$)/i,
@@ -1180,35 +1182,17 @@ export function extractDailymotionVideoId(rawUrl: string): string | null {
   return null;
 }
 
+export function extractDailymotionVideoId(rawUrl: string): string | null {
+  return getCleanDailymotionId(rawUrl);
+}
+
 export function getDailymotionEmbedUrl(
   rawUrl: string,
-  options?: { autoplay?: boolean; muted?: boolean; startSeconds?: number; ccSubtitles?: boolean }
+  _options?: { autoplay?: boolean; muted?: boolean; startSeconds?: number; ccSubtitles?: boolean }
 ): string | null {
-  const videoId = extractDailymotionVideoId(rawUrl);
+  const videoId = getCleanDailymotionId(rawUrl);
   if (!videoId) return null;
-
-  const params = new URLSearchParams();
-  params.set('autoplay', options?.autoplay === false ? '0' : '1');
-  params.set('mute', options?.muted ? '1' : '0');
-  params.set('playsinline', '1');
-  params.set('ui-logo', '0');
-  params.set('queue-enable', 'false');
-  params.set('subtitles-default', 'en');
-  if (options?.ccSubtitles) {
-    params.set('cc_load_policy', '1');
-  }
-  params.set('sharing-enable', 'false');
-  params.set('api', 'postMessage');
-  params.set('ui-start-screen-info', 'false');
-  if (
-    typeof options?.startSeconds === 'number' &&
-    Number.isFinite(options.startSeconds) &&
-    options.startSeconds > 0
-  ) {
-    params.set('start', String(Math.floor(options.startSeconds)));
-  }
-
-  return `https://www.dailymotion.com/embed/video/${encodeURIComponent(videoId)}?${params.toString()}`;
+  return `https://geo.dailymotion.com/player.html?video=${encodeURIComponent(videoId)}`;
 }
 
 export function extractVimeoVideoId(rawUrl: string): { id: string; hash?: string } | null {

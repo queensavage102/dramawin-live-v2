@@ -31,7 +31,7 @@ import {
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
   buildWatchPartyInviteLink,
-  extractDailymotionVideoId,
+  getCleanDailymotionId,
   isValidDailymotionId,
   resolveVideoSource,
   sanitizeMediaUrl,
@@ -44,11 +44,6 @@ import {
 } from '../utils/modernCatalog';
 import { useResolvedMediaUrl } from '../utils/mediaStore';
 import { BottomAdBanner } from './BottomAdBanner';
-import {
-  DailymotionPlaybackSnapshot,
-  DailymotionSdkEventName,
-  DailymotionSdkPlayer,
-} from './DailymotionSdkPlayer';
 import { DoubleRewardModal } from './DoubleRewardModal';
 import { IsolatedHtml5Video, IsolatedYouTubeIframe } from './IsolatedYouTubeIframe';
 import { MovieUnlockOverlay } from './MovieUnlockOverlay';
@@ -162,18 +157,12 @@ interface WatchVideoStageProps {
   watchParty16x9?: boolean;
   inWatchParty?: boolean;
   watchPartyDailymotionId?: string;
+  watchPartyCurrentTime?: number;
   onTimeUpdate?: (currentTime: number, duration: number) => void;
   onPreviewLimitReached?: () => void;
   onPlayingChange?: (playing: boolean) => void;
   onVideoEnded?: () => void;
   onStallStateChange?: (stalledOver5s: boolean) => void;
-  onSdkSyncEvent?: (
-    eventName: DailymotionSdkEventName,
-    snapshot: DailymotionPlaybackSnapshot
-  ) => void;
-  onStateProviderReady?: (
-    getStateFn: (() => Promise<DailymotionPlaybackSnapshot | null>) | null
-  ) => void;
   onFallbackNextEpisode?: () => void;
 }
 
@@ -193,13 +182,12 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     watchParty16x9 = false,
     inWatchParty = false,
     watchPartyDailymotionId,
+    watchPartyCurrentTime = 0,
     onTimeUpdate,
     onPreviewLimitReached,
     onPlayingChange,
     onVideoEnded,
     onStallStateChange,
-    onSdkSyncEvent,
-    onStateProviderReady,
     onFallbackNextEpisode,
   }) => {
     const rawVideoUrl = sanitizeMediaUrl((episode.videoUrl || episode.youtubeUrl || '').trim());
@@ -221,34 +209,23 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     );
 
     const resolvedWatchPartyDailymotionId = useMemo(() => {
-      const candidate = (
-        watchPartyDailymotionId ||
-        videoSource.dailymotionId ||
-        extractDailymotionVideoId(rawVideoUrl) ||
-        ''
-      ).trim();
+      const candidate =
+        getCleanDailymotionId(watchPartyDailymotionId) ||
+        getCleanDailymotionId(videoSource.dailymotionId) ||
+        getCleanDailymotionId(rawVideoUrl) ||
+        '';
       const valid = isValidDailymotionId(candidate);
-      const finalId = valid ? candidate : WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
-      if (inWatchParty) {
-        console.log('[WatchParty] WatchVideoStage media diagnostic:', {
-          episodeId: episode.id,
-          videoUrl: rawVideoUrl,
-          watchPartyDailymotionId,
-          resolvedKind: videoSource.kind,
-          extractedCandidate: candidate,
-          validStartsWithXorK: valid,
-          cleanId: finalId,
-        });
-      }
-      return finalId;
-    }, [
-      inWatchParty,
-      episode.id,
-      rawVideoUrl,
-      watchPartyDailymotionId,
-      videoSource.kind,
-      videoSource.dailymotionId,
-    ]);
+      return valid ? candidate : WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
+    }, [watchPartyDailymotionId, videoSource.dailymotionId, rawVideoUrl]);
+
+    const latestWatchPartyTimeRef = useRef(0);
+    latestWatchPartyTimeRef.current = Math.max(0, watchPartyCurrentTime || 0);
+
+    const wpMountStartSec = useMemo(() => {
+      return Math.max(0, Math.floor(latestWatchPartyTimeRef.current));
+      // Capture start offset only when video/play/mute/manual-reload state changes (not every 3s heartbeat)
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [resolvedWatchPartyDailymotionId, paused, muted, manualReloadNonce, seekRequest?.nonce]);
 
     const resolvedDirectUrl = useResolvedMediaUrl(
       videoSource.kind === 'direct' ? videoSource.url : ''
@@ -1039,34 +1016,31 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     );
 
     if (inWatchParty) {
+      const wpDmId = resolvedWatchPartyDailymotionId;
+      const wpParams = new URLSearchParams();
+      wpParams.set('video', wpDmId);
+      wpParams.set('autoplay', paused ? '0' : '1');
+      wpParams.set('mute', muted ? '1' : '0');
+      if (wpMountStartSec > 1) {
+        wpParams.set('start', String(wpMountStartSec));
+      }
+      const wpSrc = `https://geo.dailymotion.com/player.html?${wpParams.toString()}`;
       return (
-        <DailymotionSdkPlayer
-          key={`wp-dm-${episode.id}-${resolvedWatchPartyDailymotionId}-${manualReloadNonce}`}
-          videoId={resolvedWatchPartyDailymotionId}
-          title={episode.title}
-          posterUrl={hasPoster ? episode.coverImage : undefined}
-          paused={paused}
-          muted={muted}
-          autoplay={true}
-          startSeconds={customStart || 0}
-          seekRequest={seekRequest}
-          replayNonce={previewReplayNonce}
-          reloadNonce={manualReloadNonce}
-          isPreviewLocked={isPreviewLocked}
-          interactive={false}
-          minimalEmbed={true}
-          showIdBadge={true}
-          fallbackToTestId={true}
-          className={iframeClassName}
-          onTimeUpdate={onTimeUpdate}
-          onPreviewLimitReached={onPreviewLimitReached}
-          onPlayingChange={onPlayingChange}
-          onVideoEnded={onVideoEnded}
-          onStallStateChange={onStallStateChange}
-          onSdkSyncEvent={onSdkSyncEvent}
-          onStateProviderReady={onStateProviderReady}
-          onFallbackNextEpisode={onFallbackNextEpisode}
-        />
+        <div className="relative flex-1 w-full h-full overflow-hidden bg-black">
+          <iframe
+            key={`wp-dm-${wpDmId}-${paused ? 'paused' : 'play'}-${muted ? 'muted' : 'unmuted'}-${manualReloadNonce}-${seekRequest?.nonce || 0}`}
+            src={wpSrc}
+            title={episode.title}
+            referrerPolicy="no-referrer"
+            allow="autoplay; fullscreen; picture-in-picture"
+            allowFullScreen
+            className={iframeClassName}
+            style={{ width: '100%', height: '100%', display: 'block', border: 0, zIndex: 10 }}
+          />
+          <div className="pointer-events-none absolute top-2 left-2 z-20 px-2 py-0.5 rounded bg-black/55 backdrop-blur-sm border border-white/15 text-[10px] font-mono-num font-bold text-white/85">
+            ID: {wpDmId}
+          </div>
+        </div>
       );
     }
 
@@ -1267,11 +1241,6 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     onToggleMute();
   }, [inWatchParty, partyTapToUnmute, muted, onToggleMute]);
 
-  const userPausedRef = useRef(userPaused);
-  useEffect(() => {
-    userPausedRef.current = userPaused;
-  }, [userPaused]);
-
   const handleShareInviteLink = useCallback(() => {
     if (!watchPartyRoom) return;
     const inviteUrl = buildWatchPartyInviteLink(watchPartyRoom.roomId);
@@ -1350,8 +1319,6 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   const episodeRef = useRef(episode);
   const isVideoPlayingRef = useRef(true);
 
-  const dmGetStateRef = useRef<(() => Promise<DailymotionPlaybackSnapshot | null>) | null>(null);
-  const dmAdPlayingRef = useRef(false);
   const watchPartyRoomRef = useRef(watchPartyRoom);
 
   useEffect(() => {
@@ -1388,13 +1355,6 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
   const tapFeedbackTimerRef = useRef<number | null>(null);
 
-  const handleStateProviderReady = useCallback(
-    (getStateFn: (() => Promise<DailymotionPlaybackSnapshot | null>) | null) => {
-      dmGetStateRef.current = getStateFn;
-    },
-    []
-  );
-
   const markEpisodeFullyCompleted = useCallback(() => {
     if (episodeCompletedFiredRef.current) return;
     episodeCompletedFiredRef.current = true;
@@ -1403,108 +1363,28 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   }, []);
 
   const syncGuestToRoomState = useCallback(
-    async (room: WatchPartyRoom | null | undefined, forceDriftCheck = false) => {
+    (room: WatchPartyRoom | null | undefined, forceSeek = false) => {
       if (!room || room.status !== 'active') return;
       if (rewardModalOpenRef.current || previewLockOpenRef.current) return;
-      if (dmAdPlayingRef.current) return;
 
       const hostPlaying = Boolean(room.isPlaying);
       setUserPaused(!hostPlaying);
       isVideoPlayingRef.current = hostPlaying;
 
-      let liveGuestTime = currentTimeSecRef.current;
-      if (dmGetStateRef.current) {
-        const snap = await dmGetStateRef.current().catch(() => null);
-        if (snap) {
-          if (snap.adIsPlaying) {
-            dmAdPlayingRef.current = true;
-            return;
-          }
-          if (Number.isFinite(snap.currentTime) && snap.currentTime >= 0) {
-            liveGuestTime = snap.currentTime;
-          }
-        }
-      }
-
       const elapsedSinceUpdate = hostPlaying
         ? Math.max(0, (Date.now() - (room.playbackUpdatedAtMs || Date.now())) / 1000)
         : 0;
-      const rawTarget = Math.max(0, (room.currentTime || 0) + elapsedSinceUpdate);
-      const targetTime = effectiveArchiveLocked
-        ? Math.min(PREVIEW_FREE_SECONDS - 1, rawTarget)
-        : rawTarget;
+      const targetTime = Math.max(0, (room.currentTime || 0) + elapsedSinceUpdate);
 
-      const driftThreshold = forceDriftCheck ? 0.8 : 2.5;
-      if (Math.abs(liveGuestTime - targetTime) > driftThreshold) {
+      if (forceSeek || Math.abs(currentTimeSecRef.current - targetTime) > 3) {
         currentTimeSecRef.current = targetTime;
         setCurrentTimeSec(targetTime);
-        setSeekRequest({ time: targetTime, nonce: Date.now() });
+        if (forceSeek) {
+          setSeekRequest({ time: targetTime, nonce: Date.now() });
+        }
       }
     },
-    [effectiveArchiveLocked]
-  );
-
-  const handleSdkSyncEvent = useCallback(
-    (eventName: DailymotionSdkEventName, snapshot: DailymotionPlaybackSnapshot) => {
-      dmAdPlayingRef.current = snapshot.adIsPlaying;
-
-      if (eventName === 'VIDEO_TIMECHANGE') {
-        if (!snapshot.adIsPlaying && Number.isFinite(snapshot.currentTime) && snapshot.currentTime >= 0) {
-          currentTimeSecRef.current = snapshot.currentTime;
-        }
-        return;
-      }
-
-      if (eventName === 'VIDEO_PLAY' && inWatchParty && watchPartyRole === 'guest') {
-        void syncGuestToRoomState(watchPartyRoomRef.current, false);
-        return;
-      }
-
-      if (eventName === 'AD_END') {
-        if (inWatchParty && watchPartyRole === 'guest') {
-          void syncGuestToRoomState(watchPartyRoomRef.current, true);
-          return;
-        }
-        if (inWatchParty && watchPartyRole === 'host' && !rewardModalOpenRef.current && !previewLockOpenRef.current) {
-          void (async () => {
-            const liveSnap = (await dmGetStateRef.current?.().catch(() => null)) || snapshot;
-            if (!liveSnap.adIsPlaying) {
-              currentTimeSecRef.current = liveSnap.currentTime;
-              onSyncHostPlaybackRef.current?.({
-                isPlaying: liveSnap.isPlaying,
-                currentTime: liveSnap.currentTime,
-              });
-            }
-          })();
-          return;
-        }
-      }
-
-      if (snapshot.adIsPlaying) return;
-
-      if (Number.isFinite(snapshot.currentTime) && snapshot.currentTime >= 0) {
-        currentTimeSecRef.current = snapshot.currentTime;
-      }
-
-      if (
-        inWatchParty &&
-        watchPartyRole === 'host' &&
-        !rewardModalOpenRef.current &&
-        !previewLockOpenRef.current &&
-        (eventName === 'VIDEO_PLAY' || eventName === 'VIDEO_PAUSE' || eventName === 'VIDEO_SEEKEND')
-      ) {
-        if (eventName === 'VIDEO_PAUSE' && !userPausedRef.current) {
-          return;
-        }
-        const effectivePlaying = eventName === 'VIDEO_PAUSE' ? false : !userPausedRef.current;
-        isVideoPlayingRef.current = effectivePlaying;
-        onSyncHostPlaybackRef.current?.({
-          isPlaying: effectivePlaying,
-          currentTime: snapshot.currentTime,
-        });
-      }
-    },
-    [inWatchParty, watchPartyRole, syncGuestToRoomState]
+    []
   );
 
   const handleUnmuteFromOverlay = useCallback(
@@ -1518,10 +1398,10 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         const roomId = watchPartyRoomRef.current.roomId;
         void fetchWatchPartyRoom(roomId)
           .then((latestRoom) => {
-            void syncGuestToRoomState(latestRoom || watchPartyRoomRef.current, true);
+            syncGuestToRoomState(latestRoom || watchPartyRoomRef.current, true);
           })
           .catch(() => {
-            void syncGuestToRoomState(watchPartyRoomRef.current, true);
+            syncGuestToRoomState(watchPartyRoomRef.current, true);
           });
       }
     },
@@ -1530,23 +1410,14 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
   const handlePlayingChange = useCallback(
     (playing: boolean) => {
-      if (inWatchParty && watchPartyRole === 'guest') {
+      if (inWatchParty) {
         return;
       }
       if (!rewardModalOpenRef.current && !previewLockOpenRef.current) {
-        if (inWatchParty && watchPartyRole === 'host' && !playing && !userPausedRef.current) {
-          return;
-        }
         isVideoPlayingRef.current = playing;
-        if (inWatchParty && watchPartyRole === 'host' && !dmAdPlayingRef.current) {
-          onSyncHostPlaybackRef.current?.({
-            isPlaying: playing,
-            currentTime: currentTimeSecRef.current,
-          });
-        }
       }
     },
-    [inWatchParty, watchPartyRole]
+    [inWatchParty]
   );
 
   const handleTogglePlayPause = useCallback(() => {
@@ -1562,18 +1433,10 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     setUserPaused(nextPaused);
     isVideoPlayingRef.current = !nextPaused;
     if (inWatchParty && watchPartyRole === 'host') {
-      void (async () => {
-        const snap = await dmGetStateRef.current?.().catch(() => null);
-        const currentPos =
-          snap && !snap.adIsPlaying && Number.isFinite(snap.currentTime)
-            ? snap.currentTime
-            : currentTimeSecRef.current;
-        currentTimeSecRef.current = currentPos;
-        onSyncHostPlaybackRef.current?.({
-          isPlaying: !nextPaused,
-          currentTime: currentPos,
-        });
-      })();
+      onSyncHostPlaybackRef.current?.({
+        isPlaying: !nextPaused,
+        currentTime: currentTimeSecRef.current,
+      });
     }
     setTapFeedback(nextPaused ? 'pause' : 'play');
     if (tapFeedbackTimerRef.current !== null) {
@@ -1591,7 +1454,6 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
   const handleStageTimeUpdate = useCallback(
     (timeSec: number, durSec: number) => {
-      if (dmAdPlayingRef.current) return;
       lastRemoteTimeUpdateRef.current = Date.now();
       if (Number.isFinite(timeSec) && timeSec >= 0) {
         currentTimeSecRef.current = timeSec;
@@ -1642,10 +1504,10 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     [inWatchParty, watchPartyRole, watchPartyRoom?.hostName, effectiveArchiveLocked, userPaused, onNotifyWatchParty]
   );
 
-  // Sync Guest playback (play/pause + >3s drift recovery) to Host WatchPartyRoom state
+  // Sync Guest playback (play/pause + drift correction) to Host WatchPartyRoom state
   useEffect(() => {
     if (!inWatchParty || watchPartyRole !== 'guest' || !watchPartyRoom) return;
-    void syncGuestToRoomState(watchPartyRoom, false);
+    syncGuestToRoomState(watchPartyRoom, false);
   }, [
     inWatchParty,
     watchPartyRole,
@@ -1658,17 +1520,17 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     syncGuestToRoomState,
   ]);
 
-  // Immediate guest live catch-up seek when returning from voluntary rewarded ad or tab switch
+  // Immediate guest live catch-up when returning from voluntary rewarded ad or tab switch
   useEffect(() => {
     if (!inWatchParty || watchPartyRole !== 'guest' || !watchPartyRoom?.roomId) return;
     if (resumePlaybackSignal <= 0) return;
     const roomId = watchPartyRoom.roomId;
     void fetchWatchPartyRoom(roomId)
       .then((latestRoom) => {
-        void syncGuestToRoomState(latestRoom || watchPartyRoomRef.current, true);
+        syncGuestToRoomState(latestRoom || watchPartyRoomRef.current, true);
       })
       .catch(() => {
-        void syncGuestToRoomState(watchPartyRoomRef.current, true);
+        syncGuestToRoomState(watchPartyRoomRef.current, true);
       });
   }, [resumePlaybackSignal, inWatchParty, watchPartyRole, watchPartyRoom?.roomId, syncGuestToRoomState]);
 
@@ -1679,10 +1541,10 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       if (document.visibilityState !== 'visible') return;
       void fetchWatchPartyRoom(roomId)
         .then((latestRoom) => {
-          void syncGuestToRoomState(latestRoom || watchPartyRoomRef.current, true);
+          syncGuestToRoomState(latestRoom || watchPartyRoomRef.current, true);
         })
         .catch(() => {
-          void syncGuestToRoomState(watchPartyRoomRef.current, true);
+          syncGuestToRoomState(watchPartyRoomRef.current, true);
         });
     };
     document.addEventListener('visibilitychange', catchUpOnReturn);
@@ -1693,42 +1555,18 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     };
   }, [inWatchParty, watchPartyRole, watchPartyRoom?.roomId, syncGuestToRoomState]);
 
-  // Periodic guest drift check every 3s (recovers post-ad or mobile buffering drift > 2.5s)
-  useEffect(() => {
-    if (!inWatchParty || watchPartyRole !== 'guest') return;
-    const timer = window.setInterval(() => {
-      void syncGuestToRoomState(watchPartyRoomRef.current, false);
-    }, 3000);
-    return () => window.clearInterval(timer);
-  }, [inWatchParty, watchPartyRole, syncGuestToRoomState]);
-
-  // Host immediate + periodic playback sync heartbeat every 3 seconds via SDK getState()
+  // Host immediate + periodic playback sync heartbeat every 3 seconds
   useEffect(() => {
     if (!inWatchParty || watchPartyRole !== 'host') return;
-    const emitSync = async () => {
+    const emitSync = () => {
       if (rewardModalOpenRef.current || previewLockOpenRef.current) return;
-      if (dmGetStateRef.current) {
-        const snap = await dmGetStateRef.current().catch(() => null);
-        if (snap) {
-          dmAdPlayingRef.current = snap.adIsPlaying;
-          if (snap.adIsPlaying) return;
-          currentTimeSecRef.current = snap.currentTime;
-          onSyncHostPlaybackRef.current?.({
-            isPlaying: !userPaused && snap.isPlaying,
-            currentTime: snap.currentTime,
-          });
-          return;
-        }
-      }
       onSyncHostPlaybackRef.current?.({
         isPlaying: !userPaused,
         currentTime: currentTimeSecRef.current,
       });
     };
-    void emitSync();
-    const timer = window.setInterval(() => {
-      void emitSync();
-    }, 3000);
+    emitSync();
+    const timer = window.setInterval(emitSync, 3000);
     return () => window.clearInterval(timer);
   }, [inWatchParty, watchPartyRole, userPaused, episode.id]);
 
@@ -2127,6 +1965,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             watchParty16x9={inWatchParty && !isFitMode}
             inWatchParty={inWatchParty}
             watchPartyDailymotionId={watchPartyRoom?.dmId || watchPartyRoom?.dailymotionId}
+            watchPartyCurrentTime={currentTimeSec}
             onTimeUpdate={handleStageTimeUpdate}
             onPreviewLimitReached={() => {
               if (!effectiveArchiveLocked) return;
@@ -2137,8 +1976,6 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             onPlayingChange={handlePlayingChange}
             onVideoEnded={handleVideoEnded}
             onStallStateChange={setIsVideoStalledOver5s}
-            onSdkSyncEvent={handleSdkSyncEvent}
-            onStateProviderReady={handleStateProviderReady}
             onFallbackNextEpisode={onNextEpisode && hasNextEpisode ? onNextEpisode : undefined}
           />
 
@@ -2179,7 +2016,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
           )}
 
           {/* Mobile Guest Autoplay Unblock: Bold Centered 'Tap to Unmute & Sync' Button (Transparent Wrapper) */}
-          {inWatchParty && partyTapToUnmute && !previewLockOpen && !rewardModalOpen && (
+          {inWatchParty && partyTapToUnmute && !userPaused && !previewLockOpen && !rewardModalOpen && (
             <div className="pointer-events-none absolute inset-0 z-[25] flex items-center justify-center p-4 bg-transparent">
               <button
                 type="button"

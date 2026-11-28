@@ -16,7 +16,12 @@ import goldenAlibiCover from '../assets/images/drama_golden_alibi_1794573506492.
 import obsidianHeirCover from '../assets/images/drama_obsidian_heir_1794573505731.jpg';
 import silentDynastyCover from '../assets/images/drama_silent_dynasty_1794573508735.jpg';
 import velvetCrownCover from '../assets/images/drama_velvet_crown_1794573505264.jpg';
-import { COIN_POT_BASE_REWARD, DEFAULT_SPONSOR_URL, isValidDailymotionId } from '../constants';
+import {
+  COIN_POT_BASE_REWARD,
+  DEFAULT_SPONSOR_URL,
+  getCleanDailymotionId,
+  isValidDailymotionId,
+} from '../constants';
 import { DramaEpisode } from '../types';
 
 export const MODERN_GENRES = [
@@ -309,22 +314,22 @@ function mapDailymotionRawToShow(
   genre: Exclude<ModernGenre, 'All'>
 ): ModernShowItem | null {
   if (raw.allow_embed === false) return null;
-  const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+  const cleanId = getCleanDailymotionId(raw.id);
   const title = typeof raw.title === 'string' ? raw.title.trim() : '';
   const thumb =
     typeof raw.thumbnail_720_url === 'string' ? raw.thumbnail_720_url.trim() : '';
-  if (!id || !isValidDailymotionId(id) || !title || !thumb) return null;
+  if (!cleanId || !isValidDailymotionId(cleanId) || !title || !thumb) return null;
   if (!isValidEnglishCatalogUpload(raw, title)) return null;
 
   return {
-    id: `dm-${id}`,
+    id: `dm-${cleanId}`,
     title,
     genre,
     episodesLabel: genre === 'Anime' ? 'HD Anime' : `${genre} HD`,
     tagline: `Full HD ${genre} · Watch & Earn`,
     description: `Stream "${title}" in HD inside DramaWin and earn coin rewards while watching.`,
     coverUrl: thumb.replace(/^http:\/\//i, 'https://'),
-    dailymotionId: id,
+    dailymotionId: cleanId,
   };
 }
 
@@ -483,8 +488,9 @@ export function getModernCatalogByGenre(
 }
 
 export function buildModernPlayerEpisode(item: ModernShowItem): DramaEpisode {
-  const embedUrl = item.dailymotionId
-    ? `https://geo.dailymotion.com/player.html?video=${encodeURIComponent(item.dailymotionId)}`
+  const cleanDmId = item.dailymotionId ? getCleanDailymotionId(item.dailymotionId) : null;
+  const embedUrl = cleanDmId
+    ? `https://geo.dailymotion.com/player.html?video=${encodeURIComponent(cleanDmId)}`
     : `https://www.youtube-nocookie.com/embed/${item.youtubeId || ''}?enablejsapi=1&controls=0&modestbranding=1&rel=0&iv_load_policy=3&playsinline=1`;
 
   return {

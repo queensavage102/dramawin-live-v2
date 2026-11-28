@@ -24,6 +24,7 @@ import {
   COIN_POT_BASE_REWARD,
   COIN_POT_CYCLE_SECONDS,
   DEFAULT_SPONSOR_URL,
+  getCleanDailymotionId,
   resolveVideoSource,
   sanitizeMediaUrl,
 } from '../constants';
@@ -44,7 +45,6 @@ import {
 } from '../utils/externalCatalog';
 import { useResolvedMediaUrl } from '../utils/mediaStore';
 import { BottomAdBanner } from './BottomAdBanner';
-import { DailymotionSdkPlayer } from './DailymotionSdkPlayer';
 import { DoubleRewardModal } from './DoubleRewardModal';
 import { FeaturedShortPosterArtwork } from './FeaturedShortPosterArtwork';
 import { IsolatedHtml5Video, IsolatedYouTubeIframe } from './IsolatedYouTubeIframe';
@@ -1312,52 +1312,22 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
               </div>
             </div>
           ) : videoSource.kind === 'dailymotion' && videoSource.dailymotionId ? (
-            <DailymotionSdkPlayer
-              key={`fy-dm-sdk-${currentEpisode.id}`}
-              videoId={videoSource.dailymotionId}
-              title={currentEpisode.title}
-              posterUrl={
-                currentEpisode.coverImage && currentEpisode.coverImage !== 'none'
-                  ? currentEpisode.coverImage
-                  : undefined
-              }
-              paused={!isPlaying || rewardModalOpen || previewLockOpen}
-              muted={muted}
-              autoplay={true}
-              startSeconds={customStartSeconds}
-              seekRequest={seekRequest}
-              replayNonce={replayNonce}
-              reloadNonce={retryCount}
-              isPreviewLocked={isCurrentArchiveLocked}
-              interactive={false}
-              className={isFitMode ? FORYOU_IFRAME_FIT_CLASS : FORYOU_IFRAME_FILL_CLASS}
-              onTimeUpdate={handleTimeProgress}
-              onPreviewLimitReached={() => {
-                if (!isCurrentArchiveLockedRef.current) return;
-                clearRecoveryTimers();
-                clearStallPill();
-                setIsPlaying(false);
-                isPlayingRef.current = false;
-                previewLockOpenRef.current = true;
-                setPreviewLockOpen(true);
-              }}
-              onPlayingChange={(playing) => {
-                if (!rewardModalOpenRef.current && !previewLockOpenRef.current) {
-                  clearRecoveryTimers();
-                  clearStallPill();
-                  setIsRecovering(false);
-                  setRecoveryFailed(false);
-                  setIsPlaying(playing);
-                  isPlayingRef.current = playing;
-                }
-              }}
-              onVideoEnded={markEpisodeFullyCompleted}
-              onStallStateChange={(stalled) => {
-                if (stalled) setIsStalledOver5s(true);
-                else clearStallPill();
-              }}
-              onFallbackNextEpisode={feedEpisodes.length > 1 ? handleNext : undefined}
-            />
+            (() => {
+              const cleanDmId =
+                getCleanDailymotionId(videoSource.dailymotionId) || videoSource.dailymotionId;
+              return (
+                <iframe
+                  key={`fy-dm-embed-${currentEpisode.id}-${cleanDmId}-${retryCount}`}
+                  src={`https://geo.dailymotion.com/player.html?video=${encodeURIComponent(cleanDmId)}`}
+                  title={currentEpisode.title}
+                  referrerPolicy="no-referrer"
+                  allow="autoplay; fullscreen; picture-in-picture"
+                  allowFullScreen
+                  className={isFitMode ? FORYOU_IFRAME_FIT_CLASS : FORYOU_IFRAME_FILL_CLASS}
+                  style={{ width: '100%', height: '100%', border: 0 }}
+                />
+              );
+            })()
           ) : videoSource.kind === 'youtube' ||
             videoSource.kind === 'vimeo' ||
             videoSource.kind === 'odysee' ||
