@@ -250,7 +250,7 @@ export function computeWatchPartyLiveTime(
 
 export function buildCleanDailymotionPlayerUrl(rawIdOrUrl?: string | null): string {
   const cleanId = getCleanDailymotionId(rawIdOrUrl) || WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
-  return `https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(cleanId)}`;
+  return `https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(cleanId)}&loop=0&ui-start_screen_info=0&ui-start-screen-info=0`;
 }
 
 function buildEpisodeFields(episode: DramaEpisode) {

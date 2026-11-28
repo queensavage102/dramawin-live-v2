@@ -26,6 +26,7 @@ import {
   BRAND_NAME,
   DEFAULT_POOL_PRIZE_ZAR,
   DEFAULT_QUALIFICATION_THRESHOLD,
+  DEFAULT_SPONSOR_URL,
   MYSTERY_CYCLE_BOXES,
   REFERRAL_REWARD_COINS,
   STREAK_DAYS,
@@ -1461,6 +1462,18 @@ function DramaWinApp() {
       })
     );
   }, [grantBoostCoins, showToast]);
+
+  const handleClaimVipPartner2500 = useCallback(async (): Promise<void> => {
+    window.open(DEFAULT_SPONSOR_URL, '_blank');
+    await grantBoostCoins(2500, '⭐ VIP Partner Offer (+2,500 Coins)', '+2,500 VIP Partner Coins Credited!');
+  }, [grantBoostCoins]);
+
+  const handleClaimWhatsappShare1500 = useCallback(async (): Promise<void> => {
+    const inviteLink = buildPersonalInviteLink(latestStateRef.current.currentPlayer.uid);
+    const shareText = encodeURIComponent(`🔥 Watch free short dramas & win virtual Coins on DramaWin! Join using my invite link: ${inviteLink}`);
+    window.open(`https://wa.me/?text=${shareText}`, '_blank');
+    await grantBoostCoins(1500, '💬 WhatsApp Share Bonus (+1,500 Coins)', '+1,500 WhatsApp Invite Coins Credited!');
+  }, [grantBoostCoins]);
 
   const handleRecordWatchSeconds = useCallback((deltaSeconds: number) => {
     const safeDelta = Math.max(0, Math.round(deltaSeconds));
@@ -2912,14 +2925,10 @@ function DramaWinApp() {
             isSponsorOfferActive={Boolean(sponsorOffer)}
             onStartSponsorReward={startSponsorRewardFlow}
             onClaimAdBoost={handleClaimAdBoost}
-            onAdvanceMarathonAd={handleAdvanceMarathonAd}
-            onClaimMarathonReward={handleClaimMarathonReward}
-            onClaimSpotlightOffer={handleClaimSpotlightOffer}
             onClaimHourlyMysteryBox={handleClaimHourlyMysteryBox}
-            onClaimWatchMilestone={handleClaimWatchMilestone}
-            onConsumeGamePlay={handleConsumeGamePlay}
-            onUnlockSponsorGamePlay={handleUnlockSponsorGamePlay}
-            onClaimMiniGameWin={handleClaimMiniGameWin}
+            onClaimVipPartner2500={handleClaimVipPartner2500}
+            onClaimWhatsappShare1500={handleClaimWhatsappShare1500}
+            referralUserId={currentPlayer.uid}
           />
         )}
 

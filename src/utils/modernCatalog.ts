@@ -37,7 +37,7 @@ export const MODERN_GENRES = [
 export type ModernGenre = (typeof MODERN_GENRES)[number];
 
 export const PREVIEW_FREE_SECONDS = 180;
-export const FULL_EPISODE_UNLOCK_COINS = 500;
+export const FULL_EPISODE_UNLOCK_COINS = 300;
 
 export interface ModernShowItem {
   id: string;
@@ -592,12 +592,42 @@ export function buildModernPlayerEpisode(item: ModernShowItem): DramaEpisode {
 }
 
 export function withPopulatedEpisodes(item: ModernShowItem): ModernShowItem {
-  if (Array.isArray(item.episodes) && item.episodes.length > 0) {
+  if (Array.isArray(item.episodes) && item.episodes.length >= 15) {
     return item;
+  }
+  const cleanDmId =
+    getCleanDailymotionId(item.dailymotionId) || WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
+  const embedUrl = `https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(cleanDmId)}`;
+
+  const episodes: DramaEpisode[] = [];
+  const totalEps = 20;
+  for (let i = 1; i <= totalEps; i++) {
+    const isLocked = i >= 6;
+    episodes.push({
+      id: `${item.id}-ep-${i}`,
+      title: `${item.title} - Episode ${i}`,
+      series: item.title,
+      seriesId: `series-${item.id}`,
+      category: item.genre,
+      episodeLabel: `Ep ${i}`,
+      duration: '12:45',
+      rewardCoins: COIN_POT_BASE_REWARD,
+      coverImage: item.coverUrl,
+      posterUrl: item.coverUrl,
+      thumbnailUrl: item.coverUrl,
+      synopsis: `${item.description} (Episode ${i} of ${totalEps})`,
+      sponsorUrl: DEFAULT_SPONSOR_URL,
+      youtubeUrl: embedUrl,
+      videoUrl: embedUrl,
+      startTime: 0,
+      sortOrder: i,
+      isPublic: true,
+      archiveIdentifier: isLocked ? `${item.id}-ep-${i}` : undefined,
+    });
   }
   return {
     ...item,
-    episodes: [buildModernPlayerEpisode(item)],
+    episodes,
   };
 }
 
