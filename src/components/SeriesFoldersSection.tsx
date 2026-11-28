@@ -34,6 +34,8 @@ import {
   ModernShowItem,
   getAllCuratedModernEpisodes,
   getModernCatalogByGenre,
+  isCuratedModernEpisode,
+  isCuratedModernSeries,
 } from '../utils/modernCatalog';
 import { resolveEpisodeCover } from '../utils/localState';
 import { useResolvedMediaUrl } from '../utils/mediaStore';
@@ -367,7 +369,11 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   const heroTouchStartX = useRef<number | null>(null);
   const originalCatalogEpisodes = useMemo(
     () => [
-      ...episodes.filter((ep) => !isLegacySeededCatalogEpisode(ep)),
+      ...episodes.filter(
+        (ep) =>
+          !isLegacySeededCatalogEpisode(ep) &&
+          !isCuratedModernEpisode(ep)
+      ),
       ...getAllCuratedModernEpisodes(),
     ],
     [episodes]
@@ -478,7 +484,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
 
     const cloudSeriesById = new Map<string, DramaSeries>();
     cloudSeries.forEach((s) => {
-      if (s?.seriesId) {
+      if (s?.seriesId && !isCuratedModernSeries(s.title, s.seriesId)) {
         cloudSeriesById.set(s.seriesId, s);
       }
     });

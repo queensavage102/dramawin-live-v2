@@ -37,6 +37,7 @@ import {
   ModernGenre,
   PREVIEW_FREE_SECONDS,
   getAllCuratedModernEpisodes,
+  isCuratedModernEpisode,
 } from '../utils/modernCatalog';
 import {
   FeaturedShortDrama,
@@ -312,6 +313,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     () =>
       episodes.filter((ep) => {
         if (isLegacySeededCatalogEpisode(ep)) return false;
+        if (isCuratedModernEpisode(ep)) return false;
         const raw = (ep.videoUrl || ep.youtubeUrl || '').trim();
         if (!raw) return false;
         const kind = resolveVideoSource(raw).kind;

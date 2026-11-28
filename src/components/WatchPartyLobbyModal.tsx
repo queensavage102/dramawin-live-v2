@@ -31,7 +31,10 @@ import {
   subscribePublicWatchParties,
 } from '../services/watchPartyService';
 import { DramaEpisode, WatchPartyRoom } from '../types';
-import { getAllCuratedModernEpisodes } from '../utils/modernCatalog';
+import {
+  getAllCuratedModernEpisodes,
+  isCuratedModernEpisode,
+} from '../utils/modernCatalog';
 
 interface WatchPartyLobbyModalProps {
   open: boolean;
@@ -107,7 +110,13 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       map.set(ep.id, ep);
     };
 
-    episodes.filter((ep) => !isLegacySeededCatalogEpisode(ep)).forEach(tryAdd);
+    episodes
+      .filter(
+        (ep) =>
+          !isLegacySeededCatalogEpisode(ep) &&
+          !isCuratedModernEpisode(ep)
+      )
+      .forEach(tryAdd);
     getAllCuratedModernEpisodes().forEach(tryAdd);
 
     return Array.from(map.values());

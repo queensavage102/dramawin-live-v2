@@ -272,6 +272,34 @@ export const MODERN_CURATED_CATALOG: ModernShowItem[] = [
   },
 ];
 
+const CURATED_MODERN_SERIES_NAMES = new Set(
+  MODERN_CURATED_CATALOG.map((show) =>
+    show.title.trim().replace(/\s+/g, ' ').toLowerCase()
+  )
+);
+const CURATED_MODERN_SERIES_IDS = new Set(
+  MODERN_CURATED_CATALOG.map((show) => `series-${show.id}`.toLowerCase())
+);
+
+export function isCuratedModernSeries(
+  seriesName?: string | null,
+  seriesId?: string | null
+): boolean {
+  return Boolean(
+    (seriesId && CURATED_MODERN_SERIES_IDS.has(seriesId.trim().toLowerCase())) ||
+      (seriesName &&
+        CURATED_MODERN_SERIES_NAMES.has(
+          seriesName.trim().replace(/\s+/g, ' ').toLowerCase()
+        ))
+  );
+}
+
+export function isCuratedModernEpisode(
+  episode: Pick<DramaEpisode, 'series' | 'seriesId'> | null | undefined
+): boolean {
+  return isCuratedModernSeries(episode?.series, episode?.seriesId);
+}
+
 interface DailymotionVideoRaw {
   id?: string;
   title?: string;

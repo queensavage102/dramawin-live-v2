@@ -48,6 +48,8 @@ import { DramaEpisode, WatchPartyRoom } from '../types';
 import {
   FULL_EPISODE_UNLOCK_COINS,
   PREVIEW_FREE_SECONDS,
+  getAllCuratedModernEpisodes,
+  isCuratedModernEpisode,
 } from '../utils/modernCatalog';
 import { useResolvedMediaUrl } from '../utils/mediaStore';
 import { BottomAdBanner } from './BottomAdBanner';
@@ -2071,12 +2073,12 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
   const seasonEpisodes = useMemo(() => {
     const seriesId = getEpisodeSeriesId(episode);
-    const sameSeries = episodes
-      .filter(
-        (candidate) =>
-          !isLegacySeededCatalogEpisode(candidate) &&
-          getEpisodeSeriesId(candidate) === seriesId
-      )
+    const episodeSource = isCuratedModernEpisode(episode)
+      ? getAllCuratedModernEpisodes()
+      : episodes.filter((candidate) => !isCuratedModernEpisode(candidate));
+    const sameSeries = episodeSource
+      .filter((candidate) => getEpisodeSeriesId(candidate) === seriesId)
+      .filter((candidate) => !isLegacySeededCatalogEpisode(candidate))
       .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
     return sameSeries.some((candidate) => candidate.id === episode.id)
       ? sameSeries

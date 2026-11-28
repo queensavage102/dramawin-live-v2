@@ -18,6 +18,10 @@ import {
   isLegacySeededCatalogEpisode,
 } from '../constants';
 import {
+  getAllCuratedModernEpisodes,
+  isCuratedModernEpisode,
+} from '../utils/modernCatalog';
+import {
   sendWatchPartyMessage,
   sendWatchPartyReaction,
   subscribeWatchPartyMessages,
@@ -219,8 +223,17 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
       .filter(
         (ep) =>
           !isLegacySeededCatalogEpisode(ep) &&
+          !isCuratedModernEpisode(ep) &&
           (switcherGenre === 'All' ||
             (ep.category || '').toLowerCase() === switcherGenre.toLowerCase())
+      )
+      .forEach(tryAdd);
+
+    getAllCuratedModernEpisodes()
+      .filter(
+        (ep) =>
+          switcherGenre === 'All' ||
+          (ep.category || '').toLowerCase() === switcherGenre.toLowerCase()
       )
       .forEach(tryAdd);
 
