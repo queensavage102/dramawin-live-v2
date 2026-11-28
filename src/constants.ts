@@ -431,6 +431,7 @@ function isPlaceholderCatalogUrl(value?: string): boolean {
   if (!clean || clean === 'none' || clean === 'about:blank') return true;
   if (clean.startsWith('/src/assets/')) return true;
   if (isYouTubeDomainOnly(clean) || isPlaceholderStockOrNonImageUrl(clean)) return true;
+  if (/youtube\.com|youtu\.be|youtube-nocookie\.com/i.test(clean)) return true;
   if (/geo\.dailymotion\.com\/player\.html/i.test(clean)) return true;
   return /placeholder|example\.com|sample/i.test(clean);
 }
@@ -1230,13 +1231,15 @@ export function getDailymotionEmbedUrl(
   if (!videoId) return null;
   const params = new URLSearchParams();
   params.set('video', videoId);
+  params.set('ui-logo', '0');
+  params.set('sharing-enable', '0');
   if (typeof options?.autoplay === 'boolean') {
     params.set('autoplay', options.autoplay ? '1' : '0');
   }
   if (typeof options?.muted === 'boolean') {
     params.set('mute', options.muted ? '1' : '0');
   }
-  if (typeof options?.startSeconds === 'number' && Number.isFinite(options.startSeconds) && options.startSeconds > 1) {
+  if (typeof options?.startSeconds === 'number' && Number.isFinite(options.startSeconds) && options.startSeconds >= 1) {
     params.set('start', String(Math.floor(options.startSeconds)));
   }
   return `https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?${params.toString()}`;

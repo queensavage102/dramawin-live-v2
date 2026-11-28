@@ -249,7 +249,7 @@ service cloud.firestore {
 
     function isValidWatchPartyRoom(data) {
       return data.keys().hasAll(['roomId', 'hostUid', 'hostName', 'episodeId', 'episodeTitle', 'seriesTitle', 'episodeLabel', 'category', 'dailymotionId', 'videoUrl', 'isPlaying', 'currentTime', 'playbackUpdatedAtMs', 'status', 'isPublic', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['roomId', 'roomCode', 'hostUid', 'hostId', 'hostName', 'episodeId', 'title', 'episodeTitle', 'seriesTitle', 'episodeLabel', 'category', 'dmId', 'dailymotionId', 'videoUrl', 'coverImage', 'archiveIdentifier', 'isPlaying', 'currentTime', 'playbackUpdatedAtMs', 'status', 'isPublic', 'isPrivate', 'maxCapacity', 'viewerCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['roomId', 'roomCode', 'hostUid', 'hostId', 'hostName', 'episodeId', 'title', 'episodeTitle', 'seriesTitle', 'episodeLabel', 'category', 'dmId', 'dailymotionId', 'videoUrl', 'coverImage', 'archiveIdentifier', 'isPlaying', 'currentTime', 'basePosition', 'startedAt', 'playbackUpdatedAtMs', 'status', 'isPublic', 'isPrivate', 'maxCapacity', 'viewerCount', 'createdAt', 'updatedAt'])
         && data.roomId is string && data.roomId.size() >= 4 && data.roomId.size() <= 64 && data.roomId.matches('^[a-zA-Z0-9_\\-]+$')
         && (!('roomCode' in data) || (data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 64 && data.roomCode == data.roomId))
         && data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 && data.hostUid.matches('^[a-zA-Z0-9_\\-]+$')
@@ -268,6 +268,8 @@ service cloud.firestore {
         && (!('archiveIdentifier' in data) || (data.archiveIdentifier is string && data.archiveIdentifier.size() <= 128))
         && data.isPlaying is bool
         && data.currentTime is number && data.currentTime >= 0 && data.currentTime <= 86400
+        && (!('basePosition' in data) || (data.basePosition is number && data.basePosition >= 0 && data.basePosition <= 86400))
+        && (!('startedAt' in data) || (data.startedAt is number && data.startedAt >= 0))
         && data.playbackUpdatedAtMs is number && data.playbackUpdatedAtMs >= 0
         && data.status in ['active', 'ended']
         && data.isPublic is bool
@@ -642,6 +644,8 @@ service cloud.firestore {
           'archiveIdentifier',
           'isPlaying',
           'currentTime',
+          'basePosition',
+          'startedAt',
           'playbackUpdatedAtMs',
           'viewerCount',
           'status',

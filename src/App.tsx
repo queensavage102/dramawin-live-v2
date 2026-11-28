@@ -1862,7 +1862,7 @@ function DramaWinApp() {
   }, []);
 
   const handleSyncHostPlayback = useCallback(
-    (playback: { isPlaying: boolean; currentTime: number }) => {
+    (playback: { isPlaying: boolean; currentTime: number; basePosition?: number; startedAt?: number }) => {
       const room = activeWatchPartyRoomRef.current;
       if (!room || activeWatchPartyRoleRef.current !== 'host') return;
       void syncWatchPartyPlayback(room.roomId, playback);

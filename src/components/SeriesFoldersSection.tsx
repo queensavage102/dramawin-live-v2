@@ -62,7 +62,7 @@ interface SeriesFoldersSectionProps {
   watchPartyUsername?: string;
   onOpenWatchPartyLobby?: (currentEpisode?: DramaEpisode | null) => void;
   onLeaveWatchParty?: () => void;
-  onSyncHostPlayback?: (playback: { isPlaying: boolean; currentTime: number }) => void;
+  onSyncHostPlayback?: (playback: { isPlaying: boolean; currentTime: number; basePosition?: number; startedAt?: number }) => void;
   onSwitchWatchPartyEpisode?: (episode: DramaEpisode) => Promise<void>;
   onDeductSuperReactionCoins?: (cost: number, title: string) => Promise<boolean>;
   onWatchBonusAd?: () => void;
@@ -382,6 +382,12 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   }, [watchPartyRoom, activePlayerEpisode]);
 
   useEffect(() => {
+    if (watchPartyRoom && watchPartyRoom.status === 'active') {
+      setSelectedSeriesId(null);
+    }
+  }, [watchPartyRoom]);
+
+  useEffect(() => {
     onPlayerOpenChange?.(Boolean(effectivePlayerEpisode));
   }, [effectivePlayerEpisode, onPlayerOpenChange]);
 
@@ -424,6 +430,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   );
 
   const handleWatchModernShow = (show: ModernShowItem) => {
+    setSelectedSeriesId(null);
     setActivePlayerEpisode(buildModernPlayerEpisode(show));
   };
 
@@ -998,8 +1005,8 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
         </div>
       </section>
 
-      {/* Episode Selection Modal (Strictly filtered by exact seriesId) */}
-      {activeSeriesGroup && (
+      {/* Episode Selection Modal (Strictly filtered by exact seriesId; hidden when player active) */}
+      {activeSeriesGroup && !effectivePlayerEpisode && (
         <div
           role="dialog"
           aria-modal="true"
@@ -1067,7 +1074,10 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                     <button
                       key={episode.id}
                       type="button"
-                      onClick={() => setActivePlayerEpisode(episode)}
+                      onClick={() => {
+                        setSelectedSeriesId(null);
+                        setActivePlayerEpisode(episode);
+                      }}
                       className={`w-full text-left group p-3 sm:p-3.5 rounded-xl bg-[#121218] border hover:border-amber-400/45 hover:bg-[#16161E] active:scale-[0.995] flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 transition-all cursor-pointer ${
                         isWatched ? 'border-emerald-500/25' : 'border-white/[0.08]'
                       }`}

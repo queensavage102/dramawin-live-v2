@@ -22,7 +22,7 @@ interface WatchTabProps {
   watchPartyUsername?: string;
   onOpenWatchPartyLobby?: (currentEpisode?: DramaEpisode | null) => void;
   onLeaveWatchParty?: () => void;
-  onSyncHostPlayback?: (playback: { isPlaying: boolean; currentTime: number }) => void;
+  onSyncHostPlayback?: (playback: { isPlaying: boolean; currentTime: number; basePosition?: number; startedAt?: number }) => void;
   onSwitchWatchPartyEpisode?: (episode: DramaEpisode) => Promise<void>;
   onDeductSuperReactionCoins?: (cost: number, title: string) => Promise<boolean>;
   onWatchBonusAd?: () => void;

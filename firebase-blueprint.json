@@ -484,6 +484,8 @@
         "archiveIdentifier": { "type": "string", "maxLength": 128 },
         "isPlaying": { "type": "boolean" },
         "currentTime": { "type": "number" },
+        "basePosition": { "type": "number" },
+        "startedAt": { "type": "number" },
         "playbackUpdatedAtMs": { "type": "number" },
         "status": { "type": "string", "enum": ["active", "ended"] },
         "isPublic": { "type": "boolean" },

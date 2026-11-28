@@ -21,7 +21,7 @@ import {
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
   buildWatchPartyInviteLink,
-  resolveVideoSource,
+  getCleanDailymotionId,
 } from '../constants';
 import {
   ensureWatchPartyAuth,
@@ -164,8 +164,8 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     const tryAdd = (ep: DramaEpisode | null | undefined) => {
       if (!ep?.id || map.has(ep.id)) return;
       if (!isEnglishCatalogTitle(ep.title)) return;
-      const source = resolveVideoSource((ep.videoUrl || ep.youtubeUrl || '').trim());
-      if (source.kind === 'empty') return;
+      const cleanDmId = getCleanDailymotionId((ep.videoUrl || ep.youtubeUrl || '').trim());
+      if (!cleanDmId) return;
       map.set(ep.id, ep);
     };
 

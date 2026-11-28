@@ -341,7 +341,9 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     () =>
       episodes.filter((ep) => {
         const raw = (ep.videoUrl || ep.youtubeUrl || '').trim();
-        return raw.length > 0 && resolveVideoSource(raw).kind !== 'empty';
+        if (!raw) return false;
+        const kind = resolveVideoSource(raw).kind;
+        return kind !== 'empty' && kind !== 'youtube';
       }),
     [episodes]
   );
@@ -1319,7 +1321,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
               return (
                 <iframe
                   key={`fy-dm-embed-${currentEpisode.id}-${cleanDmId}-${retryCount}`}
-                  src={`https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(cleanDmId)}&autoplay=1&mute=${muted ? '1' : '0'}`}
+                  src={`https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(cleanDmId)}&autoplay=1&mute=${muted ? '1' : '0'}&ui-logo=0&sharing-enable=0`}
                   title={currentEpisode.title}
                   referrerPolicy="strict-origin-when-cross-origin"
                   allow={FORYOU_YOUTUBE_ALLOW}

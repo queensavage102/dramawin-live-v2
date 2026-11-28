@@ -197,6 +197,8 @@ export interface WatchPartyRoom {
   archiveIdentifier?: string;
   isPlaying: boolean;
   currentTime: number;
+  basePosition?: number;
+  startedAt?: number;
   playbackUpdatedAtMs: number;
   status: 'active' | 'ended';
   isPublic: boolean;

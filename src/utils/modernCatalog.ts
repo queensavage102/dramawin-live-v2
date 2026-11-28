@@ -20,6 +20,7 @@ import {
   COIN_POT_BASE_REWARD,
   DAILYMOTION_PLAYER_ID,
   DEFAULT_SPONSOR_URL,
+  WATCH_PARTY_FALLBACK_DAILYMOTION_ID,
   getCleanDailymotionId,
   isValidDailymotionId,
 } from '../constants';
@@ -46,8 +47,7 @@ export interface ModernShowItem {
   tagline: string;
   description: string;
   coverUrl: string;
-  youtubeId?: string;
-  dailymotionId?: string;
+  dailymotionId: string;
   episodes?: DramaEpisode[];
 }
 
@@ -82,7 +82,7 @@ export const MODERN_CURATED_CATALOG: ModernShowItem[] = [
     description:
       'Caught in a high-stakes marriage pact, a fierce heiress uncovers a dangerous obsession inside her billionaire husband’s empire.',
     coverUrl: taintedDesireCover,
-    youtubeId: 'ZyovwVVUiCs',
+    dailymotionId: 'xby7b5e',
   },
   {
     id: 'modern-american-tenant',
@@ -93,7 +93,7 @@ export const MODERN_CURATED_CATALOG: ModernShowItem[] = [
     description:
       'She dialed the wrong penthouse number and rented her spare suite to a mysterious stranger—unaware he owns the entire skyline.',
     coverUrl: americanTenantCover,
-    youtubeId: 'L0ELDnzgdLc',
+    dailymotionId: 'xbyle8u',
   },
   {
     id: 'modern-midnight-mirror',
@@ -104,7 +104,7 @@ export const MODERN_CURATED_CATALOG: ModernShowItem[] = [
     description:
       'During an overnight penthouse shift, an antique vanity begins revealing a chilling reflection that moves seconds before she does.',
     coverUrl: midnightMirrorCover,
-    youtubeId: 'tBlQdys8MzI',
+    dailymotionId: 'x8gtcq3',
   },
   {
     id: 'modern-crimson-eclipse',
@@ -115,7 +115,7 @@ export const MODERN_CURATED_CATALOG: ModernShowItem[] = [
     description:
       'Under a blood-red eclipse above the capital, rival magic knights clash for an ancient grimoire that rewrites destiny.',
     coverUrl: crimsonEclipseCover,
-    youtubeId: 'Y3gDKzPTtpY',
+    dailymotionId: 'xbji0my',
   },
   {
     id: 'modern-alpha-virgin',
@@ -126,7 +126,7 @@ export const MODERN_CURATED_CATALOG: ModernShowItem[] = [
     description:
       'A sudden chance encounter sparks an undeniable attraction between two strangers bound by an unspoken promise.',
     coverUrl: alphaVirginCover,
-    youtubeId: 'hbYiRNCAVa4',
+    dailymotionId: 'xbibdny',
   },
   {
     id: 'modern-whispering-ward',
@@ -137,7 +137,7 @@ export const MODERN_CURATED_CATALOG: ModernShowItem[] = [
     description:
       'Trapped in a candlelit east-wing corridor after midnight, a sleepless witness realizes the shadows only step closer when she blinks.',
     coverUrl: whisperingWardCover,
-    youtubeId: 'OX9oy5QXEck',
+    dailymotionId: 'x8zm2x2',
   },
   {
     id: 'modern-cyber-valkyrie',
@@ -148,7 +148,7 @@ export const MODERN_CURATED_CATALOG: ModernShowItem[] = [
     description:
       'An underdog challenger unlocks a forbidden mythic class inside a hyper-realistic virtual world and rises to claim the crown.',
     coverUrl: cyberValkyrieCover,
-    youtubeId: '5LM0iTQrnP4',
+    dailymotionId: 'x80o2b2',
   },
   {
     id: 'modern-four-wild-husbands',
@@ -159,7 +159,7 @@ export const MODERN_CURATED_CATALOG: ModernShowItem[] = [
     description:
       'After an unexpected matchmaking twist, four fiercely protective rivals compete to win one fearless woman’s heart.',
     coverUrl: fourHusbandsCover,
-    youtubeId: 's3s27I3tTgw',
+    dailymotionId: 'xbttgc2',
   },
   {
     id: 'modern-wrong-crown',
@@ -170,7 +170,7 @@ export const MODERN_CURATED_CATALOG: ModernShowItem[] = [
     description:
       'When a billionaire CEO hides his identity to test true loyalty, betrayal turns into an unforgettable reckoning.',
     coverUrl: wrongCrownCover,
-    youtubeId: 'A2yxYijfl_8',
+    dailymotionId: 'xbwm1eq',
   },
   {
     id: 'modern-chained-satan',
@@ -181,7 +181,7 @@ export const MODERN_CURATED_CATALOG: ModernShowItem[] = [
     description:
       'Every heirloom left behind carries a price—when someone refuses to let go, an entity comes to collect.',
     coverUrl: chainedSatanCover,
-    youtubeId: 'VUdR6vMucHU',
+    dailymotionId: 'x9i1fjo',
   },
   {
     id: 'modern-sakura-vow',
@@ -192,7 +192,7 @@ export const MODERN_CURATED_CATALOG: ModernShowItem[] = [
     description:
       'Determined to meet her idol beneath the spring blossoms, a spirited transfer student steps into an unforgettable academy romance.',
     coverUrl: sakuraVowCover,
-    youtubeId: 'LZXMo7xMNRs',
+    dailymotionId: 'x80h2qf',
   },
   {
     id: 'modern-dragon-ear',
@@ -203,7 +203,7 @@ export const MODERN_CURATED_CATALOG: ModernShowItem[] = [
     description:
       'Two sworn rivals are forced to team up on a romantic weekend assignment where sparks fly past every guarded secret.',
     coverUrl: dragonEarCover,
-    youtubeId: 'KHcqhzEelzU',
+    dailymotionId: 'x2w5rxh',
   },
   {
     id: 'modern-forbidden-vampire',
@@ -214,7 +214,7 @@ export const MODERN_CURATED_CATALOG: ModernShowItem[] = [
     description:
       'Late-night security footage captures an unnatural predator stalking an isolated district after curfew.',
     coverUrl: forbiddenVampireCover,
-    youtubeId: 'WnVrJh-s538',
+    dailymotionId: 'x8gtc8a',
   },
   {
     id: 'modern-shadow-academy',
@@ -225,7 +225,7 @@ export const MODERN_CURATED_CATALOG: ModernShowItem[] = [
     description:
       'A brilliant young apothecary unravels poisoned secrets and supernatural conspiracies behind the imperial palace walls.',
     coverUrl: shadowAcademyCover,
-    youtubeId: 'EHRmWyzIpSw',
+    dailymotionId: 'x3uazcy',
   },
   {
     id: 'modern-velvet-crown',
@@ -236,7 +236,7 @@ export const MODERN_CURATED_CATALOG: ModernShowItem[] = [
     description:
       'A skeptical tycoon who swore off love finds his ruthless plans upended by the one chef who refuses to bow.',
     coverUrl: velvetCrownCover,
-    youtubeId: '3OJ5lMzwGKg',
+    dailymotionId: 'xc054pm',
   },
   {
     id: 'modern-golden-alibi',
@@ -247,7 +247,7 @@ export const MODERN_CURATED_CATALOG: ModernShowItem[] = [
     description:
       'A quiet evening reception turns electric when two strangers uncover a shared secret neither expected.',
     coverUrl: goldenAlibiCover,
-    youtubeId: 'z9ncrJM4gd4',
+    dailymotionId: 'x2u05sk',
   },
   {
     id: 'modern-obsidian-heir',
@@ -258,7 +258,7 @@ export const MODERN_CURATED_CATALOG: ModernShowItem[] = [
     description:
       'Behind boardroom alliances lies a high-society deception that could cost the city’s sharpest heir everything.',
     coverUrl: obsidianHeirCover,
-    youtubeId: 'pUCAHR1G4pY',
+    dailymotionId: 'xc057vq',
   },
   {
     id: 'modern-silent-dynasty',
@@ -269,7 +269,7 @@ export const MODERN_CURATED_CATALOG: ModernShowItem[] = [
     description:
       'Reunited after years apart, two heirs navigate family feuds and lingering desire under the estate lights.',
     coverUrl: silentDynastyCover,
-    youtubeId: 'y5OIM01h9Zo',
+    dailymotionId: 'x80edeh',
   },
 ];
 
@@ -564,10 +564,9 @@ export function getModernCatalogByGenre(
 }
 
 export function buildModernPlayerEpisode(item: ModernShowItem): DramaEpisode {
-  const cleanDmId = item.dailymotionId ? getCleanDailymotionId(item.dailymotionId) : null;
-  const embedUrl = cleanDmId
-    ? `https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(cleanDmId)}`
-    : `https://www.youtube-nocookie.com/embed/${item.youtubeId || ''}?enablejsapi=1&controls=0&modestbranding=1&rel=0&iv_load_policy=3&playsinline=1`;
+  const cleanDmId =
+    getCleanDailymotionId(item.dailymotionId) || WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
+  const embedUrl = `https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(cleanDmId)}`;
 
   return {
     id: `modern-${item.id}`,

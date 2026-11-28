@@ -19,8 +19,6 @@ import {
   WATCH_PARTY_FALLBACK_DAILYMOTION_ID,
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
-  extractYouTubeId,
-  extractYouTubeMedia,
   getCleanDailymotionId,
   isValidDailymotionId,
   sanitizeMediaUrl,
@@ -226,6 +224,30 @@ function sanitizeUsername(raw: string): string {
   return clean.length >= 2 ? clean : 'Player';
 }
 
+export function computeWatchPartyLiveTime(
+  room: Partial<WatchPartyRoom> | null | undefined,
+  nowMs = Date.now()
+): number {
+  if (!room) return 0;
+  const base =
+    typeof room.basePosition === 'number' && Number.isFinite(room.basePosition)
+      ? Math.max(0, room.basePosition)
+      : typeof room.currentTime === 'number' && Number.isFinite(room.currentTime)
+        ? Math.max(0, room.currentTime)
+        : 0;
+  if (!room.isPlaying) {
+    return Math.min(86400, base);
+  }
+  const anchorMs =
+    typeof room.startedAt === 'number' && Number.isFinite(room.startedAt) && room.startedAt > 0
+      ? room.startedAt
+      : typeof room.playbackUpdatedAtMs === 'number' && Number.isFinite(room.playbackUpdatedAtMs)
+        ? room.playbackUpdatedAtMs
+        : nowMs;
+  const elapsedSec = Math.max(0, (nowMs - anchorMs) / 1000);
+  return Math.min(86400, base + elapsedSec);
+}
+
 export function buildCleanDailymotionPlayerUrl(rawIdOrUrl?: string | null): string {
   const cleanId = getCleanDailymotionId(rawIdOrUrl) || WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
   return `https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(cleanId)}`;
@@ -234,17 +256,11 @@ export function buildCleanDailymotionPlayerUrl(rawIdOrUrl?: string | null): stri
 function buildEpisodeFields(episode: DramaEpisode) {
   const rawVideoUrl = sanitizeMediaUrl((episode.videoUrl || episode.youtubeUrl || '').trim());
   const extractedDm = getCleanDailymotionId(rawVideoUrl);
-  const ytMedia = !extractedDm ? extractYouTubeMedia(rawVideoUrl) : null;
-  const isYouTubeEpisode = Boolean(ytMedia?.embedUrl && ytMedia.videoId);
-
   const dmId =
     extractedDm && isValidDailymotionId(extractedDm)
       ? extractedDm.slice(0, 32)
       : WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
-  const dailymotionId = isYouTubeEpisode ? '' : dmId;
-  const safeVideoUrl = isYouTubeEpisode && ytMedia?.embedUrl
-    ? ytMedia.embedUrl.slice(0, 500)
-    : buildCleanDailymotionPlayerUrl(dmId).slice(0, 500);
+  const safeVideoUrl = buildCleanDailymotionPlayerUrl(dmId).slice(0, 500);
   const coverImage = sanitizePosterUrl(
     episode.coverImage || episode.posterUrl || episode.thumbnailUrl || ''
   ).slice(0, 2000);
@@ -259,7 +275,7 @@ function buildEpisodeFields(episode: DramaEpisode) {
     episodeLabel: (episode.episodeLabel || 'EP 01').trim().slice(0, 32),
     category: (episode.category || 'Drama').trim().slice(0, 32),
     dmId,
-    dailymotionId,
+    dailymotionId: dmId,
     videoUrl: safeVideoUrl,
     ...(coverImage ? { coverImage } : {}),
     ...(archiveIdentifier ? { archiveIdentifier } : {}),
@@ -267,13 +283,10 @@ function buildEpisodeFields(episode: DramaEpisode) {
 }
 
 export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
-  const hasExplicitYouTube = !room.dailymotionId && Boolean(extractYouTubeId(room.videoUrl || ''));
   const dmId =
     getCleanDailymotionId(room.dailymotionId || room.dmId || room.videoUrl) ||
     WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
-  const playerUrl = hasExplicitYouTube
-    ? room.videoUrl
-    : buildCleanDailymotionPlayerUrl(dmId);
+  const playerUrl = buildCleanDailymotionPlayerUrl(dmId);
   const rawRoomTitle = room.title || room.episodeTitle || '';
   const safeTitle = isEnglishCatalogTitle(rawRoomTitle)
     ? rawRoomTitle
@@ -338,6 +351,8 @@ export async function createWatchPartyRoom(params: {
     ...epFields,
     isPlaying: true,
     currentTime: 0,
+    basePosition: 0,
+    startedAt: nowMs,
     playbackUpdatedAtMs: nowMs,
     status: 'active' as const,
     isPublic,
@@ -639,20 +654,34 @@ export function subscribeWatchPartyParticipants(
 
 export async function syncWatchPartyPlayback(
   roomId: string,
-  playback: { isPlaying: boolean; currentTime: number }
+  playback: { isPlaying: boolean; currentTime: number; basePosition?: number; startedAt?: number }
 ): Promise<void> {
   const user = auth.currentUser || (await ensureWatchPartyAuth().catch(() => null));
   if (!user) return;
   const cleanId = normalizeRoomCode(roomId);
+  const nowMs = Date.now();
   const safeTime = Math.max(
     0,
     Math.min(86400, Number.isFinite(playback.currentTime) ? playback.currentTime : 0)
   );
+  const safeBase = Math.max(
+    0,
+    Math.min(
+      86400,
+      Number.isFinite(playback.basePosition) ? (playback.basePosition as number) : safeTime
+    )
+  );
+  const safeStartedAt =
+    typeof playback.startedAt === 'number' && Number.isFinite(playback.startedAt) && playback.startedAt > 0
+      ? playback.startedAt
+      : nowMs;
   try {
     await updateDoc(doc(db, 'watchParties', cleanId), {
       isPlaying: Boolean(playback.isPlaying),
       currentTime: Number(safeTime.toFixed(2)),
-      playbackUpdatedAtMs: Date.now(),
+      basePosition: Number(safeBase.toFixed(2)),
+      startedAt: safeStartedAt,
+      playbackUpdatedAtMs: nowMs,
       updatedAt: serverTimestamp(),
     });
   } catch {
@@ -668,13 +697,16 @@ export async function switchWatchPartyEpisode(
   const cleanId = normalizeRoomCode(roomId);
   const epFields = buildEpisodeFields(episode);
   const path = `watchParties/${cleanId}`;
+  const nowMs = Date.now();
 
   try {
     await updateDoc(doc(db, 'watchParties', cleanId), {
       ...epFields,
       isPlaying: true,
       currentTime: 0,
-      playbackUpdatedAtMs: Date.now(),
+      basePosition: 0,
+      startedAt: nowMs,
+      playbackUpdatedAtMs: nowMs,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
