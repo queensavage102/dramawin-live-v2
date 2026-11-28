@@ -77,7 +77,18 @@ export const SEEDED_TOURNAMENT_PLAYERS = [
   { uid: 'seed-bongani-t', username: 'Bongani T.', coins: 31600, weeklyCoins: 24600, streakCount: 1 },
 ];
 
+const LEGACY_SEEDED_EPISODE_IDS = new Set([
+  'ep-dm-delicious-short-01',
+  'ep-dm-two-wolves-02',
+  'ep-dm-november-03',
+  'ep-dm-massimo-04',
+  'ep-dm-horror-short-05',
+  'ep-dm-love-interrupted-06',
+  'ep-dm-anime-academy-07',
+]);
+
 export const LEGACY_PLACEHOLDER_EPISODE_IDS = [
+  ...LEGACY_SEEDED_EPISODE_IDS,
   'ep-velvet-crown-01',
   'ep-obsidian-heir-04',
   'ep-golden-alibi-02',
@@ -106,6 +117,51 @@ export const LEGACY_BROKEN_SERIES_NAMES = [
   'Royal Romance Series',
   'Jujutsu Kaisen — Gojo Special',
 ];
+
+const LEGACY_SEEDED_SERIES_IDS = new Set([
+  'series-delicious-short',
+  'series-two-wolves',
+  'series-november',
+  'series-massimo',
+  'series-midnight-shadow-horror',
+  'series-love-interrupted',
+  'series-academy-story-anime',
+]);
+const LEGACY_SEEDED_SERIES_NAMES = new Set([
+  'delicious short',
+  'two wolves',
+  'november',
+  'massimo',
+  'midnight shadow horror',
+  'love interrupted',
+  'academy story anime',
+]);
+const LEGACY_SEEDED_TITLES = new Set([
+  'delicious short (full episodes) - short drama',
+  'two wolves - short drama (full episodes)',
+  'november (full episodes) - short drama',
+  'massimo (full episodes) - short drama',
+  'horror short film — midnight shadow',
+  'love interrupted - romance short film',
+  'academy story ep 01 - anime episode',
+]);
+
+export function isLegacySeededCatalogEpisode(
+  episode: Partial<DramaEpisode> | null | undefined
+): boolean {
+  if (!episode) return false;
+  if (episode.id && LEGACY_SEEDED_EPISODE_IDS.has(episode.id)) return true;
+  if (
+    episode.seriesId &&
+    LEGACY_SEEDED_SERIES_IDS.has(episode.seriesId.trim().toLowerCase())
+  ) {
+    return true;
+  }
+  const seriesName = (episode.series || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  if (LEGACY_SEEDED_SERIES_NAMES.has(seriesName)) return true;
+  const title = (episode.title || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  return LEGACY_SEEDED_TITLES.has(title);
+}
 
 export const DRAMA_CATEGORIES = [
   'Drama',
@@ -193,6 +249,7 @@ export function isStrayGojoOrAnimeInWrongSeries(
 export function isLegacyBrokenEpisode(ep: Partial<DramaEpisode> | null | undefined): boolean {
   if (!ep) return true;
   if (ep.id && LEGACY_PLACEHOLDER_EPISODE_IDS.includes(ep.id)) return true;
+  if (isLegacySeededCatalogEpisode(ep)) return true;
   if (isStrayGojoOrAnimeInWrongSeries(ep)) return true;
   const video = (ep.videoUrl || ep.youtubeUrl || '').trim();
   if (video.includes('PLJnfGa7ztjGs')) return true;
@@ -274,163 +331,7 @@ export const STREAK_DAYS: StreakDaySpec[] = [
   { key: 'Sun', label: 'Sunday', reward: 300 },
 ];
 
-export const CURATED_DEFAULT_EPISODES: Omit<DramaEpisode, 'createdAt' | 'updatedAt'>[] = [
-  {
-    id: 'ep-dm-delicious-short-01',
-    title: 'Delicious Short (Full Episodes) - Short Drama',
-    series: 'Delicious Short',
-    seriesId: 'series-delicious-short',
-    category: 'Drama',
-    episodeLabel: 'Full Drama',
-    duration: 'Watch & Earn',
-    rewardCoins: 1000,
-    coverImage: 'https://s1.dmcdn.net/v/h4Q8o1h2i8g5gc0xU/x720',
-    posterUrl: 'https://s1.dmcdn.net/v/h4Q8o1h2i8g5gc0xU/x720',
-    thumbnailUrl: 'https://s1.dmcdn.net/v/h4Q8o1h2i8g5gc0xU/x720',
-    synopsis:
-      'Stream "Delicious Short (Full Episodes) - Short Drama" in HD inside DramaWin and earn coin rewards while watching.',
-    sponsorUrl: DEFAULT_SPONSOR_URL,
-    youtubeUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=xby7b5e',
-    videoUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=xby7b5e',
-    startTime: 0,
-    sortOrder: 1,
-    isPublic: true,
-  },
-  {
-    id: 'ep-dm-two-wolves-02',
-    title: 'Two Wolves - Short Drama (Full Episodes)',
-    series: 'Two Wolves',
-    seriesId: 'series-two-wolves',
-    category: 'Drama',
-    episodeLabel: 'Full Drama',
-    duration: 'Watch & Earn',
-    rewardCoins: 1000,
-    coverImage: 'https://s2.dmcdn.net/v/h6wbU1h1sfs0puk44/x720',
-    posterUrl: 'https://s2.dmcdn.net/v/h6wbU1h1sfs0puk44/x720',
-    thumbnailUrl: 'https://s2.dmcdn.net/v/h6wbU1h1sfs0puk44/x720',
-    synopsis:
-      'Riveting short-drama tension unfolds as loyalty and secrets collide across every twist of Two Wolves.',
-    sponsorUrl: DEFAULT_SPONSOR_URL,
-    youtubeUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=xbyle8u',
-    videoUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=xbyle8u',
-    startTime: 0,
-    sortOrder: 2,
-    isPublic: true,
-  },
-  {
-    id: 'ep-dm-november-03',
-    title: 'November (Full Episodes) - Short Drama',
-    series: 'November',
-    seriesId: 'series-november',
-    category: 'Drama',
-    episodeLabel: 'Full Drama',
-    duration: 'Watch & Earn',
-    rewardCoins: 1000,
-    coverImage: 'https://s1.dmcdn.net/v/gwDoY1h1e0Ro9LdK-/x720',
-    posterUrl: 'https://s1.dmcdn.net/v/gwDoY1h1e0Ro9LdK-/x720',
-    thumbnailUrl: 'https://s1.dmcdn.net/v/gwDoY1h1e0Ro9LdK-/x720',
-    synopsis:
-      'High-stakes betrayal and hidden motives drive this binge-worthy full-episode short drama series.',
-    sponsorUrl: DEFAULT_SPONSOR_URL,
-    youtubeUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=xbwm1eq',
-    videoUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=xbwm1eq',
-    startTime: 0,
-    sortOrder: 3,
-    isPublic: true,
-  },
-  {
-    id: 'ep-dm-massimo-04',
-    title: 'Massimo (Full Episodes) - Short Drama',
-    series: 'Massimo',
-    seriesId: 'series-massimo',
-    category: 'Drama',
-    episodeLabel: 'Full Drama',
-    duration: 'Watch & Earn',
-    rewardCoins: 1000,
-    coverImage: 'https://s1.dmcdn.net/v/hGrSQ1h24jfdXGEfx/x720',
-    posterUrl: 'https://s1.dmcdn.net/v/hGrSQ1h24jfdXGEfx/x720',
-    thumbnailUrl: 'https://s1.dmcdn.net/v/hGrSQ1h24jfdXGEfx/x720',
-    synopsis:
-      'Power struggles and dangerous ambition come to a head in this sleek full-episode short drama.',
-    sponsorUrl: DEFAULT_SPONSOR_URL,
-    youtubeUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=xc054pm',
-    videoUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=xc054pm',
-    startTime: 0,
-    sortOrder: 4,
-    isPublic: true,
-  },
-  {
-    id: 'ep-dm-horror-short-05',
-    title: 'Horror Short Film — Midnight Shadow',
-    series: 'Midnight Shadow Horror',
-    seriesId: 'series-midnight-shadow-horror',
-    category: 'Horror',
-    episodeLabel: 'Horror HD',
-    duration: 'Watch & Earn',
-    rewardCoins: 1000,
-    coverImage: 'https://s2.dmcdn.net/v/UX1Mh1gqkrj1QSVl1/x720',
-    posterUrl: 'https://s2.dmcdn.net/v/UX1Mh1gqkrj1QSVl1/x720',
-    thumbnailUrl: 'https://s2.dmcdn.net/v/UX1Mh1gqkrj1QSVl1/x720',
-    synopsis:
-      'A chilling late-night suspense short film where every sound in the dark hides something sinister.',
-    sponsorUrl: DEFAULT_SPONSOR_URL,
-    youtubeUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=x8gtcq3',
-    videoUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=x8gtcq3',
-    startTime: 0,
-    sortOrder: 5,
-    isPublic: true,
-  },
-  {
-    id: 'ep-dm-love-interrupted-06',
-    title: 'Love Interrupted - Romance Short Film',
-    series: 'Love Interrupted',
-    seriesId: 'series-love-interrupted',
-    category: 'Romance',
-    episodeLabel: 'Romance HD',
-    duration: 'Watch & Earn',
-    rewardCoins: 1000,
-    coverImage: 'https://s2.dmcdn.net/v/AROIb1g3XrxJRxfDc/x720',
-    posterUrl: 'https://s2.dmcdn.net/v/AROIb1g3XrxJRxfDc/x720',
-    thumbnailUrl: 'https://s2.dmcdn.net/v/AROIb1g3XrxJRxfDc/x720',
-    synopsis:
-      'An unexpected spark between strangers turns into an unforgettable romantic twist.',
-    sponsorUrl: DEFAULT_SPONSOR_URL,
-    youtubeUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=x2w5rxh',
-    videoUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=x2w5rxh',
-    startTime: 0,
-    sortOrder: 6,
-    isPublic: true,
-  },
-  {
-    id: 'ep-dm-anime-academy-07',
-    title: 'Academy Story EP 01 - Anime Episode',
-    series: 'Academy Story Anime',
-    seriesId: 'series-academy-story-anime',
-    category: 'Anime',
-    episodeLabel: 'EP 01',
-    duration: 'Watch & Earn',
-    rewardCoins: 1000,
-    coverImage: 'https://s2.dmcdn.net/v/fcDAw1gvB9n5A8hqy/x720',
-    posterUrl: 'https://s2.dmcdn.net/v/fcDAw1gvB9n5A8hqy/x720',
-    thumbnailUrl: 'https://s2.dmcdn.net/v/fcDAw1gvB9n5A8hqy/x720',
-    synopsis:
-      'Step into an action-packed academy anime premiere filled with rivalries, secrets, and magic.',
-    sponsorUrl: DEFAULT_SPONSOR_URL,
-    youtubeUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=xbji0my',
-    videoUrl: 'https://geo.dailymotion.com/player/x8lr5.html?video=xbji0my',
-    startTime: 0,
-    sortOrder: 7,
-    isPublic: true,
-  },
-];
-
-const LEGACY_SEEDED_EPISODE_IDS = new Set(CURATED_DEFAULT_EPISODES.map((episode) => episode.id));
-
-export function isLegacySeededCatalogEpisode(
-  episode: Pick<DramaEpisode, 'id'> | null | undefined
-): boolean {
-  return Boolean(episode?.id && LEGACY_SEEDED_EPISODE_IDS.has(episode.id));
-}
+export const CURATED_DEFAULT_EPISODES: Omit<DramaEpisode, 'createdAt' | 'updatedAt'>[] = [];
 
 const LOCAL_STORAGE_MIGRATION_KEY = 'dramawin_catalog_v15_no_empty_series';
 

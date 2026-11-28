@@ -387,8 +387,10 @@ const EXCLUDED_PLACEHOLDER_SERIES = [
   'November',
   'Massimo',
   'Midnight Shadow Horror',
+  'Midnight Shadow',
   'Love Interrupted',
   'Academy Story Anime',
+  'Academy Story',
 ];
 
 export function isExcludedPlaceholderShow(item: Pick<ModernShowItem, 'title'>): boolean {
@@ -469,14 +471,23 @@ async function queryDailymotionGenre(
 
   for (const raw of list) {
     const mapped = mapDailymotionRawToShow(raw, genre);
-    if (!mapped || !mapped.dailymotionId || seen.has(mapped.dailymotionId)) continue;
+    if (
+      !mapped ||
+      isExcludedPlaceholderShow(mapped) ||
+      !mapped.dailymotionId ||
+      seen.has(mapped.dailymotionId)
+    ) {
+      continue;
+    }
     seen.add(mapped.dailymotionId);
     items.push(mapped);
     if (items.length >= limit) break;
   }
 
   if (items.length === 0) {
-    return VERIFIED_DAILYMOTION_FALLBACKS.filter((item) => item.genre === genre);
+    return VERIFIED_DAILYMOTION_FALLBACKS.filter(
+      (item) => item.genre === genre && !isExcludedPlaceholderShow(item)
+    );
   }
 
   return items;
@@ -508,7 +519,14 @@ export async function searchDailymotionShows(
             ? 'Romance'
             : 'Drama';
     const mapped = mapDailymotionRawToShow(raw, inferredGenre);
-    if (!mapped || !mapped.dailymotionId || seen.has(mapped.dailymotionId)) continue;
+    if (
+      !mapped ||
+      isExcludedPlaceholderShow(mapped) ||
+      !mapped.dailymotionId ||
+      seen.has(mapped.dailymotionId)
+    ) {
+      continue;
+    }
     seen.add(mapped.dailymotionId);
     items.push(mapped);
     if (items.length >= 15) break;
@@ -561,7 +579,9 @@ export async function fetchDailymotionShowsByGenre(
     items = interleaved.slice(0, 25);
   } else {
     items = await queryDailymotionGenre(genre, 25, signal).catch(() =>
-      VERIFIED_DAILYMOTION_FALLBACKS.filter((item) => item.genre === genre)
+      VERIFIED_DAILYMOTION_FALLBACKS.filter(
+        (item) => item.genre === genre && !isExcludedPlaceholderShow(item)
+      )
     );
   }
 
@@ -570,7 +590,9 @@ export async function fetchDailymotionShowsByGenre(
       genre === 'All'
         ? VERIFIED_DAILYMOTION_FALLBACKS
         : VERIFIED_DAILYMOTION_FALLBACKS.filter((item) => item.genre === genre)
-    ).map(withPopulatedEpisodes);
+    )
+      .filter((item) => !isExcludedPlaceholderShow(item))
+      .map(withPopulatedEpisodes);
   } else {
     items = items.map(withPopulatedEpisodes);
   }
