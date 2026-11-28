@@ -249,13 +249,14 @@ service cloud.firestore {
 
     function isValidWatchPartyRoom(data) {
       return data.keys().hasAll(['roomId', 'hostUid', 'hostName', 'episodeId', 'episodeTitle', 'seriesTitle', 'episodeLabel', 'category', 'dailymotionId', 'videoUrl', 'isPlaying', 'currentTime', 'playbackUpdatedAtMs', 'status', 'isPublic', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['roomId', 'roomCode', 'hostUid', 'hostId', 'hostName', 'episodeId', 'title', 'episodeTitle', 'seriesTitle', 'episodeLabel', 'category', 'dmId', 'dailymotionId', 'videoUrl', 'coverImage', 'archiveIdentifier', 'isPlaying', 'currentTime', 'basePosition', 'startedAt', 'playbackUpdatedAtMs', 'status', 'isPublic', 'isPrivate', 'maxCapacity', 'viewerCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['roomId', 'roomCode', 'hostUid', 'hostId', 'hostName', 'episodeId', 'seriesId', 'title', 'episodeTitle', 'seriesTitle', 'episodeLabel', 'category', 'dmId', 'dailymotionId', 'videoUrl', 'coverImage', 'archiveIdentifier', 'isPlaying', 'currentTime', 'basePosition', 'startedAt', 'playbackUpdatedAtMs', 'status', 'isPublic', 'isPrivate', 'maxCapacity', 'viewerCount', 'createdAt', 'updatedAt'])
         && data.roomId is string && data.roomId.size() >= 4 && data.roomId.size() <= 64 && data.roomId.matches('^[a-zA-Z0-9_\\-]+$')
         && (!('roomCode' in data) || (data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 64 && data.roomCode == data.roomId))
         && data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 && data.hostUid.matches('^[a-zA-Z0-9_\\-]+$')
         && (!('hostId' in data) || (data.hostId is string && data.hostId.size() >= 6 && data.hostId.size() <= 128 && data.hostId.matches('^[a-zA-Z0-9_\\-]+$')))
         && data.hostName is string && data.hostName.size() >= 2 && data.hostName.size() <= 32
         && data.episodeId is string && data.episodeId.size() >= 1 && data.episodeId.size() <= 128
+        && (!('seriesId' in data) || (data.seriesId is string && data.seriesId.size() >= 1 && data.seriesId.size() <= 128))
         && (!('title' in data) || (data.title is string && data.title.size() >= 1 && data.title.size() <= 120))
         && data.episodeTitle is string && data.episodeTitle.size() >= 1 && data.episodeTitle.size() <= 120
         && data.seriesTitle is string && data.seriesTitle.size() >= 1 && data.seriesTitle.size() <= 80
@@ -632,6 +633,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'episodeId',
+          'seriesId',
           'title',
           'episodeTitle',
           'seriesTitle',

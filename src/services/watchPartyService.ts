@@ -266,17 +266,20 @@ function buildEpisodeFields(episode: DramaEpisode) {
     episode.coverImage || episode.posterUrl || episode.thumbnailUrl || ''
   ).slice(0, 2000);
   const archiveIdentifier = (episode.archiveIdentifier || '').trim().slice(0, 128);
-  const cleanTitle = (episode.title || 'Featured Episode').trim().slice(0, 120);
+  const cleanTitle = (episode.title || '').trim().slice(0, 120) || 'Featured Episode';
   const seriesId = (episode.seriesId || '').trim().slice(0, 128);
+  const seriesTitle = (episode.series || '').trim().slice(0, 80) || cleanTitle || 'DramaWin';
+  const episodeLabel = (episode.episodeLabel || '').trim().slice(0, 32) || 'EP 01';
+  const category = (episode.category || '').trim().slice(0, 32) || 'Drama';
 
   return {
-    episodeId: (episode.id || 'episode-1').trim().slice(0, 128),
+    episodeId: (episode.id || '').trim().slice(0, 128) || 'episode-1',
     ...(seriesId ? { seriesId } : {}),
     title: cleanTitle,
     episodeTitle: cleanTitle,
-    seriesTitle: (episode.series || cleanTitle || 'DramaWin').trim().slice(0, 80),
-    episodeLabel: (episode.episodeLabel || 'EP 01').trim().slice(0, 32),
-    category: (episode.category || 'Drama').trim().slice(0, 32),
+    seriesTitle,
+    episodeLabel,
+    category,
     dmId,
     dailymotionId: dmId,
     videoUrl: safeVideoUrl,
@@ -287,7 +290,7 @@ function buildEpisodeFields(episode: DramaEpisode) {
 
 function getEpisodeStartTime(episode: DramaEpisode): number {
   return typeof episode.startTime === 'number' && Number.isFinite(episode.startTime)
-    ? Math.max(0, Math.floor(episode.startTime))
+    ? Math.min(86400, Math.max(0, Math.floor(episode.startTime)))
     : 0;
 }
 
