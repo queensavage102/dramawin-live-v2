@@ -193,7 +193,6 @@ export interface WatchPartyRoom {
   seriesTitle: string;
   episodeLabel: string;
   category: string;
-  seriesId?: string;
   episodeIndex?: number;
   youtubeId?: string;
   dmId?: string;

@@ -1062,9 +1062,11 @@ export function getYouTubeEmbedUrl(
   finalUrl = appendParam(finalUrl, 'cc_load_policy', '0');
 
 
-  if (typeof window !== 'undefined' && window.location?.origin) {
-    finalUrl = appendParam(finalUrl, 'origin', encodeURIComponent(window.location.origin));
-  }
+  const originVal =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://watchdramawin.xyz';
+  finalUrl = appendParam(finalUrl, 'origin', encodeURIComponent(originVal));
 
   if (typeof startSeconds === 'number' && Number.isFinite(startSeconds) && startSeconds > 0) {
     finalUrl = finalUrl.replace(/([?&])start=\d+(&?)/g, (_m, p1, p2) => (p2 ? p1 : ''));

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import { fetchOfficialDramaFeed, getVerifiedFallbackDramaFeed } from './api/_dramaFeedCore';
+import { fetchOfficialDramaFeed, OFFICIAL_DRAMA_CHANNELS } from './api/_dramaFeedCore';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -30,7 +30,13 @@ async function startServer() {
       const payload = await fetchOfficialDramaFeed(limitPerChannel);
       res.status(200).json(payload);
     } catch {
-      res.status(200).json(getVerifiedFallbackDramaFeed());
+      res.status(200).json({
+        items: [],
+        series: [],
+        channels: OFFICIAL_DRAMA_CHANNELS,
+        fetchedAt: new Date().toISOString(),
+        fromFallback: false,
+      });
     }
   });
 

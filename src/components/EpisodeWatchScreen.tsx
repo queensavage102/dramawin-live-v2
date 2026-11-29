@@ -279,6 +279,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     const onStallStateChangeRef = useRef(onStallStateChange);
     const onPreviewLimitReachedRef = useRef(onPreviewLimitReached);
     const onSliceEndReachedRef = useRef(onSliceEndReached);
+    const onFallbackNextEpisodeRef = useRef(onFallbackNextEpisode);
     const onTimeUpdateRef = useRef(onTimeUpdate);
     const isPreviewLockedRef = useRef(isPreviewLocked);
     const episodeSliceEndSecRef = useRef(episodeSliceEndSec);
@@ -294,6 +295,10 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     const iframeReadyRef = useRef<boolean>(false);
     const knownDurationRef = useRef<number>(0);
     const lastProgressTimeRef = useRef<number>(-1);
+
+    useEffect(() => {
+      onFallbackNextEpisodeRef.current = onFallbackNextEpisode;
+    }, [onFallbackNextEpisode]);
 
     const [retryCount, setRetryCount] = useState(0);
     const [isRecovering, setIsRecovering] = useState(false);
@@ -796,8 +801,15 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           return;
         }
 
-        if (payload.event === 'onError') {
+        if (
+          payload.event === 'onError' ||
+          (typeof payload.info === 'number' && [100, 101, 150, 153].includes(payload.info))
+        ) {
           onPlayingChangeRef.current?.(false);
+          if (onFallbackNextEpisodeRef.current) {
+            onFallbackNextEpisodeRef.current();
+            return;
+          }
           scheduleStallPill();
           triggerAutoRecover(false);
           return;
@@ -1212,51 +1224,20 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     }
 
     if (inWatchParty) {
-      const wpDmId = resolvedWatchPartyDailymotionId;
-      const wpParams = new URLSearchParams();
-      wpParams.set('video', wpDmId);
-      wpParams.set('autoplay', paused ? '0' : '1');
-      wpParams.set('mute', muted ? '1' : '0');
-      wpParams.set('ui-logo', '0');
-      wpParams.set('sharing-enable', '0');
-      wpParams.set('ui-start_screen_info', '0');
-      wpParams.set('ui-start-screen-info', '0');
-      wpParams.set('controls', '0');
-      wpParams.set('loop', '0');
-      if (wpMountStartSec >= 1) {
-        wpParams.set('start', String(wpMountStartSec));
-      }
-      const wpSrc = `https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?${wpParams.toString()}`;
+      const originParam = `&origin=${encodeURIComponent(typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'https://watchdramawin.xyz')}`;
+      const startParam = wpMountStartSec >= 1 ? `&start=${wpMountStartSec}` : '';
+      const baseYtUrl = buildYouTubeNoCookieEmbedUrl(resolvedWatchPartyYoutubeId || 'qZbf1yDVX8I')
+        .replace(/&start=\d+/g, '')
+        .replace('autoplay=1', `autoplay=${pausedRef.current ? '0' : '1'}`);
+      const wpYtSrc = `${baseYtUrl}&mute=${initialMutedRef.current ? '1' : '0'}&cc_load_policy=${ccSubtitles ? '1' : '0'}${startParam}${originParam}&enablejsapi=1`;
       return (
         <div className="relative flex-1 w-full h-full overflow-hidden bg-black flex items-center justify-center">
-          <iframe
-            ref={wpIframeRef}
-            key={`wp-dm-${wpDmId}-${paused ? 'paused' : 'play'}-${muted ? 'muted' : 'unmuted'}-${manualReloadNonce}-${seekRequest?.nonce || 0}`}
-            src={wpSrc}
+          <IsolatedYouTubeIframe
+            iframeRef={iframeRef}
+            iframeKey={`wp-yt-${resolvedWatchPartyYoutubeId || 'qZbf1yDVX8I'}-${manualReloadNonce}`}
+            src={wpYtSrc}
             title={episode.title}
-            onLoad={() => {
-              if (wpMountStartSec >= 1) {
-                postDailymotionCommand(wpIframeRef.current, 'seek', [wpMountStartSec]);
-              }
-              postDailymotionCommand(wpIframeRef.current, pausedRef.current ? 'pause' : 'play');
-            }}
-            referrerPolicy="strict-origin-when-cross-origin"
-            allow={YOUTUBE_IFRAME_ALLOW}
-            allowFullScreen
-            className={wpIframeClassName}
-          />
-        </div>
-      );
-    }
-
-    if (videoSource.kind === 'dailymotion' && videoSource.dailymotionId) {
-      const dmId = videoSource.dailymotionId;
-      return (
-        <div className="relative flex-1 w-full h-full overflow-hidden bg-black flex items-center justify-center">
-          <iframe
-            key={`dm-embed-${episode.id}-${dmId}-${manualReloadNonce}`}
-            src={`https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(dmId)}&autoplay=1&mute=${initialMutedRef.current ? '1' : '0'}&ui-logo=0&sharing-enable=0&ui-start_screen_info=0&ui-start-screen-info=0&loop=0`}
-            title={episode.title}
+            onLoad={handleIframeLoad}
             referrerPolicy="strict-origin-when-cross-origin"
             allow={YOUTUBE_IFRAME_ALLOW}
             allowFullScreen

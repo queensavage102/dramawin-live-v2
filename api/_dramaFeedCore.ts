@@ -8,13 +8,43 @@ export interface OfficialDramaChannel {
 
 export const OFFICIAL_DRAMA_CHANNELS: readonly OfficialDramaChannel[] = [
   {
-    channelId: 'UC8IHAQMuiJdY6ALuhG7iU8Q',
+    channelId: 'UC1intqtgqtaUg3jya9s4mEg',
     studio: 'FilmRise',
+    defaultGenre: 'Romance',
+  },
+  {
+    channelId: 'UC-DTobFvxA8P35P7RL_c_8Q',
+    studio: 'DramaBox Official' as any,
     defaultGenre: 'Drama',
+  },
+  {
+    channelId: 'UCGbshtvS9t-8CW11W7TooQg',
+    studio: 'Movie Central',
+    defaultGenre: 'Anime',
+  },
+  {
+    channelId: 'UC45ONEZZfMDZCnEhgYmVu-A',
+    studio: 'Movie Central',
+    defaultGenre: 'Anime',
+  },
+  {
+    channelId: 'UCMOB6uDg7e-h8OuCw8dK2_Q',
+    studio: 'Kings of Horror',
+    defaultGenre: 'Horror',
+  },
+  {
+    channelId: 'UC7sDT8jZ76VLV1u__krUutA',
+    studio: 'Kings of Horror',
+    defaultGenre: 'Horror',
   },
   {
     channelId: 'UC2u3R3pjOiPZu4LtTlKkxdw',
     studio: 'Maverick Movies',
+    defaultGenre: 'Drama',
+  },
+  {
+    channelId: 'UC8IHAQMuiJdY6ALuhG7iU8Q',
+    studio: 'FilmRise',
     defaultGenre: 'Drama',
   },
   {
@@ -188,9 +218,13 @@ export function buildYouTubeNoCookieEmbedUrl(videoId: string, startTime = 0): st
     typeof startTime === 'number' && Number.isFinite(startTime) && startTime >= 1
       ? `&start=${Math.floor(startTime)}`
       : '';
+  const originParam =
+    typeof window !== 'undefined' && window.location?.origin
+      ? `&origin=${encodeURIComponent(window.location.origin)}`
+      : `&origin=${encodeURIComponent('https://watchdramawin.xyz')}`;
   return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(
     videoId
-  )}?autoplay=1&playsinline=1&rel=0&modestbranding=1&controls=0&iv_load_policy=3&enablejsapi=1${startParam}`;
+  )}?autoplay=1&playsinline=1&rel=0&modestbranding=1&controls=0&iv_load_policy=3&enablejsapi=1${startParam}${originParam}`;
 }
 
 export interface FullMovieSourceSpec {
@@ -304,162 +338,7 @@ export function groupItemsIntoSeries(items: DramaFeedItem[]): DramaFeedSeries[] 
     .filter((series) => series.episodes.length >= MIN_EPISODES_PER_SERIES);
 }
 
-// Live-verified embeddable full-length (>= 20m / 1200s) YouTube movies
-export const VERIFIED_FULL_MOVIE_FALLBACK_SPECS: Array<{
-  videoId: string;
-  rawTitle: string;
-  totalSeconds: number;
-  channelIndex: number;
-  genreOverride?: OfficialGenre;
-  description?: string;
-}> = [
-  {
-    videoId: 'qZbf1yDVX8I',
-    rawTitle: "My Best Friend's Christmas",
-    totalSeconds: 5435,
-    channelIndex: 0,
-    genreOverride: 'Romance',
-    description:
-      'When Ashley returns home for the holidays, she teams up with her childhood best friend to save the family bakery—only to find sparks flying.',
-  },
-  {
-    videoId: '5wk_r_sOSis',
-    rawTitle: 'A Very Corgi Christmas',
-    totalSeconds: 5420,
-    channelIndex: 0,
-    genreOverride: 'Romance',
-    description:
-      'A single mom and a charming busybody cross paths over an adorable lost corgi just before Christmas Eve.',
-  },
-  {
-    videoId: 'c45TWzwITKM',
-    rawTitle: 'Christmas Lights',
-    totalSeconds: 4227,
-    channelIndex: 0,
-    genreOverride: 'Drama',
-    description:
-      'Two estranged sisters reunite in their hometown and uncover long-buried family secrets while fighting to keep their estate.',
-  },
-  {
-    videoId: 'difxuFbSbRA',
-    rawTitle: 'Upside Down',
-    totalSeconds: 6489,
-    channelIndex: 0,
-    genreOverride: 'Romance',
-    description:
-      'In an extraordinary universe of twin worlds with opposite gravity, two lovers defy every law to reunite across the divide.',
-  },
-  {
-    videoId: 'fSWQRS3nty4',
-    rawTitle: 'Morvern Callar',
-    totalSeconds: 5862,
-    channelIndex: 0,
-    genreOverride: 'Drama',
-    description:
-      'After a sudden tragedy leaves her with an unpublished manuscript, a quiet young woman reinvents her life overnight.',
-  },
-  {
-    videoId: 'H9Yjuul5GIU',
-    rawTitle: 'Stuck In Love',
-    totalSeconds: 5825,
-    channelIndex: 0,
-    genreOverride: 'Romance',
-    description:
-      'An acclaimed novelist and his two grown children navigate heartbreak, first love, and second chances over one unforgettable year.',
-  },
-  {
-    videoId: 'IV1no2B0g5I',
-    rawTitle: 'Trancers',
-    totalSeconds: 4614,
-    channelIndex: 0,
-    genreOverride: 'Horror',
-    description:
-      'A relentless hunter travels back from the future to stop a sinister psychic cult before they rewrite history.',
-  },
-  {
-    videoId: 'X41y8Sb78Ao',
-    rawTitle: 'Murder At The Mansion',
-    totalSeconds: 5333,
-    channelIndex: 0,
-    genreOverride: 'Horror',
-    description:
-      'An innocent dinner invitation turns deadly when guests are trapped inside a remote mansion with a killer among them.',
-  },
-  {
-    videoId: 'bKuQO2Gp5Ls',
-    rawTitle: '7th Secret',
-    totalSeconds: 4553,
-    channelIndex: 2,
-    genreOverride: 'Drama',
-    description:
-      'A brilliant investigator untangles a deadly web of betrayal after an elite heiress vanishes without a trace.',
-  },
-  {
-    videoId: 'y3CRl-htrN4',
-    rawTitle: 'A Royal Christmas on Ice',
-    totalSeconds: 4904,
-    channelIndex: 2,
-    genreOverride: 'Romance',
-    description:
-      'Seeking escape from royal obligations, a prince incognito falls for a former ice skating champion in a quiet winter town.',
-  },
-  {
-    videoId: 'xFV4uAQ-6rQ',
-    rawTitle: 'A Christmas Mystery',
-    totalSeconds: 5355,
-    channelIndex: 2,
-    genreOverride: 'Drama',
-    description:
-      'When a priceless heirloom vanishes days before the gala, a determined daughter races to clear her father’s name.',
-  },
-  {
-    videoId: 'ZvgrkASj00s',
-    rawTitle: 'Requiem for the Damned',
-    totalSeconds: 5126,
-    channelIndex: 3,
-    genreOverride: 'Horror',
-    description:
-      'A haunted musician discovers an ancient score that awakens dark forces inside a secluded estate.',
-  },
-  {
-    videoId: 'JZEdQr49CCo',
-    rawTitle: 'The Wicked Hour',
-    totalSeconds: 2441,
-    channelIndex: 3,
-    genreOverride: 'Horror',
-    description:
-      'When the clock strikes midnight, three friends trapped inside an abandoned archive face terrifying truths.',
-  },
-];
 
-export function getVerifiedFallbackDramaFeed(): DramaFeedPayload {
-  const seriesList: DramaFeedSeries[] = [];
-  const items: DramaFeedItem[] = [];
-
-  for (const spec of VERIFIED_FULL_MOVIE_FALLBACK_SPECS) {
-    const channel = OFFICIAL_DRAMA_CHANNELS[spec.channelIndex] || OFFICIAL_DRAMA_CHANNELS[0];
-    const builtSeries = sliceMovieIntoFiveMinuteSeries({
-      videoId: spec.videoId,
-      rawTitle: spec.rawTitle,
-      totalSeconds: spec.totalSeconds,
-      channel,
-      genreOverride: spec.genreOverride,
-      description: spec.description,
-    });
-    if (builtSeries) {
-      seriesList.push(builtSeries);
-      items.push(...builtSeries.episodes);
-    }
-  }
-
-  return {
-    items,
-    series: seriesList,
-    channels: OFFICIAL_DRAMA_CHANNELS,
-    fetchedAt: new Date().toISOString(),
-    fromFallback: true,
-  };
-}
 
 interface RawRssCandidate {
   videoId: string;
@@ -611,11 +490,29 @@ interface YouTubeVideoDetailItem {
   };
   contentDetails?: {
     duration?: string;
+    regionRestriction?: {
+      allowed?: string[];
+      blocked?: string[];
+    };
   };
   status?: {
     embeddable?: boolean;
     privacyStatus?: string;
   };
+}
+
+function isGeoBlockedForSouthAfrica(
+  contentDetails?: YouTubeVideoDetailItem['contentDetails']
+): boolean {
+  if (!contentDetails?.regionRestriction) return false;
+  const { allowed, blocked } = contentDetails.regionRestriction;
+  if (Array.isArray(blocked) && blocked.includes('ZA')) {
+    return true;
+  }
+  if (Array.isArray(allowed) && allowed.length > 0 && !allowed.includes('ZA')) {
+    return true;
+  }
+  return false;
 }
 
 async function fetchYouTubeDataApiFullMovies(
@@ -692,6 +589,7 @@ async function fetchYouTubeDataApiFullMovies(
         const vid = video.id?.trim();
         if (!vid) continue;
         if (video.status?.embeddable === false) continue;
+        if (isGeoBlockedForSouthAfrica(video.contentDetails)) continue;
         if (video.status?.privacyStatus && video.status.privacyStatus !== 'public') continue;
 
         const totalSeconds = parseIso8601DurationToSeconds(
@@ -807,32 +705,9 @@ export async function fetchOfficialDramaFeed(limitPerChannel = 15): Promise<Dram
     }
   }
 
-  // Merge live-verified embeddable full-length fallback movies (>= 1200s) so catalog always stays rich
-  for (const spec of VERIFIED_FULL_MOVIE_FALLBACK_SPECS) {
-    if (seenVideoIds.has(spec.videoId)) continue;
-    const channel = OFFICIAL_DRAMA_CHANNELS[spec.channelIndex] || OFFICIAL_DRAMA_CHANNELS[0];
-    const built = sliceMovieIntoFiveMinuteSeries({
-      videoId: spec.videoId,
-      rawTitle: spec.rawTitle,
-      totalSeconds: spec.totalSeconds,
-      channel,
-      genreOverride: spec.genreOverride,
-      description: spec.description,
-    });
-    if (built && !seenSeriesIds.has(built.seriesId)) {
-      seenVideoIds.add(spec.videoId);
-      seenSeriesIds.add(built.seriesId);
-      collectedSeries.push(built);
-    }
-  }
-
   const allItems: DramaFeedItem[] = [];
   for (const series of collectedSeries) {
     allItems.push(...series.episodes);
-  }
-
-  if (collectedSeries.length === 0) {
-    return getVerifiedFallbackDramaFeed();
   }
 
   return {

@@ -1039,16 +1039,28 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
-              {modernShows.map((show) => (
-                <ModernShowPosterCard
-                  key={`${selectedCategory}-${show.id}`}
-                  show={show}
-                  isUnlocked={unlockedSet.has(show.id)}
-                  onWatch={handleWatchModernShow}
-                />
-              ))}
-            </div>
+            {modernShows.length === 0 && playableSeriesGroups.length === 0 ? (
+              <div className="py-16 px-4 text-center rounded-2xl bg-[#0D0D13] border border-white/[0.08] space-y-3">
+                <Film className="w-10 h-10 text-amber-400/60 mx-auto animate-pulse" />
+                <p className="text-base font-semibold text-white font-display">
+                  No streams loaded — check YOUTUBE_API_KEY
+                </p>
+                <p className="text-xs text-zinc-400 max-w-md mx-auto">
+                  Configure a valid YouTube Data API key in environment variables to load verified full-length feature films and drama series.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
+                {modernShows.map((show) => (
+                  <ModernShowPosterCard
+                    key={`${selectedCategory}-${show.id}`}
+                    show={show}
+                    isUnlocked={unlockedSet.has(show.id)}
+                    onWatch={handleWatchModernShow}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </section>

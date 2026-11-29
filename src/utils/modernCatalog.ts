@@ -21,7 +21,6 @@ import {
   DramaFeedPayload,
   DramaFeedSeries,
   buildYouTubeNoCookieEmbedUrl,
-  getVerifiedFallbackDramaFeed,
   groupItemsIntoSeries,
 } from '../../api/_dramaFeedCore';
 import {
@@ -95,10 +94,11 @@ export function isEnglishCatalogTitle(title?: string): boolean {
   return true;
 }
 
-const FEED_SESSION_STORAGE_KEY = 'drama_catalog_v2';
+const FEED_SESSION_STORAGE_KEY = 'drama_catalog_clean_v3';
 const LEGACY_FEED_CACHE_KEYS = [
   'dramawin_official_yt_rss_v1',
   'dramawin_official_yt_rss_v2_chapters',
+  'drama_catalog_v2',
 ] as const;
 const FEED_CLIENT_TTL_MS = 15 * 60 * 1000;
 
@@ -230,7 +230,7 @@ function mapFeedPayloadToShows(payload: DramaFeedPayload): ModernShowItem[] {
 }
 
 export function getOfficialFallbackShows(): ModernShowItem[] {
-  return mapFeedPayloadToShows(getVerifiedFallbackDramaFeed());
+  return [];
 }
 
 export function getCachedOfficialDramaShows(): ModernShowItem[] | null {
@@ -290,7 +290,7 @@ export async function fetchOfficialYouTubeDramaFeed(
       }
       const payload = (await response.json()) as DramaFeedPayload;
       const mapped = mapFeedPayloadToShows(payload);
-      const result = mapped.length > 0 ? mapped : getOfficialFallbackShows();
+      const result = mapped;
       cachedOfficialShows = result;
       cachedAtMs = Date.now();
       if (typeof window !== 'undefined' && window.sessionStorage) {
@@ -306,10 +306,7 @@ export async function fetchOfficialYouTubeDramaFeed(
       return result;
     } catch (error) {
       if (signal?.aborted) throw error;
-      const fallback = getOfficialFallbackShows();
-      cachedOfficialShows = fallback;
-      cachedAtMs = Date.now();
-      return fallback;
+      return [];
     } finally {
       inFlightFeedPromise = null;
     }

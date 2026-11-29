@@ -1,4 +1,4 @@
-import { fetchOfficialDramaFeed, getVerifiedFallbackDramaFeed } from './_dramaFeedCore';
+import { fetchOfficialDramaFeed, OFFICIAL_DRAMA_CHANNELS } from './_dramaFeedCore';
 
 interface ServerlessReq {
   method?: string;
@@ -30,6 +30,12 @@ export default async function handler(req: ServerlessReq, res: ServerlessRes) {
     const payload = await fetchOfficialDramaFeed(limitPerChannel);
     res.status(200).json(payload);
   } catch {
-    res.status(200).json(getVerifiedFallbackDramaFeed());
+    res.status(200).json({
+      items: [],
+      series: [],
+      channels: OFFICIAL_DRAMA_CHANNELS,
+      fetchedAt: new Date().toISOString(),
+      fromFallback: false,
+    });
   }
 }
