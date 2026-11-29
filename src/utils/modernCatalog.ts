@@ -94,11 +94,12 @@ export function isEnglishCatalogTitle(title?: string): boolean {
   return true;
 }
 
-const FEED_SESSION_STORAGE_KEY = 'drama_catalog_clean_v3';
+const FEED_SESSION_STORAGE_KEY = 'drama_clean_v4';
 const LEGACY_FEED_CACHE_KEYS = [
   'dramawin_official_yt_rss_v1',
   'dramawin_official_yt_rss_v2_chapters',
   'drama_catalog_v2',
+  'drama_catalog_clean_v3',
 ] as const;
 const FEED_CLIENT_TTL_MS = 15 * 60 * 1000;
 

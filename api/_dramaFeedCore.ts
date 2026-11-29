@@ -250,8 +250,8 @@ export function sliceMovieIntoFiveMinuteSeries(
   const seriesTitle = deriveSeriesTitleFromTitle(cleanTitle);
   const seriesId = slugifySeriesId(seriesTitle, videoId);
   const genre = spec.genreOverride || inferOfficialGenre(seriesTitle, spec.channel.defaultGenre);
-  const episodeCount = Math.ceil(totalSeconds / CHAPTER_DURATION_SECONDS);
-  if (episodeCount < MIN_EPISODES_PER_SERIES) return null;
+  const episodeCount = 4;
+  const partDuration = Math.floor(totalSeconds / episodeCount);
 
   const cleanDesc = decodeXmlEntities(spec.description || '')
     .replace(/#\S+/g, ' ')
@@ -265,9 +265,9 @@ export function sliceMovieIntoFiveMinuteSeries(
   const episodes: DramaFeedItem[] = [];
   for (let i = 0; i < episodeCount; i += 1) {
     const epNum = i + 1;
-    const epLabel = `Ep ${epNum}`;
-    const startTime = i * CHAPTER_DURATION_SECONDS;
-    const endTime = Math.min(totalSeconds, (i + 1) * CHAPTER_DURATION_SECONDS);
+    const epLabel = `Part ${epNum}`;
+    const startTime = i * partDuration;
+    const endTime = i === episodeCount - 1 ? totalSeconds : (i + 1) * partDuration;
 
     episodes.push({
       id: epNum === 1 ? `yt-${videoId}` : `yt-${videoId}-ep-${epNum}`,
@@ -288,7 +288,7 @@ export function sliceMovieIntoFiveMinuteSeries(
       embedUrl: buildYouTubeNoCookieEmbedUrl(videoId, startTime),
       description:
         cleanDesc ||
-        `Watch "${seriesTitle}" (${episodeCount} Episodes · 5m Chapters) from ${spec.channel.studio} in HD inside DramaWin.`,
+        `Watch "${seriesTitle}" (${episodeCount} Parts) from ${spec.channel.studio} in HD inside DramaWin.`,
     });
   }
 
@@ -433,40 +433,34 @@ const YOUTUBE_API_SEARCH_QUERIES: Array<{
   defaultGenre: OfficialGenre;
 }> = [
   {
-    query: 'FilmRise full movie',
+    query: 'Vision Films full movie',
     studio: 'FilmRise',
     channelId: OFFICIAL_DRAMA_CHANNELS[0].channelId,
     defaultGenre: 'Drama',
   },
   {
-    query: 'Maverick Movies full',
-    studio: 'Maverick Movies',
-    channelId: OFFICIAL_DRAMA_CHANNELS[1].channelId,
-    defaultGenre: 'Drama',
-  },
-  {
-    query: 'full drama movie',
-    studio: 'Movie Central',
-    channelId: OFFICIAL_DRAMA_CHANNELS[2].channelId,
-    defaultGenre: 'Drama',
-  },
-  {
-    query: 'full thriller movie',
-    studio: 'Movie Central',
-    channelId: OFFICIAL_DRAMA_CHANNELS[2].channelId,
-    defaultGenre: 'Drama',
-  },
-  {
-    query: 'full horror movie',
+    query: 'Alter horror short film',
     studio: 'Kings of Horror',
     channelId: OFFICIAL_DRAMA_CHANNELS[3].channelId,
     defaultGenre: 'Horror',
   },
   {
-    query: 'ReelShort full movie',
+    query: 'DUST sci fi full',
     studio: 'Movie Central',
     channelId: OFFICIAL_DRAMA_CHANNELS[2].channelId,
+    defaultGenre: 'Anime',
+  },
+  {
+    query: 'ReelShort full compilation',
+    studio: 'DramaBox Official' as any,
+    channelId: OFFICIAL_DRAMA_CHANNELS[1].channelId,
     defaultGenre: 'Romance',
+  },
+  {
+    query: 'DramaBox full compilation',
+    studio: 'DramaBox Official' as any,
+    channelId: OFFICIAL_DRAMA_CHANNELS[1].channelId,
+    defaultGenre: 'Drama',
   },
 ];
 
@@ -618,7 +612,7 @@ async function fetchYouTubeDataApiFullMovies(
     }
   }
 
-  return seriesList;
+  return seriesList.slice(0, 12);
 }
 
 export async function fetchOfficialDramaFeed(limitPerChannel = 15): Promise<DramaFeedPayload> {

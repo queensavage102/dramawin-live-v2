@@ -1114,8 +1114,12 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
 
     const handleVideoError = useCallback(() => {
       onPlayingChangeRef.current?.(false);
-      scheduleStallPill();
-      triggerAutoRecover(true);
+      if (onFallbackNextEpisodeRef.current) {
+        onFallbackNextEpisodeRef.current();
+      } else {
+        scheduleStallPill();
+        triggerAutoRecover(true);
+      }
     }, [triggerAutoRecover, scheduleStallPill]);
 
     const handleVideoPause = useCallback(
@@ -1137,13 +1141,11 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       onVideoEndedRef.current?.();
     }, [clearRecoveryTimers, clearStallPill]);
 
-    const iframeClassName = fitMode
-      ? 'pointer-events-none absolute inset-0 z-10 w-full h-full border-0 block bg-transparent object-contain scale-100 origin-center transition-transform duration-300 ease-out'
-      : 'pointer-events-none absolute inset-0 z-10 w-full h-full border-0 block bg-transparent object-cover scale-[2.35] origin-center transition-transform duration-300 ease-out';
+    const iframeClassName =
+      'pointer-events-none absolute inset-0 z-10 w-full h-full border-0 block bg-transparent object-contain scale-100 origin-center';
 
-    const directVideoClassName = fitMode
-      ? 'pointer-events-none absolute inset-0 z-0 w-full h-full bg-transparent transition-transform duration-300 ease-out object-contain scale-100 origin-center'
-      : 'pointer-events-none absolute inset-0 z-0 w-full h-full bg-transparent transition-transform duration-300 ease-out object-cover scale-[2.35] origin-center';
+    const directVideoClassName =
+      'pointer-events-none absolute inset-0 z-0 w-full h-full bg-transparent object-contain scale-100 origin-center';
 
     const hasPoster = Boolean(episode.coverImage && episode.coverImage !== 'none');
 
@@ -1192,9 +1194,8 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       </div>
     );
 
-    const wpIframeClassName = fitMode
-      ? 'pointer-events-none absolute inset-0 z-10 w-full h-full border-0 block bg-black scale-100 origin-center transition-transform duration-300 ease-out'
-      : 'pointer-events-none absolute inset-0 z-10 w-full h-full border-0 block bg-black scale-[2.35] origin-center transition-transform duration-300 ease-out';
+    const wpIframeClassName =
+      'pointer-events-none absolute inset-0 z-10 w-full h-full border-0 block bg-black object-contain scale-100 origin-center';
 
     if (inWatchParty && resolvedWatchPartyYoutubeId) {
       const originParam =
@@ -1207,7 +1208,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         .replace('autoplay=1', `autoplay=${pausedRef.current ? '0' : '1'}`);
       const wpYtSrc = `${baseYtUrl}&mute=${initialMutedRef.current ? '1' : '0'}&cc_load_policy=${ccSubtitles ? '1' : '0'}${startParam}${originParam}`;
       return (
-        <div className="relative flex-1 w-full h-full overflow-hidden bg-black flex items-center justify-center">
+        <div className="w-full aspect-video flex-shrink-0 relative my-auto bg-black overflow-hidden flex items-center justify-center">
           <IsolatedYouTubeIframe
             iframeRef={iframeRef}
             iframeKey={`wp-yt-${resolvedWatchPartyYoutubeId}-${manualReloadNonce}`}
@@ -1231,7 +1232,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         .replace('autoplay=1', `autoplay=${pausedRef.current ? '0' : '1'}`);
       const wpYtSrc = `${baseYtUrl}&mute=${initialMutedRef.current ? '1' : '0'}&cc_load_policy=${ccSubtitles ? '1' : '0'}${startParam}${originParam}&enablejsapi=1`;
       return (
-        <div className="relative flex-1 w-full h-full overflow-hidden bg-black flex items-center justify-center">
+        <div className="w-full aspect-video flex-shrink-0 relative my-auto bg-black overflow-hidden flex items-center justify-center">
           <IsolatedYouTubeIframe
             iframeRef={iframeRef}
             iframeKey={`wp-yt-${resolvedWatchPartyYoutubeId || 'qZbf1yDVX8I'}-${manualReloadNonce}`}
@@ -1256,7 +1257,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       videoSource.kind === 'iframe'
     ) {
       return (
-        <>
+        <div className="w-full aspect-video flex-shrink-0 relative my-auto bg-black overflow-hidden flex items-center justify-center">
           <IsolatedYouTubeIframe
             iframeRef={iframeRef}
             iframeKey={`${episode.id}-${videoSource.url}-r${retryCount}`}
@@ -1269,13 +1270,13 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
             className={iframeClassName}
           />
           {recoveryOverlay}
-        </>
+        </div>
       );
     }
 
     if (videoSource.kind === 'direct' && resolvedDirectUrl) {
       return (
-        <>
+        <div className="w-full aspect-video flex-shrink-0 relative my-auto bg-black overflow-hidden flex items-center justify-center">
           <IsolatedHtml5Video
             videoRef={videoRef}
             videoKey={`${episode.id}-${resolvedDirectUrl}-r${retryCount}`}
@@ -1298,7 +1299,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
             className={directVideoClassName}
           />
           {recoveryOverlay}
-        </>
+        </div>
       );
     }
 
