@@ -29,13 +29,15 @@ async function startServer() {
         : 15;
       const payload = await fetchOfficialDramaFeed(limitPerChannel);
       res.status(200).json(payload);
-    } catch {
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err);
       res.status(200).json({
         items: [],
         series: [],
         channels: OFFICIAL_DRAMA_CHANNELS,
         fetchedAt: new Date().toISOString(),
         fromFallback: false,
+        error: errMsg,
       });
     }
   });

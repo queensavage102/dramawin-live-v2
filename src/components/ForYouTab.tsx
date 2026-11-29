@@ -38,6 +38,7 @@ import {
   PREVIEW_FREE_SECONDS,
   fetchOfficialYouTubeDramaFeed,
   getCachedOfficialDramaShows,
+  getLastDramaFeedError,
   getOfficialDramaShowsByGenre,
   getOfficialFallbackShows,
 } from '../utils/modernCatalog';
@@ -1360,6 +1361,14 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
           <p className="text-xs text-zinc-400">
             Tap another genre pill above or return Home.
           </p>
+          {getLastDramaFeedError() && (
+            <div className="p-3 rounded-xl bg-red-950/40 border border-red-500/30 text-left text-xs font-mono text-red-300 break-words space-y-1 max-w-sm mx-auto mt-2">
+              <p className="font-sans font-bold text-red-400 text-[10px] uppercase tracking-wider">
+                YouTube API Response:
+              </p>
+              <p>{getLastDramaFeedError()}</p>
+            </div>
+          )}
         </div>
         <button
           type="button"

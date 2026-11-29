@@ -36,6 +36,7 @@ import {
   fetchOfficialYouTubeDramaFeed,
   getAllOfficialDramaEpisodes,
   getCachedOfficialDramaShows,
+  getLastDramaFeedError,
   getOfficialDramaShowsByGenre,
   getOfficialFallbackShows,
 } from '../utils/modernCatalog';
@@ -369,6 +370,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   const [officialShows, setOfficialShows] = useState<ModernShowItem[]>(
     () => getCachedOfficialDramaShows() || getOfficialFallbackShows()
   );
+  const [feedError, setFeedError] = useState<string | null>(() => getLastDramaFeedError());
   const heroTouchStartX = useRef<number | null>(null);
 
   const unlockedSet = useMemo(() => new Set(unlockedMovieIds), [unlockedMovieIds]);
@@ -407,17 +409,25 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
     const cached = getCachedOfficialDramaShows();
     if (cached && cached.length > 0) {
       setOfficialShows(cached);
+      setFeedError(null);
       return;
     }
     const controller = new AbortController();
     fetchOfficialYouTubeDramaFeed(controller.signal)
       .then((items) => {
-        if (!controller.signal.aborted && items.length > 0) {
-          setOfficialShows(items);
+        if (!controller.signal.aborted) {
+          if (items.length > 0) {
+            setOfficialShows(items);
+            setFeedError(null);
+          } else {
+            setFeedError(getLastDramaFeedError());
+          }
         }
       })
-      .catch(() => {
-        // Keep verified official fallback shows visible when offline
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setFeedError(err instanceof Error ? err.message : String(err));
+        }
       });
     return () => controller.abort();
   }, []);
@@ -1040,14 +1050,23 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
             </div>
 
             {modernShows.length === 0 && playableSeriesGroups.length === 0 ? (
-              <div className="py-16 px-4 text-center rounded-2xl bg-[#0D0D13] border border-white/[0.08] space-y-3">
-                <Film className="w-10 h-10 text-amber-400/60 mx-auto animate-pulse" />
+              <div className="py-14 px-4 text-center rounded-2xl bg-[#0D0D13] border border-amber-400/25 max-w-xl mx-auto space-y-3.5 shadow-2xl">
+                <Film className="w-10 h-10 text-amber-400/70 mx-auto animate-pulse" />
                 <p className="text-base font-semibold text-white font-display">
                   No streams loaded — check YOUTUBE_API_KEY
                 </p>
-                <p className="text-xs text-zinc-400 max-w-md mx-auto">
-                  Configure a valid YouTube Data API key in environment variables to load verified full-length feature films and drama series.
-                </p>
+                {feedError ? (
+                  <div className="p-3.5 rounded-xl bg-red-950/40 border border-red-500/35 text-left text-xs font-mono text-red-200 break-words space-y-1.5">
+                    <p className="font-sans font-bold text-red-400 text-[11px] uppercase tracking-wider">
+                      YouTube API Response Error:
+                    </p>
+                    <p className="text-red-300 leading-relaxed">{feedError}</p>
+                  </div>
+                ) : (
+                  <p className="text-xs text-zinc-400 max-w-md mx-auto leading-relaxed">
+                    Configure a valid YouTube Data API key (<code className="text-amber-300 font-mono">YOUTUBE_API_KEY</code> or <code className="text-amber-300 font-mono">VITE_YOUTUBE_API_KEY</code>) in your Vercel environment variables to load verified full-length feature films and drama series.
+                  </p>
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">

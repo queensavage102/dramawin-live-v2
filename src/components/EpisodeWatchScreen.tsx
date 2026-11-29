@@ -803,15 +803,16 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
 
         if (
           payload.event === 'onError' ||
-          (typeof payload.info === 'number' && [100, 101, 150, 153].includes(payload.info))
+          payload.event === 'error' ||
+          (typeof payload.info === 'number' && [2, 5, 100, 101, 150, 153].includes(payload.info))
         ) {
           onPlayingChangeRef.current?.(false);
           if (onFallbackNextEpisodeRef.current) {
             onFallbackNextEpisodeRef.current();
             return;
           }
-          scheduleStallPill();
-          triggerAutoRecover(false);
+          setRecoveryFailed(true);
+          setIsRecovering(false);
           return;
         }
 

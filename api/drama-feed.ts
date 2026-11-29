@@ -1,3 +1,8 @@
+// Ensure import.meta.env is safely defined on Vercel Serverless
+if (typeof import.meta !== 'undefined' && !(import.meta as any).env) {
+  (import.meta as any).env = typeof process !== 'undefined' && process.env ? process.env : {};
+}
+
 import { fetchOfficialDramaFeed, OFFICIAL_DRAMA_CHANNELS } from './_dramaFeedCore';
 
 interface ServerlessReq {
@@ -29,13 +34,15 @@ export default async function handler(req: ServerlessReq, res: ServerlessRes) {
 
     const payload = await fetchOfficialDramaFeed(limitPerChannel);
     res.status(200).json(payload);
-  } catch {
+  } catch (err) {
+    const errorMsg = err instanceof Error ? err.message : String(err);
     res.status(200).json({
       items: [],
       series: [],
       channels: OFFICIAL_DRAMA_CHANNELS,
       fetchedAt: new Date().toISOString(),
       fromFallback: false,
+      error: errorMsg,
     });
   }
 }

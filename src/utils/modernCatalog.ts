@@ -21,6 +21,7 @@ import {
   DramaFeedPayload,
   DramaFeedSeries,
   buildYouTubeNoCookieEmbedUrl,
+  fetchOfficialDramaFeed,
   groupItemsIntoSeries,
 } from '../../api/_dramaFeedCore';
 import {
@@ -267,6 +268,16 @@ export function getCachedOfficialDramaShows(): ModernShowItem[] | null {
   return null;
 }
 
+let lastDramaFeedError: string | null = null;
+
+export function getLastDramaFeedError(): string | null {
+  return lastDramaFeedError;
+}
+
+export function setLastDramaFeedError(err: string | null): void {
+  lastDramaFeedError = err;
+}
+
 export async function fetchOfficialYouTubeDramaFeed(
   signal?: AbortSignal
 ): Promise<ModernShowItem[]> {
@@ -282,31 +293,70 @@ export async function fetchOfficialYouTubeDramaFeed(
 
   inFlightFeedPromise = (async () => {
     try {
-      const response = await fetch('/api/drama-feed?limit=15', {
-        signal,
-        headers: { Accept: 'application/json' },
-      });
-      if (!response.ok) {
-        throw new Error(`Drama feed HTTP ${response.status}`);
+      let payload: DramaFeedPayload | null = null;
+
+      try {
+        const response = await fetch('/api/drama-feed?limit=15', {
+          signal,
+          headers: { Accept: 'application/json' },
+        });
+        if (response.ok) {
+          payload = (await response.json()) as DramaFeedPayload;
+          if (payload?.error) {
+            lastDramaFeedError = payload.error;
+          }
+        } else {
+          const errorText = await response.text().catch(() => '');
+          lastDramaFeedError = `API Error HTTP ${response.status}: ${errorText || response.statusText}`;
+        }
+      } catch (fetchErr) {
+        lastDramaFeedError = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
       }
-      const payload = (await response.json()) as DramaFeedPayload;
-      const mapped = mapFeedPayloadToShows(payload);
-      const result = mapped;
-      cachedOfficialShows = result;
-      cachedAtMs = Date.now();
-      if (typeof window !== 'undefined' && window.sessionStorage) {
+
+      // If serverless endpoint returned 0 shows or failed, attempt direct client fetch (supports Vercel static & direct YouTube API)
+      if (!payload || !payload.series || payload.series.length === 0) {
         try {
-          window.sessionStorage.setItem(
-            FEED_SESSION_STORAGE_KEY,
-            JSON.stringify({ savedAt: cachedAtMs, shows: result })
-          );
-        } catch {
-          // Ignore sessionStorage quota issues
+          const directPayload = await fetchOfficialDramaFeed(15);
+          if (directPayload && directPayload.series && directPayload.series.length > 0) {
+            payload = directPayload;
+            lastDramaFeedError = null;
+          } else if (directPayload?.error) {
+            lastDramaFeedError = directPayload.error;
+          }
+        } catch (directErr) {
+          if (!lastDramaFeedError) {
+            lastDramaFeedError = directErr instanceof Error ? directErr.message : String(directErr);
+          }
         }
       }
-      return result;
+
+      if (payload?.error && (!payload.series || payload.series.length === 0)) {
+        lastDramaFeedError = payload.error;
+      }
+
+      const mapped = payload ? mapFeedPayloadToShows(payload) : [];
+      if (mapped.length > 0) {
+        lastDramaFeedError = null;
+        cachedOfficialShows = mapped;
+        cachedAtMs = Date.now();
+        if (typeof window !== 'undefined' && window.sessionStorage) {
+          try {
+            window.sessionStorage.setItem(
+              FEED_SESSION_STORAGE_KEY,
+              JSON.stringify({ savedAt: cachedAtMs, shows: mapped })
+            );
+          } catch {
+            // Ignore sessionStorage quota issues
+          }
+        }
+        return mapped;
+      }
+
+      return [];
     } catch (error) {
       if (signal?.aborted) throw error;
+      const errMsg = error instanceof Error ? error.message : String(error);
+      lastDramaFeedError = errMsg;
       return [];
     } finally {
       inFlightFeedPromise = null;

@@ -10,6 +10,7 @@ interface IsolatedYouTubeIframeProps {
   referrerPolicy?: React.HTMLAttributeReferrerPolicy;
   iframeRef?: React.RefObject<HTMLIFrameElement | null>;
   onLoad?: () => void;
+  onError?: () => void;
 }
 
 export const IsolatedYouTubeIframe = React.memo<IsolatedYouTubeIframeProps>(
@@ -23,6 +24,7 @@ export const IsolatedYouTubeIframe = React.memo<IsolatedYouTubeIframeProps>(
     referrerPolicy = 'strict-origin-when-cross-origin',
     iframeRef,
     onLoad,
+    onError,
   }) => {
     return (
       <iframe
@@ -31,6 +33,7 @@ export const IsolatedYouTubeIframe = React.memo<IsolatedYouTubeIframeProps>(
         src={src}
         title={title}
         onLoad={onLoad}
+        onError={onError}
         referrerPolicy={referrerPolicy}
         allow={allow}
         allowFullScreen={allowFullScreen}

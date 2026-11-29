@@ -1,3 +1,8 @@
+// Ensure import.meta.env is safely defined across Vite client and Node.js / Vercel Serverless runtimes
+if (typeof import.meta !== 'undefined' && !(import.meta as any).env) {
+  (import.meta as any).env = typeof process !== 'undefined' && process.env ? process.env : {};
+}
+
 export type OfficialGenre = 'Drama' | 'Romance' | 'Horror' | 'Anime';
 
 export interface OfficialDramaChannel {
@@ -100,6 +105,7 @@ export interface DramaFeedPayload {
   channels: readonly OfficialDramaChannel[];
   fetchedAt: string;
   fromFallback: boolean;
+  error?: string | null;
 }
 
 export function decodeXmlEntities(raw: string): string {
@@ -509,16 +515,38 @@ function isGeoBlockedForSouthAfrica(
   return false;
 }
 
-async function fetchYouTubeDataApiFullMovies(
+export function extractYouTubeApiErrorMessage(status: number, rawBody: string): string {
+  try {
+    const parsed = JSON.parse(rawBody);
+    if (parsed?.error?.message) {
+      const code = parsed.error.code || status;
+      const statusText = parsed.error.status ? ` [${parsed.error.status}]` : '';
+      return `YouTube API Error (${code}${statusText}): ${parsed.error.message}`;
+    }
+  } catch {
+    // Non-JSON response
+  }
+  const cleanSnippet = rawBody.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180);
+  return `YouTube API Error (HTTP ${status}): ${cleanSnippet || 'Request failed'}`;
+}
+
+export async function fetchYouTubeDataApiFullMovies(
   apiKey: string
-): Promise<DramaFeedSeries[]> {
+): Promise<{ series: DramaFeedSeries[]; error?: string | null }> {
   const cleanKey = apiKey.trim();
-  if (!cleanKey) return [];
+  if (!cleanKey) {
+    return {
+      series: [],
+      error: 'Missing YOUTUBE_API_KEY or VITE_YOUTUBE_API_KEY in environment variables.',
+    };
+  }
 
   const candidateMeta = new Map<
     string,
     { channel: OfficialDramaChannel; defaultGenre: OfficialGenre }
   >();
+
+  let lastApiError: string | null = null;
 
   await Promise.all(
     YOUTUBE_API_SEARCH_QUERIES.map(async (q) => {
@@ -528,6 +556,7 @@ async function fetchYouTubeDataApiFullMovies(
         searchUrl.searchParams.set('type', 'video');
         searchUrl.searchParams.set('videoDuration', 'long');
         searchUrl.searchParams.set('videoEmbeddable', 'true');
+        searchUrl.searchParams.set('videoSyndicated', 'true');
         searchUrl.searchParams.set('maxResults', '10');
         searchUrl.searchParams.set('q', q.query);
         searchUrl.searchParams.set('key', cleanKey);
@@ -535,7 +564,11 @@ async function fetchYouTubeDataApiFullMovies(
         const resp = await fetch(searchUrl.toString(), {
           signal: AbortSignal.timeout(7000),
         });
-        if (!resp.ok) return;
+        if (!resp.ok) {
+          const rawErr = await resp.text().catch(() => '');
+          lastApiError = extractYouTubeApiErrorMessage(resp.status, rawErr);
+          return;
+        }
         const json = (await resp.json()) as { items?: YouTubeSearchItem[] };
         for (const item of json.items || []) {
           const vid = item.id?.videoId?.trim();
@@ -553,14 +586,21 @@ async function fetchYouTubeDataApiFullMovies(
             });
           }
         }
-      } catch {
-        // Ignore single query failure
+      } catch (err) {
+        if (!lastApiError) {
+          lastApiError = err instanceof Error ? err.message : String(err);
+        }
       }
     })
   );
 
   const ids = Array.from(candidateMeta.keys());
-  if (ids.length === 0) return [];
+  if (ids.length === 0) {
+    return {
+      series: [],
+      error: lastApiError || 'YouTube API search returned 0 items. Please verify API key permissions and search quota.',
+    };
+  }
 
   const seriesList: DramaFeedSeries[] = [];
   const seenSeriesIds = new Set<string>();
@@ -576,7 +616,11 @@ async function fetchYouTubeDataApiFullMovies(
       const resp = await fetch(videosUrl.toString(), {
         signal: AbortSignal.timeout(7000),
       });
-      if (!resp.ok) continue;
+      if (!resp.ok) {
+        const rawErr = await resp.text().catch(() => '');
+        lastApiError = extractYouTubeApiErrorMessage(resp.status, rawErr);
+        continue;
+      }
       const json = (await resp.json()) as { items?: YouTubeVideoDetailItem[] };
 
       for (const video of json.items || []) {
@@ -607,31 +651,44 @@ async function fetchYouTubeDataApiFullMovies(
           seriesList.push(built);
         }
       }
-    } catch {
-      // Ignore single batch failure
+    } catch (err) {
+      if (!lastApiError) {
+        lastApiError = err instanceof Error ? err.message : String(err);
+      }
     }
   }
 
-  return seriesList.slice(0, 12);
+  return {
+    series: seriesList.slice(0, 12),
+    error: seriesList.length === 0 ? lastApiError : null,
+  };
 }
 
 export async function fetchOfficialDramaFeed(limitPerChannel = 15): Promise<DramaFeedPayload> {
-  const apiKey =
-    (typeof process !== 'undefined' && process.env?.YOUTUBE_API_KEY) || '';
+  // Read YOUTUBE_API_KEY from Vite client (import.meta.env.VITE_YOUTUBE_API_KEY) or Node/Vercel (process.env.YOUTUBE_API_KEY)
+  const apiKey = (
+    import.meta.env.VITE_YOUTUBE_API_KEY ||
+    (typeof process !== 'undefined' && (process.env.YOUTUBE_API_KEY || process.env.VITE_YOUTUBE_API_KEY)) ||
+    ''
+  ).trim();
 
   const collectedSeries: DramaFeedSeries[] = [];
   const seenVideoIds = new Set<string>();
   const seenSeriesIds = new Set<string>();
+  let apiError: string | null = null;
 
-  if (apiKey.trim()) {
-    const apiSeries = await fetchYouTubeDataApiFullMovies(apiKey);
-    for (const s of apiSeries) {
+  if (apiKey) {
+    const apiResult = await fetchYouTubeDataApiFullMovies(apiKey);
+    apiError = apiResult.error || null;
+    for (const s of apiResult.series) {
       const vid = s.episodes[0]?.videoId;
       if (!vid || seenVideoIds.has(vid) || seenSeriesIds.has(s.seriesId)) continue;
       seenVideoIds.add(vid);
       seenSeriesIds.add(s.seriesId);
       collectedSeries.push(s);
     }
+  } else {
+    apiError = 'Missing YOUTUBE_API_KEY or VITE_YOUTUBE_API_KEY in environment variables.';
   }
 
   if (collectedSeries.length < 10) {
@@ -710,5 +767,6 @@ export async function fetchOfficialDramaFeed(limitPerChannel = 15): Promise<Dram
     channels: OFFICIAL_DRAMA_CHANNELS,
     fetchedAt: new Date().toISOString(),
     fromFallback: false,
+    error: collectedSeries.length === 0 ? apiError : null,
   };
 }
