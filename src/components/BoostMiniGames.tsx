@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
-  ClipboardList,
   Clock,
   Coins,
   Crown,
@@ -871,72 +870,6 @@ export const InlineGoldMemoryMatch: React.FC<InlineGoldMemoryMatchProps> = ({
           )}
         </div>
       )}
-    </div>
-  );
-};
-
-/* ============================================================================
- * 3) PAID SURVEYS FULL-SCREEN IFRAME MODAL (CPX Research Ready)
- * ========================================================================== */
-
-interface PaidSurveyModalProps {
-  open: boolean;
-  onClose: () => void;
-}
-
-export const PaidSurveyModal: React.FC<PaidSurveyModalProps> = ({ open, onClose }) => {
-  useEffect(() => {
-    if (!open) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Paid Surveys Offerwall"
-      className="fixed inset-0 z-[2147483590] bg-[#09090b] flex flex-col w-full h-full overflow-hidden"
-    >
-      <header className="shrink-0 bg-[#12100B] border-b border-[#D4AF37]/40 px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-xl gold-gradient-bg text-[#181307] flex items-center justify-center shrink-0">
-            <ClipboardList className="w-4 h-4" />
-          </div>
-          <div className="min-w-0">
-            <h3 className="text-sm sm:text-base font-display font-bold text-[#FCE7A2] truncate">
-              📋 Paid Surveys (Up to +5,000 Coins)
-            </h3>
-            <p className="text-[11px] text-[#A69F91] truncate">
-              Complete partner surveys to earn Sunday Tournament coins
-            </p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={onClose}
-          className="min-h-[40px] px-3.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.15] text-xs font-bold text-[#F6F2E9] inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-        >
-          <span>Close</span>
-          <X className="w-4 h-4" />
-        </button>
-      </header>
-
-      <div className="flex-1 w-full bg-[#09090b] relative overflow-hidden">
-        {/* <!-- REPLACE WITH CPX RESEARCH OFFERWALL URL --> */}
-        <iframe
-          src="https://cpx-research.com"
-          title="Paid Surveys Offerwall"
-          className="w-full h-full border-0 block bg-[#09090b]"
-          allow="clipboard-write"
-        />
-      </div>
     </div>
   );
 };

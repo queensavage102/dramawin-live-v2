@@ -14,12 +14,12 @@ import {
   X,
 } from 'lucide-react';
 import {
+  getCanonicalVideoKey,
   getEpisodeSeriesId,
   getYouTubeFallbackThumbnailUrl,
   getYouTubeThumbnailUrl,
   inferEpisodeCategory,
   isLegacyBrokenEpisode,
-  isLegacySeededCatalogEpisode,
   isStrayGojoOrAnimeInWrongSeries,
   resolveSponsorLink,
   resolveVideoSource,
@@ -32,10 +32,12 @@ import {
   MODERN_GENRES,
   ModernGenre,
   ModernShowItem,
-  getAllCuratedModernEpisodes,
-  getModernCatalogByGenre,
-  isCuratedModernEpisode,
-  isCuratedModernSeries,
+  buildModernPlayerEpisode,
+  fetchOfficialYouTubeDramaFeed,
+  getAllOfficialDramaEpisodes,
+  getCachedOfficialDramaShows,
+  getOfficialDramaShowsByGenre,
+  getOfficialFallbackShows,
 } from '../utils/modernCatalog';
 import { resolveEpisodeCover } from '../utils/localState';
 import { useResolvedMediaUrl } from '../utils/mediaStore';
@@ -96,8 +98,6 @@ interface SeriesFolderGroup {
   displayEpisodeCount: number;
   isNew: boolean;
 }
-
-const VARIED_EPISODE_COUNTS = [54, 80, 62, 74, 48, 68, 92, 58, 64, 76, 84, 52];
 
 function containsJjkGojoRef(value?: string): boolean {
   const text = (value || '').toLowerCase();
@@ -289,7 +289,7 @@ const ModernShowPosterCard: React.FC<{
         ) : (
           <span className="px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-md border border-[#D4AF37]/45 font-mono-num text-[10px] font-bold text-[#FCE7A2] inline-flex items-center gap-1 shadow-sm">
             <Lock className="w-2.5 h-2.5 text-[#FBBF24]" />
-            <span>3m Free</span>
+            <span>5m Free</span>
           </span>
         )}
       </div>
@@ -366,18 +366,10 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   const [selectedSeriesId, setSelectedSeriesId] = useState<string | null>(null);
   const [activePlayerEpisode, setActivePlayerEpisode] = useState<DramaEpisode | null>(null);
   const [heroIndex, setHeroIndex] = useState(0);
-  const heroTouchStartX = useRef<number | null>(null);
-  const originalCatalogEpisodes = useMemo(
-    () => [
-      ...episodes.filter(
-        (ep) =>
-          !isLegacySeededCatalogEpisode(ep) &&
-          !isCuratedModernEpisode(ep)
-      ),
-      ...getAllCuratedModernEpisodes(),
-    ],
-    [episodes]
+  const [officialShows, setOfficialShows] = useState<ModernShowItem[]>(
+    () => getCachedOfficialDramaShows() || getOfficialFallbackShows()
   );
+  const heroTouchStartX = useRef<number | null>(null);
 
   const unlockedSet = useMemo(() => new Set(unlockedMovieIds), [unlockedMovieIds]);
 
@@ -411,14 +403,52 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
     }
   }, [closePlayerSignal, onLeaveWatchParty]);
 
+  useEffect(() => {
+    const cached = getCachedOfficialDramaShows();
+    if (cached && cached.length > 0) {
+      setOfficialShows(cached);
+      return;
+    }
+    const controller = new AbortController();
+    fetchOfficialYouTubeDramaFeed(controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted && items.length > 0) {
+          setOfficialShows(items);
+        }
+      })
+      .catch(() => {
+        // Keep verified official fallback shows visible when offline
+      });
+    return () => controller.abort();
+  }, []);
+
   const modernShows = useMemo(
-    () => getModernCatalogByGenre(selectedCategory),
-    [selectedCategory]
+    () =>
+      getOfficialDramaShowsByGenre(selectedCategory, officialShows).filter(
+        (show) => (show.episodes?.length || 0) >= 2
+      ),
+    [selectedCategory, officialShows]
   );
 
+  const combinedEpisodesForPlayer = useMemo(() => {
+    const map = new Map<string, DramaEpisode>();
+    episodes.forEach((ep) => {
+      if (ep?.id && !map.has(ep.id)) map.set(ep.id, ep);
+    });
+    getAllOfficialDramaEpisodes(officialShows).forEach((ep) => {
+      if (ep?.id && !map.has(ep.id)) map.set(ep.id, ep);
+    });
+    return Array.from(map.values());
+  }, [episodes, officialShows]);
+
   const handleWatchModernShow = (show: ModernShowItem) => {
-    setActivePlayerEpisode(null);
-    setSelectedSeriesId(`series-${show.id}`);
+    const targetSeriesId = show.seriesId || show.id;
+    if (show.episodes && show.episodes.length > 1) {
+      setSelectedSeriesId(targetSeriesId);
+      return;
+    }
+    setSelectedSeriesId(null);
+    setActivePlayerEpisode(buildModernPlayerEpisode(show));
   };
 
   const watchedEpisodeIdSet = useMemo(() => {
@@ -446,7 +476,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
       }
     });
 
-    originalCatalogEpisodes.forEach((ep) => {
+    episodes.forEach((ep) => {
       if (!ep?.id || isStrayJjkGojoEpisodeForSeries(ep)) return;
       const resolved = resolveVideoSource((ep.videoUrl || ep.youtubeUrl || '').trim());
       if (resolved.kind === 'empty') return;
@@ -454,6 +484,9 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
       const sId = getEpisodeSeriesId({ series: clean, seriesId: ep.seriesId });
       const entry = map.get(sId) || { displayName: clean, episodes: [] };
 
+      const epVideoKey = getCanonicalVideoKey(ep.videoUrl || ep.youtubeUrl);
+      const epStartSec =
+        typeof ep.startTime === 'number' && Number.isFinite(ep.startTime) ? Math.floor(ep.startTime) : 0;
       const epSig = `${(ep.episodeLabel || '').trim().toLowerCase()}::${(
         ep.videoUrl ||
         ep.youtubeUrl ||
@@ -461,10 +494,21 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
         ''
       )
         .trim()
-        .toLowerCase()}`;
+        .toLowerCase()}::${epStartSec}`;
 
       const alreadyHas = entry.episodes.some((existing) => {
         if (existing.id === ep.id) return true;
+        const exStartSec =
+          typeof existing.startTime === 'number' && Number.isFinite(existing.startTime)
+            ? Math.floor(existing.startTime)
+            : 0;
+        if (
+          epVideoKey &&
+          getCanonicalVideoKey(existing.videoUrl || existing.youtubeUrl) === epVideoKey &&
+          exStartSec === epStartSec
+        ) {
+          return true;
+        }
         const exSig = `${(existing.episodeLabel || '').trim().toLowerCase()}::${(
           existing.videoUrl ||
           existing.youtubeUrl ||
@@ -484,12 +528,10 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
 
     const cloudSeriesById = new Map<string, DramaSeries>();
     cloudSeries.forEach((s) => {
-      if (s?.seriesId && !isCuratedModernSeries(s.title, s.seriesId)) {
+      if (s?.seriesId) {
         cloudSeriesById.set(s.seriesId, s);
       }
     });
-
-    const usedCounts = new Set<number>();
 
     return Array.from(map.entries()).map(([seriesId, { displayName, episodes: groupEps }], idx) => {
       const filteredEps = groupEps
@@ -530,14 +572,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           ? sanitizePosterUrl(rawFallbackYt)
           : '';
 
-      const baseHash = Array.from(seriesId).reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-      let variedCount = VARIED_EPISODE_COUNTS[(baseHash + idx) % VARIED_EPISODE_COUNTS.length];
-      if (usedCounts.has(variedCount)) {
-        const unused = VARIED_EPISODE_COUNTS.find((c) => !usedCounts.has(c));
-        if (unused !== undefined) variedCount = unused;
-      }
-      usedCounts.add(variedCount);
-      const displayEpisodeCount = filteredEps.length >= 10 ? filteredEps.length : variedCount;
+      const displayEpisodeCount = filteredEps.length;
 
       return {
         seriesId,
@@ -546,13 +581,13 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
         posterUrl: resolvedPoster,
         fallbackYtThumb,
         synopsis:
-          lead?.synopsis || cloudMeta?.synopsis || `${displayName} short-drama collection.`,
+          lead?.synopsis || cloudMeta?.synopsis || `${displayName} full-length drama collection.`,
         episodes: filteredEps,
         displayEpisodeCount,
         isNew: idx < 4,
       };
-    }).filter((group) => group.episodes.length > 0);
-  }, [sections, originalCatalogEpisodes, cloudSeries]);
+    }).filter((group) => group.episodes.length >= 2);
+  }, [sections, episodes, cloudSeries]);
 
   // Hero Carousel slides: custom /admin series with playable episodes first, or top curated modern shows
   const heroSlides = useMemo(() => {
@@ -588,34 +623,62 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   }, [heroSlides.length]);
 
   const playableSeriesGroups = useMemo(
-    () =>
-      seriesGroups.filter(
-        (g) => g.episodes.length > 0 && !g.seriesId.startsWith('series-modern-')
-      ),
+    () => seriesGroups.filter((g) => g.episodes.length > 0),
     [seriesGroups]
   );
 
   const activeSeriesGroup = useMemo(() => {
     if (!selectedSeriesId) return null;
     const baseGroup = seriesGroups.find((g) => g.seriesId === selectedSeriesId) || null;
-    if (!baseGroup) return null;
+    if (baseGroup) {
+      const seenIds = new Set<string>();
+      const seenVideoKeys = new Set<string>();
+      const strictlyFiltered = episodes
+        .filter((ep) => {
+          if (!ep?.id || seenIds.has(ep.id)) return false;
+          if (getEpisodeSeriesId(ep) !== baseGroup.seriesId) return false;
+          if (isStrayJjkGojoEpisodeForSeries(ep)) return false;
+          const vKey = getCanonicalVideoKey(ep.videoUrl || ep.youtubeUrl);
+          const startSec =
+            typeof ep.startTime === 'number' && Number.isFinite(ep.startTime)
+              ? Math.floor(ep.startTime)
+              : 0;
+          const chapterSig = vKey ? `${vKey}::${startSec}` : '';
+          if (chapterSig) {
+            if (seenVideoKeys.has(chapterSig)) return false;
+            seenVideoKeys.add(chapterSig);
+          }
+          seenIds.add(ep.id);
+          return true;
+        })
+        .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
 
-    const seenIds = new Set<string>();
-    const strictlyFiltered = originalCatalogEpisodes
-      .filter((ep) => {
-        if (!ep?.id || seenIds.has(ep.id)) return false;
-        if (getEpisodeSeriesId(ep) !== baseGroup.seriesId) return false;
-        if (isStrayJjkGojoEpisodeForSeries(ep)) return false;
-        seenIds.add(ep.id);
-        return true;
-      })
-      .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+      return {
+        ...baseGroup,
+        episodes: strictlyFiltered,
+      };
+    }
 
+    const modernMatch = officialShows.find(
+      (show) => (show.seriesId || show.id) === selectedSeriesId
+    );
+    if (!modernMatch) return null;
+    const modernEps =
+      modernMatch.episodes && modernMatch.episodes.length > 0
+        ? [...modernMatch.episodes].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
+        : [buildModernPlayerEpisode(modernMatch)];
     return {
-      ...baseGroup,
-      episodes: strictlyFiltered,
+      seriesId: modernMatch.seriesId || modernMatch.id,
+      seriesName: modernMatch.title,
+      category: modernMatch.genre,
+      posterUrl: modernMatch.coverUrl,
+      fallbackYtThumb: getYouTubeFallbackThumbnailUrl(modernMatch.coverUrl) || modernMatch.coverUrl,
+      synopsis: modernMatch.description,
+      episodes: modernEps,
+      displayEpisodeCount: modernEps.length,
+      isNew: false,
     };
-  }, [seriesGroups, selectedSeriesId, originalCatalogEpisodes]);
+  }, [seriesGroups, officialShows, selectedSeriesId, episodes]);
 
   const isModalOpen = Boolean(activeSeriesGroup || effectivePlayerEpisode);
   useEffect(() => {
@@ -650,13 +713,24 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
 
   const nextEpisodeForActivePlayer = useMemo(() => {
     if (!activePlayerEpisode || activePlayerEpisode.archiveIdentifier) return null;
-    const seriesId = getEpisodeSeriesId(activePlayerEpisode);
-    const orderedSeries = originalCatalogEpisodes
-      .filter((ep) => getEpisodeSeriesId(ep) === seriesId)
+    const activeSeriesId = getEpisodeSeriesId(activePlayerEpisode);
+    const sameSeries = combinedEpisodesForPlayer
+      .filter((ep) => getEpisodeSeriesId(ep) === activeSeriesId)
       .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
-    const currentIdx = orderedSeries.findIndex((ep) => ep.id === activePlayerEpisode.id);
-    return currentIdx >= 0 ? orderedSeries[currentIdx + 1] || null : null;
-  }, [activePlayerEpisode, originalCatalogEpisodes]);
+    if (sameSeries.length > 1) {
+      const sIdx = sameSeries.findIndex((ep) => ep.id === activePlayerEpisode.id);
+      if (sIdx >= 0 && sIdx + 1 < sameSeries.length) {
+        return sameSeries[sIdx + 1];
+      }
+    }
+    const otherSeries = combinedEpisodesForPlayer.filter(
+      (ep) => getEpisodeSeriesId(ep) !== activeSeriesId
+    );
+    if (otherSeries.length > 0) {
+      return otherSeries[0];
+    }
+    return null;
+  }, [activePlayerEpisode, combinedEpisodesForPlayer]);
 
   const activeHero = heroSlides[heroIndex] || null;
 
@@ -748,8 +822,8 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                         </span>
                         <span className="px-2 py-0.5 rounded-full bg-black/75 backdrop-blur-md border border-[#D4AF37]/45 text-[10px] font-mono-num font-semibold text-[#FCE7A2] shadow-sm">
                           {unlockedSet.has(activeHero.show.id)
-                            ? 'Full Episode Unlocked'
-                            : '3m Free · 500 Coins Full'}
+                            ? 'Full Series Unlocked'
+                            : '5m Free · 500 Coins Next Ep'}
                         </span>
                       </div>
                       <h1 className="text-lg sm:text-3xl font-display font-bold text-white line-clamp-2 leading-tight text-balance drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
@@ -961,7 +1035,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                 </span>
               </div>
               <span className="text-[11px] font-semibold text-zinc-400">
-                First 3m Free · 500 Coins Full Episode
+                First 5m Free · 500 Coins Next Ep
               </span>
             </div>
 
@@ -1128,14 +1202,25 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
               ? `party-${watchPartyRoom.roomId}`
               : effectivePlayerEpisode.id
           }
-          episode={
-            effectivePlayerEpisode.archiveIdentifier ||
-            (watchPartyRoom && watchPartyRoom.status === 'active')
-              ? effectivePlayerEpisode
-              : originalCatalogEpisodes.find((ep) => ep.id === effectivePlayerEpisode.id) ||
-                effectivePlayerEpisode
-          }
-          episodes={originalCatalogEpisodes}
+          episode={(() => {
+            if (effectivePlayerEpisode.archiveIdentifier) {
+              return effectivePlayerEpisode;
+            }
+            const matched = combinedEpisodesForPlayer.find((ep) => ep.id === effectivePlayerEpisode.id);
+            if (watchPartyRoom && watchPartyRoom.status === 'active') {
+              return matched
+                ? {
+                    ...effectivePlayerEpisode,
+                    endTime: matched.endTime ?? effectivePlayerEpisode.endTime,
+                    totalDurationSeconds:
+                      matched.totalDurationSeconds ?? effectivePlayerEpisode.totalDurationSeconds,
+                  }
+                : effectivePlayerEpisode;
+            }
+            return matched || effectivePlayerEpisode;
+          })()}
+          episodes={combinedEpisodesForPlayer}
+          unlockedMovieIds={unlockedMovieIds}
           referralUserId={referralUserId}
           sponsorAdUrl={sponsorAdUrl}
           playerWeeklyCoins={playerWeeklyCoins}
@@ -1167,12 +1252,6 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           onGoToBoost={onGoToBoost}
           onNextEpisode={() => {
             if (!nextEpisodeForActivePlayer) return;
-            if (
-              watchPartyRole === 'host' &&
-              onSwitchWatchPartyEpisode
-            ) {
-              void onSwitchWatchPartyEpisode(nextEpisodeForActivePlayer);
-            }
             setActivePlayerEpisode(nextEpisodeForActivePlayer);
             if (selectedSeriesId) {
               setSelectedSeriesId(getEpisodeSeriesId(nextEpisodeForActivePlayer));

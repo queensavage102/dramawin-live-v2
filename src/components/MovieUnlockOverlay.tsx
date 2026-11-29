@@ -20,6 +20,10 @@ interface MovieUnlockOverlayProps {
   movieTitle: string;
   playerTotalCoins: number;
   unlockCost?: number;
+  badgeText?: string;
+  headlineText?: string;
+  unlockButtonText?: string;
+  replayButtonText?: string;
   onUnlock: () => Promise<boolean>;
   onUnlockWithAd?: () => Promise<boolean>;
   onReplayPreview?: () => void;
@@ -32,6 +36,10 @@ export const MovieUnlockOverlay: React.FC<MovieUnlockOverlayProps> = ({
   movieTitle,
   playerTotalCoins,
   unlockCost = FULL_EPISODE_UNLOCK_COINS,
+  badgeText = '5-Minute Free Preview Ended',
+  headlineText = 'Unlock Full Episode',
+  unlockButtonText,
+  replayButtonText = 'Replay Preview',
   onUnlock,
   onUnlockWithAd,
   onReplayPreview,
@@ -94,10 +102,10 @@ export const MovieUnlockOverlay: React.FC<MovieUnlockOverlayProps> = ({
 
         <div className="space-y-1.5">
           <p className="text-[11px] font-mono-num font-bold uppercase tracking-[0.16em] text-amber-300">
-            3-Minute Free Preview Ended
+            {badgeText}
           </p>
           <h2 className="text-lg sm:text-xl font-display font-extrabold text-white leading-snug text-balance">
-            Unlock Full Episode
+            {headlineText}
           </h2>
           <p className="text-xs text-zinc-400 line-clamp-2">{movieTitle}</p>
         </div>
@@ -171,8 +179,8 @@ export const MovieUnlockOverlay: React.FC<MovieUnlockOverlayProps> = ({
               <Unlock className="w-4 h-4 shrink-0 text-[#FBBF24]" />
               <span>
                 {unlocking
-                  ? 'Unlocking Full Episode...'
-                  : `Spend ${unlockCost.toLocaleString()} Coins to Unlock`}
+                  ? 'Unlocking Episode...'
+                  : unlockButtonText || `Spend ${unlockCost.toLocaleString()} Coins to Unlock`}
               </span>
             </button>
           ) : (
@@ -205,7 +213,7 @@ export const MovieUnlockOverlay: React.FC<MovieUnlockOverlayProps> = ({
                 className="min-h-[40px] px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-[11px] font-semibold text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer transition"
               >
                 <RotateCcw className="w-3.5 h-3.5 text-amber-300" />
-                <span>Replay Preview</span>
+                <span>{replayButtonText}</span>
               </button>
             )}
             {onClose && (

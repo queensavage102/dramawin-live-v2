@@ -14,14 +14,18 @@ import {
   where,
   Unsubscribe,
 } from 'firebase/firestore';
+import { buildYouTubeNoCookieEmbedUrl } from '../../api/_dramaFeedCore';
 import {
   DAILYMOTION_PLAYER_ID,
+  WATCH_PARTY_FALLBACK_DAILYMOTION_ID,
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
+  extractYouTubeId,
   getCleanDailymotionId,
   isValidDailymotionId,
   sanitizeMediaUrl,
   sanitizePosterUrl,
+  toSeriesId,
 } from '../constants';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import {
@@ -32,6 +36,7 @@ import {
   WatchPartyReaction,
   WatchPartyRoom,
 } from '../types';
+import { isEnglishCatalogTitle } from '../utils/modernCatalog';
 
 const PARTY_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ACTIVE_WATCH_PARTY_STORAGE_KEY = 'dramawin_active_watch_party_v2';
@@ -247,39 +252,51 @@ export function computeWatchPartyLiveTime(
 }
 
 export function buildCleanDailymotionPlayerUrl(rawIdOrUrl?: string | null): string {
-  const cleanId = getCleanDailymotionId(rawIdOrUrl);
-  if (!cleanId || !isValidDailymotionId(cleanId)) {
-    throw new Error('This episode does not have a valid Dailymotion video.');
-  }
+  const cleanId = getCleanDailymotionId(rawIdOrUrl) || WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
   return `https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(cleanId)}&loop=0&ui-start_screen_info=0&ui-start-screen-info=0`;
 }
 
 function buildEpisodeFields(episode: DramaEpisode) {
   const rawVideoUrl = sanitizeMediaUrl((episode.videoUrl || episode.youtubeUrl || '').trim());
-  const extractedDm = getCleanDailymotionId(rawVideoUrl);
-  if (!extractedDm || !isValidDailymotionId(extractedDm)) {
-    throw new Error('This episode does not have a valid Dailymotion video.');
-  }
-  const dmId = extractedDm.slice(0, 32);
-  const safeVideoUrl = buildCleanDailymotionPlayerUrl(dmId).slice(0, 500);
+  const extractedYt = extractYouTubeId(rawVideoUrl);
+  const extractedDm = extractedYt ? null : getCleanDailymotionId(rawVideoUrl);
+
+  const youtubeId = extractedYt ? extractedYt.slice(0, 32) : '';
+  const dmId =
+    !youtubeId && extractedDm && isValidDailymotionId(extractedDm)
+      ? extractedDm.slice(0, 32)
+      : youtubeId
+        ? ''
+        : WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
+  const safeVideoUrl = (
+    youtubeId
+      ? buildYouTubeNoCookieEmbedUrl(youtubeId)
+      : buildCleanDailymotionPlayerUrl(dmId)
+  ).slice(0, 500);
+
   const coverImage = sanitizePosterUrl(
     episode.coverImage || episode.posterUrl || episode.thumbnailUrl || ''
   ).slice(0, 2000);
   const archiveIdentifier = (episode.archiveIdentifier || '').trim().slice(0, 128);
-  const cleanTitle = (episode.title || '').trim().slice(0, 120) || 'Featured Episode';
-  const seriesId = (episode.seriesId || '').trim().slice(0, 128);
-  const seriesTitle = (episode.series || '').trim().slice(0, 80) || cleanTitle || 'DramaWin';
-  const episodeLabel = (episode.episodeLabel || '').trim().slice(0, 32) || 'EP 01';
-  const category = (episode.category || '').trim().slice(0, 32) || 'Drama';
+  const cleanTitle = (episode.title || 'Featured Episode').trim().slice(0, 120);
+  const seriesId = (
+    (episode.seriesId || '').trim() || toSeriesId(episode.series || episode.title)
+  ).slice(0, 128);
+  const episodeIndex =
+    typeof episode.sortOrder === 'number' && Number.isFinite(episode.sortOrder) && episode.sortOrder > 0
+      ? Math.min(500, Math.floor(episode.sortOrder - 1))
+      : 0;
 
   return {
-    episodeId: (episode.id || '').trim().slice(0, 128) || 'episode-1',
-    ...(seriesId ? { seriesId } : {}),
+    episodeId: (episode.id || 'episode-1').trim().slice(0, 128),
     title: cleanTitle,
     episodeTitle: cleanTitle,
-    seriesTitle,
-    episodeLabel,
-    category,
+    seriesTitle: (episode.series || cleanTitle || 'DramaWin').trim().slice(0, 80),
+    episodeLabel: (episode.episodeLabel || 'EP 01').trim().slice(0, 32),
+    category: (episode.category || 'Drama').trim().slice(0, 32),
+    seriesId,
+    episodeIndex,
+    youtubeId,
     dmId,
     dailymotionId: dmId,
     videoUrl: safeVideoUrl,
@@ -288,31 +305,46 @@ function buildEpisodeFields(episode: DramaEpisode) {
   };
 }
 
-function getEpisodeStartTime(episode: DramaEpisode): number {
-  return typeof episode.startTime === 'number' && Number.isFinite(episode.startTime)
-    ? Math.min(86400, Math.max(0, Math.floor(episode.startTime)))
-    : 0;
-}
-
 export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
-  const dmId =
-    getCleanDailymotionId(room.dailymotionId) ||
-    getCleanDailymotionId(room.dmId) ||
-    getCleanDailymotionId(room.videoUrl);
-  const playerUrl = dmId && isValidDailymotionId(dmId)
-    ? buildCleanDailymotionPlayerUrl(dmId)
+  const ytId = extractYouTubeId(room.youtubeId || room.videoUrl || '');
+  const dmId = !ytId
+    ? getCleanDailymotionId(room.dailymotionId || room.dmId || room.videoUrl) ||
+      WATCH_PARTY_FALLBACK_DAILYMOTION_ID
     : '';
+  const playerUrl = ytId
+    ? buildYouTubeNoCookieEmbedUrl(ytId)
+    : buildCleanDailymotionPlayerUrl(dmId);
   const rawRoomTitle = room.title || room.episodeTitle || '';
-  const safeTitle = rawRoomTitle.trim() || room.seriesTitle?.trim() || 'Featured HD Episode';
+  const safeTitle = isEnglishCatalogTitle(rawRoomTitle)
+    ? rawRoomTitle
+    : isEnglishCatalogTitle(room.seriesTitle)
+      ? room.seriesTitle
+      : 'Featured HD Episode';
+
+  const epIdx =
+    typeof room.episodeIndex === 'number' && Number.isFinite(room.episodeIndex) && room.episodeIndex >= 0
+      ? Math.floor(room.episodeIndex)
+      : 0;
+  const liveStart = Math.max(
+    0,
+    Math.floor(
+      typeof room.basePosition === 'number' && Number.isFinite(room.basePosition)
+        ? room.basePosition
+        : typeof room.currentTime === 'number' && Number.isFinite(room.currentTime)
+          ? room.currentTime
+          : epIdx * 300
+    )
+  );
+  const sliceEndTime = (epIdx + 1) * 300;
 
   return {
     id: room.episodeId,
-    seriesId: room.seriesId,
     title: safeTitle,
-    series: room.seriesTitle?.trim() || safeTitle,
+    series: isEnglishCatalogTitle(room.seriesTitle) ? room.seriesTitle : safeTitle,
+    seriesId: room.seriesId || toSeriesId(room.seriesTitle || safeTitle),
     category: room.category,
     episodeLabel: room.episodeLabel,
-    duration: 'Watch Party · 1.5x',
+    duration: '5m · Watch Party 1.5x',
     rewardCoins: 1000,
     coverImage: room.coverImage || '',
     posterUrl: room.coverImage || '',
@@ -321,8 +353,9 @@ export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
     sponsorUrl: '',
     videoUrl: playerUrl,
     youtubeUrl: playerUrl,
-    startTime: 0,
-    sortOrder: 1,
+    startTime: liveStart,
+    endTime: sliceEndTime,
+    sortOrder: epIdx + 1,
     isPublic: true,
     ...(room.archiveIdentifier ? { archiveIdentifier: room.archiveIdentifier } : {}),
   };
@@ -347,13 +380,17 @@ export async function createWatchPartyRoom(params: {
   const hostId = getOrCreateDramawinUserId();
   const roomId = generateWatchPartyRoomId();
   const safeHostName = sanitizeUsername(params.hostName);
-  const { seriesId, ...epFields } = buildEpisodeFields(params.episode);
+  const epFields = buildEpisodeFields(params.episode);
   const nowMs = Date.now();
-  const startTime = getEpisodeStartTime(params.episode);
   const roomPath = `watchParties/${roomId}`;
   const isPublic = params.isPublic !== false;
   const isPrivate = !isPublic;
   const maxCapacity = isPublic ? WATCH_PARTY_PUBLIC_CAPACITY : WATCH_PARTY_PRIVATE_CAPACITY;
+
+  const startSec =
+    typeof params.episode.startTime === 'number' && Number.isFinite(params.episode.startTime)
+      ? Math.max(0, Math.min(86400, Math.floor(params.episode.startTime)))
+      : 0;
 
   const roomDocData = {
     roomId,
@@ -363,8 +400,8 @@ export async function createWatchPartyRoom(params: {
     hostName: safeHostName,
     ...epFields,
     isPlaying: true,
-    currentTime: startTime,
-    basePosition: startTime,
+    currentTime: startSec,
+    basePosition: startSec,
     startedAt: nowMs,
     playbackUpdatedAtMs: nowMs,
     status: 'active' as const,
@@ -387,7 +424,6 @@ export async function createWatchPartyRoom(params: {
 
   return {
     ...roomDocData,
-    ...(seriesId ? { seriesId } : {}),
     createdAt: undefined,
     updatedAt: undefined,
   };
@@ -455,7 +491,8 @@ export function subscribePublicWatchParties(
           (r) =>
             r.status === 'active' &&
             r.isPublic === true &&
-            r.isPrivate !== true
+            r.isPrivate !== true &&
+            isEnglishCatalogTitle(r.title || r.episodeTitle)
         )
         .sort((a, b) => (b.playbackUpdatedAtMs || 0) - (a.playbackUpdatedAtMs || 0));
       onData(list);
@@ -711,14 +748,17 @@ export async function switchWatchPartyEpisode(
   const epFields = buildEpisodeFields(episode);
   const path = `watchParties/${cleanId}`;
   const nowMs = Date.now();
-  const startTime = getEpisodeStartTime(episode);
+  const startSec =
+    typeof episode.startTime === 'number' && Number.isFinite(episode.startTime)
+      ? Math.max(0, Math.min(86400, Math.floor(episode.startTime)))
+      : 0;
 
   try {
     await updateDoc(doc(db, 'watchParties', cleanId), {
       ...epFields,
       isPlaying: true,
-      currentTime: startTime,
-      basePosition: startTime,
+      currentTime: startSec,
+      basePosition: startSec,
       startedAt: nowMs,
       playbackUpdatedAtMs: nowMs,
       updatedAt: serverTimestamp(),

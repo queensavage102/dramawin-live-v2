@@ -76,6 +76,8 @@ export interface DramaEpisode {
   youtubeUrl?: string;
   videoUrl?: string;
   startTime?: number;
+  endTime?: number;
+  totalDurationSeconds?: number;
   sortOrder: number;
   isPublic: boolean;
   createdAt?: Timestamp;
@@ -191,8 +193,11 @@ export interface WatchPartyRoom {
   seriesTitle: string;
   episodeLabel: string;
   category: string;
+  seriesId?: string;
+  episodeIndex?: number;
+  youtubeId?: string;
   dmId?: string;
-  dailymotionId: string;
+  dailymotionId?: string;
   videoUrl: string;
   coverImage?: string;
   archiveIdentifier?: string;

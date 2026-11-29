@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import { fetchOfficialDramaFeed, getVerifiedFallbackDramaFeed } from './api/_dramaFeedCore';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -16,6 +17,21 @@ async function startServer() {
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, service: 'dramawin-server' });
+  });
+
+  app.get('/api/drama-feed', async (req, res) => {
+    res.setHeader('Cache-Control', 's-maxage=1800, stale-while-revalidate=3600');
+    try {
+      const rawLimit = typeof req.query.limit === 'string' ? req.query.limit : '';
+      const parsedLimit = rawLimit ? Number.parseInt(rawLimit, 10) : 15;
+      const limitPerChannel = Number.isFinite(parsedLimit)
+        ? Math.max(3, Math.min(15, parsedLimit))
+        : 15;
+      const payload = await fetchOfficialDramaFeed(limitPerChannel);
+      res.status(200).json(payload);
+    } catch {
+      res.status(200).json(getVerifiedFallbackDramaFeed());
+    }
   });
 
   app.get('/api/youtube-thumbnail', async (req, res) => {

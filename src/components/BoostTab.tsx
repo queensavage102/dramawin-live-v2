@@ -15,9 +15,17 @@ import {
   Zap,
 } from 'lucide-react';
 import { DEFAULT_SPONSOR_URL, MONETAG_LINK } from '../constants';
+import { TOP_SHORTS_FEATURED } from '../utils/externalCatalog';
 import { BoostTrackerState } from '../utils/localState';
+import { FeaturedShortPosterArtwork } from './FeaturedShortPosterArtwork';
 import { InstallAppWidget } from './InstallAppWidget';
 import { RealisticGoldCoin } from './RealisticGoldCoin';
+
+const SHORTPEAK_PARTNER_DRAMAS = TOP_SHORTS_FEATURED.map((item) =>
+  item.id === 'top-short-american-tenant'
+    ? { ...item, title: 'The American Talent' }
+    : item
+);
 
 interface BoostTabProps {
   trackingId?: string;
@@ -269,6 +277,66 @@ export const BoostTab: React.FC<BoostTabProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Partner Drama Bonuses (ShortPeak / ReelsGo Affiliate Dramas) */}
+      <section className="obsidian-card rounded-2xl border border-[#D4AF37]/35 bg-gradient-to-b from-[#15110A] via-[#100F14] to-[#0A0A0E] p-3.5 space-y-3 shadow-xl">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <Film className="w-4 h-4 text-[#FBBF24] shrink-0" />
+              <h2 className="text-sm sm:text-base font-display font-bold text-[#FFF8E7] truncate">
+                Partner Drama Bonuses
+              </h2>
+            </div>
+            <p className="text-[11px] text-[#A69F91] truncate mt-0.5">
+              Stream exclusive ShortPeak partner series
+            </p>
+          </div>
+          <span className="shrink-0 px-2.5 py-1 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/45 text-[10px] font-bold uppercase tracking-wider text-[#FDE68A]">
+            ShortPeak Partner
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          {SHORTPEAK_PARTNER_DRAMAS.map((item) => (
+            <a
+              key={item.id}
+              href={item.trackingUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group relative rounded-xl overflow-hidden border border-[#D4AF37]/30 hover:border-[#FBBF24]/75 bg-[#09090D] flex flex-col transition-all duration-200 hover:-translate-y-0.5 shadow-md"
+            >
+              <div className="relative aspect-[2/3] w-full overflow-hidden">
+                <FeaturedShortPosterArtwork item={item} showCenterTitle={false} variant="card" />
+                <div className="pointer-events-none absolute inset-x-0 top-0 p-1.5 flex items-center justify-between gap-1 bg-gradient-to-b from-black/75 via-black/30 to-transparent">
+                  <span className="px-1.5 py-0.5 rounded bg-black/75 border border-white/15 text-[9px] font-bold uppercase tracking-wide text-[#FDE68A]">
+                    {item.genre}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-black/75 border border-white/15 font-mono-num text-[9px] font-bold text-white/90">
+                    {item.episodesCount} Eps
+                  </span>
+                </div>
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#09090D] via-[#09090D]/70 to-transparent" />
+              </div>
+
+              <div className="p-2 pt-1 flex-1 flex flex-col justify-between gap-1.5 bg-[#09090D]">
+                <div>
+                  <h3 className="text-[11px] font-display font-bold text-[#FFF8E7] leading-tight line-clamp-2 group-hover:text-[#FBBF24] transition-colors">
+                    {item.title}
+                  </h3>
+                  <p className="text-[9px] text-[#8D867A] truncate mt-0.5">
+                    {item.tagline}
+                  </p>
+                </div>
+                <span className="w-full py-1.5 px-2 rounded-lg bg-[#D4AF37]/15 group-hover:bg-[#D4AF37] border border-[#D4AF37]/40 text-[#FDE68A] group-hover:text-[#181307] text-[10px] font-extrabold inline-flex items-center justify-center gap-1 transition-colors">
+                  <span>Watch on ShortPeak</span>
+                  <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                </span>
+              </div>
+            </a>
+          ))}
+        </div>
+      </section>
     </div>
   );
 };

@@ -1314,6 +1314,7 @@ export async function purgeLegacyAndStrayEpisodesFromFirestore(): Promise<number
     const toDeleteIds = new Set<string>();
     const toDeleteRefs: typeof snap.docs = [];
     const seenSeriesVideo = new Set<string>();
+    const survivingBySeries = new Map<string, typeof snap.docs>();
 
     for (const d of docsSorted) {
       const ep = { id: d.id, ...(d.data() as Omit<DramaEpisode, 'id'>) };
@@ -1333,6 +1334,21 @@ export async function purgeLegacyAndStrayEpisodesFromFirestore(): Promise<number
         }
         seenSeriesVideo.add(sig);
       }
+      const list = survivingBySeries.get(sId) || [];
+      list.push(d);
+      survivingBySeries.set(sId, list);
+    }
+
+    // Purge any old 1-episode items so only multi-episode series remain in Firestore
+    for (const [, list] of survivingBySeries.entries()) {
+      if (list.length <= 1) {
+        for (const d of list) {
+          if (!toDeleteIds.has(d.id)) {
+            toDeleteIds.add(d.id);
+            toDeleteRefs.push(d);
+          }
+        }
+      }
     }
 
     const seriesSnap = await getDocs(
@@ -1340,7 +1356,13 @@ export async function purgeLegacyAndStrayEpisodesFromFirestore(): Promise<number
     );
     const straySeries = seriesSnap.docs.filter((d) => {
       const s = d.data() as Partial<DramaSeries>;
-      return /gojo|jjk-gojo|satoru|candy\s*man/i.test(`${d.id} ${s.title || ''}`);
+      if (/gojo|jjk-gojo|satoru|candy\s*man/i.test(`${d.id} ${s.title || ''}`)) {
+        return true;
+      }
+      const survivingCount = (survivingBySeries.get(d.id) || []).filter(
+        (epDoc) => !toDeleteIds.has(epDoc.id)
+      ).length;
+      return survivingCount <= 1;
     });
     const straySeriesIds = new Set(straySeries.map((d) => d.id));
 
@@ -1378,143 +1400,8 @@ export async function purgeLegacyAndStrayEpisodesFromFirestore(): Promise<number
 }
 
 export async function ensureAdminSeededData(): Promise<void> {
-  try {
-    const configRef = doc(db, 'appConfig', 'global');
-    const configSnap = await getDoc(configRef);
-    const currentEpisodes = await getDocs(
-      query(collection(db, 'episodes'), where('isPublic', '==', true))
-    );
-
-    const existingIds = new Set(currentEpisodes.docs.map((d) => d.id));
-    const existingById = new Map(
-      currentEpisodes.docs.map((d) => [d.id, d.data() as Partial<DramaEpisode>])
-    );
-    const existingByTitle = new Map(
-      currentEpisodes.docs.map((d) => [
-        ((d.data()?.title as string) || '').trim().toLowerCase(),
-        { id: d.id, data: d.data() as Partial<DramaEpisode> },
-      ])
-    );
-    const hasLegacyPlaceholders = LEGACY_PLACEHOLDER_EPISODE_IDS.some((id) =>
-      existingIds.has(id)
-    );
-
-    const isPlaceholderField = (val?: string) => {
-      const clean = (val || '').trim();
-      return (
-        !clean ||
-        clean === 'none' ||
-        clean === 'about:blank' ||
-        clean.startsWith('/src/assets/') ||
-        /placeholder|example\.com|sample/i.test(clean) ||
-        /geo\.dailymotion\.com\/player\.html/i.test(clean) ||
-        /^https?:\/\/(?:www\.)?(?:youtube\.com|youtu\.be|ytimg\.com|i\.ytimg\.com)\/?$/i.test(clean)
-      );
-    };
-
-    const batch = writeBatch(db);
-    let hasWrites = false;
-
-    if (!configSnap.exists()) {
-      batch.set(configRef, {
-        ...DEFAULT_APP_CONFIG,
-        sponsorAdUrl: DEFAULT_SPONSOR_URL,
-        episodesSeeded: true,
-        updatedAt: serverTimestamp(),
-      });
-      hasWrites = true;
-    }
-
-    if (hasLegacyPlaceholders) {
-      for (const legacyId of LEGACY_PLACEHOLDER_EPISODE_IDS) {
-        if (existingIds.has(legacyId)) {
-          batch.delete(doc(db, 'episodes', legacyId));
-          hasWrites = true;
-        }
-      }
-    }
-
-    const activeEpIdsBySeries = new Map<string, Set<string>>();
-    const registerEpForSeries = (sIdRaw: string | undefined, epId: string) => {
-      const sId = (sIdRaw || '').trim();
-      if (!sId || !epId) return;
-      if (!activeEpIdsBySeries.has(sId)) {
-        activeEpIdsBySeries.set(sId, new Set());
-      }
-      activeEpIdsBySeries.get(sId)!.add(epId);
-    };
-
-    currentEpisodes.docs.forEach((d) => {
-      if (LEGACY_PLACEHOLDER_EPISODE_IDS.includes(d.id)) return;
-      const data = d.data() as Partial<DramaEpisode>;
-      registerEpForSeries(getEpisodeSeriesId(data), d.id);
-    });
-
-    for (const ep of CURATED_DEFAULT_EPISODES) {
-      const { id, ...rest } = ep;
-      const byIdData = existingById.get(id);
-      const byTitleMatch = existingByTitle.get(ep.title.trim().toLowerCase());
-      const matchedId = byIdData ? id : byTitleMatch?.id;
-      const matchedData = byIdData || byTitleMatch?.data;
-
-      if (!matchedId || !matchedData) {
-        const payload = buildFirestoreEpisodeFields(rest);
-        batch.set(doc(db, 'episodes', id), {
-          ...payload,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        registerEpForSeries(getEpisodeSeriesId(ep), id);
-        hasWrites = true;
-      } else if (
-        isPlaceholderField(matchedData.youtubeUrl || matchedData.videoUrl) ||
-        isPlaceholderField(matchedData.coverImage || matchedData.thumbnailUrl)
-      ) {
-        const payload = buildFirestoreEpisodeFields({
-          ...rest,
-          youtubeUrl: isPlaceholderField(matchedData.youtubeUrl || matchedData.videoUrl)
-            ? ep.youtubeUrl
-            : matchedData.youtubeUrl || matchedData.videoUrl,
-          coverImage: isPlaceholderField(matchedData.coverImage || matchedData.thumbnailUrl)
-            ? ep.coverImage
-            : matchedData.coverImage || matchedData.thumbnailUrl || ep.coverImage,
-        });
-        batch.update(doc(db, 'episodes', matchedId), {
-          ...payload,
-          updatedAt: serverTimestamp(),
-        });
-        registerEpForSeries(getEpisodeSeriesId(ep), matchedId);
-        hasWrites = true;
-      } else {
-        registerEpForSeries(getEpisodeSeriesId(ep), matchedId);
-      }
-    }
-
-    const currentSeriesDocs = await getDocs(
-      query(collection(db, 'series'), where('isPublic', '==', true))
-    );
-    for (const sDoc of currentSeriesDocs.docs) {
-      const data = sDoc.data() as Partial<DramaSeries>;
-      const sId = (data.seriesId || sDoc.id || '').trim();
-      const matchingEpIds = Array.from(activeEpIdsBySeries.get(sId) || []);
-      if (matchingEpIds.length === 0) {
-        batch.delete(sDoc.ref);
-        hasWrites = true;
-      } else if (!Array.isArray(data.episodeIds) || data.episodeIds.length === 0) {
-        batch.update(sDoc.ref, {
-          episodeIds: matchingEpIds,
-          updatedAt: serverTimestamp(),
-        });
-        hasWrites = true;
-      }
-    }
-
-    if (hasWrites) {
-      await batch.commit();
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, 'appConfig/global');
-  }
+  // Automatic catalog placeholder seeding removed — official dramas sync dynamically via /api/drama-feed
+  return Promise.resolve();
 }
 
 export async function restoreDefaultEpisodes(): Promise<void> {
@@ -1532,24 +1419,6 @@ export async function restoreDefaultEpisodes(): Promise<void> {
         batch.delete(doc(db, 'episodes', legacyId));
         hasWrites = true;
       }
-    }
-
-    for (const ep of CURATED_DEFAULT_EPISODES) {
-      const { id, ...rest } = ep;
-      const payload = buildFirestoreEpisodeFields(rest);
-      if (existingIds.has(id)) {
-        batch.update(doc(db, 'episodes', id), {
-          ...payload,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        batch.set(doc(db, 'episodes', id), {
-          ...payload,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-      hasWrites = true;
     }
 
     const currentSeries = await getDocs(

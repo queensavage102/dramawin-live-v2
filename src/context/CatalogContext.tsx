@@ -9,7 +9,6 @@ import React, {
 import { User } from 'firebase/auth';
 import {
   ADMIN_PASSCODE,
-  CURATED_DEFAULT_EPISODES,
   deduplicateEpisodeList,
   forceSaveDefaultEpisodesToLocalStorage,
   getCanonicalVideoKey,
@@ -26,7 +25,6 @@ import {
   deleteDramaEpisode,
   deleteDramaSeriesFromFirestore,
   reorderDramaEpisodes,
-  restoreDefaultEpisodes,
   subscribeEpisodes,
   subscribeSeries,
   unlockAdminAccess,
@@ -206,11 +204,9 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const incomingCloudIds = new Set(items.map((ep) => ep.id).filter(Boolean));
 
         // Any item previously known to be in cloud and now absent was genuinely deleted in Firestore
-        // Never auto-mark curated default episodes as deleted from cloud absence alone
-        const curatedDefaultIds = new Set(CURATED_DEFAULT_EPISODES.map((ep) => ep.id));
         const remotelyDeletedIds: string[] = [];
         prevKnownCloud.forEach((knownId) => {
-          if (!incomingCloudIds.has(knownId) && !curatedDefaultIds.has(knownId)) {
+          if (!incomingCloudIds.has(knownId)) {
             remotelyDeletedIds.push(knownId);
           }
         });
@@ -280,20 +276,7 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
         )
       : mergeCatalogEpisodes(cloudEpisodes, localEpisodes, deletedIdSet);
 
-    const presentIds = new Set(baseList.map((ep) => ep.id));
-    const presentSeriesIds = new Set(baseList.map((ep) => getEpisodeSeriesId(ep)));
-    const ensured = [...baseList];
-
-    for (const seedEp of CURATED_DEFAULT_EPISODES) {
-      const sId = getEpisodeSeriesId(seedEp);
-      if (deletedIdSet.has(seedEp.id) || deletedIdSet.has(sId)) continue;
-      if (presentIds.has(seedEp.id) || presentSeriesIds.has(sId)) continue;
-      ensured.push({ ...seedEp });
-      presentIds.add(seedEp.id);
-      presentSeriesIds.add(sId);
-    }
-
-    return deduplicateEpisodeList(ensured).sort(
+    return deduplicateEpisodeList(baseList).sort(
       (a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)
     );
   }, [cloudEpisodesLoaded, cloudEpisodes, localEpisodes, deletedIdSet]);
@@ -814,7 +797,6 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
           await deleteDramaEpisode(ep.id);
         }
       }
-      await restoreDefaultEpisodes();
     }
   }, [cloudEpisodes, ensureFirebaseAdminGrant, episodes]);
 

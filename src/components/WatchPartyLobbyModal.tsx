@@ -20,7 +20,8 @@ import {
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
   buildWatchPartyInviteLink,
-  isLegacySeededCatalogEpisode,
+  getEpisodeSeriesId,
+  resolveVideoSource,
 } from '../constants';
 import {
   ensureWatchPartyAuth,
@@ -32,8 +33,11 @@ import {
 } from '../services/watchPartyService';
 import { DramaEpisode, WatchPartyRoom } from '../types';
 import {
-  getAllCuratedModernEpisodes,
-  isCuratedModernEpisode,
+  fetchOfficialYouTubeDramaFeed,
+  getAllOfficialDramaEpisodes,
+  getCachedOfficialDramaShows,
+  getOfficialFallbackShows,
+  isEnglishCatalogTitle,
 } from '../utils/modernCatalog';
 
 interface WatchPartyLobbyModalProps {
@@ -67,6 +71,9 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
   const [isPublicRoom, setIsPublicRoom] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedEpisodeId, setSelectedEpisodeId] = useState<string>('');
+  const [officialEpisodes, setOfficialEpisodes] = useState<DramaEpisode[]>(() =>
+    getAllOfficialDramaEpisodes(getCachedOfficialDramaShows() || getOfficialFallbackShows())
+  );
   const [creatingRoom, setCreatingRoom] = useState(false);
   const [createdRoom, setCreatedRoom] = useState<WatchPartyRoom | null>(null);
   const [joining, setJoining] = useState(false);
@@ -103,55 +110,111 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     };
   }, [open]);
 
-  const allCatalogEpisodes = useMemo(() => {
+  useEffect(() => {
+    if (!open) return;
+    const cached = getCachedOfficialDramaShows();
+    if (cached && cached.length > 0) {
+      setOfficialEpisodes(getAllOfficialDramaEpisodes(cached));
+      return;
+    }
+    const controller = new AbortController();
+    fetchOfficialYouTubeDramaFeed(controller.signal)
+      .then((shows) => {
+        if (!controller.signal.aborted && shows.length > 0) {
+          setOfficialEpisodes(getAllOfficialDramaEpisodes(shows));
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [open]);
+
+  const allPlayableEpisodes = useMemo(() => {
     const map = new Map<string, DramaEpisode>();
     const tryAdd = (ep: DramaEpisode | null | undefined) => {
       if (!ep?.id || map.has(ep.id)) return;
+      if (!isEnglishCatalogTitle(ep.title)) return;
+      const rawUrl = (ep.videoUrl || ep.youtubeUrl || '').trim();
+      if (!rawUrl || resolveVideoSource(rawUrl).kind === 'empty') return;
       map.set(ep.id, ep);
     };
 
-    episodes
-      .filter(
-        (ep) =>
-          !isLegacySeededCatalogEpisode(ep) &&
-          !isCuratedModernEpisode(ep)
-      )
-      .forEach(tryAdd);
-    getAllCuratedModernEpisodes().forEach(tryAdd);
+    tryAdd(initialEpisode);
+    episodes.forEach(tryAdd);
+    officialEpisodes.forEach(tryAdd);
 
     return Array.from(map.values());
-  }, [episodes]);
+  }, [initialEpisode, episodes, officialEpisodes]);
 
-  const filteredEpisodes = useMemo(() => {
+  const { filteredEpisodes, seriesCountMap } = useMemo(() => {
+    const bySeries = new Map<string, DramaEpisode[]>();
+    for (const ep of allPlayableEpisodes) {
+      const sId = getEpisodeSeriesId(ep);
+      const list = bySeries.get(sId) || [];
+      list.push(ep);
+      bySeries.set(sId, list);
+    }
+
+    const multiEpItems: DramaEpisode[] = [];
+    const counts = new Map<string, number>();
+    for (const [sId, list] of bySeries.entries()) {
+      if (list.length < 2) continue;
+      const sorted = [...list].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+      counts.set(sId, sorted.length);
+      multiEpItems.push(...sorted);
+    }
+
+    const pool = multiEpItems.length > 0 ? multiEpItems : allPlayableEpisodes;
     const cleanQ = searchQuery.trim().toLowerCase();
-    if (!cleanQ) return allCatalogEpisodes;
+    if (!cleanQ) {
+      const seenSeries = new Set<string>();
+      const primaryPerSeries: DramaEpisode[] = [];
+      const remainder: DramaEpisode[] = [];
+      for (const ep of pool) {
+        const sId = getEpisodeSeriesId(ep);
+        if (!seenSeries.has(sId)) {
+          seenSeries.add(sId);
+          primaryPerSeries.push(ep);
+        } else {
+          remainder.push(ep);
+        }
+      }
+      return {
+        filteredEpisodes: [...primaryPerSeries, ...remainder].slice(0, 80),
+        seriesCountMap: counts,
+      };
+    }
     const tokens = cleanQ.split(/\s+/).filter(Boolean);
-    return allCatalogEpisodes
-      .filter((ep) => {
-        const hay = `${ep.title} ${ep.series} ${ep.category || ''} ${ep.episodeLabel} ${ep.synopsis || ''}`.toLowerCase();
-        return tokens.every((token) => hay.includes(token));
-      });
-  }, [allCatalogEpisodes, searchQuery]);
+    return {
+      filteredEpisodes: pool
+        .filter((ep) => {
+          const hay = `${ep.title} ${ep.series} ${ep.category || ''} ${ep.episodeLabel} ${ep.synopsis || ''}`.toLowerCase();
+          return tokens.every((token) => hay.includes(token));
+        })
+        .slice(0, 80),
+      seriesCountMap: counts,
+    };
+  }, [allPlayableEpisodes, searchQuery]);
 
   useEffect(() => {
     if (!open) return;
-    if (initialEpisode?.id && allCatalogEpisodes.some((ep) => ep.id === initialEpisode.id)) {
+    const validPool = filteredEpisodes.length > 0 ? filteredEpisodes : allPlayableEpisodes;
+    if (initialEpisode?.id && validPool.some((ep) => ep.id === initialEpisode.id)) {
       setSelectedEpisodeId(initialEpisode.id);
-    } else if (allCatalogEpisodes[0]?.id) {
+    } else if (validPool[0]?.id) {
       setSelectedEpisodeId((prev) =>
-        prev && allCatalogEpisodes.some((ep) => ep.id === prev)
+        prev && validPool.some((ep) => ep.id === prev)
           ? prev
-          : allCatalogEpisodes[0].id
+          : validPool[0].id
       );
     }
-  }, [open, initialEpisode, allCatalogEpisodes]);
+  }, [open, initialEpisode, filteredEpisodes, allPlayableEpisodes]);
 
   if (!open) return null;
 
   const selectedEpisode =
-    allCatalogEpisodes.find((ep) => ep.id === selectedEpisodeId) ||
+    allPlayableEpisodes.find((ep) => ep.id === selectedEpisodeId) ||
     filteredEpisodes[0] ||
-    allCatalogEpisodes[0] ||
+    allPlayableEpisodes[0] ||
     null;
 
   const copyTextWithFeedback = async (value: string, type: 'code' | 'link', toastMsg: string) => {
@@ -540,7 +603,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
                     {filteredEpisodes.length === 0 ? (
                       <div className="rounded-xl bg-black/40 border border-white/10 p-4 text-center text-xs text-zinc-400">
-                        No matching catalog episodes found for &ldquo;{searchQuery}&rdquo;.
+                        No matching English movies found for &ldquo;{searchQuery}&rdquo;.
                       </div>
                     ) : (
                       filteredEpisodes.map((ep) => {
@@ -574,13 +637,18 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                 )}
                               </div>
                               <div className="min-w-0 space-y-0.5">
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex items-center gap-1.5 flex-wrap">
                                   <span className="px-1.5 py-0.5 rounded bg-white/10 text-[9px] font-bold uppercase text-amber-300">
                                     {ep.category || 'Drama'}
                                   </span>
-                                  <span className="font-mono-num text-[10px] text-zinc-400">
+                                  <span className="font-mono-num text-[10px] font-bold text-[#FCE7A2]">
                                     {ep.episodeLabel}
                                   </span>
+                                  {(seriesCountMap.get(getEpisodeSeriesId(ep)) || 0) >= 2 && (
+                                    <span className="font-mono-num text-[10px] text-zinc-400">
+                                      · {seriesCountMap.get(getEpisodeSeriesId(ep))} Eps
+                                    </span>
+                                  )}
                                 </div>
                                 <p className="text-xs sm:text-sm font-bold text-white line-clamp-1">
                                   {ep.title}

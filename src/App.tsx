@@ -50,7 +50,6 @@ import {
   awardSpinWheelCoins,
   awardWatchPotCoins,
   claimStreakDay,
-  ensureAdminSeededData,
   evaluateSundayPoolRollover,
   fetchPlayerProfile,
   markEpisodeAsWatched,
@@ -639,9 +638,7 @@ function DramaWinApp() {
       firebaseUser.email === 'gerinaicker04@gmail.com' || adminUnlocked;
     if (!isOwnerOrAdmin) return;
     purgedStrayFirestoreRef.current = true;
-    void purgeLegacyAndStrayEpisodesFromFirestore().then(() =>
-      ensureAdminSeededData().catch(() => {})
-    );
+    void purgeLegacyAndStrayEpisodesFromFirestore().catch(() => {});
   }, [firebaseUser, adminUnlocked]);
 
   useEffect(() => {

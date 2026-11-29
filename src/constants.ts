@@ -109,6 +109,13 @@ export const LEGACY_PLACEHOLDER_EPISODE_IDS = [
   'ep-my-bride-is-a-man-01',
   'ep-love-fantasy-romance-comedy-kdrama-01',
   'ep-dumped-gold-digging-ex-billionaire-01',
+  'ep-dm-delicious-short-01',
+  'ep-dm-two-wolves-02',
+  'ep-dm-november-03',
+  'ep-dm-massimo-04',
+  'ep-dm-horror-short-05',
+  'ep-dm-love-interrupted-06',
+  'ep-dm-anime-academy-07',
 ];
 
 export const LEGACY_BROKEN_SERIES_NAMES = [
@@ -309,7 +316,11 @@ export function deduplicateEpisodeList(list: DramaEpisode[]): DramaEpisode[] {
     const seriesId = getEpisodeSeriesId(ep);
     const videoKey = getCanonicalVideoKey(ep.videoUrl || ep.youtubeUrl);
     if (videoKey) {
-      const sig = `${seriesId}::${videoKey}`;
+      const startSec =
+        typeof ep.startTime === 'number' && Number.isFinite(ep.startTime)
+          ? Math.max(0, Math.floor(ep.startTime))
+          : 0;
+      const sig = `${seriesId}::${videoKey}::${startSec}`;
       if (seenSeriesVideo.has(sig)) continue;
       seenSeriesVideo.add(sig);
     }
@@ -333,54 +344,70 @@ export const STREAK_DAYS: StreakDaySpec[] = [
 
 export const CURATED_DEFAULT_EPISODES: Omit<DramaEpisode, 'createdAt' | 'updatedAt'>[] = [];
 
-const LOCAL_STORAGE_MIGRATION_KEY = 'dramawin_catalog_v15_no_empty_series';
+const LOCAL_STORAGE_MIGRATION_KEY = 'dramawin_catalog_v17_full_movies_5min';
 
 function isPlaceholderCatalogUrl(value?: string): boolean {
   const clean = (value || '').trim();
   if (!clean || clean === 'none' || clean === 'about:blank') return true;
   if (clean.startsWith('/src/assets/')) return true;
   if (isYouTubeDomainOnly(clean) || isPlaceholderStockOrNonImageUrl(clean)) return true;
-  if (/youtube\.com|youtu\.be|youtube-nocookie\.com/i.test(clean)) return true;
-  if (/geo\.dailymotion\.com\/player\.html/i.test(clean)) return true;
+  if (/geo\.dailymotion\.com\/player(?:\/[a-z0-9]+)?\.html/i.test(clean)) return true;
   return /placeholder|example\.com|sample/i.test(clean);
 }
 
 export function forceSaveDefaultEpisodesToLocalStorage(): DramaEpisode[] {
-  const defaultSections = Array.from(
-    new Set(CURATED_DEFAULT_EPISODES.map((ep) => ep.series.trim()).filter(Boolean))
-  );
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
-      window.localStorage.setItem('dramawin_episodes', JSON.stringify(CURATED_DEFAULT_EPISODES));
-      window.localStorage.setItem('dramawin_sections_v1', JSON.stringify(defaultSections));
+      window.localStorage.setItem('dramawin_episodes', JSON.stringify([]));
+      window.localStorage.setItem('dramawin_sections_v1', JSON.stringify([]));
       window.localStorage.setItem(LOCAL_STORAGE_MIGRATION_KEY, 'true');
     } catch {
       // Ignore storage quota errors in restricted webviews
     }
   }
-  return [...CURATED_DEFAULT_EPISODES];
+  return [];
 }
 
 export function getLocalFallbackEpisodes(): DramaEpisode[] {
   if (typeof window === 'undefined' || !window.localStorage) {
-    return [...CURATED_DEFAULT_EPISODES];
+    return [];
   }
   try {
     const raw = window.localStorage.getItem('dramawin_episodes');
     const parsed = raw ? (JSON.parse(raw) as unknown) : null;
     if (Array.isArray(parsed)) {
-      return (parsed as DramaEpisode[]).filter((ep) => !isLegacyBrokenEpisode(ep));
+      const clean = (parsed as DramaEpisode[]).filter((ep) => !isLegacyBrokenEpisode(ep));
+      const counts = new Map<string, number>();
+      for (const ep of clean) {
+        const sid = getEpisodeSeriesId(ep);
+        counts.set(sid, (counts.get(sid) || 0) + 1);
+      }
+      return clean.filter((ep) => (counts.get(getEpisodeSeriesId(ep)) || 0) >= 2);
     }
   } catch {
-    // Fall through to curated list
+    // Fall through to empty list
   }
-  return [...CURATED_DEFAULT_EPISODES];
+  return [];
 }
 
 export function syncLocalStorageCatalogMigration(): void {
   if (typeof window === 'undefined' || !window.localStorage) return;
   try {
     const alreadyMigrated = window.localStorage.getItem(LOCAL_STORAGE_MIGRATION_KEY);
+
+    if (!alreadyMigrated) {
+      for (const legacyKey of [
+        'dramawin_official_yt_rss_v1',
+        'dramawin_official_yt_rss_v2_chapters',
+      ]) {
+        try {
+          window.sessionStorage?.removeItem(legacyKey);
+          window.localStorage.removeItem(legacyKey);
+        } catch {
+          // Ignore
+        }
+      }
+    }
 
     let deletedSet = new Set<string>();
     try {
@@ -409,6 +436,16 @@ export function syncLocalStorageCatalogMigration(): void {
         customEpisodes = [];
       }
     }
+
+    // Purge any 1-episode legacy series from local storage
+    const seriesEpisodeCounts = new Map<string, number>();
+    for (const ep of customEpisodes) {
+      const sid = getEpisodeSeriesId(ep);
+      seriesEpisodeCounts.set(sid, (seriesEpisodeCounts.get(sid) || 0) + 1);
+    }
+    customEpisodes = customEpisodes.filter(
+      (ep) => (seriesEpisodeCounts.get(getEpisodeSeriesId(ep)) || 0) >= 2
+    );
 
     const existingSectionsRaw = window.localStorage.getItem('dramawin_sections_v1');
     let existingSections: string[] = [];
@@ -511,7 +548,7 @@ export function syncLocalStorageCatalogMigration(): void {
       sortedEpisodes.map((ep) => getEpisodeSeriesId(ep))
     );
 
-    // Strip any stale 0-episode sections so empty ghost series never persist in catalog/admin
+    // Strip any stale 0-episode or 1-episode sections so empty/1-ep ghost series never persist
     const filteredSections = existingSections.filter((s) => {
       const clean = s.trim();
       if (!clean || clean === 'Rang Ngao (แรงเงา) [ENG SUB]') return false;
@@ -1030,6 +1067,8 @@ export function getYouTubeEmbedUrl(
   }
 
   if (typeof startSeconds === 'number' && Number.isFinite(startSeconds) && startSeconds > 0) {
+    finalUrl = finalUrl.replace(/([?&])start=\d+(&?)/g, (_m, p1, p2) => (p2 ? p1 : ''));
+    finalUrl = finalUrl.replace(/[?&]$/, '');
     finalUrl = appendParam(finalUrl, 'start', String(Math.floor(startSeconds)));
   }
 

@@ -15,12 +15,9 @@ import {
   WATCH_PARTY_SUPER_COST,
   WATCH_PARTY_VIP_REACTIONS,
   WATCH_PARTY_VOLUNTARY_AD_COINS,
-  isLegacySeededCatalogEpisode,
+  getEpisodeSeriesId,
+  resolveVideoSource,
 } from '../constants';
-import {
-  getAllCuratedModernEpisodes,
-  isCuratedModernEpisode,
-} from '../utils/modernCatalog';
 import {
   sendWatchPartyMessage,
   sendWatchPartyReaction,
@@ -36,6 +33,13 @@ import {
 import {
   MODERN_GENRES,
   ModernGenre,
+  ModernShowItem,
+  fetchOfficialYouTubeDramaFeed,
+  getAllOfficialDramaEpisodes,
+  getCachedOfficialDramaShows,
+  getOfficialDramaShowsByGenre,
+  getOfficialFallbackShows,
+  isEnglishCatalogTitle,
 } from '../utils/modernCatalog';
 
 interface FloatingBurstReaction {
@@ -95,6 +99,9 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
 
   const [switcherGenre, setSwitcherGenre] = useState<ModernGenre>('All');
   const [switcherSearch, setSwitcherSearch] = useState('');
+  const [officialShows, setOfficialShows] = useState<ModernShowItem[]>(
+    () => getCachedOfficialDramaShows() || getOfficialFallbackShows()
+  );
 
   const seenReactionIdsRef = useRef<Set<string>>(new Set());
   const initialReactionSnapDoneRef = useRef(false);
@@ -212,41 +219,102 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
     }
   }, [messages, chatDrawerOpen]);
 
-  const switcherCatalog = useMemo(() => {
+  useEffect(() => {
+    if (!episodeSwitcherOpen) return;
+    const cached = getCachedOfficialDramaShows();
+    if (cached && cached.length > 0) {
+      setOfficialShows(cached);
+      return;
+    }
+    const controller = new AbortController();
+    fetchOfficialYouTubeDramaFeed(controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted && items.length > 0) {
+          setOfficialShows(items);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [episodeSwitcherOpen]);
+
+  const { switcherCatalog, switcherSeriesCountMap } = useMemo(() => {
     const map = new Map<string, DramaEpisode>();
     const tryAdd = (ep: DramaEpisode) => {
       if (!ep?.id || map.has(ep.id)) return;
+      if (!isEnglishCatalogTitle(ep.title)) return;
+      const rawUrl = (ep.videoUrl || ep.youtubeUrl || '').trim();
+      if (!rawUrl || resolveVideoSource(rawUrl).kind === 'empty') return;
       map.set(ep.id, ep);
     };
 
-    episodes
-      .filter(
-        (ep) =>
-          !isLegacySeededCatalogEpisode(ep) &&
-          !isCuratedModernEpisode(ep) &&
-          (switcherGenre === 'All' ||
-            (ep.category || '').toLowerCase() === switcherGenre.toLowerCase())
-      )
-      .forEach(tryAdd);
+    const currentSeriesId =
+      room.seriesId || (room.seriesTitle ? getEpisodeSeriesId({ series: room.seriesTitle }) : '');
+    if (currentSeriesId) {
+      episodes
+        .filter((ep) => getEpisodeSeriesId(ep) === currentSeriesId)
+        .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
+        .forEach(tryAdd);
+    }
 
-    getAllCuratedModernEpisodes()
-      .filter(
-        (ep) =>
-          switcherGenre === 'All' ||
-          (ep.category || '').toLowerCase() === switcherGenre.toLowerCase()
-      )
-      .forEach(tryAdd);
+    const genreShows = getOfficialDramaShowsByGenre(switcherGenre, officialShows).filter(
+      (show) => (show.episodes?.length || 0) >= 2
+    );
+    getAllOfficialDramaEpisodes(genreShows).forEach(tryAdd);
 
-    const all = Array.from(map.values());
+    if (switcherGenre === 'All') {
+      episodes.forEach(tryAdd);
+    } else {
+      episodes
+        .filter((ep) => (ep.category || '').toLowerCase() === switcherGenre.toLowerCase())
+        .forEach(tryAdd);
+    }
+
+    const bySeries = new Map<string, DramaEpisode[]>();
+    for (const ep of map.values()) {
+      const sId = getEpisodeSeriesId(ep);
+      const list = bySeries.get(sId) || [];
+      list.push(ep);
+      bySeries.set(sId, list);
+    }
+
+    const counts = new Map<string, number>();
+    const all: DramaEpisode[] = [];
+    for (const [sId, list] of bySeries.entries()) {
+      if (list.length < 2 && sId !== currentSeriesId) continue;
+      const sorted = [...list].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+      counts.set(sId, sorted.length);
+      all.push(...sorted);
+    }
+
     const cleanQ = switcherSearch.trim().toLowerCase();
-    if (!cleanQ) return all;
+    if (!cleanQ) {
+      const currentSeriesEps = all.filter((ep) => getEpisodeSeriesId(ep) === currentSeriesId);
+      const seenOtherSeries = new Set<string>();
+      const otherSeriesLeads: DramaEpisode[] = [];
+      for (const ep of all) {
+        const sId = getEpisodeSeriesId(ep);
+        if (sId === currentSeriesId) continue;
+        if (!seenOtherSeries.has(sId)) {
+          seenOtherSeries.add(sId);
+          otherSeriesLeads.push(ep);
+        }
+      }
+      return {
+        switcherCatalog: [...currentSeriesEps, ...otherSeriesLeads].slice(0, 80),
+        switcherSeriesCountMap: counts,
+      };
+    }
     const tokens = cleanQ.split(/\s+/).filter(Boolean);
-    return all
-      .filter((ep) => {
-        const hay = `${ep.title} ${ep.series} ${ep.category || ''} ${ep.episodeLabel} ${ep.synopsis || ''}`.toLowerCase();
-        return tokens.every((token) => hay.includes(token));
-      });
-  }, [episodes, switcherGenre, switcherSearch]);
+    return {
+      switcherCatalog: all
+        .filter((ep) => {
+          const hay = `${ep.title} ${ep.series} ${ep.category || ''} ${ep.episodeLabel} ${ep.synopsis || ''}`.toLowerCase();
+          return tokens.every((token) => hay.includes(token));
+        })
+        .slice(0, 80),
+      switcherSeriesCountMap: counts,
+    };
+  }, [officialShows, episodes, switcherGenre, switcherSearch, room.seriesId, room.seriesTitle]);
 
   const handleSendChat = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -575,7 +643,7 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
             <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-2">
               {switcherCatalog.length === 0 ? (
                 <div className="rounded-xl bg-black/40 border border-white/10 p-4 text-center text-xs text-zinc-400">
-                  No matching catalog episodes found for &ldquo;{switcherSearch}&rdquo;.
+                  No matching English titles found for &ldquo;{switcherSearch}&rdquo;.
                 </div>
               ) : (
                 switcherCatalog.map((ep) => {
@@ -597,9 +665,9 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-12 h-16 rounded-lg overflow-hidden bg-black shrink-0 border border-white/10">
-                          {ep.coverImage || ep.posterUrl || ep.thumbnailUrl ? (
+                          {ep.coverImage ? (
                             <img
-                              src={ep.coverImage || ep.posterUrl || ep.thumbnailUrl}
+                              src={ep.coverImage}
                               alt={ep.title}
                               referrerPolicy="no-referrer"
                               className="w-full h-full object-cover"
@@ -613,6 +681,9 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
                         <div className="min-w-0 space-y-0.5">
                           <span className="text-[10px] font-bold uppercase text-amber-300">
                             {ep.category || 'Drama'} · {ep.episodeLabel}
+                            {(switcherSeriesCountMap.get(getEpisodeSeriesId(ep)) || 0) >= 2
+                              ? ` · ${switcherSeriesCountMap.get(getEpisodeSeriesId(ep))} Eps`
+                              : ''}
                           </span>
                           <p className="text-xs sm:text-sm font-bold text-white line-clamp-1">
                             {ep.title}

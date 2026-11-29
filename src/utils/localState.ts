@@ -519,8 +519,8 @@ export function loadLocalEpisodes(): DramaEpisode[] {
       }
     }
   }
-  safeWriteJson(LOCAL_EPISODES_KEY, CURATED_DEFAULT_EPISODES);
-  return CURATED_DEFAULT_EPISODES;
+  safeWriteJson(LOCAL_EPISODES_KEY, []);
+  return [];
 }
 
 export function saveLocalEpisodes(episodes: DramaEpisode[]): DramaEpisode[] {
