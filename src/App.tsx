@@ -2752,7 +2752,7 @@ function DramaWinApp() {
   }
 
   return (
-    <div className="min-h-screen bg-[#09090b] text-[#F6F2E9] pb-32">
+    <div className="min-h-screen bg-[#09090b] text-[#F6F2E9] pb-36 pb-safe">
 
       <ConfettiExplosion
         active={confettiActive}
@@ -3079,7 +3079,7 @@ function DramaWinApp() {
         !(activeWatchPartyRoom && activeWatchPartyRoom.status === 'active') && (
           <div
             aria-label="Sponsored banner"
-            className="fixed bottom-16 left-0 right-0 z-30 bg-[#09090b]/95 backdrop-blur-md border-t border-white/[0.08] flex items-center justify-center"
+            className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-30 bg-[#09090b]/95 backdrop-blur-md border-t border-white/[0.08] flex items-center justify-center"
           >
             <BottomAdBanner />
           </div>

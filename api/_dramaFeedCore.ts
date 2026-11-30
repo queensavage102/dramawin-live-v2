@@ -296,10 +296,8 @@ export function inferOfficialGenre(
 }
 
 export interface YouTubeEmbedUrlOptions {
-  loop?: boolean;
   muted?: boolean;
   autoplay?: boolean;
-  ccSubtitles?: boolean;
   origin?: string;
 }
 
@@ -319,15 +317,9 @@ export function buildYouTubeNoCookieEmbedUrl(
     (typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin
       : 'https://watchdramawin.xyz');
-  const originParam = `&origin=${encodeURIComponent(originVal)}`;
-  const loopParam = options.loop ? `&loop=1&playlist=${encodedId}` : '';
   const muteParam = typeof options.muted === 'boolean' ? `&mute=${options.muted ? '1' : '0'}` : '';
-  const ccParam =
-    typeof options.ccSubtitles === 'boolean'
-      ? `&cc_load_policy=${options.ccSubtitles ? '1' : '0'}`
-      : '';
 
-  return `https://www.youtube-nocookie.com/embed/${encodedId}?enablejsapi=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&origin=${encodeURIComponent(originVal)}&autoplay=${autoplayVal}${loopParam}${muteParam}${ccParam}${startParam}`;
+  return `https://www.youtube-nocookie.com/embed/${encodedId}?enablejsapi=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&cc_load_policy=0&loop=0&playsinline=1&origin=${encodeURIComponent(originVal)}&autoplay=${autoplayVal}${muteParam}${startParam}`;
 }
 
 export interface FullMovieSourceSpec {

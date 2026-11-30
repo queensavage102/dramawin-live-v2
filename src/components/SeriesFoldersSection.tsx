@@ -299,7 +299,7 @@ const ModernShowPosterCard: React.FC<{
       </div>
 
       {/* Bottom Title + Watch CTA */}
-      <div className="relative z-10 p-3 space-y-2.5">
+      <div className="relative z-10 p-2.5 sm:p-3 space-y-2">
         <div className="space-y-1">
           <div className="flex items-center justify-between gap-1.5">
             <span className="text-[10px] font-mono-num font-bold text-amber-300/95">
@@ -760,7 +760,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
 
   return (
     <>
-      <section className="space-y-3">
+      <section className="space-y-2.5 sm:space-y-3">
         {/* 1. Full-Bleed Auto-Sliding Hero Carousel with Touch-Swipe */}
         {heroSlides.length > 0 && activeHero ? (
           <div className="space-y-2">
@@ -780,7 +780,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                   setHeroIndex((prev) => (prev - 1 + heroSlides.length) % heroSlides.length);
                 }
               }}
-              className="relative w-full aspect-[4/3] sm:aspect-[21/9] rounded-2xl overflow-hidden border border-white/[0.1] bg-[#111116] shadow-[0_16px_48px_rgba(0,0,0,0.7)] group"
+              className="relative w-full aspect-[4/5] min-h-[18rem] sm:aspect-[21/9] sm:min-h-[20rem] rounded-2xl overflow-hidden border border-white/[0.1] bg-[#111116] shadow-[0_16px_48px_rgba(0,0,0,0.7)] group"
             >
               {activeHero.kind === 'series' ? (
                 <button
@@ -793,7 +793,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                     src={activeHero.series.posterUrl}
                     fallbackSrc={activeHero.series.fallbackYtThumb}
                     alt={activeHero.series.seriesName}
-                    className="hero-ken-burns w-full h-full object-cover object-[center_22%] opacity-100 brightness-105 contrast-105 saturate-115"
+                    className="hero-ken-burns w-full h-full object-cover object-top opacity-100 brightness-105 contrast-105 saturate-115"
                   />
                   {/* Dark gradient strictly confined to bottom behind title text */}
                   <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[36%] bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
@@ -832,7 +832,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                     src={activeHero.show.coverUrl}
                     alt={activeHero.show.title}
                     referrerPolicy="no-referrer"
-                    className="hero-ken-burns w-full h-full object-cover object-[center_22%] opacity-100 brightness-105 contrast-105 saturate-115"
+                    className="hero-ken-burns w-full h-full object-cover object-top opacity-100 brightness-105 contrast-105 saturate-115"
                   />
                   {/* Dark gradient strictly confined to bottom behind title text */}
                   <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
@@ -1012,20 +1012,20 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
         </div>
 
         {/* 3. Custom Admin Series + Modern Curated Catalog */}
-        <div className="space-y-5">
+        <div className="space-y-4 sm:space-y-5">
           {playableSeriesGroups.length > 0 &&
             (selectedCategory === 'All' ||
               playableSeriesGroups.some(
                 (g) => g.category.toLowerCase() === selectedCategory.toLowerCase()
               )) && (
-              <div className="space-y-2.5">
+              <div className="space-y-2">
                 <div className="flex items-center gap-2 px-1">
                   <span className="w-1.5 h-5 rounded-full bg-gradient-to-b from-amber-300 to-fuchsia-500 shrink-0" />
                   <h3 className="text-base sm:text-lg font-display font-bold text-white">
                     DramaWin Originals
                   </h3>
                 </div>
-                <div className="flex gap-3 sm:gap-4 overflow-x-auto pb-2 snap-x snap-mandatory scroll-smooth">
+                <div className="flex gap-2.5 sm:gap-4 overflow-x-auto pb-1.5 snap-x snap-mandatory scroll-smooth">
                   {playableSeriesGroups
                     .filter(
                       (g) =>
@@ -1045,7 +1045,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
             )}
 
           {/* Modern Curated Streaming Catalog */}
-          <div className="space-y-3">
+          <div className="space-y-2.5 sm:space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 px-1">
               <div className="flex items-center gap-2">
                 <span className="w-1.5 h-5 rounded-full bg-gradient-to-b from-amber-300 to-yellow-500 shrink-0" />
@@ -1083,7 +1083,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                 )}
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
                 {modernShows.map((show) => (
                   <ModernShowPosterCard
                     key={`${selectedCategory}-${show.id}`}

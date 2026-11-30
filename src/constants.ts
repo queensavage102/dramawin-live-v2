@@ -831,11 +831,11 @@ function getResolvedAppOrigin(): string {
 
 function buildCleanYouTubeNoCookieUrl(
   target: { videoId?: string | null; playlistId?: string | null },
-  options: { autoplay?: boolean; muted?: boolean; startSeconds?: number; loop?: boolean } = {}
+  options: { autoplay?: boolean; muted?: boolean; startSeconds?: number } = {}
 ): string | null {
   const originVal = encodeURIComponent(getResolvedAppOrigin());
   const autoplayVal = options.autoplay === false ? '0' : '1';
-  const baseParams = `enablejsapi=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&origin=${originVal}&autoplay=${autoplayVal}`;
+  const baseParams = `enablejsapi=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&cc_load_policy=0&loop=0&playsinline=1&origin=${originVal}&autoplay=${autoplayVal}`;
   const muteParam = typeof options.muted === 'boolean' ? `&mute=${options.muted ? '1' : '0'}` : '';
   const startParam =
     typeof options.startSeconds === 'number' && Number.isFinite(options.startSeconds) && options.startSeconds > 0
@@ -844,8 +844,7 @@ function buildCleanYouTubeNoCookieUrl(
 
   if (target.videoId) {
     const encodedId = encodeURIComponent(target.videoId);
-    const loopParam = options.loop ? `&loop=1&playlist=${encodedId}` : '';
-    return `https://www.youtube-nocookie.com/embed/${encodedId}?${baseParams}${muteParam}${startParam}${loopParam}`;
+    return `https://www.youtube-nocookie.com/embed/${encodedId}?${baseParams}${muteParam}${startParam}`;
   }
   if (target.playlistId) {
     return `https://www.youtube-nocookie.com/embed/videoseries?list=${encodeURIComponent(target.playlistId)}&${baseParams}${muteParam}${startParam}`;
@@ -1180,7 +1179,7 @@ export const DAILYMOTION_PLAYER_ID = 'x8lr5';
 
 export function getDailymotionEmbedUrl(
   rawUrl: string,
-  options?: { autoplay?: boolean; muted?: boolean; startSeconds?: number; ccSubtitles?: boolean }
+  options?: { autoplay?: boolean; muted?: boolean; startSeconds?: number }
 ): string | null {
   const videoId = getCleanDailymotionId(rawUrl);
   if (!videoId) return null;
@@ -1500,7 +1499,7 @@ export function describeVideoSourceLabel(rawInput?: string): string {
 
 export function resolveVideoSource(
   rawInput?: string,
-  options?: { startSeconds?: number; muted?: boolean; autoplay?: boolean; ccSubtitles?: boolean }
+  options?: { startSeconds?: number; muted?: boolean; autoplay?: boolean }
 ): ResolvedVideoSource {
   const cleaned = sanitizeMediaUrl(rawInput);
   if (!cleaned) {

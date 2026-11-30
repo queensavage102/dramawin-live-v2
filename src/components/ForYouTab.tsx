@@ -1563,12 +1563,14 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
           if (diff > 55) handleNext();
           else if (diff < -55) handlePrev();
         }}
-        className={`fixed inset-0 h-screen h-[100dvh] w-full overflow-hidden bg-[#060608] select-none flex flex-col ${
-          isExpandedFull ? 'z-[75]' : 'z-[35]'
+        className={`fixed inset-0 h-[100dvh] w-full overflow-hidden bg-[#060608] select-none flex flex-col ${
+          isExpandedFull
+            ? 'z-[75]'
+            : 'z-[35] pb-[calc(4rem+env(safe-area-inset-bottom,0px))]'
         }`}
       >
         {/* 1. True Zero-Escape Full-Screen Video Stage */}
-        <div className="relative w-full flex-1 min-h-0 bg-[#060608] overflow-hidden [container-type:size]">
+        <div className="relative flex-1 w-full min-h-0 bg-[#060608] overflow-hidden flex items-center justify-center">
           {/* Video Frame / Featured Drama Preview Layer */}
           {currentEpisode.featuredDrama ? (
             <div className="relative w-full h-full overflow-hidden bg-[#060608]">
@@ -1618,22 +1620,20 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
               const cleanDmId =
                 getCleanDailymotionId(videoSource.dailymotionId) || videoSource.dailymotionId;
               return (
-                <div className="w-full h-full flex items-center justify-center bg-black overflow-hidden">
-                  <div className="relative w-[min(100cqw,calc(100cqh*9/16))] h-[min(100cqh,calc(100cqw*16/9))] aspect-[9/16] max-w-full max-h-full overflow-hidden flex items-center justify-center bg-black">
-                    <iframe
-                      key={`fy-dm-embed-${currentEpisode.id}-${cleanDmId}-${retryCount}`}
-                      src={`https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(cleanDmId)}&autoplay=1&mute=${muted ? '1' : '0'}&ui-logo=0&sharing-enable=0`}
-                      title={currentEpisode.title}
-                      referrerPolicy="strict-origin-when-cross-origin"
-                      allow={FORYOU_YOUTUBE_ALLOW}
-                      allowFullScreen
-                      className={FORYOU_IFRAME_CLASS}
-                      style={{
-                        border: 0,
-                        transform: isFitMode ? 'scale(1)' : 'scale(1.78)',
-                      }}
-                    />
-                  </div>
+                <div className="relative flex-1 w-full h-full min-h-0 flex items-center justify-center bg-black overflow-hidden">
+                  <iframe
+                    key={`fy-dm-embed-${currentEpisode.id}-${cleanDmId}-${retryCount}`}
+                    src={`https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(cleanDmId)}&autoplay=1&mute=${muted ? '1' : '0'}&ui-logo=0&sharing-enable=0`}
+                    title={currentEpisode.title}
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    allow={FORYOU_YOUTUBE_ALLOW}
+                    allowFullScreen
+                    className={FORYOU_IFRAME_CLASS}
+                    style={{
+                      border: 0,
+                      transform: isFitMode ? 'scale(1.75)' : 'scale(2.15)',
+                    }}
+                  />
                 </div>
               );
             })()
@@ -1641,24 +1641,22 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
             videoSource.kind === 'vimeo' ||
             videoSource.kind === 'odysee' ||
             videoSource.kind === 'iframe' ? (
-            <div className="w-full h-full flex items-center justify-center bg-black overflow-hidden">
-              <div className="relative w-[min(100cqw,calc(100cqh*9/16))] h-[min(100cqh,calc(100cqw*16/9))] aspect-[9/16] max-w-full max-h-full overflow-hidden flex items-center justify-center bg-black">
-                <IsolatedYouTubeIframe
-                  iframeRef={iframeRef}
-                  iframeKey={`fy-${currentEpisode.id}-${videoSource.url}-r${retryCount}`}
-                  src={videoSource.url}
-                  title={sanitizeVideoTitle(currentEpisode.title)}
-                  onLoad={handleIframeLoad}
-                  onError={handleVideoError}
-                  referrerPolicy="strict-origin-when-cross-origin"
-                  allow={FORYOU_YOUTUBE_ALLOW}
-                  allowFullScreen
-                  className={FORYOU_IFRAME_CLASS}
-                  style={{
-                    transform: isFitMode ? 'scale(1)' : 'scale(1.78)',
-                  }}
-                />
-              </div>
+            <div className="relative flex-1 w-full h-full min-h-0 flex items-center justify-center bg-black overflow-hidden">
+              <IsolatedYouTubeIframe
+                iframeRef={iframeRef}
+                iframeKey={`fy-${currentEpisode.id}-${videoSource.url}-r${retryCount}`}
+                src={videoSource.url}
+                title={sanitizeVideoTitle(currentEpisode.title)}
+                onLoad={handleIframeLoad}
+                onError={handleVideoError}
+                referrerPolicy="strict-origin-when-cross-origin"
+                allow={FORYOU_YOUTUBE_ALLOW}
+                allowFullScreen
+                className={FORYOU_IFRAME_CLASS}
+                style={{
+                  transform: isFitMode ? 'scale(1.75)' : 'scale(2.15)',
+                }}
+              />
             </div>
           ) : videoSource.kind === 'direct' && resolvedMediaUrl ? (
             <IsolatedHtml5Video
@@ -2372,11 +2370,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         )}
 
         {/* 5. Pinned Bottom 320x50px Adsterra/Monetag Banner & 18+ Disclaimer Flush Above Bottom Nav Bar */}
-        <footer
-          className={`shrink-0 relative z-20 bg-[#09090b] border-t border-[#D4AF37]/30 px-3 py-1 flex flex-col items-center justify-center ${
-            isExpandedFull ? 'mb-0' : 'mb-16'
-          }`}
-        >
+        <footer className="shrink-0 relative z-20 bg-[#09090b] border-t border-[#D4AF37]/30 px-3 py-1 flex flex-col items-center justify-center">
           <BottomAdBanner />
           <p className="text-[9px] text-zinc-400 text-center mt-0.5 leading-tight px-2">
             18+ Only • Winners know when to stop • National Responsible Gambling: 0800 006 008

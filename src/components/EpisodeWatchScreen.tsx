@@ -3,10 +3,8 @@ import {
   AlertTriangle,
   ArrowLeft,
   Check,
-  Coins,
   Film,
   Lock,
-  LogOut,
   Pause,
   Play,
   Radio,
@@ -14,7 +12,6 @@ import {
   Scan,
   Share2,
   SkipForward,
-  Trophy,
   Tv,
   Unlock,
   Users,
@@ -182,7 +179,6 @@ interface WatchVideoStageProps {
   episodeSliceEndSec?: number;
   previewReplayNonce?: number;
   seekRequest?: { time: number; nonce: number } | null;
-  ccSubtitles?: boolean;
   watchParty16x9?: boolean;
   inWatchParty?: boolean;
   watchPartyYoutubeId?: string;
@@ -210,7 +206,6 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     episodeSliceEndSec = 0,
     previewReplayNonce = 0,
     seekRequest = null,
-    ccSubtitles = true,
     watchParty16x9 = false,
     inWatchParty = false,
     watchPartyYoutubeId,
@@ -237,9 +232,8 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           startSeconds: customStart,
           muted: initialMutedRef.current,
           autoplay: true,
-          ccSubtitles,
         }),
-      [rawVideoUrl, customStart, ccSubtitles]
+      [rawVideoUrl, customStart]
     );
 
     const resolvedWatchPartyYoutubeId = useMemo(() => {
@@ -908,13 +902,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         } else if (playerState === 0 || (payload.event === 'onStateChange' && payload.info === 0)) {
           clearRecoveryTimers();
           clearStallPill();
-          if (inWatchParty) {
-            // Lobby / Watch Party continuous loop fallback on YT.PlayerState.ENDED
-            savedTimeRef.current = 0;
-            postYouTubeCommand(iframeRef.current, 'seekTo', [0, true]);
-            postYouTubeCommand(iframeRef.current, 'playVideo');
-            return;
-          }
+          postYouTubeCommand(iframeRef.current, 'pauseVideo');
           onPlayingChangeRef.current?.(false);
           onVideoEndedRef.current?.();
         }
@@ -986,12 +974,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           } else if (state === 0) {
             clearRecoveryTimers();
             clearStallPill();
-            if (inWatchParty) {
-              savedTimeRef.current = 0;
-              player.seekTo?.(0, true);
-              player.playVideo?.();
-              return;
-            }
+            player.pauseVideo?.();
             onPlayingChangeRef.current?.(false);
             onVideoEndedRef.current?.();
           }
@@ -1325,7 +1308,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       'pointer-events-none absolute inset-0 z-0 w-full h-full border-0 block bg-black origin-center transition-transform duration-300 ease-out';
 
     const iframeScaleStyle: React.CSSProperties = {
-      transform: fitMode ? 'scale(1)' : 'scale(1.78)',
+      transform: fitMode ? 'scale(1.75)' : 'scale(2.15)',
     };
 
     if (inWatchParty && resolvedWatchPartyYoutubeId) {
@@ -1333,29 +1316,25 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         resolvedWatchPartyYoutubeId,
         wpMountStartSec,
         {
-          loop: true,
           autoplay: !pausedRef.current,
           muted: initialMutedRef.current,
-          ccSubtitles,
         }
       );
       return (
-        <div className="relative w-full h-full flex-1 min-h-0 bg-black overflow-hidden flex items-center justify-center [container-type:size]">
-          <div className="relative w-[min(100cqw,calc(100cqh*9/16))] h-[min(100cqh,calc(100cqw*16/9))] aspect-[9/16] max-w-full max-h-full overflow-hidden flex items-center justify-center bg-black">
-            <IsolatedYouTubeIframe
-              iframeRef={iframeRef}
-              iframeKey={`wp-yt-${resolvedWatchPartyYoutubeId}-${manualReloadNonce}`}
-              src={wpYtSrc}
-              title={sanitizeVideoTitle(episode.title)}
-              onLoad={handleIframeLoad}
-              onError={handleVideoError}
-              referrerPolicy="strict-origin-when-cross-origin"
-              allow={YOUTUBE_IFRAME_ALLOW}
-              allowFullScreen
-              className={wpIframeClassName}
-              style={iframeScaleStyle}
-            />
-          </div>
+        <div className="relative flex-1 w-full h-full min-h-0 overflow-hidden bg-black flex items-center justify-center">
+          <IsolatedYouTubeIframe
+            iframeRef={iframeRef}
+            iframeKey={`wp-yt-${resolvedWatchPartyYoutubeId}-${manualReloadNonce}`}
+            src={wpYtSrc}
+            title={sanitizeVideoTitle(episode.title)}
+            onLoad={handleIframeLoad}
+            onError={handleVideoError}
+            referrerPolicy="strict-origin-when-cross-origin"
+            allow={YOUTUBE_IFRAME_ALLOW}
+            allowFullScreen
+            className={wpIframeClassName}
+            style={iframeScaleStyle}
+          />
           {recoveryOverlay}
         </div>
       );
@@ -1368,22 +1347,20 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       videoSource.kind === 'iframe'
     ) {
       return (
-        <div className="relative w-full h-full flex-1 min-h-0 bg-black overflow-hidden flex items-center justify-center [container-type:size]">
-          <div className="relative w-[min(100cqw,calc(100cqh*9/16))] h-[min(100cqh,calc(100cqw*16/9))] aspect-[9/16] max-w-full max-h-full overflow-hidden flex items-center justify-center bg-black">
-            <IsolatedYouTubeIframe
-              iframeRef={iframeRef}
-              iframeKey={`${episode.id}-${videoSource.url}-r${retryCount}`}
-              src={videoSource.url}
-              title={sanitizeVideoTitle(episode.title)}
-              onLoad={handleIframeLoad}
-              onError={handleVideoError}
-              referrerPolicy="strict-origin-when-cross-origin"
-              allow={YOUTUBE_IFRAME_ALLOW}
-              allowFullScreen
-              className={iframeClassName}
-              style={iframeScaleStyle}
-            />
-          </div>
+        <div className="relative flex-1 w-full h-full min-h-0 overflow-hidden bg-black flex items-center justify-center">
+          <IsolatedYouTubeIframe
+            iframeRef={iframeRef}
+            iframeKey={`${episode.id}-${videoSource.url}-r${retryCount}`}
+            src={videoSource.url}
+            title={sanitizeVideoTitle(episode.title)}
+            onLoad={handleIframeLoad}
+            onError={handleVideoError}
+            referrerPolicy="strict-origin-when-cross-origin"
+            allow={YOUTUBE_IFRAME_ALLOW}
+            allowFullScreen
+            className={iframeClassName}
+            style={iframeScaleStyle}
+          />
           {recoveryOverlay}
         </div>
       );
@@ -1528,7 +1505,6 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   const [partyUnreadCount, setPartyUnreadCount] = useState(0);
   const [partyTapToUnmute, setPartyTapToUnmute] = useState<boolean>(false);
   const [inviteCopied, setInviteCopied] = useState(false);
-  const [ccSubtitlesOn, setCcSubtitlesOn] = useState(true);
   const [partyMovieFinished, setPartyMovieFinished] = useState(false);
   const effectiveDurationSecRef = useRef<number>(0);
 
@@ -1897,6 +1873,14 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     if (canPromptNextEpUnlock) {
       nextEpUnlockOpenRef.current = true;
       setNextEpUnlockOpen(true);
+    } else if (
+      !inWatchParty &&
+      resolvedNextEpisode &&
+      !isFinalSeriesEpisode &&
+      unlockedSet.has(resolvedNextEpisode.id) &&
+      onNextEpisode
+    ) {
+      onNextEpisode();
     } else {
       setPartyMovieFinished(true);
     }
@@ -1911,6 +1895,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     unlockedSet,
     onUnlockArchiveMovie,
     onUnlockArchiveMovieWithAd,
+    onNextEpisode,
   ]);
 
   const handleSliceBoundaryReachedRef = useRef(handleSliceBoundaryReached);
@@ -2449,128 +2434,21 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
           ? `fixed inset-0 h-[100dvh] w-screen overflow-hidden flex flex-col bg-black ${
               isExpandedFull ? 'z-[75]' : 'z-50'
             }`
-          : `fixed inset-0 overflow-hidden flex flex-col ${
-              isExpandedFull ? 'z-[75] bg-[#070709]' : 'z-[60] bg-[#070709]'
+          : `fixed inset-0 h-[100dvh] w-screen overflow-hidden flex flex-col bg-[#070709] ${
+              isExpandedFull
+                ? 'z-[75]'
+                : 'z-[35] pb-[calc(4rem+env(safe-area-inset-bottom,0px))]'
             }`
       }
     >
       <div
         ref={playerContainerRef}
-        className={`relative h-[100dvh] w-full flex flex-col overflow-hidden ${
+        className={`relative flex-1 min-h-0 w-full flex flex-col overflow-hidden ${
           inWatchParty ? 'bg-black' : 'bg-[#060608]'
         }`}
       >
-        {/* 0. Single Slim Watch Party Top Header Bar (Room Code, Counter, Share, Leave) */}
-        {inWatchParty && watchPartyRoom && !isExpandedFull && (
-          <header className="shrink-0 relative z-30 bg-[#0d0d12] border-b border-white/10 px-2.5 sm:px-4 pt-[max(0.45rem,env(safe-area-inset-top))] pb-2">
-            <div className="flex items-center justify-between gap-1.5 min-h-[36px]">
-              <div className="min-w-0 flex items-center gap-1.5 overflow-hidden">
-                <Radio className="w-3 h-3 text-emerald-400 animate-pulse shrink-0" />
-                <span className="font-mono-num text-xs font-black text-[#FCE7A2] shrink-0">
-                  {watchPartyRoom.roomId}
-                </span>
-                <span className="px-1.5 py-0.5 rounded-full bg-white/[0.08] border border-white/15 font-mono-num text-[10px] font-bold text-zinc-200 shrink-0">
-                  {Math.max(1, watchPartyViewerCount)}/{isPrivateLobby ? WATCH_PARTY_PRIVATE_CAPACITY : WATCH_PARTY_PUBLIC_CAPACITY}
-                </span>
-                <span className="px-1.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/45 font-mono-num text-[10px] font-extrabold text-[#FCE7A2] shrink-0">
-                  Ep {seriesEpNumber} / {seriesEpTotal}
-                </span>
-                {watchPartyRole === 'guest' && (
-                  <span className="hidden sm:inline-flex px-1.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-200 text-[9px] font-black shrink-0">
-                    Synced
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-1 shrink-0">
-                {watchPartyRole === 'host' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      window.open(MONETAG_LINK, '_blank');
-                      onNotifyWatchParty?.('⚡ Host activated 2X Room Coins Boost for everyone!', 'gold');
-                    }}
-                    aria-label="2X Room Coins Boost"
-                    title="Watch ad to activate 2X Room Coins for the room"
-                    className="h-7 px-2 rounded-full gold-gradient-bg text-[#181307] text-[10px] font-black inline-flex items-center gap-1 cursor-pointer shadow-[0_0_10px_rgba(251,191,36,0.35)] shrink-0 animate-pulse"
-                  >
-                    <Zap className="w-3 h-3 fill-current" />
-                    <span>2X Coins</span>
-                  </button>
-                )}
-
-                {watchPartyRole === 'host' && onSwitchWatchPartyEpisode && (
-                  <button
-                    type="button"
-                    onClick={() => setPartySwitcherOpen(true)}
-                    aria-label="Switch Episode"
-                    title="Switch Episode"
-                    className="h-7 px-2 rounded-full bg-white/[0.08] border border-[#D4AF37]/50 text-[#FCE7A2] text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
-                  >
-                    <Tv className="w-3 h-3 text-amber-300" />
-                    <span className="hidden xs:inline sm:inline">Ep</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => setIsFitMode((prev) => !prev)}
-                  aria-pressed={isFitMode}
-                  aria-label={isFitMode ? 'Fit (contain) — tap for Fill (cover)' : 'Fill (cover) — tap for Fit (contain)'}
-                  title={isFitMode ? 'Fit (contain) — tap for Fill (cover)' : 'Fill (cover) — tap for Fit (contain)'}
-                  className={`h-7 px-2 rounded-full border text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer shrink-0 transition ${
-                    isFitMode
-                      ? 'border-[#FBBF24] bg-[#241A07]/90 text-[#FFF3B0]'
-                      : 'border-white/15 bg-white/[0.06] text-[#FCE7A2]'
-                  }`}
-                >
-                  {isFitMode ? <Scan className="w-3 h-3" /> : <ZoomIn className="w-3 h-3" />}
-                  <span>{isFitMode ? 'Fit' : 'Fill'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleWatchPartyToggleMute}
-                  aria-label={effectiveMuted ? 'Unmute video' : 'Mute video'}
-                  className="h-7 w-7 rounded-full border border-white/15 bg-white/[0.06] flex items-center justify-center text-zinc-300 hover:text-white cursor-pointer shrink-0"
-                >
-                  {effectiveMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5 text-[#D4AF37]" />}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleShareInviteLink}
-                  className="h-7 px-2.5 rounded-full gold-gradient-bg text-[#181307] text-[10px] font-black inline-flex items-center gap-1 cursor-pointer shadow-[0_0_10px_rgba(251,191,36,0.35)] shrink-0"
-                >
-                  {inviteCopied ? (
-                    <Check className="w-3 h-3 text-emerald-900" />
-                  ) : (
-                    <Share2 className="w-3 h-3" />
-                  )}
-                  <span>{inviteCopied ? 'Copied!' : 'Share'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={onLeaveWatchParty || handleClose}
-                  className="h-7 px-2.5 rounded-full bg-red-950/85 hover:bg-red-900 border border-red-400/50 text-[10px] font-bold text-red-200 inline-flex items-center gap-1 cursor-pointer transition shrink-0"
-                >
-                  <LogOut className="w-3 h-3" />
-                  <span>Leave</span>
-                </button>
-              </div>
-            </div>
-          </header>
-        )}
-
-        {/* 1. Full-Screen Video Stage (~85%+ Screen Height in Watch Party & Solo) */}
-        <div
-          className={
-            inWatchParty
-              ? 'relative flex-1 w-full h-full min-h-0 flex flex-col overflow-hidden bg-black'
-              : 'relative w-full flex-1 min-h-0 bg-[#060608] flex items-center justify-center overflow-hidden'
-          }
-        >
+        {/* 1. Full-Screen Video Stage (Fills full height between top floating glass header and bottom playback bar) */}
+        <div className="relative flex-1 w-full min-h-0 flex flex-col items-center justify-center overflow-hidden bg-black">
           <WatchVideoStage
             episode={episode}
             fitMode={isFitMode}
@@ -2583,7 +2461,6 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             episodeSliceEndSec={!effectiveArchiveLocked ? episodeSliceEndSec : 0}
             previewReplayNonce={previewReplayNonce}
             seekRequest={seekRequest}
-            ccSubtitles={ccSubtitlesOn}
             watchParty16x9={false}
             inWatchParty={inWatchParty}
             watchPartyYoutubeId={watchPartyRoom?.youtubeId}
@@ -2662,295 +2539,226 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             </div>
           )}
 
-          {!inWatchParty && (
-            <div className="pointer-events-none absolute top-[max(3.25rem,calc(env(safe-area-inset-top)+2.85rem))] left-3 z-30">
-              <div className="pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/75 backdrop-blur-md border border-[#D4AF37]/50 shadow-[0_4px_16px_rgba(0,0,0,0.6)] text-xs font-bold text-[#FCE7A2]">
-                <Trophy className="w-3.5 h-3.5 text-[#FBBF24] shrink-0" />
-                <span className="hidden xs:inline text-[11px] text-zinc-300">Tournament:</span>
-                <span className="font-mono-num text-[11px] text-amber-200 font-extrabold">
-                  {playerWeeklyCoins.toLocaleString()} / {safeThreshold.toLocaleString()}
-                </span>
-                <div
-                  role="progressbar"
-                  aria-valuenow={Math.round(weeklyPct)}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-label="Sunday Tournament Progress"
-                  className="w-12 sm:w-16 h-1.5 rounded-full bg-white/20 overflow-hidden shrink-0"
+          {/* 2. Single Compact Floating Glass Header (Solo Watch & Watch Party Lobby) */}
+          <header className="pointer-events-none absolute inset-x-0 top-0 z-30 px-2 sm:px-3 pt-[max(0.4rem,env(safe-area-inset-top))] pb-1">
+            <div className="pointer-events-auto w-full rounded-2xl bg-black/55 backdrop-blur-md border border-white/15 px-2 py-1 shadow-[0_6px_22px_rgba(0,0,0,0.55)] flex items-center justify-between gap-1.5">
+              {/* Left: Back Button + Room/Ep + Title */}
+              <div className="min-w-0 flex-1 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={inWatchParty && onLeaveWatchParty ? onLeaveWatchParty : handleClose}
+                  aria-label={inWatchParty ? 'Leave watch party' : 'Back to catalog'}
+                  className="h-7 w-7 sm:h-8 sm:w-8 rounded-full bg-black/60 border border-[#D4AF37]/45 flex items-center justify-center text-[#FCE7A2] hover:border-[#FBBF24] cursor-pointer shrink-0 transition"
                 >
-                  <div
-                    className="h-full rounded-full gold-gradient-bg shadow-[0_0_8px_rgba(251,191,36,0.6)] transition-[width] duration-300 ease-out"
-                    style={{ width: `${Math.min(100, Math.max(0, weeklyPct))}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                </button>
 
-          {/* 2. Top Bar: Solo Player Header (and Watch Party Fullscreen Fallback Header) */}
-          {(!inWatchParty || isExpandedFull) && (
-            <header className="pointer-events-none absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/90 via-black/50 to-transparent px-2.5 sm:px-4 pt-[max(0.4rem,env(safe-area-inset-top))] pb-2">
-            {inWatchParty && watchPartyRoom ? (
-              /* Clear Watch Party Banner: Persistent Room Code + Share (?room=CODE) + Synced Badge + Controls */
-              <div className="pointer-events-auto flex flex-col gap-1.5 py-1">
-                <div className="flex items-center justify-between gap-2 rounded-2xl bg-slate-950/80 backdrop-blur-md border border-[#D4AF37]/50 px-2.5 py-1.5 shadow-[0_4px_18px_rgba(0,0,0,0.65)]">
-                  <div className="min-w-0 flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={handleClose}
-                      aria-label="Back to catalog"
-                      className="min-h-[30px] min-w-[30px] rounded-full bg-black/70 border border-[#D4AF37]/45 flex items-center justify-center text-[#FCE7A2] hover:border-[#FBBF24] cursor-pointer shrink-0 transition"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                    </button>
-
-                    <div className="min-w-0 flex items-center gap-1.5 overflow-hidden">
-                      <Radio className="w-3 h-3 text-emerald-400 animate-pulse shrink-0" />
-                      <span className="font-mono-num text-xs font-black text-[#FCE7A2] shrink-0">
-                        {watchPartyRoom.roomId}
-                      </span>
-                      <span className="text-zinc-500 text-[10px] shrink-0">·</span>
-                      <span className="font-mono-num text-[10px] font-bold text-zinc-300 shrink-0">
-                        {Math.max(1, watchPartyViewerCount)}/{isPrivateLobby ? WATCH_PARTY_PRIVATE_CAPACITY : WATCH_PARTY_PUBLIC_CAPACITY}
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 text-[9px] font-black uppercase shrink-0">
-                        {isPrivateLobby ? 'Private' : 'Public'}
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/40 font-mono-num text-[9px] font-extrabold text-[#FCE7A2] shrink-0">
-                        Ep {seriesEpNumber} / {seriesEpTotal}
-                      </span>
-                      {watchPartyRole === 'guest' && (
-                        <span className="hidden xs:inline-flex sm:inline-flex px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/45 text-emerald-200 text-[9px] font-black shrink-0">
-                          Synced with Host
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleShareInviteLink}
-                    className="min-h-[30px] px-3 rounded-full gold-gradient-bg text-[#181307] text-[10px] sm:text-xs font-black inline-flex items-center gap-1 cursor-pointer shadow-[0_0_12px_rgba(251,191,36,0.4)] transition shrink-0"
-                  >
-                    {inviteCopied ? (
-                      <Check className="w-3 h-3 text-emerald-900" />
-                    ) : (
-                      <Share2 className="w-3 h-3" />
-                    )}
-                    <span>{inviteCopied ? 'Copied!' : 'Share'}</span>
-                  </button>
-                </div>
-
-                <div className="flex items-center justify-between gap-1.5 text-xs px-0.5">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    {watchPartyRole === 'guest' && (
-                      <span className="sm:hidden px-1.5 py-0.5 rounded bg-emerald-950/85 border border-emerald-400/50 text-emerald-200 text-[9px] font-black shrink-0">
-                        Synced with Host
-                      </span>
-                    )}
-                    <span className="text-[11px] font-semibold text-zinc-200 truncate max-w-[140px] sm:max-w-[260px] drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
-                      {episode.title}
+                {inWatchParty && watchPartyRoom ? (
+                  <div className="min-w-0 flex items-center gap-1 overflow-hidden">
+                    <Radio className="w-2.5 h-2.5 text-emerald-400 animate-pulse shrink-0" />
+                    <span className="font-mono-num text-[10px] font-black text-[#FCE7A2] shrink-0">
+                      {watchPartyRoom.roomId}
                     </span>
+                    <span className="hidden xs:inline px-1.5 py-0.5 rounded-full bg-white/[0.08] font-mono-num text-[9px] font-bold text-zinc-200 shrink-0">
+                      {Math.max(1, watchPartyViewerCount)}/{isPrivateLobby ? WATCH_PARTY_PRIVATE_CAPACITY : WATCH_PARTY_PUBLIC_CAPACITY}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 font-mono-num text-[9px] font-extrabold text-[#FCE7A2] shrink-0">
+                      Ep {seriesEpNumber}/{seriesEpTotal}
+                    </span>
+                    <h1 className="hidden sm:block text-xs font-display font-bold uppercase tracking-wide text-[#FFF8E7] truncate">
+                      {formatEpisodeDisplayTitle(episode.series, episode.episodeLabel, episode.title)}
+                    </h1>
                   </div>
+                ) : (
+                  <h1 className="min-w-0 text-[11px] sm:text-xs font-display font-extrabold uppercase tracking-wide text-[#FFF8E7] drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)] truncate">
+                    {formatEpisodeDisplayTitle(episode.series, episode.episodeLabel, episode.title)}
+                  </h1>
+                )}
+              </div>
 
-                  <div className="flex items-center gap-1 shrink-0">
+              {/* Right: Compact Party 1.5x / Lobby Actions, Fit/Fill, Mute, Slim 0/500,000 Bar + +1000 Coin Badge */}
+              <div className="flex items-center gap-1 shrink-0">
+                {inWatchParty && watchPartyRoom ? (
+                  <>
+                    {watchPartyRole === 'host' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          window.open(MONETAG_LINK, '_blank');
+                          onNotifyWatchParty?.('⚡ Host activated 2X Room Coins Boost for everyone!', 'gold');
+                        }}
+                        aria-label="2X Room Coins Boost"
+                        title="Activate 2X Room Coins"
+                        className="h-7 px-1.5 rounded-full gold-gradient-bg text-[#181307] text-[9px] sm:text-[10px] font-black inline-flex items-center gap-0.5 cursor-pointer shrink-0"
+                      >
+                        <Zap className="w-2.5 h-2.5 fill-current" />
+                        <span>2X</span>
+                      </button>
+                    )}
+
                     {watchPartyRole === 'host' && onSwitchWatchPartyEpisode && (
                       <button
                         type="button"
                         onClick={() => setPartySwitcherOpen(true)}
-                        className="min-h-[26px] px-2 rounded-full bg-black/75 border border-[#D4AF37]/60 text-[#FCE7A2] text-[10px] font-black inline-flex items-center gap-1 cursor-pointer shadow shrink-0"
+                        aria-label="Switch Episode"
+                        title="Switch Episode"
+                        className="h-7 px-1.5 rounded-full bg-white/[0.08] border border-[#D4AF37]/50 text-[#FCE7A2] text-[9px] sm:text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer shrink-0"
                       >
                         <Tv className="w-3 h-3 text-amber-300" />
-                        <span>Switch Ep</span>
-                      </button>
-                    )}
-
-                    {onLeaveWatchParty && (
-                      <button
-                        type="button"
-                        onClick={onLeaveWatchParty}
-                        className="min-h-[26px] px-2 rounded-full bg-red-950/80 hover:bg-red-900 border border-red-400/50 text-[10px] font-bold text-red-200 inline-flex items-center gap-1 cursor-pointer transition shrink-0"
-                      >
-                        <LogOut className="w-3 h-3" />
-                        <span>Leave</span>
+                        <span className="hidden sm:inline">Ep</span>
                       </button>
                     )}
 
                     <button
                       type="button"
-                      onClick={() => setIsFitMode((prev) => !prev)}
-                      aria-pressed={isFitMode}
-                      aria-label={isFitMode ? 'Fit (contain) — tap for Fill (cover)' : 'Fill (cover) — tap for Fit (contain)'}
-                      className={`min-h-[26px] px-2 rounded-full backdrop-blur-md border text-[10px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer ${
-                        isFitMode
-                          ? 'border-[#FBBF24] bg-[#241A07]/90 text-[#FFF3B0]'
-                          : 'border-white/20 bg-black/65 text-[#FCE7A2]'
-                      }`}
+                      onClick={handleShareInviteLink}
+                      aria-label="Share Watch Party invite"
+                      title="Share invite link"
+                      className="h-7 px-2 rounded-full gold-gradient-bg text-[#181307] text-[9px] sm:text-[10px] font-black inline-flex items-center gap-1 cursor-pointer shrink-0"
                     >
-                      {isFitMode ? <Scan className="w-3 h-3" /> : <ZoomIn className="w-3 h-3" />}
-                      <span>{isFitMode ? 'Fit' : 'Fill'}</span>
+                      {inviteCopied ? (
+                        <Check className="w-3 h-3 text-emerald-900" />
+                      ) : (
+                        <Share2 className="w-3 h-3" />
+                      )}
+                      <span className="hidden sm:inline">{inviteCopied ? 'Copied!' : 'Share'}</span>
                     </button>
-
-                    <button
-                      type="button"
-                      onClick={handleWatchPartyToggleMute}
-                      aria-label={effectiveMuted ? 'Unmute video' : 'Mute video'}
-                      className="min-h-[26px] min-w-[26px] rounded-full backdrop-blur-md border border-white/20 bg-black/65 flex items-center justify-center text-zinc-300 hover:text-white cursor-pointer shrink-0"
-                    >
-                      {effectiveMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5 text-[#D4AF37]" />}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              /* Classic solo player top bar */
-              <div className="pointer-events-auto flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={handleClose}
-                  aria-label="Back to catalog"
-                  className="min-h-[36px] min-w-[36px] rounded-full bg-black/65 backdrop-blur-md border border-[#D4AF37]/45 flex items-center justify-center text-[#FCE7A2] hover:border-[#FBBF24] cursor-pointer shrink-0 transition"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                </button>
-
-                <h1 className="flex-1 min-w-0 text-xs sm:text-sm font-display font-extrabold uppercase tracking-wide text-[#FFF8E7] drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] truncate">
-                  {sanitizeVideoTitle(episode.series)} · {sanitizeVideoTitle(episode.episodeLabel)}
-                </h1>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {onOpenWatchPartyLobby && (
+                  </>
+                ) : (
+                  onOpenWatchPartyLobby && (
                     <button
                       type="button"
                       onClick={() => onOpenWatchPartyLobby(episode)}
-                      className="min-h-[34px] px-2.5 rounded-full bg-gradient-to-r from-[#241A07]/95 to-black/85 border border-[#D4AF37]/70 text-[#FCE7A2] text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 shadow-[0_0_12px_rgba(212,175,55,0.3)] hover:border-[#FBBF24] cursor-pointer transition"
+                      aria-label="Open Watch Party 1.5x Coins"
+                      className="h-7 px-2 rounded-full bg-gradient-to-r from-[#241A07]/95 to-black/85 border border-[#D4AF37]/70 text-[#FCE7A2] text-[10px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 hover:border-[#FBBF24] cursor-pointer transition"
                     >
-                      <Users className="w-3.5 h-3.5 text-[#FBBF24]" />
-                      <span>Party 1.5x</span>
+                      <Users className="w-3 h-3 text-[#FBBF24]" />
+                      <span className="hidden sm:inline">Party</span>
+                      <span>1.5x</span>
                     </button>
-                  )}
+                  )
+                )}
 
-                  <button
-                    type="button"
-                    onClick={() => setCcSubtitlesOn((prev) => !prev)}
-                    aria-pressed={ccSubtitlesOn}
-                    aria-label={ccSubtitlesOn ? 'CC Subtitles On' : 'CC Subtitles Off'}
-                    className={`min-h-[34px] px-2.5 rounded-full backdrop-blur-md border text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${
-                      ccSubtitlesOn
-                        ? 'border-cyan-400 bg-cyan-950/70 text-cyan-200 shadow-[0_0_12px_rgba(0,240,255,0.4)]'
-                        : 'border-white/20 bg-black/65 text-zinc-400 hover:text-white'
-                    }`}
-                  >
-                    <span className="font-black">CC</span>
-                    <span>{ccSubtitlesOn ? 'ON' : 'OFF'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setIsFitMode((prev) => !prev)}
-                    aria-pressed={isFitMode}
-                    aria-label={isFitMode ? 'Fit (contain) — tap for Fill (cover)' : 'Fill (cover) — tap for Fit (contain)'}
-                    title={isFitMode ? 'Fit (contain) — tap to Fill (cover)' : 'Fill (cover) — tap to Fit (contain)'}
-                    className={`min-h-[34px] px-2.5 rounded-full backdrop-blur-md border text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${
-                      isFitMode
-                        ? 'border-[#FBBF24] bg-[#241A07]/90 text-[#FFF3B0] shadow-[0_0_10px_rgba(251,191,36,0.28)]'
-                        : 'border-white/20 bg-black/65 text-[#FCE7A2] hover:border-[#D4AF37]/60'
-                    }`}
-                  >
-                    {isFitMode ? (
-                      <Scan className="w-3.5 h-3.5 text-[#FBBF24]" />
-                    ) : (
-                      <ZoomIn className="w-3.5 h-3.5 text-[#D4AF37]" />
-                    )}
-                    <span>{isFitMode ? 'Fit' : 'Fill'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={onToggleMute}
-                    aria-pressed={!muted}
-                    aria-label={muted ? 'Unmute video' : 'Mute video'}
-                    className={`min-h-[36px] min-w-[36px] rounded-full backdrop-blur-md border flex items-center justify-center transition cursor-pointer ${
-                      muted
-                        ? 'border-white/20 bg-black/65 text-zinc-300 hover:text-white'
-                        : 'border-[#D4AF37]/60 bg-black/65 text-[#FCE7A2]'
-                    }`}
-                  >
-                    {muted ? (
-                      <VolumeX className="w-4 h-4" />
-                    ) : (
-                      <Volume2 className="w-4 h-4 text-[#D4AF37]" />
-                    )}
-                  </button>
-                </div>
-              </div>
-            )}
-            </header>
-          )}
-
-          {/* 3. Minimal Circular +1000 Coin Pot Ring Only (Positioned symmetrically at top right) */}
-          {!inWatchParty && (
-            <div className="pointer-events-none absolute top-[max(3.25rem,calc(env(safe-area-inset-top)+2.85rem))] right-3 z-30 flex flex-col items-end gap-1.5">
-              <div
-                aria-label={`Coin Pot +${potReward}`}
-                className="relative w-12 h-12 rounded-full bg-black/75 backdrop-blur-md flex items-center justify-center shadow-[0_0_20px_rgba(251,191,36,0.45)] border border-[#D4AF37]/50"
-              >
-                <svg
-                  width={48}
-                  height={48}
-                  viewBox={`0 0 ${ringSize} ${ringSize}`}
-                  className="-rotate-90 absolute inset-0"
-                  aria-hidden="true"
-                >
-                  <defs>
-                    <linearGradient id="watch-coin-ring-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#FFF7CC" />
-                      <stop offset="50%" stopColor="#D4AF37" />
-                      <stop offset="100%" stopColor="#A88220" />
-                    </linearGradient>
-                  </defs>
-                  <circle
-                    cx={ringSize / 2}
-                    cy={ringSize / 2}
-                    r={radius}
-                    fill="none"
-                    stroke="rgba(255,255,255,0.16)"
-                    strokeWidth={strokeWidth}
-                  />
-                  <circle
-                    cx={ringSize / 2}
-                    cy={ringSize / 2}
-                    r={radius}
-                    fill="none"
-                    stroke="url(#watch-coin-ring-grad)"
-                    strokeWidth={strokeWidth}
-                    strokeLinecap="round"
-                    strokeDasharray={circumference}
-                    strokeDashoffset={dashOffset}
-                    className="transition-[stroke-dashoffset] duration-150 ease-linear"
-                  />
-                </svg>
-                <div className="flex flex-col items-center justify-center">
-                  <Coins className="w-3.5 h-3.5 text-amber-300" />
-                  <span className="font-mono-num text-[9px] font-extrabold text-amber-200 leading-none">
-                    +{potReward}
-                  </span>
-                </div>
-              </div>
-
-              {isVideoStalledOver5s && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setIsVideoStalledOver5s(false);
-                    setVideoReloadNonce((prev) => prev + 1);
-                  }}
-                  className="pointer-events-auto min-h-[28px] px-2.5 rounded-full bg-black/80 hover:bg-black/95 backdrop-blur-md border border-[#D4AF37]/60 text-[11px] font-bold text-[#FCE7A2] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer shadow-[0_0_12px_rgba(212,175,55,0.28)] transition"
+                  onClick={() => setIsFitMode((prev) => !prev)}
+                  aria-pressed={isFitMode}
+                  aria-label={isFitMode ? 'Fit mode — tap for Fill' : 'Fill mode — tap for Fit'}
+                  title={isFitMode ? 'Fit (1.75x) — tap for Fill (2.15x)' : 'Fill (2.15x) — tap for Fit (1.75x)'}
+                  className={`h-7 px-2 rounded-full border text-[10px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${
+                    isFitMode
+                      ? 'border-[#FBBF24] bg-[#241A07]/90 text-[#FFF3B0]'
+                      : 'border-white/20 bg-black/50 text-[#FCE7A2] hover:border-[#D4AF37]/60'
+                  }`}
                 >
-                  <RotateCcw className="w-3 h-3 text-[#D4AF37] shrink-0" />
-                  <span>Reload</span>
+                  {isFitMode ? (
+                    <Scan className="w-3 h-3 text-[#FBBF24]" />
+                  ) : (
+                    <ZoomIn className="w-3 h-3 text-[#D4AF37]" />
+                  )}
+                  <span>{isFitMode ? 'Fit' : 'Fill'}</span>
                 </button>
-              )}
+
+                <button
+                  type="button"
+                  onClick={inWatchParty ? handleWatchPartyToggleMute : onToggleMute}
+                  aria-pressed={!effectiveMuted}
+                  aria-label={effectiveMuted ? 'Unmute video' : 'Mute video'}
+                  className={`h-7 w-7 rounded-full border flex items-center justify-center transition cursor-pointer shrink-0 ${
+                    effectiveMuted
+                      ? 'border-white/20 bg-black/50 text-zinc-300 hover:text-white'
+                      : 'border-[#D4AF37]/60 bg-black/50 text-[#FCE7A2]'
+                  }`}
+                >
+                  {effectiveMuted ? (
+                    <VolumeX className="w-3.5 h-3.5" />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  )}
+                </button>
+
+                {/* Slim 0 / 500,000 Tournament Bar + +1000 Coin Badge */}
+                <div
+                  aria-label={`Tournament ${playerWeeklyCoins.toLocaleString()} of ${safeThreshold.toLocaleString()} and Coin Pot +${potReward}`}
+                  className="flex items-center gap-1.5 pl-1.5 pr-0.5 py-0.5 rounded-full bg-black/55 border border-[#D4AF37]/40 shrink-0"
+                >
+                  <div className="flex flex-col items-end gap-0.5 min-w-[46px] sm:min-w-[68px]">
+                    <span className="font-mono-num text-[8px] sm:text-[9px] font-bold text-amber-200 leading-none tabular-nums whitespace-nowrap">
+                      {playerWeeklyCoins.toLocaleString()} / {safeThreshold.toLocaleString()}
+                    </span>
+                    <div
+                      role="progressbar"
+                      aria-valuenow={Math.round(weeklyPct)}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-label="Sunday Tournament Progress"
+                      className="w-full h-1 rounded-full bg-white/20 overflow-hidden"
+                    >
+                      <div
+                        className="h-full rounded-full gold-gradient-bg transition-[width] duration-300 ease-out"
+                        style={{ width: `${Math.min(100, Math.max(0, weeklyPct))}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="relative w-7 h-7 rounded-full bg-black/75 flex items-center justify-center shrink-0">
+                    <svg
+                      width={28}
+                      height={28}
+                      viewBox={`0 0 ${ringSize} ${ringSize}`}
+                      className="-rotate-90 absolute inset-0"
+                      aria-hidden="true"
+                    >
+                      <defs>
+                        <linearGradient id="watch-coin-ring-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                          <stop offset="0%" stopColor="#FFF7CC" />
+                          <stop offset="50%" stopColor="#D4AF37" />
+                          <stop offset="100%" stopColor="#A88220" />
+                        </linearGradient>
+                      </defs>
+                      <circle
+                        cx={ringSize / 2}
+                        cy={ringSize / 2}
+                        r={radius}
+                        fill="none"
+                        stroke="rgba(255,255,255,0.16)"
+                        strokeWidth={strokeWidth}
+                      />
+                      <circle
+                        cx={ringSize / 2}
+                        cy={ringSize / 2}
+                        r={radius}
+                        fill="none"
+                        stroke="url(#watch-coin-ring-grad)"
+                        strokeWidth={strokeWidth}
+                        strokeLinecap="round"
+                        strokeDasharray={circumference}
+                        strokeDashoffset={dashOffset}
+                        className="transition-[stroke-dashoffset] duration-150 ease-linear"
+                      />
+                    </svg>
+                    <span className="font-mono-num text-[7.5px] font-black text-amber-200 leading-none">
+                      +{potReward}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </header>
+
+          {isVideoStalledOver5s && (
+            <div className="pointer-events-none absolute top-[max(3.25rem,calc(env(safe-area-inset-top)+2.9rem))] right-3 z-30">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsVideoStalledOver5s(false);
+                  setVideoReloadNonce((prev) => prev + 1);
+                }}
+                className="pointer-events-auto min-h-[28px] px-2.5 rounded-full bg-black/80 hover:bg-black/95 backdrop-blur-md border border-[#D4AF37]/60 text-[11px] font-bold text-[#FCE7A2] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer shadow-[0_0_12px_rgba(212,175,55,0.28)] transition"
+              >
+                <RotateCcw className="w-3 h-3 text-[#D4AF37] shrink-0" />
+                <span>Reload</span>
+              </button>
             </div>
           )}
 
@@ -3421,11 +3229,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
         {/* 5. Pinned Bottom 320x50px Adsterra/Monetag Banner (Hidden in Watch Party so zero banner bleed) */}
         {!inWatchParty && (
-          <footer
-            className={`shrink-0 relative z-20 w-full bg-[#09090b] border-t border-[#D4AF37]/30 px-3 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] flex flex-col items-center justify-center ${
-              isExpandedFull ? 'mb-0' : 'mb-16'
-            }`}
-          >
+          <footer className="shrink-0 relative z-20 w-full bg-[#09090b] border-t border-[#D4AF37]/30 px-3 pt-1 pb-1 flex flex-col items-center justify-center">
             <BottomAdBanner />
             <p className="text-[9px] sm:text-[10px] text-zinc-400 text-center mt-0.5 leading-tight px-2">
               18+ Only • Winners know when to stop • National Responsible Gambling: 0800 006 008

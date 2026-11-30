@@ -478,3 +478,6 @@ body > iframe[style*="position: fixed"][style*="top: 0"] {
   top: 14px !important;
 }
 
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}

@@ -187,6 +187,9 @@ export function sanitizeTrailerEmbedUrl(
         parsed.searchParams.set('rel', '0');
         parsed.searchParams.set('modestbranding', '1');
         parsed.searchParams.set('iv_load_policy', '3');
+        parsed.searchParams.set('cc_load_policy', '0');
+        parsed.searchParams.set('loop', '0');
+        parsed.searchParams.delete('playlist');
         parsed.searchParams.set('playsinline', '1');
         parsed.searchParams.set('origin', originVal);
         parsed.searchParams.set('autoplay', '0');
@@ -198,7 +201,7 @@ export function sanitizeTrailerEmbedUrl(
   }
 
   if (!resolved && youtubeId && /^[a-zA-Z0-9_-]{11}$/.test(youtubeId.trim())) {
-    resolved = `https://www.youtube-nocookie.com/embed/${youtubeId.trim()}?enablejsapi=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&origin=${encodeURIComponent(originVal)}&autoplay=0`;
+    resolved = `https://www.youtube-nocookie.com/embed/${youtubeId.trim()}?enablejsapi=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&cc_load_policy=0&loop=0&playsinline=1&origin=${encodeURIComponent(originVal)}&autoplay=0`;
   }
 
   return resolved || null;
