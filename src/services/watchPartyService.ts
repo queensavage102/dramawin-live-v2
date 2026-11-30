@@ -346,7 +346,7 @@ export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
     seriesId: room.seriesId || toSeriesId(room.seriesTitle || safeTitle),
     category: room.category,
     episodeLabel: room.episodeLabel,
-    duration: '5m · Watch Party 1.5x',
+    duration: '5m · Watch Party',
     rewardCoins: 1000,
     coverImage: room.coverImage || '',
     posterUrl: room.coverImage || '',
@@ -361,6 +361,13 @@ export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
     isPublic: true,
     ...(room.archiveIdentifier ? { archiveIdentifier: room.archiveIdentifier } : {}),
   };
+}
+
+export function isWatchPartyRoomOpen(room: Partial<WatchPartyRoom> | null | undefined): boolean {
+  return Boolean(
+    room &&
+      (room.status === 'waiting' || room.status === 'playing' || room.status === 'active')
+  );
 }
 
 export function isWatchPartyPrivate(room: WatchPartyRoom | null | undefined): boolean {
@@ -389,11 +396,6 @@ export async function createWatchPartyRoom(params: {
   const isPrivate = !isPublic;
   const maxCapacity = isPublic ? WATCH_PARTY_PUBLIC_CAPACITY : WATCH_PARTY_PRIVATE_CAPACITY;
 
-  const startSec =
-    typeof params.episode.startTime === 'number' && Number.isFinite(params.episode.startTime)
-      ? Math.max(0, Math.min(86400, Math.floor(params.episode.startTime)))
-      : 0;
-
   const roomDocData = {
     roomId,
     roomCode: roomId,
@@ -401,12 +403,12 @@ export async function createWatchPartyRoom(params: {
     hostId,
     hostName: safeHostName,
     ...epFields,
-    isPlaying: true,
-    currentTime: startSec,
-    basePosition: startSec,
-    startedAt: nowMs,
+    isPlaying: false,
+    currentTime: 0,
+    basePosition: 0,
+    startedAt: 0,
     playbackUpdatedAtMs: nowMs,
-    status: 'active' as const,
+    status: 'waiting' as const,
     isPublic,
     isPrivate,
     maxCapacity,
@@ -441,7 +443,7 @@ export async function fetchWatchPartyRoom(rawRoomId: string): Promise<WatchParty
     const snap = await getDoc(doc(db, 'watchParties', roomId));
     if (!snap.exists()) return null;
     const room = snap.data() as WatchPartyRoom;
-    if (room.status !== 'active') return null;
+    if (!isWatchPartyRoomOpen(room)) return null;
     return room;
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, roomPath);
@@ -478,40 +480,79 @@ export function subscribePublicWatchParties(
   onData: (rooms: WatchPartyRoom[]) => void,
   onError?: (err: Error) => void
 ): Unsubscribe {
-  const q = query(
+  const waitingRooms = new Map<string, WatchPartyRoom>();
+  const playingRooms = new Map<string, WatchPartyRoom>();
+
+  const emitMerged = () => {
+    const merged = new Map<string, WatchPartyRoom>();
+    waitingRooms.forEach((r, id) => merged.set(id, r));
+    playingRooms.forEach((r, id) => merged.set(id, r));
+    const list = Array.from(merged.values())
+      .filter((r) => {
+        const roomYtId = extractYouTubeId(r.youtubeId || r.videoUrl || '');
+        if (roomYtId && isYouTubeVideoMarkedInvalid(roomYtId)) return false;
+        return (
+          isWatchPartyRoomOpen(r) &&
+          r.isPublic === true &&
+          r.isPrivate !== true &&
+          isEnglishCatalogTitle(r.title || r.episodeTitle)
+        );
+      })
+      .sort((a, b) => (b.playbackUpdatedAtMs || 0) - (a.playbackUpdatedAtMs || 0));
+    onData(list);
+  };
+
+  const qWaiting = query(
     collection(db, 'watchParties'),
     where('isPublic', '==', true),
-    where('status', '==', 'active'),
+    where('status', '==', 'waiting'),
     limit(20)
   );
-  return onSnapshot(
-    q,
-    (snap) => {
-      const list = snap.docs
-        .map((d) => d.data() as WatchPartyRoom)
-        .filter(
-          (r) => {
-            const roomYtId = extractYouTubeId(r.youtubeId || r.videoUrl || '');
-            if (roomYtId && isYouTubeVideoMarkedInvalid(roomYtId)) return false;
-            return (
-              r.status === 'active' &&
-              r.isPublic === true &&
-              r.isPrivate !== true &&
-              isEnglishCatalogTitle(r.title || r.episodeTitle)
-            );
-          }
-        )
-        .sort((a, b) => (b.playbackUpdatedAtMs || 0) - (a.playbackUpdatedAtMs || 0));
-      onData(list);
-    },
-    (error) => {
-      if (onError) {
-        onError(error);
-      } else {
-        handleFirestoreError(error, OperationType.LIST, 'watchParties');
-      }
-    }
+  const qPlaying = query(
+    collection(db, 'watchParties'),
+    where('isPublic', '==', true),
+    where('status', '==', 'playing'),
+    limit(20)
   );
+
+  const handleErr = (error: Error) => {
+    if (onError) {
+      onError(error);
+    } else {
+      handleFirestoreError(error, OperationType.LIST, 'watchParties');
+    }
+  };
+
+  const unsubWaiting = onSnapshot(
+    qWaiting,
+    (snap) => {
+      waitingRooms.clear();
+      snap.docs.forEach((d) => {
+        const r = d.data() as WatchPartyRoom;
+        waitingRooms.set(r.roomId, r);
+      });
+      emitMerged();
+    },
+    handleErr
+  );
+
+  const unsubPlaying = onSnapshot(
+    qPlaying,
+    (snap) => {
+      playingRooms.clear();
+      snap.docs.forEach((d) => {
+        const r = d.data() as WatchPartyRoom;
+        playingRooms.set(r.roomId, r);
+      });
+      emitMerged();
+    },
+    handleErr
+  );
+
+  return () => {
+    unsubWaiting();
+    unsubPlaying();
+  };
 }
 
 export async function isWatchPartyRoomFull(
@@ -606,7 +647,7 @@ export async function joinWatchPartyRoom(
           throw new Error(`Watch Lobby "${cleanId}" was not found.`);
         }
         const roomData = roomSnap.data() as WatchPartyRoom;
-        if (roomData.status !== 'active') {
+        if (!isWatchPartyRoomOpen(roomData)) {
           throw new Error(`Watch Lobby "${cleanId}" has ended.`);
         }
         const capacity = getWatchPartyCapacity(roomData);
@@ -746,6 +787,27 @@ export async function syncWatchPartyPlayback(
   }
 }
 
+export async function startWatchPartyPlayback(roomId: string): Promise<void> {
+  const user = await ensureWatchPartyAuth();
+  if (!user) return;
+  const cleanId = normalizeRoomCode(roomId);
+  const nowMs = Date.now();
+  const path = `watchParties/${cleanId}`;
+  try {
+    await updateDoc(doc(db, 'watchParties', cleanId), {
+      status: 'playing',
+      isPlaying: true,
+      currentTime: 0,
+      basePosition: 0,
+      startedAt: nowMs,
+      playbackUpdatedAtMs: nowMs,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function switchWatchPartyEpisode(
   roomId: string,
   episode: DramaEpisode
@@ -763,6 +825,7 @@ export async function switchWatchPartyEpisode(
   try {
     await updateDoc(doc(db, 'watchParties', cleanId), {
       ...epFields,
+      status: 'playing',
       isPlaying: true,
       currentTime: startSec,
       basePosition: startSec,

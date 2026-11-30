@@ -490,7 +490,7 @@
         "basePosition": { "type": "number" },
         "startedAt": { "type": "number" },
         "playbackUpdatedAtMs": { "type": "number" },
-        "status": { "type": "string", "enum": ["active", "ended"] },
+        "status": { "type": "string", "enum": ["waiting", "playing", "active", "ended"] },
         "isPublic": { "type": "boolean" },
         "isPrivate": { "type": "boolean" },
         "maxCapacity": { "type": "number" },

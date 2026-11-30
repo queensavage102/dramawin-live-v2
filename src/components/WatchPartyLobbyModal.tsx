@@ -29,6 +29,7 @@ import {
   fetchWatchPartyRoom,
   getWatchPartyCapacity,
   isWatchPartyRoomFull,
+  isWatchPartyRoomOpen,
   normalizeRoomCode,
   subscribePublicWatchParties,
 } from '../services/watchPartyService';
@@ -419,7 +420,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
           )}
 
           {/* Active Room Banner */}
-          {activeRoom && activeRoom.status === 'active' && !createdRoom && (
+          {activeRoom && isWatchPartyRoomOpen(activeRoom) && !createdRoom && (
             <div className="rounded-2xl bg-gradient-to-br from-[#211807] to-[#121218] border border-[#D4AF37]/60 p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">

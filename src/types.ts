@@ -205,7 +205,7 @@ export interface WatchPartyRoom {
   basePosition?: number;
   startedAt?: number;
   playbackUpdatedAtMs: number;
-  status: 'active' | 'ended';
+  status: 'waiting' | 'playing' | 'active' | 'ended';
   isPublic: boolean;
   isPrivate?: boolean;
   maxCapacity?: number;

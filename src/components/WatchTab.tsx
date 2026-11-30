@@ -1,5 +1,5 @@
 import React from 'react';
-import { DramaEpisode, DramaSeries, PlayerPrivate, WatchPartyRoom } from '../types';
+import { DramaEpisode, DramaSeries, PlayerPrivate, WatchPartyParticipant, WatchPartyRoom } from '../types';
 import { SeriesFoldersSection } from './SeriesFoldersSection';
 
 interface WatchTabProps {
@@ -19,9 +19,11 @@ interface WatchTabProps {
   watchPartyRoom?: WatchPartyRoom | null;
   watchPartyRole?: 'host' | 'guest';
   watchPartyViewerCount?: number;
+  watchPartyParticipants?: WatchPartyParticipant[];
   watchPartyUsername?: string;
   onOpenWatchPartyLobby?: (currentEpisode?: DramaEpisode | null) => void;
   onLeaveWatchParty?: () => void;
+  onStartWatchParty?: () => Promise<void>;
   onSyncHostPlayback?: (playback: { isPlaying: boolean; currentTime: number; basePosition?: number; startedAt?: number }) => void;
   onSwitchWatchPartyEpisode?: (episode: DramaEpisode) => Promise<void>;
   onDeductSuperReactionCoins?: (cost: number, title: string) => Promise<boolean>;
@@ -68,9 +70,11 @@ export const WatchTab: React.FC<WatchTabProps> = ({
   watchPartyRoom,
   watchPartyRole,
   watchPartyViewerCount,
+  watchPartyParticipants,
   watchPartyUsername,
   onOpenWatchPartyLobby,
   onLeaveWatchParty,
+  onStartWatchParty,
   onSyncHostPlayback,
   onSwitchWatchPartyEpisode,
   onDeductSuperReactionCoins,
@@ -109,9 +113,11 @@ export const WatchTab: React.FC<WatchTabProps> = ({
       watchPartyRoom={watchPartyRoom}
       watchPartyRole={watchPartyRole}
       watchPartyViewerCount={watchPartyViewerCount}
+      watchPartyParticipants={watchPartyParticipants}
       watchPartyUsername={watchPartyUsername}
       onOpenWatchPartyLobby={onOpenWatchPartyLobby}
       onLeaveWatchParty={onLeaveWatchParty}
+      onStartWatchParty={onStartWatchParty}
       onSyncHostPlayback={onSyncHostPlayback}
       onSwitchWatchPartyEpisode={onSwitchWatchPartyEpisode}
       onDeductSuperReactionCoins={onDeductSuperReactionCoins}

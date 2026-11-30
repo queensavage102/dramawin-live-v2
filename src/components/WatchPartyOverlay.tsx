@@ -1,20 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
-  Coins,
   Crown,
   Film,
   Search,
   Send,
-  Sparkles,
   Tv,
   X,
 } from 'lucide-react';
 import {
-  WATCH_PARTY_FREE_EMOJIS,
-  WATCH_PARTY_SUPER_COST,
-  WATCH_PARTY_VIP_REACTIONS,
-  WATCH_PARTY_VOLUNTARY_AD_COINS,
   getEpisodeSeriesId,
   resolveVideoSource,
 } from '../constants';
@@ -62,7 +56,7 @@ interface WatchPartyOverlayProps {
   room: WatchPartyRoom;
   role: 'host' | 'guest';
   username: string;
-  playerTotalCoins: number;
+  playerTotalCoins?: number;
   viewerCount: number;
   episodes: DramaEpisode[];
   episodeSwitcherOpen: boolean;
@@ -70,7 +64,7 @@ interface WatchPartyOverlayProps {
   onCloseChatDrawer: () => void;
   onCloseEpisodeSwitcher: () => void;
   onRequestSwitchEpisode: (episode: DramaEpisode) => void;
-  onDeductSuperReactionCoins: (cost: number, title: string) => Promise<boolean>;
+  onDeductSuperReactionCoins?: (cost: number, title: string) => Promise<boolean>;
   onNotify?: (message: string, tone?: 'gold' | 'neutral' | 'error') => void;
   onIncomingChatPing?: () => void;
 }
@@ -79,7 +73,6 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
   room,
   role,
   username,
-  playerTotalCoins,
   viewerCount,
   episodes,
   episodeSwitcherOpen,
@@ -87,7 +80,6 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
   onCloseChatDrawer,
   onCloseEpisodeSwitcher,
   onRequestSwitchEpisode,
-  onDeductSuperReactionCoins,
   onNotify,
   onIncomingChatPing,
 }) => {
@@ -95,7 +87,6 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
   const [floatingChatPills, setFloatingChatPills] = useState<FloatingChatPill[]>([]);
   const [floatingBursts, setFloatingBursts] = useState<FloatingBurstReaction[]>([]);
   const [chatInput, setChatInput] = useState('');
-  const [superMode, setSuperMode] = useState(false);
   const [sending, setSending] = useState(false);
 
   const [switcherGenre, setSwitcherGenre] = useState<ModernGenre>('All');
@@ -329,29 +320,12 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
       chatInputRef.current.value = '';
     }
 
-    if (superMode && playerTotalCoins < WATCH_PARTY_SUPER_COST) {
-      onNotify?.(
-        `You need ${WATCH_PARTY_SUPER_COST} Coins for Gold Highlighted Chat.`,
-        'error'
-      );
-      return;
-    }
-
-    const useSuper = superMode;
-    if (useSuper) setSuperMode(false);
     setSending(true);
     try {
-      if (useSuper) {
-        const paid = await onDeductSuperReactionCoins(
-          WATCH_PARTY_SUPER_COST,
-          `Watch Party Gold Highlight Chat (${room.roomId})`
-        );
-        if (!paid) return;
-      }
       await sendWatchPartyMessage(room.roomId, {
         username,
         text: clean,
-        isSuper: useSuper,
+        isSuper: false,
       });
     } catch {
       onNotify?.('Unable to send message right now.', 'error');
@@ -524,30 +498,13 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
               onSubmit={(e) => void handleSendChat(e)}
               className="shrink-0 px-3 sm:px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-white/10 bg-black/55 flex items-center gap-2"
             >
-              <button
-                type="button"
-                onClick={() => setSuperMode((prev) => !prev)}
-                aria-pressed={superMode}
-                title={`Toggle Gold Super Chat (${WATCH_PARTY_SUPER_COST} Coins)`}
-                className={`min-h-[38px] px-2.5 rounded-full text-[10px] font-black inline-flex items-center gap-1 cursor-pointer transition shrink-0 ${
-                  superMode
-                    ? 'gold-gradient-bg border border-yellow-200 text-[#181307] shadow-[0_0_12px_rgba(251,191,36,0.7)]'
-                    : 'bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 text-amber-300'
-                }`}
-              >
-                <Crown className="w-3.5 h-3.5 fill-current" />
-                <span>{WATCH_PARTY_SUPER_COST}</span>
-              </button>
-
               <input
                 ref={chatInputRef}
                 type="text"
                 maxLength={240}
                 value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
-                placeholder={
-                  superMode ? 'Send Gold VIP chat (-100)...' : 'Say something to the room...'
-                }
+                placeholder="Say something to the room..."
                 autoFocus
                 className="flex-1 min-w-0 min-h-[40px] px-3.5 rounded-full bg-black/75 border border-white/20 text-xs sm:text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#D4AF37]"
               />
@@ -714,14 +671,16 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
   );
 };
 
+const LOBBY_FREE_EMOJIS: WatchPartyEmoji[] = ['😂', '😱', '❤️', '🔥', '👑'];
+
 interface WatchPartyReactionDockProps {
   room: WatchPartyRoom;
   username: string;
-  playerTotalCoins: number;
+  playerTotalCoins?: number;
   chatDrawerOpen: boolean;
   unreadChatCount?: number;
   onToggleChatDrawer: () => void;
-  onDeductSuperReactionCoins: (cost: number, title: string) => Promise<boolean>;
+  onDeductSuperReactionCoins?: (cost: number, title: string) => Promise<boolean>;
   onWatchBonusAd?: () => void;
   onNotify?: (message: string, tone?: 'gold' | 'neutral' | 'error') => void;
 }
@@ -729,12 +688,9 @@ interface WatchPartyReactionDockProps {
 export const WatchPartyReactionDock: React.FC<WatchPartyReactionDockProps> = ({
   room,
   username,
-  playerTotalCoins,
   chatDrawerOpen,
   unreadChatCount = 0,
   onToggleChatDrawer,
-  onDeductSuperReactionCoins,
-  onWatchBonusAd,
   onNotify,
 }) => {
   const [sending, setSending] = useState(false);
@@ -756,48 +712,8 @@ export const WatchPartyReactionDock: React.FC<WatchPartyReactionDockProps> = ({
     }
   };
 
-  const handleVipReaction = async (spec: (typeof WATCH_PARTY_VIP_REACTIONS)[number]) => {
-    if (sending) return;
-    if (playerTotalCoins < spec.cost) {
-      onNotify?.(
-        `Need ${spec.cost} Coins for ${spec.emoji} ${spec.label}. Tap +${WATCH_PARTY_VOLUNTARY_AD_COINS} Coins to earn more!`,
-        'error'
-      );
-      return;
-    }
-
-    setSending(true);
-    try {
-      const paid = await onDeductSuperReactionCoins(
-        spec.cost,
-        `VIP Reaction: ${spec.emoji} ${spec.label} (${room.roomId})`
-      );
-      if (!paid) return;
-
-      await Promise.all([
-        sendWatchPartyReaction(room.roomId, {
-          username,
-          emoji: spec.emoji,
-          isSuper: true,
-          superCost: spec.cost,
-          vipLabel: spec.label,
-        }),
-        sendWatchPartyMessage(room.roomId, {
-          username,
-          text: `Triggered VIP ${spec.emoji} ${spec.label}!`,
-          isSuper: true,
-          emoji: spec.emoji,
-        }),
-      ]);
-    } catch {
-      onNotify?.('Unable to trigger VIP reaction right now.', 'error');
-    } finally {
-      setSending(false);
-    }
-  };
-
   return (
-    <div className="shrink-0 relative z-30 w-full bg-[#0d0d12]/95 border-t border-white/10 px-2.5 sm:px-4 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap">
+    <div className="shrink-0 relative z-30 w-full bg-[#0d0d12]/95 border-t border-white/10 px-2.5 sm:px-4 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-2 overflow-x-auto no-scrollbar whitespace-nowrap">
       {/* Collapsible Chat Drawer Trigger */}
       <button
         type="button"
@@ -817,11 +733,9 @@ export const WatchPartyReactionDock: React.FC<WatchPartyReactionDockProps> = ({
         )}
       </button>
 
-      <span className="h-4 w-px bg-white/15 shrink-0" aria-hidden="true" />
-
-      {/* Free Quick Reactions (😂, 😱, ❤️) */}
-      <div className="flex items-center gap-1 shrink-0">
-        {WATCH_PARTY_FREE_EMOJIS.map((emoji) => (
+      {/* Free Quick Reactions (😂, 😱, ❤️, 🔥, 👑) */}
+      <div className="flex items-center gap-1.5 shrink-0">
+        {LOBBY_FREE_EMOJIS.map((emoji) => (
           <button
             key={emoji}
             type="button"
@@ -833,51 +747,6 @@ export const WatchPartyReactionDock: React.FC<WatchPartyReactionDockProps> = ({
             {emoji}
           </button>
         ))}
-      </div>
-
-      <span className="h-4 w-px bg-white/15 shrink-0" aria-hidden="true" />
-
-      {/* Compact VIP Animated Reactions (🔥 100, 👑 250) */}
-      <div className="flex items-center gap-1 shrink-0">
-        {WATCH_PARTY_VIP_REACTIONS.map((vip) => {
-          const canAfford = playerTotalCoins >= vip.cost;
-          return (
-            <button
-              key={vip.label}
-              type="button"
-              disabled={sending}
-              onClick={() => void handleVipReaction(vip)}
-              title={`${vip.label} (${vip.cost} Coins)`}
-              className={`h-8 px-2.5 rounded-full border text-[11px] font-black inline-flex items-center gap-1 whitespace-nowrap active:scale-95 cursor-pointer transition shrink-0 ${
-                vip.emoji === '👑'
-                  ? 'bg-gradient-to-r from-[#2e2107] to-[#1d1506] border-[#FBBF24]/75 text-[#FCE7A2] shadow-[0_0_12px_rgba(251,191,36,0.28)] hover:border-yellow-300'
-                  : 'bg-gradient-to-r from-orange-950/85 to-rose-950/80 border-orange-400/70 text-orange-200 shadow-[0_0_12px_rgba(249,115,22,0.25)] hover:border-orange-300'
-              } ${!canAfford ? 'opacity-80' : ''}`}
-            >
-              <span className="text-sm leading-none">{vip.emoji}</span>
-              <span className="font-mono-num text-[10px]">{vip.cost}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Coin Balance & Compact +200 Coins Button */}
-      <div className="flex items-center gap-1.5 ml-auto shrink-0">
-        <div className="h-8 px-2 rounded-full bg-black/65 border border-[#D4AF37]/40 inline-flex items-center gap-1 text-[11px] font-mono-num font-extrabold text-[#FCE7A2] shrink-0">
-          <Coins className="w-3 h-3 text-amber-400 shrink-0" />
-          <span>{playerTotalCoins.toLocaleString()}</span>
-        </div>
-
-        {onWatchBonusAd && (
-          <button
-            type="button"
-            onClick={onWatchBonusAd}
-            className="h-8 px-2.5 rounded-full gold-gradient-bg text-[#181307] text-[10px] font-black inline-flex items-center gap-1 whitespace-nowrap shadow-[0_0_12px_rgba(212,175,55,0.4)] hover:brightness-105 active:scale-95 cursor-pointer transition shrink-0"
-          >
-            <Sparkles className="w-3 h-3 shrink-0" />
-            <span>+{WATCH_PARTY_VOLUNTARY_AD_COINS} Coins</span>
-          </button>
-        )}
       </div>
     </div>
   );

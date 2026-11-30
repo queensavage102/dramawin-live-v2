@@ -27,8 +27,8 @@ import {
   sanitizePosterUrl,
   toSeriesId,
 } from '../constants';
-import { episodeFromWatchPartyRoom } from '../services/watchPartyService';
-import { DramaEpisode, DramaSeries, PlayerPrivate, WatchPartyRoom } from '../types';
+import { episodeFromWatchPartyRoom, isWatchPartyRoomOpen } from '../services/watchPartyService';
+import { DramaEpisode, DramaSeries, PlayerPrivate, WatchPartyParticipant, WatchPartyRoom } from '../types';
 import {
   MODERN_GENRES,
   ModernGenre,
@@ -64,9 +64,11 @@ interface SeriesFoldersSectionProps {
   watchPartyRoom?: WatchPartyRoom | null;
   watchPartyRole?: 'host' | 'guest';
   watchPartyViewerCount?: number;
+  watchPartyParticipants?: WatchPartyParticipant[];
   watchPartyUsername?: string;
   onOpenWatchPartyLobby?: (currentEpisode?: DramaEpisode | null) => void;
   onLeaveWatchParty?: () => void;
+  onStartWatchParty?: () => Promise<void>;
   onSyncHostPlayback?: (playback: { isPlaying: boolean; currentTime: number; basePosition?: number; startedAt?: number }) => void;
   onSwitchWatchPartyEpisode?: (episode: DramaEpisode) => Promise<void>;
   onDeductSuperReactionCoins?: (cost: number, title: string) => Promise<boolean>;
@@ -348,9 +350,11 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   watchPartyRoom = null,
   watchPartyRole = 'guest',
   watchPartyViewerCount = 1,
+  watchPartyParticipants = [],
   watchPartyUsername = 'Player',
   onOpenWatchPartyLobby,
   onLeaveWatchParty,
+  onStartWatchParty,
   onSyncHostPlayback,
   onSwitchWatchPartyEpisode,
   onDeductSuperReactionCoins,
@@ -384,14 +388,14 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   const unlockedSet = useMemo(() => new Set(unlockedMovieIds), [unlockedMovieIds]);
 
   const effectivePlayerEpisode = useMemo(() => {
-    if (watchPartyRoom && watchPartyRoom.status === 'active') {
-      return episodeFromWatchPartyRoom(watchPartyRoom);
+    if (isWatchPartyRoomOpen(watchPartyRoom)) {
+      return episodeFromWatchPartyRoom(watchPartyRoom!);
     }
     return activePlayerEpisode;
   }, [watchPartyRoom, activePlayerEpisode]);
 
   useEffect(() => {
-    if (watchPartyRoom && watchPartyRoom.status === 'active') {
+    if (isWatchPartyRoomOpen(watchPartyRoom)) {
       setSelectedSeriesId(null);
     }
   }, [watchPartyRoom]);
@@ -1248,8 +1252,8 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
       {effectivePlayerEpisode && (
         <EpisodeWatchScreen
           key={
-            watchPartyRoom && watchPartyRoom.status === 'active'
-              ? `party-${watchPartyRoom.roomId}`
+            isWatchPartyRoomOpen(watchPartyRoom)
+              ? `party-${watchPartyRoom!.roomId}`
               : effectivePlayerEpisode.id
           }
           episode={(() => {
@@ -1257,7 +1261,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
               return effectivePlayerEpisode;
             }
             const matched = combinedEpisodesForPlayer.find((ep) => ep.id === effectivePlayerEpisode.id);
-            if (watchPartyRoom && watchPartyRoom.status === 'active') {
+            if (isWatchPartyRoomOpen(watchPartyRoom)) {
               return matched
                 ? {
                     ...effectivePlayerEpisode,
@@ -1287,9 +1291,11 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           watchPartyRoom={watchPartyRoom}
           watchPartyRole={watchPartyRole}
           watchPartyViewerCount={watchPartyViewerCount}
+          watchPartyParticipants={watchPartyParticipants}
           watchPartyUsername={watchPartyUsername}
           onOpenWatchPartyLobby={onOpenWatchPartyLobby}
           onLeaveWatchParty={onLeaveWatchParty}
+          onStartWatchParty={onStartWatchParty}
           onSyncHostPlayback={onSyncHostPlayback}
           onSwitchWatchPartyEpisode={onSwitchWatchPartyEpisode}
           onDeductSuperReactionCoins={onDeductSuperReactionCoins}

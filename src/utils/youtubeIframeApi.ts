@@ -4,6 +4,7 @@ export interface YTPlayerInstance {
   seekTo?: (seconds: number, allowSeekAhead?: boolean) => void;
   mute?: () => void;
   unMute?: () => void;
+  setVolume?: (volume: number) => void;
   getCurrentTime?: () => number;
   getDuration?: () => number;
   getPlayerState?: () => number;

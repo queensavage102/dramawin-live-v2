@@ -274,7 +274,7 @@ service cloud.firestore {
         && (!('basePosition' in data) || (data.basePosition is number && data.basePosition >= 0 && data.basePosition <= 86400))
         && (!('startedAt' in data) || (data.startedAt is number && data.startedAt >= 0))
         && data.playbackUpdatedAtMs is number && data.playbackUpdatedAtMs >= 0
-        && data.status in ['active', 'ended']
+        && data.status in ['waiting', 'playing', 'active', 'ended']
         && data.isPublic is bool
         && (!('isPrivate' in data) || (data.isPrivate is bool && data.isPrivate == !data.isPublic))
         && (!('maxCapacity' in data) || (data.maxCapacity is number && ((data.isPublic == true && data.maxCapacity == 25) || (data.isPublic == false && data.maxCapacity == 8))))
@@ -613,7 +613,7 @@ service cloud.firestore {
     // Live Synchronized Watch Party Lobbies (authenticated host/guests)
     match /watchParties/{roomId} {
       allow get: if isSignedIn() && isValidId(roomId);
-      allow list: if isSignedIn() && existing().isPublic == true && existing().status == 'active';
+      allow list: if isSignedIn() && existing().isPublic == true && existing().status in ['waiting', 'playing', 'active'];
       allow create: if isSignedIn()
         && isValidId(roomId)
         && isValidWatchPartyRoom(incoming())
@@ -621,12 +621,13 @@ service cloud.firestore {
         && (incoming().dmId.size() >= 4 || (('youtubeId' in incoming()) && incoming().youtubeId.size() >= 4))
         && incoming().roomId == roomId
         && incoming().hostUid == request.auth.uid
-        && incoming().status == 'active'
+        && incoming().status in ['waiting', 'playing', 'active']
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isSignedIn()
         && isValidId(roomId)
         && isValidWatchPartyRoom(incoming())
+        && existing().status != 'ended'
         && existing().hostUid == request.auth.uid
         && incoming().roomId == existing().roomId
         && (!('roomCode' in existing()) || incoming().roomCode == existing().roomCode)
@@ -673,7 +674,7 @@ service cloud.firestore {
           && incoming().uid == request.auth.uid
           && incoming().joinedAt == request.time
           && incoming().updatedAt == request.time
-          && get(/databases/$(database)/documents/watchParties/$(roomId)).data.status == 'active'
+          && get(/databases/$(database)/documents/watchParties/$(roomId)).data.status in ['waiting', 'playing', 'active']
           && (
             incoming().role == 'guest' ||
             (incoming().role == 'host' && get(/databases/$(database)/documents/watchParties/$(roomId)).data.hostUid == request.auth.uid)
@@ -689,7 +690,7 @@ service cloud.firestore {
           && incoming().role == existing().role
           && incoming().joinedAt == existing().joinedAt
           && incoming().updatedAt == request.time
-          && get(/databases/$(database)/documents/watchParties/$(roomId)).data.status == 'active'
+          && get(/databases/$(database)/documents/watchParties/$(roomId)).data.status in ['waiting', 'playing', 'active']
           && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'lastSeenMs', 'updatedAt']);
         allow delete: if isSignedIn()
           && isValidId(roomId)
@@ -712,7 +713,7 @@ service cloud.firestore {
           && incoming().roomId == roomId
           && incoming().uid == request.auth.uid
           && incoming().createdAt == request.time
-          && get(/databases/$(database)/documents/watchParties/$(roomId)).data.status == 'active';
+          && get(/databases/$(database)/documents/watchParties/$(roomId)).data.status in ['waiting', 'playing', 'active'];
         allow update: if false;
         allow delete: if isSignedIn()
           && isValidId(roomId)
@@ -735,7 +736,7 @@ service cloud.firestore {
           && incoming().roomId == roomId
           && incoming().uid == request.auth.uid
           && incoming().createdAt == request.time
-          && get(/databases/$(database)/documents/watchParties/$(roomId)).data.status == 'active';
+          && get(/databases/$(database)/documents/watchParties/$(roomId)).data.status in ['waiting', 'playing', 'active'];
         allow update: if false;
         allow delete: if isSignedIn()
           && isValidId(roomId)
