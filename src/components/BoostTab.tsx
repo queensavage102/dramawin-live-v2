@@ -151,9 +151,8 @@ export const BoostTab: React.FC<BoostTabProps> = ({
       {/* Install App Widget */}
       <InstallAppWidget storageKey="dramawin_install_boost_dismissed_v1" />
 
-      {/* 4 Working Boost Cards */}
+      {/* Working Boost Card: Watch Sponsor Ad (+500 Coins) */}
       <div className="space-y-2.5">
-        {/* Card A: Watch Sponsor Ad (+500 Coins) */}
         <div className="obsidian-card rounded-2xl border border-[#D4AF37]/40 bg-gradient-to-br from-[#16120B] via-[#111016] to-[#0B0A0F] p-3.5 flex items-center gap-3 shadow-lg">
           <div className="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-400/60 text-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.3)] flex items-center justify-center shrink-0">
             <Zap className="w-5 h-5 text-[#FBBF24]" />
@@ -183,99 +182,6 @@ export const BoostTab: React.FC<BoostTabProps> = ({
             <span>{claimingAd ? 'Verifying...' : 'Watch Ad'}</span>
           </button>
         </div>
-
-        {/* Card B: VIP Partner Offers (+2,500 Coins) */}
-        <div className="obsidian-card rounded-2xl border border-[#D4AF37]/40 bg-gradient-to-br from-[#16120B] via-[#111016] to-[#0B0A0F] p-3.5 flex items-center gap-3 shadow-lg">
-          <div className="w-11 h-11 rounded-xl bg-cyan-500/15 border border-cyan-400/60 text-cyan-300 shadow-[0_0_16px_rgba(34,211,238,0.3)] flex items-center justify-center shrink-0">
-            <Sparkles className="w-5 h-5 text-cyan-300" />
-          </div>
-
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <h3 className="text-xs sm:text-sm font-display font-bold text-[#FFF8E7] truncate">
-                VIP Partner Offer
-              </h3>
-              <span className="px-2 py-0.5 rounded-full bg-cyan-400/20 border border-cyan-400/40 font-mono-num text-[11px] font-black text-cyan-300 shrink-0">
-                +2,500 Coins
-              </span>
-            </div>
-            <p className="text-[11px] text-[#A69F91] truncate mt-0.5">
-              Visit our verified affiliate partner app and claim +2,500 coins.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            disabled={claimingPartner}
-            onClick={() => void handleVisitPartner()}
-            className="min-h-[38px] px-4 rounded-xl border border-cyan-400/60 bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 shadow-[0_0_16px_rgba(34,211,238,0.25)] active:scale-[0.98] transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
-          >
-            {claimingPartner ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ExternalLink className="w-3.5 h-3.5" />}
-            <span>{claimingPartner ? 'Claiming...' : 'Visit & Claim'}</span>
-          </button>
-        </div>
-
-        {/* Card C: Invite Friends on WhatsApp (+1,500 Coins) */}
-        <div className="obsidian-card rounded-2xl border border-[#D4AF37]/40 bg-gradient-to-br from-[#16120B] via-[#111016] to-[#0B0A0F] p-3.5 flex items-center gap-3 shadow-lg">
-          <div className="w-11 h-11 rounded-xl bg-emerald-500/15 border border-emerald-400/60 text-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.3)] flex items-center justify-center shrink-0">
-            <Share2 className="w-5 h-5 text-emerald-300" />
-          </div>
-
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <h3 className="text-xs sm:text-sm font-display font-bold text-[#FFF8E7] truncate">
-                Invite on WhatsApp
-              </h3>
-              <span className="px-2 py-0.5 rounded-full bg-emerald-400/20 border border-emerald-400/40 font-mono-num text-[11px] font-black text-emerald-300 shrink-0">
-                +1,500 Coins
-              </span>
-            </div>
-            <p className="text-[11px] text-[#A69F91] truncate mt-0.5">
-              Share your invite link with friends on WhatsApp and earn coins.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            disabled={claimingWhatsapp}
-            onClick={() => void handleShareWhatsapp()}
-            className="min-h-[38px] px-4 rounded-xl border border-emerald-400/60 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 shadow-[0_0_16px_rgba(16,185,129,0.25)] active:scale-[0.98] transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
-          >
-            {claimingWhatsapp ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Share2 className="w-3.5 h-3.5" />}
-            <span>{claimingWhatsapp ? 'Opening...' : 'Share Now'}</span>
-          </button>
-        </div>
-
-        {/* Card D: Daily Mystery Box & Streak (+500 Coins) */}
-        <div className="obsidian-card rounded-2xl border border-[#D4AF37]/40 bg-gradient-to-br from-[#16120B] via-[#111016] to-[#0B0A0F] p-3.5 flex items-center gap-3 shadow-lg">
-          <div className="w-11 h-11 rounded-xl bg-fuchsia-500/15 border border-fuchsia-400/60 text-fuchsia-300 shadow-[0_0_16px_rgba(232,121,249,0.3)] flex items-center justify-center shrink-0">
-            <Gift className="w-5 h-5 text-fuchsia-300" />
-          </div>
-
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <h3 className="text-xs sm:text-sm font-display font-bold text-[#FFF8E7] truncate">
-                Daily Mystery Box &amp; Streak
-              </h3>
-              <span className="px-2 py-0.5 rounded-full bg-fuchsia-400/20 border border-fuchsia-400/40 font-mono-num text-[11px] font-black text-fuchsia-300 shrink-0">
-                +300 to +1,000
-              </span>
-            </div>
-            <p className="text-[11px] text-[#A69F91] truncate mt-0.5">
-              Claim your daily free chest and keep your check-in streak alive.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            disabled={claimingMysteryBox}
-            onClick={() => void handleMysteryBox()}
-            className="min-h-[38px] px-4 rounded-xl border border-fuchsia-400/60 bg-fuchsia-500/20 hover:bg-fuchsia-500/30 text-fuchsia-200 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 shadow-[0_0_16px_rgba(232,121,249,0.25)] active:scale-[0.98] transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
-          >
-            {claimingMysteryBox ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Gift className="w-3.5 h-3.5" />}
-            <span>{claimingMysteryBox ? 'Opening...' : 'Open Chest'}</span>
-          </button>
-        </div>
       </div>
 
       {/* Partner Drama Bonuses (ShortPeak / ReelsGo Affiliate Dramas) */}
@@ -297,7 +203,12 @@ export const BoostTab: React.FC<BoostTabProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        {/* Glowing Animated Neon Orange & Pink Gradient Banner */}
+        <div className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-orange-500 via-pink-500 to-rose-500 text-white font-extrabold text-xs sm:text-sm text-center shadow-[0_0_20px_rgba(255,105,180,0.6)] animate-pulse tracking-wide">
+          🔥 Watch More Full Episodes — Tap to Watch ↓
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-2 gap-2.5">
           {SHORTPEAK_PARTNER_DRAMAS.map((item) => (
             <a
               key={item.id}

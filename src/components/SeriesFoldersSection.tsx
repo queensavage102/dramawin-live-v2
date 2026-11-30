@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  ExternalLink,
   Film,
   Layers,
   Lock,
@@ -43,6 +44,7 @@ import {
 } from '../utils/modernCatalog';
 import { resolveEpisodeCover } from '../utils/localState';
 import { useResolvedMediaUrl } from '../utils/mediaStore';
+import { TOP_SHORTS_FEATURED } from '../utils/externalCatalog';
 import { EpisodeWatchScreen } from './EpisodeWatchScreen';
 
 interface SeriesFoldersSectionProps {
@@ -1303,7 +1305,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
               setSelectedSeriesId(getEpisodeSeriesId(nextEpisodeForActivePlayer));
             }
           }}
-          onSelectEpisode={(ep) => {
+          onSelectEpisode={(ep: DramaEpisode) => {
             setActivePlayerEpisode(ep);
             if (selectedSeriesId) {
               setSelectedSeriesId(getEpisodeSeriesId(ep));

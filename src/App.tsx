@@ -3072,7 +3072,7 @@ function DramaWinApp() {
         splashDone &&
         !sponsorOffer &&
         !spinModalOpen && (
-          <div className="fixed bottom-52 right-12 sm:bottom-52 sm:right-14 z-50 pointer-events-none">
+          <div className="fixed bottom-44 right-3 z-50 pointer-events-none">
             <LuckySpinFloatingButton onClick={() => setSpinModalOpen(true)} />
           </div>
         )}
