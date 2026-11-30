@@ -40,6 +40,7 @@ import {
   getOfficialDramaShowsByGenre,
   getOfficialFallbackShows,
   isEnglishCatalogTitle,
+  sanitizeVideoTitle,
 } from '../utils/modernCatalog';
 
 interface FloatingBurstReaction {
@@ -686,7 +687,7 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
                               : ''}
                           </span>
                           <p className="text-xs sm:text-sm font-bold text-white line-clamp-1">
-                            {ep.title}
+                            {sanitizeVideoTitle(ep.title)}
                           </p>
                         </div>
                       </div>

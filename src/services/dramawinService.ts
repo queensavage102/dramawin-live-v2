@@ -17,6 +17,10 @@ import {
   Unsubscribe,
 } from 'firebase/firestore';
 import {
+  getResolvedYouTubeApiKey,
+  validateYouTubeVideoIdsViaApi,
+} from '../../api/_dramaFeedCore';
+import {
   ADMIN_NOTIFICATION_EMAIL,
   ADMIN_PASSCODE,
   CURATED_DEFAULT_EPISODES,
@@ -30,6 +34,7 @@ import {
   MYSTERY_ENTRY_COST,
   R3_BOOST_ZAR,
   deduplicateEpisodeList,
+  extractYouTubeId,
   forceSaveDefaultEpisodesToLocalStorage,
   getCanonicalVideoKey,
   getCurrentWeekKey,
@@ -2345,5 +2350,262 @@ export async function markReferralClaimed(visitorId: string): Promise<boolean> {
     return false;
   }
 }
+
+export async function validateYouTubeVideoIdsForCleanup(ids: string[]): Promise<{
+  validIds: string[];
+  invalidIds: string[];
+  checked: boolean;
+}> {
+  const uniqueIds = Array.from(
+    new Set(
+      (ids || [])
+        .map((id) => (id || '').trim())
+        .filter((id) => /^[a-zA-Z0-9_-]{11}$/.test(id))
+    )
+  );
+  if (uniqueIds.length === 0) {
+    return { validIds: [], invalidIds: [], checked: true };
+  }
+
+  // Prefer backend validator if client bundle has no VITE_YOUTUBE_API_KEY
+  if (!getResolvedYouTubeApiKey()) {
+    try {
+      const resp = await fetch('/api/validate-youtube-ids', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ ids: uniqueIds }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (resp.ok) {
+        const json = (await resp.json()) as {
+          validIds?: string[];
+          invalidIds?: string[];
+          checked?: boolean;
+        };
+        if (json?.checked) {
+          return {
+            validIds: Array.isArray(json.validIds) ? json.validIds : [],
+            invalidIds: Array.isArray(json.invalidIds) ? json.invalidIds : [],
+            checked: true,
+          };
+        }
+      }
+    } catch {
+      // Fall through to direct API attempt if available
+    }
+  }
+
+  const direct = await validateYouTubeVideoIdsViaApi(uniqueIds);
+  return {
+    validIds: direct.validIds,
+    invalidIds: direct.invalidIds,
+    checked: direct.checked,
+  };
+}
+
+export async function cleanupInvalidFirestoreVideos(options?: {
+  isAdmin?: boolean;
+  currentUid?: string | null;
+}): Promise<{
+  checkedCount: number;
+  invalidIds: string[];
+  deletedDocs: number;
+}> {
+  const isAdmin = Boolean(options?.isAdmin);
+  const currentUid = (options?.currentUid || auth.currentUser?.uid || '').trim();
+
+  try {
+    const [epSnap, seriesSnap, partySnap] = await Promise.all([
+      getDocs(query(collection(db, 'episodes'), where('isPublic', '==', true), limit(250))).catch(
+        () => null
+      ),
+      getDocs(query(collection(db, 'series'), where('isPublic', '==', true), limit(150))).catch(
+        () => null
+      ),
+      getDocs(
+        query(collection(db, 'watchParties'), where('status', '==', 'active'), limit(100))
+      ).catch(() => null),
+    ]);
+
+    const epDocs = epSnap?.docs || [];
+    const seriesDocs = seriesSnap?.docs || [];
+    const partyDocs = partySnap?.docs || [];
+
+    const allYtIds = new Set<string>();
+    const epYtIdMap = new Map<string, string>();
+    const partyYtIdMap = new Map<string, string>();
+
+    for (const d of epDocs) {
+      const data = d.data() as Partial<DramaEpisode>;
+      const ytId = extractYouTubeId(data.videoUrl || data.youtubeUrl || '');
+      if (ytId) {
+        allYtIds.add(ytId);
+        epYtIdMap.set(d.id, ytId);
+      }
+    }
+
+    for (const d of partyDocs) {
+      const data = d.data() as { youtubeId?: string; videoUrl?: string };
+      const ytId = extractYouTubeId(data.youtubeId || data.videoUrl || '');
+      if (ytId) {
+        allYtIds.add(ytId);
+        partyYtIdMap.set(d.id, ytId);
+      }
+    }
+
+    const validation = await validateYouTubeVideoIdsForCleanup(Array.from(allYtIds));
+    const invalidSet = new Set<string>(validation.invalidIds);
+
+    let deletedDocs = 0;
+
+    if (isAdmin && epDocs.length > 0) {
+      const deletedEpIds = new Set<string>();
+      const epRefsToDelete: (typeof epDocs)[number]['ref'][] = [];
+
+      for (const d of epDocs) {
+        const data = d.data() as Partial<DramaEpisode>;
+        const rawUrl = (data.videoUrl || data.youtubeUrl || '').toLowerCase();
+        const ytId = epYtIdMap.get(d.id);
+        if (
+          rawUrl.includes('xby7b5e') ||
+          isLegacyBrokenEpisode({ id: d.id, ...data }) ||
+          (ytId && invalidSet.has(ytId))
+        ) {
+          deletedEpIds.add(d.id);
+          epRefsToDelete.push(d.ref);
+        }
+      }
+
+      if (epRefsToDelete.length > 0) {
+        const batch = writeBatch(db);
+        epRefsToDelete.forEach((ref) => batch.delete(ref));
+        for (const sDoc of seriesDocs) {
+          const sData = sDoc.data() as Partial<DramaSeries>;
+          const epIds = Array.isArray(sData.episodeIds) ? sData.episodeIds : [];
+          const removedIds = epIds.filter((id) => deletedEpIds.has(id));
+          if (removedIds.length > 0) {
+            if (removedIds.length >= epIds.length) {
+              batch.delete(sDoc.ref);
+            } else {
+              batch.update(sDoc.ref, {
+                episodeIds: arrayRemove(...removedIds),
+                updatedAt: serverTimestamp(),
+              });
+            }
+          }
+        }
+        await batch.commit();
+        deletedDocs += epRefsToDelete.length;
+      }
+    }
+
+    if (partyDocs.length > 0) {
+      const partyRefsToDelete: (typeof partyDocs)[number]['ref'][] = [];
+      for (const d of partyDocs) {
+        const data = d.data() as {
+          hostUid?: string;
+          videoUrl?: string;
+          dailymotionId?: string;
+          dmId?: string;
+        };
+        const canDeleteParty = isAdmin || (Boolean(currentUid) && data.hostUid === currentUid);
+        if (!canDeleteParty) continue;
+        const ytId = partyYtIdMap.get(d.id);
+        const rawMedia = `${data.videoUrl || ''} ${data.dailymotionId || ''} ${data.dmId || ''}`.toLowerCase();
+        if (rawMedia.includes('xby7b5e') || (ytId && invalidSet.has(ytId))) {
+          partyRefsToDelete.push(d.ref);
+        }
+      }
+      if (partyRefsToDelete.length > 0) {
+        const batch = writeBatch(db);
+        partyRefsToDelete.forEach((ref) => batch.delete(ref));
+        await batch.commit();
+        deletedDocs += partyRefsToDelete.length;
+      }
+    }
+
+    return {
+      checkedCount: allYtIds.size,
+      invalidIds: Array.from(invalidSet),
+      deletedDocs,
+    };
+  } catch {
+    return { checkedCount: 0, invalidIds: [], deletedDocs: 0 };
+  }
+}
+
+export async function deleteInvalidYouTubeVideoFromFirestore(
+  rawVideoIdOrUrl: string,
+  options?: { isAdmin?: boolean; currentUid?: string | null }
+): Promise<number> {
+  const targetId = /^[a-zA-Z0-9_-]{11}$/.test((rawVideoIdOrUrl || '').trim())
+    ? rawVideoIdOrUrl.trim()
+    : extractYouTubeId(rawVideoIdOrUrl);
+  if (!targetId) return 0;
+
+  const isAdmin = Boolean(options?.isAdmin);
+  const currentUid = (options?.currentUid || auth.currentUser?.uid || '').trim();
+  let deleted = 0;
+
+  try {
+    if (isAdmin) {
+      const [epSnap, seriesSnap] = await Promise.all([
+        getDocs(query(collection(db, 'episodes'), where('isPublic', '==', true), limit(250))).catch(
+          () => null
+        ),
+        getDocs(query(collection(db, 'series'), where('isPublic', '==', true), limit(150))).catch(
+          () => null
+        ),
+      ]);
+      const matchingEps = (epSnap?.docs || []).filter((d) => {
+        const data = d.data() as Partial<DramaEpisode>;
+        return extractYouTubeId(data.videoUrl || data.youtubeUrl || '') === targetId;
+      });
+      if (matchingEps.length > 0) {
+        const removedIdSet = new Set(matchingEps.map((d) => d.id));
+        const batch = writeBatch(db);
+        matchingEps.forEach((d) => batch.delete(d.ref));
+        for (const sDoc of seriesSnap?.docs || []) {
+          const sData = sDoc.data() as Partial<DramaSeries>;
+          const epIds = Array.isArray(sData.episodeIds) ? sData.episodeIds : [];
+          const removed = epIds.filter((id) => removedIdSet.has(id));
+          if (removed.length > 0) {
+            if (removed.length >= epIds.length) {
+              batch.delete(sDoc.ref);
+            } else {
+              batch.update(sDoc.ref, {
+                episodeIds: arrayRemove(...removed),
+                updatedAt: serverTimestamp(),
+              });
+            }
+          }
+        }
+        await batch.commit();
+        deleted += matchingEps.length;
+      }
+    }
+
+    const partySnap = await getDocs(
+      query(collection(db, 'watchParties'), where('status', '==', 'active'), limit(100))
+    ).catch(() => null);
+    const matchingParties = (partySnap?.docs || []).filter((d) => {
+      const data = d.data() as { hostUid?: string; youtubeId?: string; videoUrl?: string };
+      const canDelete = isAdmin || (Boolean(currentUid) && data.hostUid === currentUid);
+      if (!canDelete) return false;
+      return extractYouTubeId(data.youtubeId || data.videoUrl || '') === targetId;
+    });
+    if (matchingParties.length > 0) {
+      const batch = writeBatch(db);
+      matchingParties.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+      deleted += matchingParties.length;
+    }
+  } catch {
+    // Non-blocking cleanup
+  }
+
+  return deleted;
+}
+
 
 

@@ -137,6 +137,86 @@ export function parseIso8601DurationToSeconds(iso: string): number {
   return days * 86400 + hours * 3600 + minutes * 60 + seconds;
 }
 
+function stripUnclosedBrackets(text: string): string {
+  const chars = Array.from(text);
+  const openStack: number[] = [];
+  const removeIdx = new Set<number>();
+
+  for (let i = 0; i < chars.length; i += 1) {
+    if (chars[i] === '[') {
+      openStack.push(i);
+    } else if (chars[i] === ']') {
+      if (openStack.length > 0) {
+        openStack.pop();
+      } else {
+        removeIdx.add(i);
+      }
+    }
+  }
+  for (const idx of openStack) {
+    removeIdx.add(idx);
+  }
+
+  return chars
+    .map((ch, idx) => (removeIdx.has(idx) ? ' ' : ch))
+    .join('');
+}
+
+export function sanitizeVideoTitle(rawTitle: string): string {
+  if (!rawTitle) return '';
+  const decoded = decodeXmlEntities(rawTitle)
+    .replace(/#\S+/g, ' ')
+    .replace(/\[\s*\]|\(\s*\)/g, ' ');
+
+  return stripUnclosedBrackets(decoded)
+    .replace(/\s*\|\s*$/g, '')
+    .replace(/^\s*\|\s*/g, '')
+    .replace(/\s*·\s*/g, ' · ')
+    .replace(/^[\s\-–—|:]+|[\s\-–—|:]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function formatEpisodeDisplayTitle(
+  seriesName?: string,
+  episodeLabel?: string,
+  episodeTitle?: string
+): string {
+  const cleanSeries = sanitizeVideoTitle(seriesName || '');
+  const cleanLabel = sanitizeVideoTitle(episodeLabel || '');
+  const cleanTitle = sanitizeVideoTitle(episodeTitle || '');
+
+  const seriesPart =
+    cleanSeries && cleanLabel && !cleanSeries.toLowerCase().includes(cleanLabel.toLowerCase())
+      ? `${cleanSeries} · ${cleanLabel}`
+      : cleanSeries || cleanLabel;
+
+  if (!cleanTitle) return seriesPart || 'Featured Episode';
+  if (!seriesPart) return cleanTitle;
+
+  const norm = (v: string) =>
+    v
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+
+  const normSeriesPart = norm(seriesPart);
+  const normSeriesOnly = norm(cleanSeries);
+  const normTitle = norm(cleanTitle);
+
+  if (
+    !normTitle ||
+    normTitle === normSeriesPart ||
+    normTitle === normSeriesOnly ||
+    normTitle.startsWith(normSeriesPart) ||
+    normSeriesPart.startsWith(normTitle)
+  ) {
+    return normTitle.length >= normSeriesPart.length ? cleanTitle : seriesPart;
+  }
+
+  return `${seriesPart} — ${cleanTitle}`;
+}
+
 export function cleanRssDramaTitle(rawTitle: string): string {
   const decoded = decodeXmlEntities(rawTitle)
     .replace(/#\S+/g, ' ')
@@ -146,15 +226,14 @@ export function cleanRssDramaTitle(rawTitle: string): string {
     )
     .replace(/^\s*(?:\[?\s*FULL(?:\s+MOVIE|\s+EPISODES?)?\s*\]?\s*[:|\-–]?\s*)/i, '')
     .replace(
-      /\s*[\[(]\s*(?:FULL(?:\s+MOVIE|\s+EPISODES?|LENGTH)?|FREE\s+MOVIE|HD|4K|ENG\s*SUB|ENGLISH\s*SUB)\s*[\])]\s*/gi,
+      /\s*[\[(]\s*(?:FULL(?:\s+MOVIE|\s+EPISODES?|LENGTH|\s+VERSION)?|FREE\s+MOVIE|HD|4K|ENG\s*SUB|ENGLISH\s*SUB)(?:[^\])\r\n]{0,40})[\])]?/gi,
       ' '
     )
     .replace(/\bFREE\s+FULL\s+MOVIE\b/gi, ' ')
     .replace(/\bFULL\s+(?:DRAMA|HORROR|THRILLER|ROMANCE|ACTION|COMEDY)?\s*MOVIE\b/gi, ' ')
-    .replace(/\s*[-–|:]\s*(?:Free\s+Movie|Full\s+Movie|Movie\s+Central|FilmRise|Maverick\s+Movies|Kings\s+of\s+Horror)\s*$/i, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return decoded || 'Featured Full Drama';
+    .replace(/\s*[-–|:]\s*(?:Free\s+Movie|Full\s+Movie|Movie\s+Central|FilmRise|Maverick\s+Movies|Kings\s+of\s+Horror)\s*$/i, '');
+
+  return sanitizeVideoTitle(decoded) || 'Featured Full Drama';
 }
 
 export function deriveSeriesTitleFromTitle(cleanTitle: string): string {
@@ -163,11 +242,8 @@ export function deriveSeriesTitleFromTitle(cleanTitle: string): string {
     .replace(/\s*[-–|:,]?\s*\b(?:EP(?:ISODE)?|PART|PT)\.?\s*#?\s*\d{1,3}\b.*$/i, '')
     .replace(/\s*[-–|:,]?\s*\bE\d{1,3}\b.*$/i, '')
     .replace(/\s*\(\s*\d{4}\s*\)\s*$/i, '')
-    .replace(/\bFULL\s+(?:MOVIE|EPISODES?|VERSION)\b/gi, ' ')
-    .replace(/^[\s\-–|:]+|[\s\-–|:]+$/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return (stripped || cleanTitle).slice(0, 80);
+    .replace(/\bFULL\s+(?:MOVIE|EPISODES?|VERSION)\b/gi, ' ');
+  return (sanitizeVideoTitle(stripped) || sanitizeVideoTitle(cleanTitle) || cleanTitle).slice(0, 80);
 }
 
 export function slugifySeriesId(seriesTitle: string, videoId?: string): string {
@@ -219,18 +295,39 @@ export function inferOfficialGenre(
   return defaultGenre;
 }
 
-export function buildYouTubeNoCookieEmbedUrl(videoId: string, startTime = 0): string {
+export interface YouTubeEmbedUrlOptions {
+  loop?: boolean;
+  muted?: boolean;
+  autoplay?: boolean;
+  ccSubtitles?: boolean;
+  origin?: string;
+}
+
+export function buildYouTubeNoCookieEmbedUrl(
+  videoId: string,
+  startTime = 0,
+  options: YouTubeEmbedUrlOptions = {}
+): string {
+  const encodedId = encodeURIComponent(videoId);
+  const autoplayVal = options.autoplay === false ? '0' : '1';
   const startParam =
     typeof startTime === 'number' && Number.isFinite(startTime) && startTime >= 1
       ? `&start=${Math.floor(startTime)}`
       : '';
-  const originParam =
-    typeof window !== 'undefined' && window.location?.origin
-      ? `&origin=${encodeURIComponent(window.location.origin)}`
-      : `&origin=${encodeURIComponent('https://watchdramawin.xyz')}`;
-  return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(
-    videoId
-  )}?autoplay=1&playsinline=1&rel=0&modestbranding=1&controls=0&iv_load_policy=3&enablejsapi=1${startParam}${originParam}`;
+  const originVal =
+    options.origin ||
+    (typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://watchdramawin.xyz');
+  const originParam = `&origin=${encodeURIComponent(originVal)}`;
+  const loopParam = options.loop ? `&loop=1&playlist=${encodedId}` : '';
+  const muteParam = typeof options.muted === 'boolean' ? `&mute=${options.muted ? '1' : '0'}` : '';
+  const ccParam =
+    typeof options.ccSubtitles === 'boolean'
+      ? `&cc_load_policy=${options.ccSubtitles ? '1' : '0'}`
+      : '';
+
+  return `https://www.youtube-nocookie.com/embed/${encodedId}?enablejsapi=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&origin=${encodeURIComponent(originVal)}&autoplay=${autoplayVal}${loopParam}${muteParam}${ccParam}${startParam}`;
 }
 
 export interface FullMovieSourceSpec {
@@ -346,91 +443,7 @@ export function groupItemsIntoSeries(items: DramaFeedItem[]): DramaFeedSeries[] 
 
 
 
-interface RawRssCandidate {
-  videoId: string;
-  rawTitle: string;
-  publishedAt: string;
-  description: string;
-  channel: OfficialDramaChannel;
-}
 
-export function parseRawRssCandidates(
-  xmlText: string,
-  channel: OfficialDramaChannel
-): RawRssCandidate[] {
-  const entries: RawRssCandidate[] = [];
-  const entryRegex = /<entry>([\s\S]*?)<\/entry>/gi;
-  let match: RegExpExecArray | null;
-
-  while ((match = entryRegex.exec(xmlText)) !== null) {
-    const block = match[1];
-    const videoIdMatch = block.match(/<yt:videoId>([^<]+)<\/yt:videoId>/i);
-    const titleMatch = block.match(/<title>([\s\S]*?)<\/title>/i);
-    const publishedMatch = block.match(/<published>([^<]+)<\/published>/i);
-    const descMatch = block.match(/<media:description>([\s\S]*?)<\/media:description>/i);
-
-    const videoId = videoIdMatch?.[1]?.trim() || '';
-    const rawTitle = titleMatch?.[1]?.trim() || '';
-    if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId) || !rawTitle) continue;
-    if (isDisallowedShortOrTrailerTitle(rawTitle)) continue;
-
-    entries.push({
-      videoId,
-      rawTitle,
-      publishedAt: publishedMatch?.[1]?.trim() || new Date().toISOString(),
-      description: descMatch?.[1] || '',
-      channel,
-    });
-  }
-
-  return entries;
-}
-
-async function probeWatchPageDurationAndEmbeddability(
-  videoId: string
-): Promise<{ totalSeconds: number; embeddable: boolean }> {
-  try {
-    const res = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`, {
-      signal: AbortSignal.timeout(4500),
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
-        'Accept-Language': 'en-US,en;q=0.9',
-      },
-    });
-    if (!res.ok) {
-      return { totalSeconds: 0, embeddable: false };
-    }
-    const html = await res.text();
-    const blockedEmbed = /"playableInEmbed"\s*:\s*false/i.test(html);
-    if (blockedEmbed) {
-      return { totalSeconds: 0, embeddable: false };
-    }
-
-    let totalSeconds = 0;
-    const lenMatch = html.match(/"lengthSeconds"\s*:\s*"(\d+)"/);
-    if (lenMatch?.[1]) {
-      totalSeconds = Number.parseInt(lenMatch[1], 10) || 0;
-    } else {
-      const approxMatch = html.match(/"approxDurationMs"\s*:\s*"(\d+)"/);
-      if (approxMatch?.[1]) {
-        totalSeconds = Math.floor((Number.parseInt(approxMatch[1], 10) || 0) / 1000);
-      } else {
-        const metaDur = html.match(/itemprop="duration"\s+content="(PT[^"]+)"/i);
-        if (metaDur?.[1]) {
-          totalSeconds = parseIso8601DurationToSeconds(metaDur[1]);
-        }
-      }
-    }
-
-    return {
-      totalSeconds,
-      embeddable: totalSeconds >= MIN_FULL_MOVIE_SECONDS,
-    };
-  } catch {
-    return { totalSeconds: 0, embeddable: false };
-  }
-}
 
 const YOUTUBE_API_SEARCH_QUERIES: Array<{
   query: string;
@@ -501,18 +514,20 @@ interface YouTubeVideoDetailItem {
   };
 }
 
-function isGeoBlockedForSouthAfrica(
+function hasAnyRegionRestriction(
   contentDetails?: YouTubeVideoDetailItem['contentDetails']
 ): boolean {
-  if (!contentDetails?.regionRestriction) return false;
-  const { allowed, blocked } = contentDetails.regionRestriction;
-  if (Array.isArray(blocked) && blocked.includes('ZA')) {
-    return true;
-  }
-  if (Array.isArray(allowed) && allowed.length > 0 && !allowed.includes('ZA')) {
-    return true;
-  }
-  return false;
+  return Boolean(contentDetails?.regionRestriction);
+}
+
+export function isYouTubeVideoItemEmbeddableAndUnrestricted(
+  video: YouTubeVideoDetailItem | null | undefined
+): boolean {
+  if (!video?.id) return false;
+  if (video.status?.embeddable !== true) return false;
+  if (hasAnyRegionRestriction(video.contentDetails)) return false;
+  if (video.status?.privacyStatus && video.status.privacyStatus !== 'public') return false;
+  return true;
 }
 
 export function extractYouTubeApiErrorMessage(status: number, rawBody: string): string {
@@ -626,9 +641,7 @@ export async function fetchYouTubeDataApiFullMovies(
       for (const video of json.items || []) {
         const vid = video.id?.trim();
         if (!vid) continue;
-        if (video.status?.embeddable === false) continue;
-        if (isGeoBlockedForSouthAfrica(video.contentDetails)) continue;
-        if (video.status?.privacyStatus && video.status.privacyStatus !== 'public') continue;
+        if (!isYouTubeVideoItemEmbeddableAndUnrestricted(video)) continue;
 
         const totalSeconds = parseIso8601DurationToSeconds(
           video.contentDetails?.duration || ''
@@ -659,18 +672,104 @@ export async function fetchYouTubeDataApiFullMovies(
   }
 
   return {
-    series: seriesList.slice(0, 12),
+    series: seriesList.slice(0, 15),
     error: seriesList.length === 0 ? lastApiError : null,
   };
 }
 
-export async function fetchOfficialDramaFeed(limitPerChannel = 15): Promise<DramaFeedPayload> {
-  // Read YOUTUBE_API_KEY from Vite client (import.meta.env.VITE_YOUTUBE_API_KEY) or Node/Vercel (process.env.YOUTUBE_API_KEY)
-  const apiKey = (
-    import.meta.env.VITE_YOUTUBE_API_KEY ||
-    (typeof process !== 'undefined' && (process.env.YOUTUBE_API_KEY || process.env.VITE_YOUTUBE_API_KEY)) ||
+export function getResolvedYouTubeApiKey(explicitKey?: string): string {
+  return (
+    explicitKey ||
+    (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_YOUTUBE_API_KEY) ||
+    (typeof process !== 'undefined' &&
+      (process.env?.YOUTUBE_API_KEY || process.env?.VITE_YOUTUBE_API_KEY)) ||
     ''
   ).trim();
+}
+
+export async function validateYouTubeVideoIdsViaApi(
+  rawIds: string[],
+  explicitKey?: string
+): Promise<{
+  validIds: string[];
+  invalidIds: string[];
+  checked: boolean;
+  error?: string | null;
+}> {
+  const uniqueIds = Array.from(
+    new Set(
+      (rawIds || [])
+        .map((id) => (id || '').trim())
+        .filter((id) => /^[a-zA-Z0-9_-]{11}$/.test(id))
+    )
+  );
+  if (uniqueIds.length === 0) {
+    return { validIds: [], invalidIds: [], checked: true, error: null };
+  }
+
+  const apiKey = getResolvedYouTubeApiKey(explicitKey);
+  if (!apiKey) {
+    return {
+      validIds: [],
+      invalidIds: [],
+      checked: false,
+      error: 'Missing YOUTUBE_API_KEY or VITE_YOUTUBE_API_KEY.',
+    };
+  }
+
+  const validIds: string[] = [];
+  const invalidIds: string[] = [];
+  let anyBatchSucceeded = false;
+  let lastError: string | null = null;
+
+  for (let i = 0; i < uniqueIds.length; i += 50) {
+    const batchIds = uniqueIds.slice(i, i + 50);
+    try {
+      const videosUrl = new URL('https://www.googleapis.com/youtube/v3/videos');
+      videosUrl.searchParams.set('part', 'status,contentDetails');
+      videosUrl.searchParams.set('id', batchIds.join(','));
+      videosUrl.searchParams.set('key', apiKey);
+
+      const resp = await fetch(videosUrl.toString(), {
+        signal: AbortSignal.timeout(7000),
+      });
+      if (!resp.ok) {
+        const rawErr = await resp.text().catch(() => '');
+        lastError = extractYouTubeApiErrorMessage(resp.status, rawErr);
+        continue;
+      }
+
+      anyBatchSucceeded = true;
+      const json = (await resp.json()) as { items?: YouTubeVideoDetailItem[] };
+      const byId = new Map<string, YouTubeVideoDetailItem>();
+      for (const item of json.items || []) {
+        if (item.id) byId.set(item.id.trim(), item);
+      }
+
+      for (const id of batchIds) {
+        const video = byId.get(id);
+        if (video && isYouTubeVideoItemEmbeddableAndUnrestricted(video)) {
+          validIds.push(id);
+        } else {
+          invalidIds.push(id);
+        }
+      }
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  return {
+    validIds,
+    invalidIds,
+    checked: anyBatchSucceeded,
+    error: anyBatchSucceeded ? null : lastError,
+  };
+}
+
+export async function fetchOfficialDramaFeed(_limitPerChannel = 15): Promise<DramaFeedPayload> {
+  // Read YOUTUBE_API_KEY from Vite client (import.meta.env.VITE_YOUTUBE_API_KEY) or Node/Vercel (process.env.YOUTUBE_API_KEY)
+  const apiKey = getResolvedYouTubeApiKey();
 
   const collectedSeries: DramaFeedSeries[] = [];
   const seenVideoIds = new Set<string>();
@@ -689,71 +788,6 @@ export async function fetchOfficialDramaFeed(limitPerChannel = 15): Promise<Dram
     }
   } else {
     apiError = 'Missing YOUTUBE_API_KEY or VITE_YOUTUBE_API_KEY in environment variables.';
-  }
-
-  if (collectedSeries.length < 10) {
-    const rssBuckets = await Promise.all(
-      OFFICIAL_DRAMA_CHANNELS.map(async (channel) => {
-        try {
-          const rssUrl = `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(
-            channel.channelId
-          )}`;
-          const response = await fetch(rssUrl, {
-            signal: AbortSignal.timeout(6500),
-            headers: {
-              Accept: 'application/atom+xml, application/xml, text/xml',
-              'User-Agent': 'DramaWinFeedSync/2.0',
-            },
-          });
-          if (!response.ok) return [] as RawRssCandidate[];
-          const xml = await response.text();
-          return parseRawRssCandidates(xml, channel).slice(0, limitPerChannel);
-        } catch {
-          return [] as RawRssCandidate[];
-        }
-      })
-    );
-
-    const interleavedCandidates: RawRssCandidate[] = [];
-    const seenCandidateIds = new Set<string>(seenVideoIds);
-    const maxLen = Math.max(0, ...rssBuckets.map((b) => b.length));
-
-    for (let i = 0; i < maxLen; i += 1) {
-      for (const bucket of rssBuckets) {
-        const candidate = bucket[i];
-        if (candidate && !seenCandidateIds.has(candidate.videoId)) {
-          seenCandidateIds.add(candidate.videoId);
-          interleavedCandidates.push(candidate);
-        }
-      }
-    }
-
-    // Probe RSS candidates concurrently (capped at 20) to verify embeddable full movies >= 1200s
-    const probedResults = await Promise.all(
-      interleavedCandidates.slice(0, 20).map(async (candidate) => {
-        const probe = await probeWatchPageDurationAndEmbeddability(candidate.videoId);
-        if (!probe.embeddable || probe.totalSeconds < MIN_FULL_MOVIE_SECONDS) {
-          return null;
-        }
-        return sliceMovieIntoFiveMinuteSeries({
-          videoId: candidate.videoId,
-          rawTitle: candidate.rawTitle,
-          totalSeconds: probe.totalSeconds,
-          channel: candidate.channel,
-          publishedAt: candidate.publishedAt,
-          description: candidate.description,
-        });
-      })
-    );
-
-    for (const s of probedResults) {
-      if (!s) continue;
-      const vid = s.episodes[0]?.videoId;
-      if (!vid || seenVideoIds.has(vid) || seenSeriesIds.has(s.seriesId)) continue;
-      seenVideoIds.add(vid);
-      seenSeriesIds.add(s.seriesId);
-      collectedSeries.push(s);
-    }
   }
 
   const allItems: DramaFeedItem[] = [];

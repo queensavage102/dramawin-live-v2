@@ -17,7 +17,6 @@ import {
 import { buildYouTubeNoCookieEmbedUrl } from '../../api/_dramaFeedCore';
 import {
   DAILYMOTION_PLAYER_ID,
-  WATCH_PARTY_FALLBACK_DAILYMOTION_ID,
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
   extractYouTubeId,
@@ -36,7 +35,7 @@ import {
   WatchPartyReaction,
   WatchPartyRoom,
 } from '../types';
-import { isEnglishCatalogTitle } from '../utils/modernCatalog';
+import { isEnglishCatalogTitle, isYouTubeVideoMarkedInvalid } from '../utils/modernCatalog';
 
 const PARTY_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ACTIVE_WATCH_PARTY_STORAGE_KEY = 'dramawin_active_watch_party_v2';
@@ -252,7 +251,8 @@ export function computeWatchPartyLiveTime(
 }
 
 export function buildCleanDailymotionPlayerUrl(rawIdOrUrl?: string | null): string {
-  const cleanId = getCleanDailymotionId(rawIdOrUrl) || WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
+  const cleanId = getCleanDailymotionId(rawIdOrUrl);
+  if (!cleanId) return '';
   return `https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(cleanId)}&loop=0&ui-start_screen_info=0&ui-start-screen-info=0`;
 }
 
@@ -265,9 +265,10 @@ function buildEpisodeFields(episode: DramaEpisode) {
   const dmId =
     !youtubeId && extractedDm && isValidDailymotionId(extractedDm)
       ? extractedDm.slice(0, 32)
-      : youtubeId
-        ? ''
-        : WATCH_PARTY_FALLBACK_DAILYMOTION_ID;
+      : '';
+  if (!youtubeId && !dmId) {
+    throw new Error('This episode does not have a valid playable video stream.');
+  }
   const safeVideoUrl = (
     youtubeId
       ? buildYouTubeNoCookieEmbedUrl(youtubeId)
@@ -308,12 +309,13 @@ function buildEpisodeFields(episode: DramaEpisode) {
 export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
   const ytId = extractYouTubeId(room.youtubeId || room.videoUrl || '');
   const dmId = !ytId
-    ? getCleanDailymotionId(room.dailymotionId || room.dmId || room.videoUrl) ||
-      WATCH_PARTY_FALLBACK_DAILYMOTION_ID
+    ? getCleanDailymotionId(room.dailymotionId || room.dmId || room.videoUrl) || ''
     : '';
   const playerUrl = ytId
     ? buildYouTubeNoCookieEmbedUrl(ytId)
-    : buildCleanDailymotionPlayerUrl(dmId);
+    : dmId
+      ? buildCleanDailymotionPlayerUrl(dmId)
+      : '';
   const rawRoomTitle = room.title || room.episodeTitle || '';
   const safeTitle = isEnglishCatalogTitle(rawRoomTitle)
     ? rawRoomTitle
@@ -488,11 +490,16 @@ export function subscribePublicWatchParties(
       const list = snap.docs
         .map((d) => d.data() as WatchPartyRoom)
         .filter(
-          (r) =>
-            r.status === 'active' &&
-            r.isPublic === true &&
-            r.isPrivate !== true &&
-            isEnglishCatalogTitle(r.title || r.episodeTitle)
+          (r) => {
+            const roomYtId = extractYouTubeId(r.youtubeId || r.videoUrl || '');
+            if (roomYtId && isYouTubeVideoMarkedInvalid(roomYtId)) return false;
+            return (
+              r.status === 'active' &&
+              r.isPublic === true &&
+              r.isPrivate !== true &&
+              isEnglishCatalogTitle(r.title || r.episodeTitle)
+            );
+          }
         )
         .sort((a, b) => (b.playbackUpdatedAtMs || 0) - (a.playbackUpdatedAtMs || 0));
       onData(list);

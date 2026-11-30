@@ -260,6 +260,7 @@ export function isLegacyBrokenEpisode(ep: Partial<DramaEpisode> | null | undefin
   if (isStrayGojoOrAnimeInWrongSeries(ep)) return true;
   const video = (ep.videoUrl || ep.youtubeUrl || '').trim();
   if (video.includes('PLJnfGa7ztjGs')) return true;
+  if (video.toLowerCase().includes('xby7b5e')) return true;
   if (video && isYouTubeDomainOnly(video)) return true;
   const seriesName = (ep.series || '').trim();
   if (seriesName === 'Rang Ngao (แรงเงา) [ENG SUB]') return true;
@@ -344,7 +345,7 @@ export const STREAK_DAYS: StreakDaySpec[] = [
 
 export const CURATED_DEFAULT_EPISODES: Omit<DramaEpisode, 'createdAt' | 'updatedAt'>[] = [];
 
-const LOCAL_STORAGE_MIGRATION_KEY = 'dramawin_catalog_v17_full_movies_5min';
+const LOCAL_STORAGE_MIGRATION_KEY = 'dramawin_catalog_v18_validated_api';
 
 function isPlaceholderCatalogUrl(value?: string): boolean {
   const clean = (value || '').trim();
@@ -399,6 +400,10 @@ export function syncLocalStorageCatalogMigration(): void {
       for (const legacyKey of [
         'dramawin_official_yt_rss_v1',
         'dramawin_official_yt_rss_v2_chapters',
+        'drama_catalog_v2',
+        'drama_catalog_clean_v3',
+        'drama_clean_v4',
+        'drama_validated_v5',
       ]) {
         try {
           window.sessionStorage?.removeItem(legacyKey);
@@ -818,6 +823,36 @@ export interface YouTubeMediaInfo {
   thumbnailUrl: string | null;
 }
 
+function getResolvedAppOrigin(): string {
+  return typeof window !== 'undefined' && window.location?.origin
+    ? window.location.origin
+    : 'https://watchdramawin.xyz';
+}
+
+function buildCleanYouTubeNoCookieUrl(
+  target: { videoId?: string | null; playlistId?: string | null },
+  options: { autoplay?: boolean; muted?: boolean; startSeconds?: number; loop?: boolean } = {}
+): string | null {
+  const originVal = encodeURIComponent(getResolvedAppOrigin());
+  const autoplayVal = options.autoplay === false ? '0' : '1';
+  const baseParams = `enablejsapi=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&origin=${originVal}&autoplay=${autoplayVal}`;
+  const muteParam = typeof options.muted === 'boolean' ? `&mute=${options.muted ? '1' : '0'}` : '';
+  const startParam =
+    typeof options.startSeconds === 'number' && Number.isFinite(options.startSeconds) && options.startSeconds > 0
+      ? `&start=${Math.floor(options.startSeconds)}`
+      : '';
+
+  if (target.videoId) {
+    const encodedId = encodeURIComponent(target.videoId);
+    const loopParam = options.loop ? `&loop=1&playlist=${encodedId}` : '';
+    return `https://www.youtube-nocookie.com/embed/${encodedId}?${baseParams}${muteParam}${startParam}${loopParam}`;
+  }
+  if (target.playlistId) {
+    return `https://www.youtube-nocookie.com/embed/videoseries?list=${encodeURIComponent(target.playlistId)}&${baseParams}${muteParam}${startParam}`;
+  }
+  return null;
+}
+
 export function extractYouTubeMedia(rawUrl: string): YouTubeMediaInfo {
   const empty: YouTubeMediaInfo = {
     videoId: null,
@@ -833,8 +868,8 @@ export function extractYouTubeMedia(rawUrl: string): YouTubeMediaInfo {
 
   // Allow pasting a raw YouTube Playlist ID directly (e.g. PL...)
   if (/^(PL|UU|LL|OL|RD|FL)[a-zA-Z0-9_-]{4,120}$/.test(trimmed)) {
-    const embedUrl = `https://www.youtube-nocookie.com/embed/videoseries?list=${encodeURIComponent(trimmed)}&autoplay=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&enablejsapi=1`;
-    const previewEmbedUrl = `https://www.youtube-nocookie.com/embed/videoseries?list=${encodeURIComponent(trimmed)}&controls=0&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&enablejsapi=1`;
+    const embedUrl = buildCleanYouTubeNoCookieUrl({ playlistId: trimmed }, { autoplay: true });
+    const previewEmbedUrl = buildCleanYouTubeNoCookieUrl({ playlistId: trimmed }, { autoplay: false });
     return {
       videoId: null,
       playlistId: trimmed,
@@ -848,8 +883,8 @@ export function extractYouTubeMedia(rawUrl: string): YouTubeMediaInfo {
 
   // Allow pasting a bare 11-char YouTube Video ID directly
   if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) {
-    const embedUrl = `https://www.youtube-nocookie.com/embed/${trimmed}?autoplay=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&enablejsapi=1`;
-    const previewEmbedUrl = `https://www.youtube-nocookie.com/embed/${trimmed}?controls=0&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&enablejsapi=1`;
+    const embedUrl = buildCleanYouTubeNoCookieUrl({ videoId: trimmed }, { autoplay: true });
+    const previewEmbedUrl = buildCleanYouTubeNoCookieUrl({ videoId: trimmed }, { autoplay: false });
     return {
       videoId: trimmed,
       playlistId: null,
@@ -919,13 +954,12 @@ export function extractYouTubeMedia(rawUrl: string): YouTubeMediaInfo {
     let watchUrl: string | null = null;
 
     if (videoId) {
-      // Convert directly into valid youtube-nocookie.com/embed/{VIDEO_ID}
-      embedUrl = `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&enablejsapi=1`;
-      previewEmbedUrl = `https://www.youtube-nocookie.com/embed/${videoId}?controls=0&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&enablejsapi=1`;
+      embedUrl = buildCleanYouTubeNoCookieUrl({ videoId }, { autoplay: true });
+      previewEmbedUrl = buildCleanYouTubeNoCookieUrl({ videoId }, { autoplay: false });
       watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
     } else if (playlistId) {
-      embedUrl = `https://www.youtube-nocookie.com/embed/videoseries?list=${encodeURIComponent(playlistId)}&autoplay=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&enablejsapi=1`;
-      previewEmbedUrl = `https://www.youtube-nocookie.com/embed/videoseries?list=${encodeURIComponent(playlistId)}&controls=0&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&enablejsapi=1`;
+      embedUrl = buildCleanYouTubeNoCookieUrl({ playlistId }, { autoplay: true });
+      previewEmbedUrl = buildCleanYouTubeNoCookieUrl({ playlistId }, { autoplay: false });
       watchUrl = `https://www.youtube.com/playlist?list=${encodeURIComponent(playlistId)}`;
     }
 
@@ -948,8 +982,8 @@ export function extractYouTubeMedia(rawUrl: string): YouTubeMediaInfo {
         videoId,
         playlistId: null,
         isYouTubeDomainWithoutMedia: false,
-        embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&enablejsapi=1`,
-        previewEmbedUrl: `https://www.youtube-nocookie.com/embed/${videoId}?controls=0&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&enablejsapi=1`,
+        embedUrl: buildCleanYouTubeNoCookieUrl({ videoId }, { autoplay: true }),
+        previewEmbedUrl: buildCleanYouTubeNoCookieUrl({ videoId }, { autoplay: false }),
         watchUrl: `https://www.youtube.com/watch?v=${videoId}`,
         thumbnailUrl: `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`,
       };
@@ -1038,43 +1072,16 @@ export function getYouTubeEmbedUrl(
   startSeconds?: number,
   muted = false
 ): string | null {
-  const rawEmbed = extractYouTubeMedia(rawUrl).embedUrl;
-  if (!rawEmbed) return null;
-
-  let finalUrl = rawEmbed.replace(
-    'https://www.youtube.com/embed/',
-    'https://www.youtube-nocookie.com/embed/'
+  const media = extractYouTubeMedia(rawUrl);
+  if (!media.videoId && !media.playlistId) return null;
+  return buildCleanYouTubeNoCookieUrl(
+    { videoId: media.videoId, playlistId: media.playlistId },
+    {
+      autoplay: true,
+      muted,
+      startSeconds,
+    }
   );
-
-  const appendParam = (url: string, key: string, value: string) => {
-    if (new RegExp(`[?&]${key}=`).test(url)) return url;
-    const sep = url.includes('?') ? '&' : '?';
-    return `${url}${sep}${key}=${value}`;
-  };
-
-  finalUrl = appendParam(finalUrl, 'controls', '0');
-  finalUrl = appendParam(finalUrl, 'modestbranding', '1');
-  finalUrl = appendParam(finalUrl, 'rel', '0');
-  finalUrl = appendParam(finalUrl, 'iv_load_policy', '3');
-  finalUrl = appendParam(finalUrl, 'playsinline', '1');
-  finalUrl = appendParam(finalUrl, 'enablejsapi', '1');
-  finalUrl = appendParam(finalUrl, 'mute', muted ? '1' : '0');
-  finalUrl = appendParam(finalUrl, 'cc_load_policy', '0');
-
-
-  const originVal =
-    typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : 'https://watchdramawin.xyz';
-  finalUrl = appendParam(finalUrl, 'origin', encodeURIComponent(originVal));
-
-  if (typeof startSeconds === 'number' && Number.isFinite(startSeconds) && startSeconds > 0) {
-    finalUrl = finalUrl.replace(/([?&])start=\d+(&?)/g, (_m, p1, p2) => (p2 ? p1 : ''));
-    finalUrl = finalUrl.replace(/[?&]$/, '');
-    finalUrl = appendParam(finalUrl, 'start', String(Math.floor(startSeconds)));
-  }
-
-  return finalUrl;
 }
 
 export function getYouTubePreviewEmbedUrl(rawUrl: string): string | null {
@@ -1084,8 +1091,6 @@ export function getYouTubePreviewEmbedUrl(rawUrl: string): string | null {
 export function getYouTubeWatchUrl(rawUrl: string): string | null {
   return extractYouTubeMedia(rawUrl).watchUrl;
 }
-
-export const WATCH_PARTY_FALLBACK_DAILYMOTION_ID = 'xby7b5e';
 
 export function isValidDailymotionId(id: string | null | undefined): boolean {
   if (!id) return false;

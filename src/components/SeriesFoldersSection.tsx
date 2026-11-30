@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  extractYouTubeId,
   getCanonicalVideoKey,
   getEpisodeSeriesId,
   getYouTubeFallbackThumbnailUrl,
@@ -39,6 +40,8 @@ import {
   getLastDramaFeedError,
   getOfficialDramaShowsByGenre,
   getOfficialFallbackShows,
+  sanitizeVideoTitle,
+  subscribeInvalidYouTubeVideos,
 } from '../utils/modernCatalog';
 import { resolveEpisodeCover } from '../utils/localState';
 import { useResolvedMediaUrl } from '../utils/mediaStore';
@@ -268,7 +271,7 @@ const ModernShowPosterCard: React.FC<{
       ) : (
         <div className="absolute inset-0 w-full h-full bg-gradient-to-br from-[#231932] via-[#13131b] to-[#08080c] flex items-center justify-center p-4 text-center">
           <span className="text-sm font-display font-bold text-amber-200/80 line-clamp-3">
-            {show.title}
+            {sanitizeVideoTitle(show.title)}
           </span>
         </div>
       )}
@@ -304,7 +307,7 @@ const ModernShowPosterCard: React.FC<{
             </span>
           </div>
           <h3 className="text-[15px] sm:text-base font-display font-extrabold text-white line-clamp-2 leading-snug drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)] group-hover:text-amber-300 transition-colors">
-            {show.title}
+            {sanitizeVideoTitle(show.title)}
           </h3>
           <p className="text-[11px] text-zinc-200/85 line-clamp-1">
             {show.tagline}
@@ -430,6 +433,17 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
         }
       });
     return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    return subscribeInvalidYouTubeVideos((badYtId) => {
+      setOfficialShows((prev) =>
+        prev.filter(
+          (show) =>
+            show.youtubeId !== badYtId && extractYouTubeId(show.videoUrl || '') !== badYtId
+        )
+      );
+    });
   }, []);
 
   const modernShows = useMemo(
@@ -1198,7 +1212,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                         </div>
 
                         <h3 className="text-sm sm:text-base font-display font-bold text-white group-hover:text-amber-300 transition-colors line-clamp-1">
-                          {episode.title}
+                          {sanitizeVideoTitle(episode.title)}
                         </h3>
 
                         <p className="text-xs text-zinc-400 line-clamp-2 leading-relaxed">
@@ -1259,7 +1273,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           qualificationThreshold={qualificationThreshold}
           muted={muted}
           resumePlaybackSignal={resumePlaybackSignal}
-          hasNextEpisode={Boolean(nextEpisodeForActivePlayer)}
+          hasNextEpisode={Boolean(nextEpisodeForActivePlayer || combinedEpisodesForPlayer.length > 1)}
           nextEpisodeLabel={nextEpisodeForActivePlayer?.episodeLabel}
           isArchiveLocked={Boolean(
             effectivePlayerEpisode.archiveIdentifier &&
@@ -1281,7 +1295,34 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           onRecordWatchSeconds={onRecordWatchSeconds}
           onRecordEpisodeCompleted={onRecordEpisodeCompleted}
           onGoToBoost={onGoToBoost}
-          onNextEpisode={() => {
+          onNextEpisode={(failedVideoId?: string) => {
+            if (failedVideoId) {
+              const filteredPool = combinedEpisodesForPlayer.filter((ep) => {
+                if (ep.id === activePlayerEpisode?.id) return false;
+                const epYt = extractYouTubeId(ep.videoUrl || ep.youtubeUrl || '');
+                return epYt !== failedVideoId;
+              });
+              const currIdx = activePlayerEpisode
+                ? combinedEpisodesForPlayer.findIndex((ep) => ep.id === activePlayerEpisode.id)
+                : -1;
+              const afterCandidate =
+                currIdx >= 0
+                  ? combinedEpisodesForPlayer.slice(currIdx + 1).find((ep) => {
+                      const epYt = extractYouTubeId(ep.videoUrl || ep.youtubeUrl || '');
+                      return epYt !== failedVideoId;
+                    })
+                  : undefined;
+              const nextCandidate = afterCandidate || filteredPool[0] || null;
+              if (nextCandidate) {
+                setActivePlayerEpisode(nextCandidate);
+                if (selectedSeriesId) {
+                  setSelectedSeriesId(getEpisodeSeriesId(nextCandidate));
+                }
+              } else {
+                setActivePlayerEpisode(null);
+              }
+              return;
+            }
             if (!nextEpisodeForActivePlayer) return;
             setActivePlayerEpisode(nextEpisodeForActivePlayer);
             if (selectedSeriesId) {

@@ -3,7 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import { fetchOfficialDramaFeed, OFFICIAL_DRAMA_CHANNELS } from './api/_dramaFeedCore';
+import {
+  fetchOfficialDramaFeed,
+  OFFICIAL_DRAMA_CHANNELS,
+  validateYouTubeVideoIdsViaApi,
+} from './api/_dramaFeedCore';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -38,6 +42,29 @@ async function startServer() {
         fetchedAt: new Date().toISOString(),
         fromFallback: false,
         error: errMsg,
+      });
+    }
+  });
+  app.all('/api/validate-youtube-ids', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      let rawIds: string[] = [];
+      if (req.method === 'POST' && req.body && typeof req.body === 'object') {
+        const bodyIds = (req.body as { ids?: unknown }).ids;
+        if (Array.isArray(bodyIds)) {
+          rawIds = bodyIds.filter((id): id is string => typeof id === 'string');
+        }
+      } else if (typeof req.query.ids === 'string') {
+        rawIds = req.query.ids.split(',').map((s) => s.trim());
+      }
+      const result = await validateYouTubeVideoIdsViaApi(rawIds);
+      res.status(200).json(result);
+    } catch (err) {
+      res.status(200).json({
+        validIds: [],
+        invalidIds: [],
+        checked: false,
+        error: err instanceof Error ? err.message : String(err),
       });
     }
   });

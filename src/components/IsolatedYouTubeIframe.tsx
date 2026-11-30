@@ -5,6 +5,7 @@ interface IsolatedYouTubeIframeProps {
   src: string;
   title: string;
   className: string;
+  style?: React.CSSProperties;
   allow: string;
   allowFullScreen?: boolean;
   referrerPolicy?: React.HTMLAttributeReferrerPolicy;
@@ -19,6 +20,7 @@ export const IsolatedYouTubeIframe = React.memo<IsolatedYouTubeIframeProps>(
     src,
     title,
     className,
+    style,
     allow,
     allowFullScreen = false,
     referrerPolicy = 'strict-origin-when-cross-origin',
@@ -32,6 +34,7 @@ export const IsolatedYouTubeIframe = React.memo<IsolatedYouTubeIframeProps>(
         key={iframeKey}
         src={src}
         title={title}
+        style={style}
         onLoad={onLoad}
         onError={onError}
         referrerPolicy={referrerPolicy}

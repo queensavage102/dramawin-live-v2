@@ -25,6 +25,7 @@ import {
   COIN_POT_CYCLE_SECONDS,
   DAILYMOTION_PLAYER_ID,
   DEFAULT_SPONSOR_URL,
+  extractYouTubeId,
   getCleanDailymotionId,
   resolveVideoSource,
   sanitizeMediaUrl,
@@ -37,11 +38,16 @@ import {
   ModernShowItem,
   PREVIEW_FREE_SECONDS,
   fetchOfficialYouTubeDramaFeed,
+  formatEpisodeDisplayTitle,
   getCachedOfficialDramaShows,
   getLastDramaFeedError,
   getOfficialDramaShowsByGenre,
   getOfficialFallbackShows,
+  markYouTubeVideoInvalid,
+  sanitizeVideoTitle,
+  subscribeInvalidYouTubeVideos,
 } from '../utils/modernCatalog';
+import { attachYouTubeIframeApiPlayer } from '../utils/youtubeIframeApi';
 import {
   FeaturedShortDrama,
 } from '../utils/externalCatalog';
@@ -61,14 +67,12 @@ interface ForYouFeedItem extends DramaEpisode {
 
 const FORYOU_YOUTUBE_ALLOW =
   'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen';
-const FORYOU_IFRAME_FILL_CLASS =
-  'pointer-events-none absolute inset-0 w-full h-full border-0 block bg-[#060608] scale-[2.35] transition-transform duration-300 ease-out';
-const FORYOU_IFRAME_FIT_CLASS =
-  'pointer-events-none absolute inset-0 w-full h-full border-0 block bg-[#060608] scale-100 transition-transform duration-300 ease-out';
+const FORYOU_IFRAME_CLASS =
+  'pointer-events-none absolute inset-0 z-0 w-full h-full border-0 block bg-black origin-center transition-transform duration-300 ease-out';
 const FORYOU_VIDEO_FILL_CLASS =
-  'pointer-events-none w-full h-full object-cover scale-[2.35] bg-[#060608] transition-transform duration-300 ease-out';
+  'pointer-events-none w-full h-full object-cover scale-100 origin-center bg-[#060608] transition-transform duration-300 ease-out';
 const FORYOU_VIDEO_FIT_CLASS =
-  'pointer-events-none w-full h-full object-contain scale-100 bg-[#060608] transition-transform duration-300 ease-out';
+  'pointer-events-none w-full h-full object-contain scale-100 origin-center bg-[#060608] transition-transform duration-300 ease-out';
 
 interface ForYouTabProps {
   episodes: DramaEpisode[];
@@ -320,19 +324,33 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     const cached = getCachedOfficialDramaShows();
     if (cached && cached.length > 0) {
       setOfficialShows(cached);
-      return;
+    } else {
+      const controller = new AbortController();
+      fetchOfficialYouTubeDramaFeed(controller.signal)
+        .then((items) => {
+          if (!controller.signal.aborted && items.length > 0) {
+            setOfficialShows(items);
+          }
+        })
+        .catch(() => {
+          // Keep verified official fallback shows playing if offline
+        });
+      return () => {
+        controller.abort();
+      };
     }
-    const controller = new AbortController();
-    fetchOfficialYouTubeDramaFeed(controller.signal)
-      .then((items) => {
-        if (!controller.signal.aborted && items.length > 0) {
-          setOfficialShows(items);
-        }
-      })
-      .catch(() => {
-        // Keep verified official fallback shows playing if offline
-      });
-    return () => controller.abort();
+    return undefined;
+  }, []);
+
+  useEffect(() => {
+    return subscribeInvalidYouTubeVideos((badYtId) => {
+      setOfficialShows((prev) =>
+        prev.filter(
+          (show) =>
+            show.youtubeId !== badYtId && extractYouTubeId(show.videoUrl || '') !== badYtId
+        )
+      );
+    });
   }, []);
 
   const modernShows = useMemo(
@@ -526,6 +544,12 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     sourceKindRef.current = videoSource.kind;
   }, [videoSource.kind]);
 
+  const handleNextRef = useRef<() => void>(() => {});
+  const skipBrokenYouTubeVideoRef = useRef<(badYtId?: string) => void>(() => {});
+  const feedLengthRef = useRef(feedEpisodes.length);
+  feedLengthRef.current = feedEpisodes.length;
+  const currentYouTubeId = useMemo(() => extractYouTubeId(rawVideoUrl) || '', [rawVideoUrl]);
+
   const handleIframeLoad = useCallback(() => {
     setIsRecovering(false);
     clearStallPill();
@@ -535,6 +559,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
           '{"event":"listening","id":"dramawin-foryou-player"}',
           '*'
         );
+        postYouTubeCommand(iframeRef.current, 'addEventListener', ['onStateChange']);
+        postYouTubeCommand(iframeRef.current, 'addEventListener', ['onError']);
         if (mutedRef.current) {
           postYouTubeCommand(iframeRef.current, 'mute');
         } else {
@@ -842,11 +868,61 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     }
   }, [triggerAutoRecover, scheduleStallPill]);
 
+  const skipBrokenYouTubeVideo = useCallback(
+    (badYtId?: string) => {
+      const targetBadId = badYtId || currentYouTubeId;
+      clearRecoveryTimers();
+      clearStallPill();
+      setIsRecovering(false);
+      if (targetBadId) {
+        markYouTubeVideoInvalid(targetBadId);
+      }
+
+      const nextDifferentIndex = feedEpisodes.findIndex((ep, idx) => {
+        if (idx === activeIndex) return false;
+        const epYt = extractYouTubeId(ep.videoUrl || ep.youtubeUrl || '');
+        if (!targetBadId) return true;
+        return epYt !== targetBadId;
+      });
+
+      if (nextDifferentIndex >= 0) {
+        // Adjust target index relative to remaining items after targetBadId is filtered
+        const remainingAfterRemove = feedEpisodes.filter((ep) => {
+          if (!targetBadId) return ep.id !== currentEpisode?.id;
+          return extractYouTubeId(ep.videoUrl || ep.youtubeUrl || '') !== targetBadId;
+        });
+        if (remainingAfterRemove.length > 0) {
+          setRecoveryFailed(false);
+          setIsPlaying(true);
+          isPlayingRef.current = true;
+          const nextEp = feedEpisodes[nextDifferentIndex];
+          const adjustedIdx = remainingAfterRemove.findIndex((ep) => ep.id === nextEp.id);
+          setActiveIndex(adjustedIdx >= 0 ? adjustedIdx : 0);
+          return;
+        }
+      }
+
+      setIsPlaying(false);
+      isPlayingRef.current = false;
+      setRecoveryFailed(true);
+    },
+    [
+      currentYouTubeId,
+      feedEpisodes,
+      activeIndex,
+      currentEpisode?.id,
+      clearRecoveryTimers,
+      clearStallPill,
+    ]
+  );
+
+  useEffect(() => {
+    skipBrokenYouTubeVideoRef.current = skipBrokenYouTubeVideo;
+  }, [skipBrokenYouTubeVideo]);
+
   const handleVideoError = useCallback(() => {
-    setIsPlaying(false);
-    scheduleStallPill();
-    triggerAutoRecover(true);
-  }, [triggerAutoRecover, scheduleStallPill]);
+    skipBrokenYouTubeVideoRef.current(currentYouTubeId);
+  }, [currentYouTubeId]);
 
   const handleVideoPause = useCallback(
     (e: React.SyntheticEvent<HTMLVideoElement>) => {
@@ -1024,6 +1100,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       if (!payload) return;
 
       if (payload.event === 'onReady') {
+        postYouTubeCommand(iframeRef.current, 'addEventListener', ['onStateChange']);
+        postYouTubeCommand(iframeRef.current, 'addEventListener', ['onError']);
         if (mutedRef.current) {
           postYouTubeCommand(iframeRef.current, 'mute');
         } else {
@@ -1037,9 +1115,12 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         return;
       }
 
-      if (payload.event === 'onError') {
-        scheduleStallPill();
-        triggerAutoRecover(false);
+      if (
+        payload.event === 'onError' ||
+        payload.event === 'error' ||
+        (typeof payload.info === 'number' && [2, 5, 100, 101, 150, 153].includes(payload.info))
+      ) {
+        skipBrokenYouTubeVideoRef.current(currentYouTubeId);
         return;
       }
 
@@ -1114,9 +1195,71 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     videoSource.kind,
     resolvedMediaUrl,
     currentEpisode,
+    currentYouTubeId,
     handleTimeProgress,
     markEpisodeFullyCompleted,
     triggerAutoRecover,
+    clearRecoveryTimers,
+    clearStallPill,
+    scheduleStallPill,
+  ]);
+
+  // Official YouTube IFrame API listener (YT.Player) for reliable onError (100, 101, 150, 2) auto-skip
+  useEffect(() => {
+    if (videoSource.kind !== 'youtube' || !iframeRef.current || Boolean(currentEpisode?.featuredDrama)) {
+      return;
+    }
+    return attachYouTubeIframeApiPlayer(iframeRef.current, {
+      onReady: (player) => {
+        if (mutedRef.current) {
+          player.mute?.();
+        } else {
+          player.unMute?.();
+        }
+        if (savedTimeRef.current > 0.5) {
+          player.seekTo?.(savedTimeRef.current, true);
+        }
+        if (isPlayingRef.current) {
+          player.playVideo?.();
+        } else {
+          player.pauseVideo?.();
+        }
+      },
+      onStateChange: (state) => {
+        if (state === 1 && !rewardModalOpenRef.current) {
+          clearRecoveryTimers();
+          clearStallPill();
+          setIsRecovering(false);
+          setRecoveryFailed(false);
+          setIsPlaying(true);
+          isPlayingRef.current = true;
+        } else if (state === 2) {
+          clearRecoveryTimers();
+          clearStallPill();
+          setIsPlaying(false);
+          isPlayingRef.current = false;
+        } else if (state === 3) {
+          if (isPlayingRef.current) {
+            scheduleStallPill();
+          }
+        } else if (state === 0 && currentEpisodeRef.current) {
+          clearRecoveryTimers();
+          clearStallPill();
+          handleSliceEndReachedRef.current();
+        }
+      },
+      onError: (code) => {
+        if ([2, 5, 100, 101, 150, 153].includes(code)) {
+          skipBrokenYouTubeVideoRef.current(currentYouTubeId);
+        }
+      },
+    });
+  }, [
+    videoSource.kind,
+    videoSource.url,
+    currentEpisode?.id,
+    currentYouTubeId,
+    retryCount,
     clearRecoveryTimers,
     clearStallPill,
     scheduleStallPill,
@@ -1288,6 +1431,10 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     if (feedEpisodes.length <= 1) return;
     setActiveIndex((prev) => (prev + 1) % feedEpisodes.length);
   }, [feedEpisodes.length]);
+
+  useEffect(() => {
+    handleNextRef.current = handleNext;
+  }, [handleNext]);
 
   const handleAwardDoubleCoinsOnly = async (amount: number) => {
     if (!currentEpisode) return;
@@ -1471,33 +1618,48 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
               const cleanDmId =
                 getCleanDailymotionId(videoSource.dailymotionId) || videoSource.dailymotionId;
               return (
-                <iframe
-                  key={`fy-dm-embed-${currentEpisode.id}-${cleanDmId}-${retryCount}`}
-                  src={`https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(cleanDmId)}&autoplay=1&mute=${muted ? '1' : '0'}&ui-logo=0&sharing-enable=0`}
-                  title={currentEpisode.title}
-                  referrerPolicy="strict-origin-when-cross-origin"
-                  allow={FORYOU_YOUTUBE_ALLOW}
-                  allowFullScreen
-                  className={isFitMode ? FORYOU_IFRAME_FIT_CLASS : FORYOU_IFRAME_FILL_CLASS}
-                  style={{ width: '100%', height: '100%', border: 0 }}
-                />
+                <div className="w-full h-full flex items-center justify-center bg-black overflow-hidden">
+                  <div className="relative w-[min(100cqw,calc(100cqh*9/16))] h-[min(100cqh,calc(100cqw*16/9))] aspect-[9/16] max-w-full max-h-full overflow-hidden flex items-center justify-center bg-black">
+                    <iframe
+                      key={`fy-dm-embed-${currentEpisode.id}-${cleanDmId}-${retryCount}`}
+                      src={`https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(cleanDmId)}&autoplay=1&mute=${muted ? '1' : '0'}&ui-logo=0&sharing-enable=0`}
+                      title={currentEpisode.title}
+                      referrerPolicy="strict-origin-when-cross-origin"
+                      allow={FORYOU_YOUTUBE_ALLOW}
+                      allowFullScreen
+                      className={FORYOU_IFRAME_CLASS}
+                      style={{
+                        border: 0,
+                        transform: isFitMode ? 'scale(1)' : 'scale(1.78)',
+                      }}
+                    />
+                  </div>
+                </div>
               );
             })()
           ) : videoSource.kind === 'youtube' ||
             videoSource.kind === 'vimeo' ||
             videoSource.kind === 'odysee' ||
             videoSource.kind === 'iframe' ? (
-            <IsolatedYouTubeIframe
-              iframeRef={iframeRef}
-              iframeKey={`fy-${currentEpisode.id}-${videoSource.url}-r${retryCount}`}
-              src={videoSource.url}
-              title={currentEpisode.title}
-              onLoad={handleIframeLoad}
-              referrerPolicy="strict-origin-when-cross-origin"
-              allow={FORYOU_YOUTUBE_ALLOW}
-              allowFullScreen
-              className={isFitMode ? FORYOU_IFRAME_FIT_CLASS : FORYOU_IFRAME_FILL_CLASS}
-            />
+            <div className="w-full h-full flex items-center justify-center bg-black overflow-hidden">
+              <div className="relative w-[min(100cqw,calc(100cqh*9/16))] h-[min(100cqh,calc(100cqw*16/9))] aspect-[9/16] max-w-full max-h-full overflow-hidden flex items-center justify-center bg-black">
+                <IsolatedYouTubeIframe
+                  iframeRef={iframeRef}
+                  iframeKey={`fy-${currentEpisode.id}-${videoSource.url}-r${retryCount}`}
+                  src={videoSource.url}
+                  title={sanitizeVideoTitle(currentEpisode.title)}
+                  onLoad={handleIframeLoad}
+                  onError={handleVideoError}
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  allow={FORYOU_YOUTUBE_ALLOW}
+                  allowFullScreen
+                  className={FORYOU_IFRAME_CLASS}
+                  style={{
+                    transform: isFitMode ? 'scale(1)' : 'scale(1.78)',
+                  }}
+                />
+              </div>
+            </div>
           ) : videoSource.kind === 'direct' && resolvedMediaUrl ? (
             <IsolatedHtml5Video
               videoRef={videoRef}
@@ -1569,9 +1731,9 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                 <div className="relative flex flex-col items-center text-center gap-3 max-w-xs rounded-2xl border border-amber-400/40 bg-black/85 p-5 shadow-2xl">
                   <Film className="w-8 h-8 text-amber-400" />
                   <div className="space-y-1">
-                    <p className="text-sm font-extrabold text-[#FFF8E7]">Video Unavailable</p>
+                    <p className="text-sm font-extrabold text-[#FFF8E7]">Stream Unavailable</p>
                     <p className="text-xs text-zinc-400">
-                      Tap retry to reconnect or skip to the next episode.
+                      This stream may be unavailable or restricted from embedding. Tap retry or skip to the next episode.
                     </p>
                   </div>
                   <div className="flex items-center gap-2 pt-1">
@@ -1624,7 +1786,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                 }
               }}
               aria-label={isPlaying ? 'Pause episode' : 'Play episode'}
-              className="absolute inset-0 z-10 w-full h-full bg-transparent cursor-pointer flex items-center justify-center focus:outline-none"
+              style={{ position: 'absolute', inset: 0, zIndex: 10 }}
+              className="w-full h-full bg-transparent cursor-pointer flex items-center justify-center focus:outline-none"
             >
               {!isPlaying && !previewLockOpen && !nextEpUnlockOpen && !rewardModalOpen && videoSource.kind !== 'empty' ? (
                 <span className="w-16 h-16 rounded-full bg-black/75 backdrop-blur-md border-2 border-[#D4AF37] text-[#FCE7A2] flex items-center justify-center shadow-[0_0_28px_rgba(212,175,55,0.45)]">
@@ -1711,7 +1874,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
               </button>
 
               <h1 className="flex-1 min-w-0 text-xs sm:text-sm font-display font-extrabold uppercase tracking-wide text-[#FFF8E7] drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] truncate">
-                {currentEpisode.series} · {currentEpisode.episodeLabel}
+                {sanitizeVideoTitle(currentEpisode.series)} · {sanitizeVideoTitle(currentEpisode.episodeLabel)}
               </h1>
 
               <div className="flex items-center gap-1.5 shrink-0">
@@ -1719,8 +1882,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                   type="button"
                   onClick={() => setIsFitMode((prev) => !prev)}
                   aria-pressed={isFitMode}
-                  aria-label={isFitMode ? 'Switch to Full 2.35x' : 'Switch to Fit scale-100'}
-                  title={isFitMode ? 'Fit (scale-100) — tap for Full' : 'Tap to Fit (scale-100)'}
+                  aria-label={isFitMode ? 'Fit (contain) — tap for Fill (cover)' : 'Fill (cover) — tap for Fit (contain)'}
+                  title={isFitMode ? 'Fit (contain) — tap for Fill (cover)' : 'Fill (cover) — tap for Fit (contain)'}
                   className={`min-h-[34px] px-2.5 rounded-full backdrop-blur-md border text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${
                     isFitMode
                       ? 'border-[#FBBF24] bg-[#241A07]/90 text-[#FFF3B0] shadow-[0_0_10px_rgba(251,191,36,0.28)]'
@@ -1728,11 +1891,11 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                   }`}
                 >
                   {isFitMode ? (
-                    <ZoomIn className="w-3.5 h-3.5 text-[#FBBF24]" />
+                    <Scan className="w-3.5 h-3.5 text-[#FBBF24]" />
                   ) : (
-                    <Scan className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <ZoomIn className="w-3.5 h-3.5 text-[#D4AF37]" />
                   )}
-                  <span>{isFitMode ? 'Fill' : 'Fit'}</span>
+                  <span>{isFitMode ? 'Fit' : 'Fill'}</span>
                 </button>
 
                 <button
@@ -1959,7 +2122,11 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
           {/* 5-Minute Free Preview -> 15s Monetag Direct Link or Spend 500 Coins Lock Overlay */}
           <MovieUnlockOverlay
             open={previewLockOpen && isCurrentArchiveLocked}
-            movieTitle={currentEpisode.title}
+            movieTitle={formatEpisodeDisplayTitle(
+              currentEpisode.series,
+              currentEpisode.episodeLabel,
+              currentEpisode.title
+            )}
             playerTotalCoins={playerTotalCoins}
             unlockCost={FULL_EPISODE_UNLOCK_COINS}
             badgeText="5-Minute Free Preview Ended"
@@ -1967,7 +2134,10 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
             replayButtonText="Replay Preview"
             onUnlock={async () => {
               if (!currentArchiveId || !onUnlockArchiveMovie) return false;
-              const ok = await onUnlockArchiveMovie(currentArchiveId, currentEpisode.title);
+              const ok = await onUnlockArchiveMovie(
+                currentArchiveId,
+                sanitizeVideoTitle(currentEpisode.title) || currentEpisode.title
+              );
               if (ok) {
                 previewLockOpenRef.current = false;
                 setPreviewLockOpen(false);
@@ -1981,7 +2151,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                 ? async () => {
                     const ok = await onUnlockArchiveMovieWithAd(
                       currentArchiveId,
-                      currentEpisode.title
+                      sanitizeVideoTitle(currentEpisode.title) || currentEpisode.title
                     );
                     if (ok) {
                       previewLockOpenRef.current = false;
@@ -2029,7 +2199,11 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
           {nextFeedEpisode && (
             <MovieUnlockOverlay
               open={nextEpUnlockOpen && !isCurrentArchiveLocked}
-              movieTitle={`${nextFeedEpisode.series} · ${nextFeedEpisode.episodeLabel} — ${nextFeedEpisode.title}`}
+              movieTitle={formatEpisodeDisplayTitle(
+                nextFeedEpisode.series,
+                nextFeedEpisode.episodeLabel,
+                nextFeedEpisode.title
+              )}
               playerTotalCoins={playerTotalCoins}
               unlockCost={FULL_EPISODE_UNLOCK_COINS}
               badgeText="5-Minute Episode Ended"
@@ -2040,7 +2214,11 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                 if (!onUnlockArchiveMovie) return false;
                 const ok = await onUnlockArchiveMovie(
                   nextFeedEpisode.id,
-                  `${nextFeedEpisode.series} · ${nextFeedEpisode.episodeLabel}`
+                  formatEpisodeDisplayTitle(
+                    nextFeedEpisode.series,
+                    nextFeedEpisode.episodeLabel,
+                    nextFeedEpisode.title
+                  )
                 );
                 if (ok) {
                   nextEpUnlockOpenRef.current = false;
@@ -2054,7 +2232,11 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                   ? async () => {
                       const ok = await onUnlockArchiveMovieWithAd(
                         nextFeedEpisode.id,
-                        `${nextFeedEpisode.series} · ${nextFeedEpisode.episodeLabel}`
+                        formatEpisodeDisplayTitle(
+                          nextFeedEpisode.series,
+                          nextFeedEpisode.episodeLabel,
+                          nextFeedEpisode.title
+                        )
                       );
                       if (ok) {
                         nextEpUnlockOpenRef.current = false;

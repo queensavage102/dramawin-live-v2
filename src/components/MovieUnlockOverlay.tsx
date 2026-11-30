@@ -10,8 +10,25 @@ import {
   X,
 } from 'lucide-react';
 import { MONETAG_LINK } from '../constants';
-import { FULL_EPISODE_UNLOCK_COINS } from '../utils/modernCatalog';
+import { FULL_EPISODE_UNLOCK_COINS, sanitizeVideoTitle } from '../utils/modernCatalog';
 import { useSponsorVisibilityTimers } from '../utils/useSponsorVisibilityTimer';
+
+function deduplicateOverlayTitle(rawTitle: string): string {
+  const cleaned = sanitizeVideoTitle(rawTitle);
+  if (!cleaned) return 'Featured Episode';
+  const parts = cleaned.split(/\s+[—–-]\s+/);
+  if (parts.length === 2) {
+    const left = sanitizeVideoTitle(parts[0]);
+    const right = sanitizeVideoTitle(parts[1]);
+    const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const nl = norm(left);
+    const nr = norm(right);
+    if (nl && nr && (nl === nr || nr.startsWith(nl) || nl.startsWith(nr))) {
+      return nr.length >= nl.length ? right : left;
+    }
+  }
+  return cleaned;
+}
 
 const AD_UNLOCK_DURATION_MS = 15_000;
 
@@ -107,7 +124,7 @@ export const MovieUnlockOverlay: React.FC<MovieUnlockOverlayProps> = ({
           <h2 className="text-lg sm:text-xl font-display font-extrabold text-white leading-snug text-balance">
             {headlineText}
           </h2>
-          <p className="text-xs text-zinc-400 line-clamp-2">{movieTitle}</p>
+          <p className="text-xs text-zinc-400 line-clamp-2">{deduplicateOverlayTitle(movieTitle)}</p>
         </div>
 
         <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">

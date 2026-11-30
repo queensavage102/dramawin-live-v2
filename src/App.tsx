@@ -50,6 +50,8 @@ import {
   awardSpinWheelCoins,
   awardWatchPotCoins,
   claimStreakDay,
+  cleanupInvalidFirestoreVideos,
+  deleteInvalidYouTubeVideoFromFirestore,
   evaluateSundayPoolRollover,
   fetchPlayerProfile,
   markEpisodeAsWatched,
@@ -91,7 +93,11 @@ import {
   syncWatchPartyPlayback,
   syncWatchPartyViewerCount,
 } from './services/watchPartyService';
-import { FULL_EPISODE_UNLOCK_COINS } from './utils/modernCatalog';
+import {
+  FULL_EPISODE_UNLOCK_COINS,
+  markYouTubeVideoInvalid,
+  subscribeInvalidYouTubeVideos,
+} from './utils/modernCatalog';
 import {
   AppConfig,
   AppTab,
@@ -631,6 +637,8 @@ function DramaWinApp() {
     return () => unsub();
   }, []);
 
+  const cleanedFirestoreVideosRef = useRef<string | null>(null);
+
   // Automatically purge stray Gojo/anime or legacy broken episode docs from Firestore once an admin is signed in
   useEffect(() => {
     if (!firebaseUser || purgedStrayFirestoreRef.current) return;
@@ -639,6 +647,40 @@ function DramaWinApp() {
     if (!isOwnerOrAdmin) return;
     purgedStrayFirestoreRef.current = true;
     void purgeLegacyAndStrayEpisodesFromFirestore().catch(() => {});
+  }, [firebaseUser, adminUnlocked]);
+
+  // Run YouTube Data API v3 embeddability/region cleanup against Firestore docs & sync client invalid cache
+  useEffect(() => {
+    if (!firebaseUser) return;
+    const isOwnerOrAdmin =
+      firebaseUser.email === 'gerinaicker04@gmail.com' || adminUnlocked;
+    const runKey = `${firebaseUser.uid}:${isOwnerOrAdmin ? 'admin' : 'user'}`;
+    if (cleanedFirestoreVideosRef.current === runKey) return;
+    cleanedFirestoreVideosRef.current = runKey;
+
+    void cleanupInvalidFirestoreVideos({
+      isAdmin: isOwnerOrAdmin,
+      currentUid: firebaseUser.uid,
+    })
+      .then((result) => {
+        for (const badId of result.invalidIds) {
+          markYouTubeVideoInvalid(badId);
+        }
+      })
+      .catch(() => {});
+  }, [firebaseUser, adminUnlocked]);
+
+  // Whenever any YouTube player fires onError (100, 101, 150, 2), remove matching Firestore docs if authorized
+  useEffect(() => {
+    const isOwnerOrAdmin =
+      firebaseUser?.email === 'gerinaicker04@gmail.com' || adminUnlocked;
+    return subscribeInvalidYouTubeVideos((badYtId) => {
+      if (!firebaseUser) return;
+      void deleteInvalidYouTubeVideoFromFirestore(badYtId, {
+        isAdmin: Boolean(isOwnerOrAdmin),
+        currentUid: firebaseUser.uid,
+      }).catch(() => {});
+    });
   }, [firebaseUser, adminUnlocked]);
 
   useEffect(() => {

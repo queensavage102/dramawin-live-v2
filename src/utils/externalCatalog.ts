@@ -167,6 +167,10 @@ export function sanitizeTrailerEmbedUrl(
   youtubeId?: string | null
 ): string | null {
   const candidate = (rawEmbedUrl || '').trim();
+  const originVal =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://watchdramawin.xyz';
   let resolved = '';
 
   if (candidate) {
@@ -177,9 +181,14 @@ export function sanitizeTrailerEmbedUrl(
         parsed.hostname.includes('youtube-nocookie.com')
       ) {
         parsed.protocol = 'https:';
-        parsed.searchParams.set('cc_load_policy', '0');
+        parsed.hostname = 'www.youtube-nocookie.com';
+        parsed.searchParams.set('enablejsapi', '1');
+        parsed.searchParams.set('controls', '0');
         parsed.searchParams.set('rel', '0');
+        parsed.searchParams.set('modestbranding', '1');
+        parsed.searchParams.set('iv_load_policy', '3');
         parsed.searchParams.set('playsinline', '1');
+        parsed.searchParams.set('origin', originVal);
         parsed.searchParams.set('autoplay', '0');
         resolved = parsed.toString();
       }
@@ -189,7 +198,7 @@ export function sanitizeTrailerEmbedUrl(
   }
 
   if (!resolved && youtubeId && /^[a-zA-Z0-9_-]{11}$/.test(youtubeId.trim())) {
-    resolved = `https://www.youtube-nocookie.com/embed/${youtubeId.trim()}?autoplay=0&rel=0&playsinline=1&cc_load_policy=0`;
+    resolved = `https://www.youtube-nocookie.com/embed/${youtubeId.trim()}?enablejsapi=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&origin=${encodeURIComponent(originVal)}&autoplay=0`;
   }
 
   return resolved || null;

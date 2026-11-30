@@ -22,8 +22,12 @@ import {
   DramaFeedSeries,
   buildYouTubeNoCookieEmbedUrl,
   fetchOfficialDramaFeed,
+  formatEpisodeDisplayTitle,
   groupItemsIntoSeries,
+  sanitizeVideoTitle,
 } from '../../api/_dramaFeedCore';
+
+export { formatEpisodeDisplayTitle, sanitizeVideoTitle };
 import {
   COIN_POT_BASE_REWARD,
   DEFAULT_SPONSOR_URL,
@@ -95,18 +99,119 @@ export function isEnglishCatalogTitle(title?: string): boolean {
   return true;
 }
 
-const FEED_SESSION_STORAGE_KEY = 'drama_clean_v4';
+const FEED_SESSION_STORAGE_KEY = 'drama_validated_v5';
+const INVALID_YT_IDS_STORAGE_KEY = 'drama_invalid_yt_ids_v5';
+const INVALID_YT_EVENT_NAME = 'dramawin:invalid-youtube-video';
 const LEGACY_FEED_CACHE_KEYS = [
   'dramawin_official_yt_rss_v1',
   'dramawin_official_yt_rss_v2_chapters',
   'drama_catalog_v2',
   'drama_catalog_clean_v3',
+  'drama_clean_v4',
 ] as const;
 const FEED_CLIENT_TTL_MS = 15 * 60 * 1000;
 
 let cachedOfficialShows: ModernShowItem[] | null = null;
 let cachedAtMs = 0;
 let inFlightFeedPromise: Promise<ModernShowItem[]> | null = null;
+let memoryInvalidYouTubeIds = new Set<string>();
+
+function resolveCleanYouTubeId(rawIdOrUrl?: string | null): string | null {
+  const clean = (rawIdOrUrl || '').trim();
+  if (!clean) return null;
+  if (/^[a-zA-Z0-9_-]{11}$/.test(clean)) return clean;
+  return extractYouTubeId(clean);
+}
+
+export function loadInvalidYouTubeIds(): Set<string> {
+  const combined = new Set<string>(memoryInvalidYouTubeIds);
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const raw = window.localStorage.getItem(INVALID_YT_IDS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as unknown;
+        if (Array.isArray(parsed)) {
+          for (const item of parsed) {
+            if (typeof item === 'string' && /^[a-zA-Z0-9_-]{11}$/.test(item.trim())) {
+              combined.add(item.trim());
+            }
+          }
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  memoryInvalidYouTubeIds = combined;
+  return combined;
+}
+
+export function isYouTubeVideoMarkedInvalid(rawIdOrUrl?: string | null): boolean {
+  const id = resolveCleanYouTubeId(rawIdOrUrl);
+  if (!id) return false;
+  return loadInvalidYouTubeIds().has(id);
+}
+
+export function markYouTubeVideoInvalid(rawIdOrUrl?: string | null): string | null {
+  const id = resolveCleanYouTubeId(rawIdOrUrl);
+  if (!id) return null;
+  const set = loadInvalidYouTubeIds();
+  const alreadyInvalid = set.has(id);
+  set.add(id);
+  memoryInvalidYouTubeIds = set;
+
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.setItem(
+        INVALID_YT_IDS_STORAGE_KEY,
+        JSON.stringify(Array.from(set).slice(-300))
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  if (cachedOfficialShows) {
+    cachedOfficialShows = cachedOfficialShows.filter(
+      (show) => show.youtubeId !== id && extractYouTubeId(show.videoUrl) !== id
+    );
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      try {
+        window.sessionStorage.setItem(
+          FEED_SESSION_STORAGE_KEY,
+          JSON.stringify({ savedAt: cachedAtMs || Date.now(), shows: cachedOfficialShows })
+        );
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }
+
+  if (!alreadyInvalid && typeof window !== 'undefined') {
+    try {
+      window.dispatchEvent(new CustomEvent(INVALID_YT_EVENT_NAME, { detail: { videoId: id } }));
+    } catch {
+      // Ignore custom event errors
+    }
+  }
+
+  return id;
+}
+
+export function subscribeInvalidYouTubeVideos(
+  callback: (videoId: string) => void
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handler = (event: Event) => {
+    const customEvent = event as CustomEvent<{ videoId?: string }>;
+    const videoId = customEvent.detail?.videoId;
+    if (videoId) {
+      callback(videoId);
+    }
+  };
+  window.addEventListener(INVALID_YT_EVENT_NAME, handler);
+  return () => window.removeEventListener(INVALID_YT_EVENT_NAME, handler);
+}
 
 function purgeLegacyDramaFeedCaches(): void {
   if (typeof window === 'undefined') return;
@@ -157,13 +262,15 @@ function mapFeedEpisodeToDramaEpisode(
     typeof ep.episodeNumber === 'number' && Number.isFinite(ep.episodeNumber) && ep.episodeNumber > 0
       ? Math.floor(ep.episodeNumber)
       : indexInSeries + 1;
-  const epLabel = ep.episodeLabel || `Ep ${sortOrder}`;
+  const epLabel = sanitizeVideoTitle(ep.episodeLabel || '') || `Ep ${sortOrder}`;
+  const cleanSeriesTitle = sanitizeVideoTitle(series.title || '') || 'Featured Drama';
+  const cleanEpTitle = sanitizeVideoTitle(ep.title || '') || `${cleanSeriesTitle} · ${epLabel}`;
   const sliceMins = Math.max(1, Math.ceil((endTime - startTime) / 60));
 
   return {
     id: ep.id,
-    title: ep.title || `${series.title} · ${epLabel}`,
-    series: series.title,
+    title: cleanEpTitle,
+    series: cleanSeriesTitle,
     seriesId: series.seriesId,
     category: series.genre,
     episodeLabel: epLabel,
@@ -185,8 +292,10 @@ function mapFeedEpisodeToDramaEpisode(
 }
 
 function mapFeedSeriesToModernShow(series: DramaFeedSeries): ModernShowItem {
+  const cleanSeriesTitle = sanitizeVideoTitle(series.title || '') || 'Featured Drama';
+  const normalizedSeries: DramaFeedSeries = { ...series, title: cleanSeriesTitle };
   const mappedEpisodes = (series.episodes || []).map((ep, idx) =>
-    mapFeedEpisodeToDramaEpisode(ep, series, idx)
+    mapFeedEpisodeToDramaEpisode(ep, normalizedSeries, idx)
   );
   const firstItem = series.episodes[0];
   const firstEp = mappedEpisodes[0];
@@ -194,12 +303,12 @@ function mapFeedSeriesToModernShow(series: DramaFeedSeries): ModernShowItem {
 
   return {
     id: series.seriesId,
-    title: series.title,
+    title: cleanSeriesTitle,
     genre: series.genre,
     studio: series.studio,
     episodesLabel: `${series.studio} · ${epCount} Eps`,
     tagline: `${series.studio} · ${epCount} Eps (5m Chapters)`,
-    description: firstItem?.description || `${series.title} — ${series.studio} full feature drama.`,
+    description: firstItem?.description || `${cleanSeriesTitle} — ${series.studio} full feature drama.`,
     coverUrl: series.coverUrl || firstItem?.thumbnailUrl || '',
     youtubeId: firstItem?.videoId || '',
     videoUrl: firstEp?.videoUrl || buildYouTubeNoCookieEmbedUrl(firstItem?.videoId || '', 0),
@@ -211,6 +320,7 @@ function mapFeedSeriesToModernShow(series: DramaFeedSeries): ModernShowItem {
 }
 
 function mapFeedPayloadToShows(payload: DramaFeedPayload): ModernShowItem[] {
+  const invalidIds = loadInvalidYouTubeIds();
   const rawSeries =
     Array.isArray(payload?.series) && payload.series.length > 0
       ? payload.series
@@ -221,11 +331,14 @@ function mapFeedPayloadToShows(payload: DramaFeedPayload): ModernShowItem[] {
 
   for (const series of rawSeries) {
     if (!series?.seriesId || seenSeries.has(series.seriesId)) continue;
+    const validEpisodes = (series.episodes || []).filter(
+      (ep) => ep?.videoId && !invalidIds.has(ep.videoId)
+    );
     // Purge old 1-episode items: only allow multi-episode (>= 2 episodes) full movies
-    if (!series.episodes || series.episodes.length < 2) continue;
+    if (validEpisodes.length < 2) continue;
     if (!isEnglishCatalogTitle(series.title)) continue;
     seenSeries.add(series.seriesId);
-    shows.push(mapFeedSeriesToModernShow(series));
+    shows.push(mapFeedSeriesToModernShow({ ...series, episodes: validEpisodes }));
   }
 
   return shows;
@@ -237,8 +350,14 @@ export function getOfficialFallbackShows(): ModernShowItem[] {
 
 export function getCachedOfficialDramaShows(): ModernShowItem[] | null {
   purgeLegacyDramaFeedCaches();
+  const invalidIds = loadInvalidYouTubeIds();
   if (cachedOfficialShows && cachedOfficialShows.length > 0 && Date.now() - cachedAtMs < FEED_CLIENT_TTL_MS) {
-    const valid = cachedOfficialShows.filter((s) => (s.episodes?.length || 0) >= 2);
+    const valid = cachedOfficialShows.filter(
+      (s) =>
+        (s.episodes?.length || 0) >= 2 &&
+        !invalidIds.has(s.youtubeId) &&
+        !invalidIds.has(extractYouTubeId(s.videoUrl) || '')
+    );
     if (valid.length > 0) return valid;
   }
   if (typeof window !== 'undefined' && window.sessionStorage) {
@@ -253,7 +372,26 @@ export function getCachedOfficialDramaShows(): ModernShowItem[] | null {
           Array.isArray(parsed.shows) &&
           parsed.shows.length > 0
         ) {
-          const validShows = parsed.shows.filter((s) => (s.episodes?.length || 0) >= 2);
+          const validShows = parsed.shows
+            .filter(
+              (s) =>
+                (s.episodes?.length || 0) >= 2 &&
+                !invalidIds.has(s.youtubeId) &&
+                !invalidIds.has(extractYouTubeId(s.videoUrl) || '')
+            )
+            .map((s) => {
+              const cleanShowTitle = sanitizeVideoTitle(s.title) || s.title;
+              return {
+                ...s,
+                title: cleanShowTitle,
+                episodes: s.episodes?.map((ep) => ({
+                  ...ep,
+                  title: sanitizeVideoTitle(ep.title) || ep.title,
+                  series: sanitizeVideoTitle(ep.series) || cleanShowTitle,
+                  episodeLabel: sanitizeVideoTitle(ep.episodeLabel) || ep.episodeLabel,
+                })),
+              };
+            });
           if (validShows.length > 0) {
             cachedOfficialShows = validShows;
             cachedAtMs = parsed.savedAt;

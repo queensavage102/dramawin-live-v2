@@ -1,0 +1,182 @@
+export interface YTPlayerInstance {
+  playVideo?: () => void;
+  pauseVideo?: () => void;
+  seekTo?: (seconds: number, allowSeekAhead?: boolean) => void;
+  mute?: () => void;
+  unMute?: () => void;
+  getCurrentTime?: () => number;
+  getDuration?: () => number;
+  getPlayerState?: () => number;
+  destroy?: () => void;
+}
+
+interface YTGlobal {
+  Player?: new (
+    element: HTMLElement | string,
+    options: {
+      events?: {
+        onReady?: (event: { target: YTPlayerInstance }) => void;
+        onStateChange?: (event: { target: YTPlayerInstance; data: number }) => void;
+        onError?: (event: { target: YTPlayerInstance; data: number }) => void;
+      };
+    }
+  ) => YTPlayerInstance;
+  PlayerState?: {
+    UNSTARTED: number;
+    ENDED: number;
+    PLAYING: number;
+    PAUSED: number;
+    BUFFERING: number;
+    CUED: number;
+  };
+}
+
+declare global {
+  interface Window {
+    YT?: YTGlobal;
+    onYouTubeIframeAPIReady?: () => void;
+  }
+}
+
+let apiLoadPromise: Promise<YTGlobal | null> | null = null;
+const readyWaiters: Array<(yt: YTGlobal | null) => void> = [];
+
+export function ensureYouTubeIframeApi(): Promise<YTGlobal | null> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return Promise.resolve(null);
+  }
+  if (window.YT && typeof window.YT.Player === 'function') {
+    return Promise.resolve(window.YT);
+  }
+  if (apiLoadPromise) {
+    return apiLoadPromise;
+  }
+
+  apiLoadPromise = new Promise<YTGlobal | null>((resolve) => {
+    readyWaiters.push(resolve);
+
+    const flushWaiters = () => {
+      const yt = window.YT && typeof window.YT.Player === 'function' ? window.YT : null;
+      while (readyWaiters.length > 0) {
+        const cb = readyWaiters.shift();
+        if (cb) cb(yt);
+      }
+    };
+
+    const prevCallback = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      try {
+        if (typeof prevCallback === 'function') {
+          prevCallback();
+        }
+      } catch {
+        // Ignore downstream callback errors
+      }
+      flushWaiters();
+    };
+
+    const existingScript = document.querySelector<HTMLScriptElement>(
+      'script[src*="youtube.com/iframe_api"]'
+    );
+    if (!existingScript) {
+      const tag = document.createElement('script');
+      tag.src = 'https://www.youtube.com/iframe_api';
+      tag.async = true;
+      tag.onerror = () => {
+        flushWaiters();
+      };
+      const firstScript = document.getElementsByTagName('script')[0];
+      if (firstScript?.parentNode) {
+        firstScript.parentNode.insertBefore(tag, firstScript);
+      } else {
+        document.head.appendChild(tag);
+      }
+    }
+
+    // Poll briefly in case API script finished before onYouTubeIframeAPIReady was hooked
+    const startedAt = Date.now();
+    const pollTimer = window.setInterval(() => {
+      if (window.YT && typeof window.YT.Player === 'function') {
+        window.clearInterval(pollTimer);
+        flushWaiters();
+      } else if (Date.now() - startedAt > 12000) {
+        window.clearInterval(pollTimer);
+        flushWaiters();
+      }
+    }, 250);
+  });
+
+  return apiLoadPromise;
+}
+
+export interface AttachYouTubePlayerHandlers {
+  onReady?: (player: YTPlayerInstance) => void;
+  onStateChange?: (state: number, player: YTPlayerInstance) => void;
+  onError?: (errorCode: number, player: YTPlayerInstance) => void;
+}
+
+export function attachYouTubeIframeApiPlayer(
+  iframe: HTMLIFrameElement | null,
+  handlers: AttachYouTubePlayerHandlers
+): () => void {
+  if (!iframe || typeof window === 'undefined') {
+    return () => {};
+  }
+
+  let disposed = false;
+  let player: YTPlayerInstance | null = null;
+
+  void ensureYouTubeIframeApi().then((YT) => {
+    if (disposed || !YT?.Player || !iframe.isConnected) return;
+    try {
+      player = new YT.Player(iframe, {
+        events: {
+          onReady: (ev) => {
+            if (!disposed) handlers.onReady?.(ev.target);
+          },
+          onStateChange: (ev) => {
+            if (!disposed) handlers.onStateChange?.(ev.data, ev.target);
+          },
+          onError: (ev) => {
+            if (!disposed) handlers.onError?.(Number(ev.data), ev.target);
+          },
+        },
+      });
+    } catch {
+      // Fall back to postMessage bridge already wired on the iframe
+    }
+  });
+
+  return () => {
+    disposed = true;
+    try {
+      // Only call destroy if the iframe node is still in DOM (YT.Player throws if parent is gone)
+      if (player && typeof player.destroy === 'function' && iframe.isConnected) {
+        player.destroy();
+      }
+    } catch {
+      // Ignore cleanup errors during rapid route/episode switching
+    }
+    player = null;
+  };
+}
+
+export function getYouTubePlayerTime(player: YTPlayerInstance | null | undefined): number | null {
+  try {
+    if (!player || typeof player.getCurrentTime !== 'function') return null;
+    const t = player.getCurrentTime();
+    return typeof t === 'number' && Number.isFinite(t) ? t : null;
+  } catch {
+    return null;
+  }
+}
+
+export function getYouTubePlayerDuration(player: YTPlayerInstance | null | undefined): number | null {
+  try {
+    if (!player || typeof player.getDuration !== 'function') return null;
+    const d = player.getDuration();
+    return typeof d === 'number' && Number.isFinite(d) && d > 0 ? d : null;
+  } catch {
+    return null;
+  }
+}

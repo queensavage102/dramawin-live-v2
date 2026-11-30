@@ -20,6 +20,7 @@ import {
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
   buildWatchPartyInviteLink,
+  extractYouTubeId,
   getEpisodeSeriesId,
   resolveVideoSource,
 } from '../constants';
@@ -38,6 +39,9 @@ import {
   getCachedOfficialDramaShows,
   getOfficialFallbackShows,
   isEnglishCatalogTitle,
+  loadInvalidYouTubeIds,
+  sanitizeVideoTitle,
+  subscribeInvalidYouTubeVideos,
 } from '../utils/modernCatalog';
 
 interface WatchPartyLobbyModalProps {
@@ -128,13 +132,24 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     return () => controller.abort();
   }, [open]);
 
+  useEffect(() => {
+    return subscribeInvalidYouTubeVideos((badYtId) => {
+      setOfficialEpisodes((prev) =>
+        prev.filter((ep) => extractYouTubeId(ep.videoUrl || ep.youtubeUrl || '') !== badYtId)
+      );
+    });
+  }, []);
+
   const allPlayableEpisodes = useMemo(() => {
+    const invalidIds = loadInvalidYouTubeIds();
     const map = new Map<string, DramaEpisode>();
     const tryAdd = (ep: DramaEpisode | null | undefined) => {
       if (!ep?.id || map.has(ep.id)) return;
       if (!isEnglishCatalogTitle(ep.title)) return;
       const rawUrl = (ep.videoUrl || ep.youtubeUrl || '').trim();
       if (!rawUrl || resolveVideoSource(rawUrl).kind === 'empty') return;
+      const ytId = extractYouTubeId(rawUrl);
+      if (ytId && invalidIds.has(ytId)) return;
       map.set(ep.id, ep);
     };
 
@@ -466,7 +481,9 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   </div>
                   <p className="text-xs text-zinc-300 pt-1 line-clamp-1">
                     {createdRoom.isPublic ? 'Public Room (up to 25)' : 'Private Room (up to 8)'} ·{' '}
-                    <strong className="text-white">{createdRoom.title || createdRoom.episodeTitle}</strong>
+                    <strong className="text-white">
+                      {sanitizeVideoTitle(createdRoom.title || createdRoom.episodeTitle || '')}
+                    </strong>
                   </p>
                 </div>
 
@@ -651,7 +668,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                   )}
                                 </div>
                                 <p className="text-xs sm:text-sm font-bold text-white line-clamp-1">
-                                  {ep.title}
+                                  {sanitizeVideoTitle(ep.title)}
                                 </p>
                               </div>
                             </div>
@@ -786,10 +803,10 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                 )}
                               </div>
                               <p className="text-xs sm:text-sm font-bold text-white truncate">
-                                {room.title || room.episodeTitle}
+                                {sanitizeVideoTitle(room.title || room.episodeTitle || '')}
                               </p>
                               <p className="text-[11px] text-zinc-400 truncate">
-                                Host: {room.hostName} · {room.episodeLabel}
+                                Host: {room.hostName} · {sanitizeVideoTitle(room.episodeLabel || '')}
                               </p>
                             </div>
                           </div>

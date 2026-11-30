@@ -10,6 +10,7 @@ import { User } from 'firebase/auth';
 import {
   ADMIN_PASSCODE,
   deduplicateEpisodeList,
+  extractYouTubeId,
   forceSaveDefaultEpisodesToLocalStorage,
   getCanonicalVideoKey,
   getEpisodeSeriesId,
@@ -20,6 +21,10 @@ import {
   toSeriesId,
 } from '../constants';
 import { auth } from '../firebase';
+import {
+  loadInvalidYouTubeIds,
+  subscribeInvalidYouTubeVideos,
+} from '../utils/modernCatalog';
 import {
   addDramaEpisode,
   deleteDramaEpisode,
@@ -265,16 +270,58 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return () => window.removeEventListener('storage', handleStorage);
   }, []);
 
+  // Subscribe to runtime invalid YouTube video reports so broken streams are purged everywhere immediately
+  useEffect(() => {
+    const purgeVideoIdFromCatalog = (badYtId: string) => {
+      if (!badYtId) return;
+      const matchingIds: string[] = [];
+      const currentLocal = loadLocalEpisodes();
+      const filteredLocal = currentLocal.filter((ep) => {
+        const ytId = extractYouTubeId(ep.videoUrl || ep.youtubeUrl || '');
+        if (ytId === badYtId) {
+          if (ep.id) matchingIds.push(ep.id);
+          return false;
+        }
+        return true;
+      });
+      if (matchingIds.length > 0) {
+        setDeletedIds(recordDeletedIds(matchingIds));
+        const saved = saveLocalEpisodes(filteredLocal);
+        setLocalEpisodes(saved);
+        setLocalSections(loadLocalSections(saved));
+      }
+      setCloudEpisodes((prev) =>
+        prev.filter((ep) => extractYouTubeId(ep.videoUrl || ep.youtubeUrl || '') !== badYtId)
+      );
+    };
+
+    const existingInvalid = loadInvalidYouTubeIds();
+    existingInvalid.forEach((id) => purgeVideoIdFromCatalog(id));
+
+    return subscribeInvalidYouTubeVideos((badYtId) => {
+      purgeVideoIdFromCatalog(badYtId);
+    });
+  }, []);
+
   const deletedIdSet = useMemo(() => new Set(deletedIds), [deletedIds]);
 
   const episodes: DramaEpisode[] = useMemo(() => {
+    const invalidYtSet = loadInvalidYouTubeIds();
+    const filterValidYt = (list: DramaEpisode[]) =>
+      list.filter((ep) => {
+        const ytId = extractYouTubeId(ep.videoUrl || ep.youtubeUrl || '');
+        return !ytId || !invalidYtSet.has(ytId);
+      });
+
     const baseList = !cloudEpisodesLoaded
       ? deduplicateEpisodeList(
-          localEpisodes.filter(
-            (ep) => !isLegacyBrokenEpisode(ep) && !isEpisodeDeleted(ep, deletedIdSet)
+          filterValidYt(
+            localEpisodes.filter(
+              (ep) => !isLegacyBrokenEpisode(ep) && !isEpisodeDeleted(ep, deletedIdSet)
+            )
           )
         )
-      : mergeCatalogEpisodes(cloudEpisodes, localEpisodes, deletedIdSet);
+      : filterValidYt(mergeCatalogEpisodes(cloudEpisodes, localEpisodes, deletedIdSet));
 
     return deduplicateEpisodeList(baseList).sort(
       (a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)
