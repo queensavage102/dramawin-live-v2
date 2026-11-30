@@ -99,7 +99,7 @@ export function isEnglishCatalogTitle(title?: string): boolean {
   return true;
 }
 
-const FEED_SESSION_STORAGE_KEY = 'drama_validated_v5';
+const FEED_SESSION_STORAGE_KEY = 'drama_validated_v6';
 const INVALID_YT_IDS_STORAGE_KEY = 'drama_invalid_yt_ids_v5';
 const INVALID_YT_EVENT_NAME = 'dramawin:invalid-youtube-video';
 const LEGACY_FEED_CACHE_KEYS = [
@@ -108,6 +108,7 @@ const LEGACY_FEED_CACHE_KEYS = [
   'drama_catalog_v2',
   'drama_catalog_clean_v3',
   'drama_clean_v4',
+  'drama_validated_v5',
 ] as const;
 const FEED_CLIENT_TTL_MS = 15 * 60 * 1000;
 

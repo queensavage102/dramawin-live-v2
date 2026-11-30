@@ -22,7 +22,6 @@ import {
 } from 'lucide-react';
 import {
   COIN_POT_BASE_REWARD,
-  COIN_POT_CYCLE_SECONDS,
   DAILYMOTION_PLAYER_ID,
   DEFAULT_SPONSOR_URL,
   extractYouTubeId,
@@ -47,7 +46,12 @@ import {
   sanitizeVideoTitle,
   subscribeInvalidYouTubeVideos,
 } from '../utils/modernCatalog';
-import { attachYouTubeIframeApiPlayer } from '../utils/youtubeIframeApi';
+import {
+  attachYouTubeIframeApiPlayer,
+  getYouTubePlayerDuration,
+  getYouTubePlayerTime,
+  YTPlayerInstance,
+} from '../utils/youtubeIframeApi';
 import {
   FeaturedShortDrama,
 } from '../utils/externalCatalog';
@@ -95,6 +99,8 @@ interface ForYouTabProps {
       claimLabel?: string;
       readyHeadline?: string;
       initialVisited?: boolean;
+      countdownSeconds?: number;
+      autoClaimOnComplete?: boolean;
       onCancel?: () => void;
     }
   ) => void;
@@ -221,6 +227,10 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   const episodeCompletedFiredRef = useRef<boolean>(false);
   const monetagElapsedMsRef = useRef<number>(0);
   const monetagOpenRef = useRef<boolean>(false);
+  const rewardCreditedViaOfferRef = useRef<boolean>(false);
+  const activePlaybackConfirmedRef = useRef<boolean>(false);
+  const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
+  const introSkippedKeyRef = useRef<string>('');
 
   const unlockedSet = useMemo(() => new Set(unlockedMovieIds), [unlockedMovieIds]);
 
@@ -499,6 +509,10 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     setRecoveryFailed(false);
     setIsPlaying(true);
     isPlayingRef.current = true;
+    activePlaybackConfirmedRef.current = false;
+    introSkippedKeyRef.current = '';
+    monetagOpenRef.current = false;
+    rewardCreditedViaOfferRef.current = false;
     setRewardModalOpen(false);
     rewardModalOpenRef.current = false;
     setPreviewLockOpen(false);
@@ -564,6 +578,28 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   const feedLengthRef = useRef(feedEpisodes.length);
   feedLengthRef.current = feedEpisodes.length;
   const currentYouTubeId = useMemo(() => extractYouTubeId(rawVideoUrl) || '', [rawVideoUrl]);
+  const videoIdentityKey = `${currentEpisode?.id || ''}:${currentYouTubeId || rawVideoUrl}`;
+  const videoIdentityKeyRef = useRef<string>(videoIdentityKey);
+  videoIdentityKeyRef.current = videoIdentityKey;
+
+  const maybeAutoSkipLongIntro = useCallback(
+    (currentSec: number, resolvedDur: number, seekFn: (sec: number) => void) => {
+      if (!isPlayingRef.current) return;
+      const key = videoIdentityKeyRef.current;
+      if (!key || introSkippedKeyRef.current === key) return;
+      if (customStartSeconds > 0) {
+        introSkippedKeyRef.current = key;
+        return;
+      }
+      if (resolvedDur > 900 && currentSec < 7.5) {
+        introSkippedKeyRef.current = key;
+        savedTimeRef.current = 8;
+        seekFn(8);
+        setCurrentTimeSec(8);
+      }
+    },
+    [customStartSeconds]
+  );
 
   const handleIframeLoad = useCallback(() => {
     setIsRecovering(false);
@@ -778,7 +814,20 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     setIsRecovering(false);
     setRecoveryFailed(false);
     setIsPlaying(true);
-  }, [clearRecoveryTimers, clearStallPill]);
+    activePlaybackConfirmedRef.current = true;
+    if (videoRef.current) {
+      const vid = videoRef.current;
+      const vidDur = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : knownDurationRef.current;
+      if (vidDur > 0) knownDurationRef.current = vidDur;
+      maybeAutoSkipLongIntro(vid.currentTime || 0, vidDur, (sec) => {
+        try {
+          vid.currentTime = sec;
+        } catch {
+          // Ignore seek errors
+        }
+      });
+    }
+  }, [clearRecoveryTimers, clearStallPill, maybeAutoSkipLongIntro]);
 
   const handleVideoPlay = useCallback(
     (e: React.SyntheticEvent<HTMLVideoElement>) => {
@@ -946,6 +995,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       }
       clearRecoveryTimers();
       clearStallPill();
+      activePlaybackConfirmedRef.current = false;
       setIsPlaying(false);
     },
     [clearRecoveryTimers, clearStallPill]
@@ -1181,12 +1231,24 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         setRecoveryFailed(false);
         setIsPlaying(true);
         isPlayingRef.current = true;
+        activePlaybackConfirmedRef.current = true;
+        const ytDur = getYouTubePlayerDuration(ytPlayerRef.current) ?? knownDurationRef.current;
+        const ytTime = getYouTubePlayerTime(ytPlayerRef.current) ?? savedTimeRef.current;
+        maybeAutoSkipLongIntro(ytTime, ytDur, (sec) => {
+          if (ytPlayerRef.current?.seekTo) {
+            ytPlayerRef.current.seekTo(sec, true);
+          } else {
+            postYouTubeCommand(iframeRef.current, 'seekTo', [sec, true]);
+          }
+        });
       } else if (playerState === 2) {
         clearRecoveryTimers();
         clearStallPill();
+        activePlaybackConfirmedRef.current = false;
         setIsPlaying(false);
         isPlayingRef.current = false;
       } else if (playerState === 3) {
+        activePlaybackConfirmedRef.current = false;
         if (isPlayingRef.current) {
           scheduleStallPill();
           if (stallTimerRef.current === null) {
@@ -1200,6 +1262,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       } else if (playerState === 0 && currentEpisode) {
         clearRecoveryTimers();
         clearStallPill();
+        activePlaybackConfirmedRef.current = false;
         handleSliceEndReachedRef.current();
       }
     };
@@ -1217,15 +1280,18 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     clearRecoveryTimers,
     clearStallPill,
     scheduleStallPill,
+    maybeAutoSkipLongIntro,
   ]);
 
   // Official YouTube IFrame API listener (YT.Player) for reliable onError (100, 101, 150, 2) auto-skip
   useEffect(() => {
     if (videoSource.kind !== 'youtube' || !iframeRef.current || Boolean(currentEpisode?.featuredDrama)) {
+      ytPlayerRef.current = null;
       return;
     }
-    return attachYouTubeIframeApiPlayer(iframeRef.current, {
+    const detach = attachYouTubeIframeApiPlayer(iframeRef.current, {
       onReady: (player) => {
+        ytPlayerRef.current = player;
         if (mutedRef.current) {
           player.mute?.();
         } else {
@@ -1234,13 +1300,22 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         if (savedTimeRef.current > 0.5) {
           player.seekTo?.(savedTimeRef.current, true);
         }
+        const ytDur = getYouTubePlayerDuration(player) ?? knownDurationRef.current;
+        const ytTime = getYouTubePlayerTime(player) ?? savedTimeRef.current;
+        if (ytDur > 0) knownDurationRef.current = ytDur;
         if (isPlayingRef.current) {
+          maybeAutoSkipLongIntro(ytTime, ytDur, (sec) => {
+            player.seekTo?.(sec, true);
+          });
           player.playVideo?.();
         } else {
           player.pauseVideo?.();
         }
       },
-      onStateChange: (state) => {
+      onStateChange: (state, player) => {
+        ytPlayerRef.current = player;
+        const ytDur = getYouTubePlayerDuration(player);
+        if (ytDur && ytDur > 0) knownDurationRef.current = ytDur;
         if (state === 1 && !rewardModalOpenRef.current) {
           clearRecoveryTimers();
           clearStallPill();
@@ -1248,18 +1323,27 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
           setRecoveryFailed(false);
           setIsPlaying(true);
           isPlayingRef.current = true;
+          activePlaybackConfirmedRef.current = true;
+          const curDur = ytDur ?? knownDurationRef.current;
+          const curTime = getYouTubePlayerTime(player) ?? savedTimeRef.current;
+          maybeAutoSkipLongIntro(curTime, curDur, (sec) => {
+            player.seekTo?.(sec, true);
+          });
         } else if (state === 2) {
           clearRecoveryTimers();
           clearStallPill();
+          activePlaybackConfirmedRef.current = false;
           setIsPlaying(false);
           isPlayingRef.current = false;
         } else if (state === 3) {
+          activePlaybackConfirmedRef.current = false;
           if (isPlayingRef.current) {
             scheduleStallPill();
           }
         } else if (state === 0 && currentEpisodeRef.current) {
           clearRecoveryTimers();
           clearStallPill();
+          activePlaybackConfirmedRef.current = false;
           handleSliceEndReachedRef.current();
         }
       },
@@ -1269,6 +1353,10 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         }
       },
     });
+    return () => {
+      ytPlayerRef.current = null;
+      detach();
+    };
   }, [
     videoSource.kind,
     videoSource.url,
@@ -1278,14 +1366,15 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     clearRecoveryTimers,
     clearStallPill,
     scheduleStallPill,
+    maybeAutoSkipLongIntro,
   ]);
 
   const isFeaturedPreviewSlide = Boolean(currentEpisode?.featuredDrama);
 
-  // Smooth circular Coin Progress Ring timer (ticks during active video / trailer playback)
+  // Unified 180-second (3-minute) Active Playback Coin Ring -> 10s Featured Partner Offer -> +1,000 Coins -> COIN RING COMPLETE Modal
   useEffect(() => {
     if (!currentEpisode || isFeaturedPreviewSlide) return;
-    const cycleMs = COIN_POT_CYCLE_SECONDS * 1000;
+    const cycleMs = 180_000;
     let lastTick = Date.now();
 
     const interval = window.setInterval(() => {
@@ -1296,9 +1385,11 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       if (
         document.visibilityState !== 'visible' ||
         !isPlayingRef.current ||
+        !activePlaybackConfirmedRef.current ||
         rewardModalOpenRef.current ||
         previewLockOpenRef.current ||
-        nextEpUnlockOpenRef.current
+        nextEpUnlockOpenRef.current ||
+        monetagOpenRef.current
       ) {
         return;
       }
@@ -1314,13 +1405,55 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       const pct = Math.min(100, (elapsedMsRef.current / cycleMs) * 100);
       setRingProgress(pct);
 
-      if (pct >= 100 && !rewardModalOpenRef.current) {
-        rewardModalOpenRef.current = true;
-        setRewardModalOpen(true);
+      if (pct >= 100 && !monetagOpenRef.current && !rewardModalOpenRef.current) {
+        elapsedMsRef.current = 0;
+        monetagElapsedMsRef.current = 0;
+        setRingProgress(100);
         setIsPlaying(false);
         isPlayingRef.current = false;
+        activePlaybackConfirmedRef.current = false;
+
+        if (onStartSponsorRewardRef.current) {
+          monetagOpenRef.current = true;
+          onStartSponsorRewardRef.current(
+            async () => {
+              monetagOpenRef.current = false;
+              if (currentEpisodeRef.current) {
+                await onAwardRef.current(currentEpisodeRef.current, COIN_POT_BASE_REWARD);
+                const burstId = Date.now();
+                setFlyingBurst({ id: burstId, amount: COIN_POT_BASE_REWARD });
+                window.setTimeout(() => {
+                  setFlyingBurst((curr) => (curr?.id === burstId ? null : curr));
+                }, 1250);
+              }
+              rewardCreditedViaOfferRef.current = true;
+              rewardModalOpenRef.current = true;
+              isPlayingRef.current = false;
+              setIsPlaying(false);
+              setRewardModalOpen(true);
+            },
+            {
+              claimLabel: `Claim +${COIN_POT_BASE_REWARD.toLocaleString()} Coins`,
+              readyHeadline: `Sponsor Ad Complete • +${COIN_POT_BASE_REWARD.toLocaleString()} Coins Credited!`,
+              countdownSeconds: 10,
+              autoClaimOnComplete: true,
+              onCancel: () => {
+                monetagOpenRef.current = false;
+                rewardCreditedViaOfferRef.current = false;
+                elapsedMsRef.current = 0;
+                setRingProgress(0);
+                isPlayingRef.current = true;
+                setIsPlaying(true);
+              },
+            }
+          );
+        } else {
+          rewardCreditedViaOfferRef.current = false;
+          rewardModalOpenRef.current = true;
+          setRewardModalOpen(true);
+        }
       }
-    }, 100);
+    }, 200);
 
     return () => {
       window.clearInterval(interval);
@@ -1331,121 +1464,6 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       }
     };
   }, [currentEpisode?.id, isFeaturedPreviewSlide]);
-
-  // 5-minute free preview timer, fallback scrub clock & ep.endTime slice enforcement
-  useEffect(() => {
-    if (!currentEpisode || isFeaturedPreviewSlide) return;
-    const limitMs = PREVIEW_FREE_SECONDS * 1000;
-    let lastTick = Date.now();
-
-    const interval = window.setInterval(() => {
-      const now = Date.now();
-      const delta = now - lastTick;
-      lastTick = now;
-
-      if (
-        document.visibilityState !== 'visible' ||
-        !isPlayingRef.current ||
-        rewardModalOpenRef.current ||
-        previewLockOpenRef.current ||
-        nextEpUnlockOpenRef.current
-      ) {
-        return;
-      }
-
-      activeEpisodeWatchMsRef.current += delta;
-      if (!isCurrentArchiveLocked && activeEpisodeWatchMsRef.current >= 240_000) {
-        markEpisodeFullyCompleted();
-      }
-
-      if (now - lastRemoteTimeUpdateRef.current > 1100) {
-        setCurrentTimeSec((prev) => {
-          const next = prev + delta / 1000;
-          const sliceEnd = episodeSliceEndSecRef.current;
-          if (!isCurrentArchiveLocked && sliceEnd > 0 && next >= sliceEnd) {
-            savedTimeRef.current = sliceEnd;
-            handleSliceEndReachedRef.current();
-            return sliceEnd;
-          }
-          return isCurrentArchiveLocked ? Math.min(PREVIEW_FREE_SECONDS, next) : next;
-        });
-      }
-
-      if (!isCurrentArchiveLocked) return;
-      previewElapsedMsRef.current += delta;
-      if (previewElapsedMsRef.current >= limitMs && !previewLockOpenRef.current) {
-        previewLockOpenRef.current = true;
-        setPreviewLockOpen(true);
-        setIsPlaying(false);
-        isPlayingRef.current = false;
-      }
-    }, 200);
-
-    return () => window.clearInterval(interval);
-  }, [currentEpisode?.id, isFeaturedPreviewSlide, isCurrentArchiveLocked, markEpisodeFullyCompleted]);
-
-  // 180-second (3-minute) Monetag interstitial/vignette trigger during active solo For You playback
-  useEffect(() => {
-    const MONETAG_INTERVAL_MS = 180_000;
-    let lastTick = Date.now();
-
-    const timer = window.setInterval(() => {
-      const now = Date.now();
-      const delta = now - lastTick;
-      lastTick = now;
-
-      if (
-        !currentEpisodeRef.current ||
-        Boolean(currentEpisodeRef.current.featuredDrama) ||
-        document.visibilityState !== 'visible' ||
-        !isPlayingRef.current ||
-        rewardModalOpenRef.current ||
-        previewLockOpenRef.current ||
-        nextEpUnlockOpenRef.current ||
-        monetagOpenRef.current
-      ) {
-        return;
-      }
-
-      monetagElapsedMsRef.current += delta;
-      if (monetagElapsedMsRef.current >= MONETAG_INTERVAL_MS) {
-        monetagElapsedMsRef.current = 0;
-        monetagOpenRef.current = true;
-        isPlayingRef.current = false;
-        setIsPlaying(false);
-
-        if (onStartSponsorRewardRef.current) {
-          onStartSponsorRewardRef.current(
-            async () => {
-              monetagOpenRef.current = false;
-              monetagElapsedMsRef.current = 0;
-              isPlayingRef.current = true;
-              setIsPlaying(true);
-              if (currentEpisodeRef.current) {
-                await onAwardRef.current(currentEpisodeRef.current, 50);
-              }
-            },
-            {
-              claimLabel: 'Resume Drama (+50)',
-              readyHeadline: 'Sponsored Break • Ready to Resume!',
-              onCancel: () => {
-                monetagOpenRef.current = false;
-                monetagElapsedMsRef.current = 0;
-                isPlayingRef.current = true;
-                setIsPlaying(true);
-              },
-            }
-          );
-        } else {
-          monetagOpenRef.current = false;
-          isPlayingRef.current = true;
-          setIsPlaying(true);
-        }
-      }
-    }, 500);
-
-    return () => window.clearInterval(timer);
-  }, []);
 
   const tapFeedbackTimerRef = useRef<number | null>(null);
 
@@ -1526,6 +1544,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
 
   const handleContinueAfterAd = () => {
     elapsedMsRef.current = 0;
+    monetagElapsedMsRef.current = 0;
+    rewardCreditedViaOfferRef.current = false;
     setRingProgress(0);
     setRewardModalOpen(false);
     rewardModalOpenRef.current = false;
@@ -1536,12 +1556,16 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   const handleClaimReward = async (amount: number) => {
     if (!currentEpisode) return;
     try {
-      await onAwardRef.current(currentEpisode, amount);
-      const burstId = Date.now();
-      setFlyingBurst({ id: burstId, amount });
-      window.setTimeout(() => {
-        setFlyingBurst((curr) => (curr?.id === burstId ? null : curr));
-      }, 1250);
+      if (rewardCreditedViaOfferRef.current) {
+        rewardCreditedViaOfferRef.current = false;
+      } else {
+        await onAwardRef.current(currentEpisode, amount);
+        const burstId = Date.now();
+        setFlyingBurst({ id: burstId, amount });
+        window.setTimeout(() => {
+          setFlyingBurst((curr) => (curr?.id === burstId ? null : curr));
+        }, 1250);
+      }
     } finally {
       handleContinueAfterAd();
     }
@@ -1709,7 +1733,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                     className={FORYOU_IFRAME_CLASS}
                     style={{
                       border: 0,
-                      transform: isFitMode ? 'scale(1.50)' : 'scale(1.82)',
+                      transform: isFitMode ? 'scale(1.50)' : 'scale(1.85)',
                     }}
                   />
                 </div>
@@ -1732,7 +1756,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                 allowFullScreen
                 className={FORYOU_IFRAME_CLASS}
                 style={{
-                  transform: isFitMode ? 'scale(1.50)' : 'scale(1.82)',
+                  transform: isFitMode ? 'scale(1.50)' : 'scale(1.85)',
                 }}
               />
             </div>
@@ -2468,7 +2492,13 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         sponsorUrl={currentEpisode.sponsorUrl || sponsorAdUrl || DEFAULT_SPONSOR_URL}
         episodeTitle={`${currentEpisode.series} — ${currentEpisode.episodeLabel}`}
         onStartSponsorTimer={() => onStartSponsorReward?.()}
-        onClaimDouble={() => handleAwardDoubleCoinsOnly(COIN_POT_BASE_REWARD * 2)}
+        onClaimDouble={() => {
+          if (rewardCreditedViaOfferRef.current) {
+            rewardCreditedViaOfferRef.current = false;
+            return handleAwardDoubleCoinsOnly(COIN_POT_BASE_REWARD);
+          }
+          return handleAwardDoubleCoinsOnly(COIN_POT_BASE_REWARD * 2);
+        }}
         onContinueAfterAd={handleContinueAfterAd}
         onCancelAd={handleContinueAfterAd}
         onClaimBase={() => handleClaimReward(COIN_POT_BASE_REWARD)}

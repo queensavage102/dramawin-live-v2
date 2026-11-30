@@ -39,6 +39,8 @@ interface WatchTabProps {
       claimLabel?: string;
       readyHeadline?: string;
       initialVisited?: boolean;
+      countdownSeconds?: number;
+      autoClaimOnComplete?: boolean;
       onCancel?: () => void;
     }
   ) => void;

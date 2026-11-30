@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { MONETAG_LINK } from '../constants';
 
-const AD_COUNTDOWN_SECONDS = 20;
+const DEFAULT_AD_COUNTDOWN_SECONDS = 20;
 
 interface FeaturedPartnerOfferModalProps {
   open: boolean;
@@ -10,140 +10,114 @@ interface FeaturedPartnerOfferModalProps {
   claimLabel: string;
   readyHeadline?: string;
   initialVisited?: boolean;
+  countdownSeconds?: number;
+  autoClaimOnComplete?: boolean;
   onClaim: () => Promise<void> | void;
   onCancel?: () => void;
 }
 
 export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps> = ({
   open,
-  sponsorUrl,
   claimLabel,
   readyHeadline,
   initialVisited = false,
+  countdownSeconds = DEFAULT_AD_COUNTDOWN_SECONDS,
+  autoClaimOnComplete = false,
   onClaim,
   onCancel,
 }) => {
+  const safeCountdownSeconds = Math.max(3, Math.round(countdownSeconds || DEFAULT_AD_COUNTDOWN_SECONDS));
+
   const [submitting, setSubmitting] = useState(false);
   const [hasVisitedSponsor, setHasVisitedSponsor] = useState(false);
-  const [secondsLeft, setSecondsLeft] = useState(AD_COUNTDOWN_SECONDS);
+  const [secondsLeft, setSecondsLeft] = useState(safeCountdownSeconds);
   const [adProgress, setAdProgress] = useState(0);
   const [isComplete, setIsComplete] = useState(false);
 
   const hasVisitedSponsorRef = useRef(false);
-  const accumulatedAwayMsRef = useRef(0);
-  const awayStartAtRef = useRef(0);
+  const visitStartedAtRef = useRef(0);
   const timerRef = useRef<number | null>(null);
+  const autoClaimTriggeredRef = useRef(false);
+  const onClaimRef = useRef(onClaim);
 
-  const stopTimers = () => {
+  useEffect(() => {
+    onClaimRef.current = onClaim;
+  }, [onClaim]);
+
+  const stopTimers = useCallback(() => {
     if (timerRef.current !== null) {
       window.clearInterval(timerRef.current);
       timerRef.current = null;
     }
-  };
+  }, []);
+
+  const triggerClaim = useCallback(async () => {
+    if (autoClaimTriggeredRef.current) return;
+    autoClaimTriggeredRef.current = true;
+    setSubmitting(true);
+    try {
+      await onClaimRef.current();
+    } finally {
+      setSubmitting(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (open) {
+      autoClaimTriggeredRef.current = false;
       setSubmitting(false);
       setHasVisitedSponsor(initialVisited);
       hasVisitedSponsorRef.current = initialVisited;
-      accumulatedAwayMsRef.current = 0;
-      awayStartAtRef.current =
-        initialVisited && document.visibilityState === 'hidden' ? Date.now() : 0;
-      setSecondsLeft(AD_COUNTDOWN_SECONDS);
+      visitStartedAtRef.current = initialVisited ? Date.now() : 0;
+      setSecondsLeft(safeCountdownSeconds);
       setAdProgress(0);
       setIsComplete(false);
     } else {
       stopTimers();
     }
-  }, [open, initialVisited]);
+  }, [open, initialVisited, safeCountdownSeconds, stopTimers]);
 
   useEffect(() => {
     if (!open || isComplete) return;
 
-    const totalMs = AD_COUNTDOWN_SECONDS * 1000;
+    const totalMs = safeCountdownSeconds * 1000;
 
-    const getEffectiveAwayMs = () => {
-      if (awayStartAtRef.current > 0 && document.visibilityState === 'hidden') {
-        return Math.min(
-          totalMs,
-          accumulatedAwayMsRef.current + Math.max(0, Date.now() - awayStartAtRef.current)
-        );
-      }
-      return Math.min(totalMs, accumulatedAwayMsRef.current);
-    };
-
-    const syncUI = (effectiveMs: number) => {
-      const pct = Math.min(100, Math.max(0, (effectiveMs / totalMs) * 100));
-      const remaining = Math.max(0, Math.ceil((totalMs - effectiveMs) / 1000));
+    const tick = () => {
+      if (!hasVisitedSponsorRef.current || visitStartedAtRef.current <= 0) return;
+      const elapsedMs = Math.min(totalMs, Math.max(0, Date.now() - visitStartedAtRef.current));
+      const pct = Math.min(100, Math.max(0, (elapsedMs / totalMs) * 100));
+      const remaining = Math.max(0, Math.ceil((totalMs - elapsedMs) / 1000));
       setAdProgress(pct);
       setSecondsLeft(remaining);
-    };
 
-    const handleVisibilityChange = () => {
-      if (!hasVisitedSponsorRef.current) return;
-
-      if (document.visibilityState === 'hidden') {
-        if (awayStartAtRef.current === 0 && accumulatedAwayMsRef.current < totalMs) {
-          awayStartAtRef.current = Date.now();
-        }
-        return;
-      }
-
-      if (document.visibilityState === 'visible') {
-        if (awayStartAtRef.current > 0) {
-          const awayChunk = Math.max(0, Date.now() - awayStartAtRef.current);
-          accumulatedAwayMsRef.current = Math.min(totalMs, accumulatedAwayMsRef.current + awayChunk);
-          awayStartAtRef.current = 0;
-        }
-        syncUI(accumulatedAwayMsRef.current);
-        if (accumulatedAwayMsRef.current >= totalMs) {
-          stopTimers();
-          setAdProgress(100);
-          setSecondsLeft(0);
-          setIsComplete(true);
+      if (elapsedMs >= totalMs) {
+        stopTimers();
+        setAdProgress(100);
+        setSecondsLeft(0);
+        setIsComplete(true);
+        if (autoClaimOnComplete) {
+          void triggerClaim();
         }
       }
     };
 
-    const handlePageHide = () => {
-      if (
-        hasVisitedSponsorRef.current &&
-        awayStartAtRef.current === 0 &&
-        accumulatedAwayMsRef.current < totalMs
-      ) {
-        awayStartAtRef.current = Date.now();
-      }
+    timerRef.current = window.setInterval(tick, 150);
+
+    const handleResumeSync = () => {
+      tick();
     };
 
-    const handleReturnCheck = () => {
-      if (document.visibilityState === 'visible') {
-        handleVisibilityChange();
-      }
-    };
-
-    // Only track elapsed away time while document.visibilityState === 'hidden'
-    timerRef.current = window.setInterval(() => {
-      if (!hasVisitedSponsorRef.current) return;
-      if (document.visibilityState !== 'hidden') return;
-      if (awayStartAtRef.current === 0) {
-        awayStartAtRef.current = Date.now();
-      }
-      syncUI(getEffectiveAwayMs());
-    }, 250);
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('pagehide', handlePageHide);
-    window.addEventListener('focus', handleReturnCheck);
-    window.addEventListener('pageshow', handleReturnCheck);
+    document.addEventListener('visibilitychange', handleResumeSync);
+    window.addEventListener('focus', handleResumeSync);
+    window.addEventListener('pageshow', handleResumeSync);
 
     return () => {
       stopTimers();
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('pagehide', handlePageHide);
-      window.removeEventListener('focus', handleReturnCheck);
-      window.removeEventListener('pageshow', handleReturnCheck);
+      document.removeEventListener('visibilitychange', handleResumeSync);
+      window.removeEventListener('focus', handleResumeSync);
+      window.removeEventListener('pageshow', handleResumeSync);
     };
-  }, [open, isComplete]);
+  }, [open, isComplete, safeCountdownSeconds, autoClaimOnComplete, stopTimers, triggerClaim]);
 
   if (!open) return null;
 
@@ -151,25 +125,20 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
   const topBarMessage = isComplete
     ? readyHeadline || `Sponsor Ad • Ready! ${claimLabel} Unlocked`
     : hasVisitedSponsor
-      ? `Paused (${secondsLeft}s left) — Tap Visit Sponsor Page to continue!`
-      : 'Tap Visit Sponsor Page to start 20s timer';
+      ? `Sponsor Countdown (${secondsLeft}s left)...`
+      : `Tap Visit Sponsor Page to start ${safeCountdownSeconds}s timer`;
 
   const handleVisitSponsorClick = () => {
     hasVisitedSponsorRef.current = true;
     setHasVisitedSponsor(true);
-    if (document.visibilityState === 'hidden' && awayStartAtRef.current === 0) {
-      awayStartAtRef.current = Date.now();
+    if (visitStartedAtRef.current === 0) {
+      visitStartedAtRef.current = Date.now();
     }
   };
 
   const handleClaimClick = async () => {
     if (!isComplete || submitting) return;
-    setSubmitting(true);
-    try {
-      await onClaim();
-    } finally {
-      setSubmitting(false);
-    }
+    await triggerClaim();
   };
 
   return (
@@ -179,7 +148,7 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
       aria-label={isComplete ? claimLabel : 'Featured Partner Offer'}
       className="fixed inset-0 z-[2147483600] bg-[#09090b] flex flex-col w-full h-full overflow-hidden"
     >
-      {/* 1) Slim Top Bar with live 20s gold progress bar & locked -> bright green Claim button */}
+      {/* 1) Slim Top Bar with live gold progress bar & locked -> bright green Claim button */}
       <header className="shrink-0 w-full bg-[#12100B] border-b border-[#D4AF37]/40 shadow-[0_6px_28px_rgba(0,0,0,0.8)]">
         <div className="px-3 sm:px-5 py-2 flex items-center justify-between gap-3">
           <div className="min-w-0 flex items-center gap-2 text-xs sm:text-sm font-extrabold text-[#FCE7A2]">
@@ -244,7 +213,7 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
               🔥 Featured Partner Offer
             </h3>
             <p className="text-xs sm:text-sm text-[#D6CEBF] leading-relaxed max-w-sm mx-auto">
-              Tap below to explore today&apos;s sponsor while your 20s reward timer completes!
+              {`Tap below to explore today's sponsor while your ${safeCountdownSeconds}s reward timer completes!`}
             </p>
           </div>
 
@@ -262,10 +231,12 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
 
           <p className="relative text-[11px] font-mono-num font-semibold text-[#A69F91]">
             {isComplete
-              ? `Reward ready — tap ✕ ${claimLabel} at the top right!`
+              ? autoClaimOnComplete
+                ? 'Crediting reward...'
+                : `Reward ready — tap ✕ ${claimLabel} at the top right!`
               : hasVisitedSponsor
-                ? `Paused (${secondsLeft}s left) — Tap Visit Sponsor Page to continue!`
-                : 'Tap Visit Sponsor Page to start 20s timer'}
+                ? `Timer running — ${secondsLeft}s remaining...`
+                : `Tap Visit Sponsor Page to start ${safeCountdownSeconds}s timer`}
           </p>
 
           {onCancel && !isComplete && !submitting && (

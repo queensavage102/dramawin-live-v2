@@ -301,6 +301,8 @@ function DramaWinApp() {
     claimLabel: string;
     readyHeadline?: string;
     initialVisited?: boolean;
+    countdownSeconds?: number;
+    autoClaimOnComplete?: boolean;
     rewardAction?: () => Promise<void>;
     onCancel?: () => void;
   } | null>(null);
@@ -373,6 +375,8 @@ function DramaWinApp() {
         claimLabel?: string;
         readyHeadline?: string;
         initialVisited?: boolean;
+        countdownSeconds?: number;
+        autoClaimOnComplete?: boolean;
         onCancel?: () => void;
       }
     ) => {
@@ -380,6 +384,8 @@ function DramaWinApp() {
         claimLabel: options?.claimLabel || 'Claim Reward',
         readyHeadline: options?.readyHeadline,
         initialVisited: options?.initialVisited,
+        countdownSeconds: options?.countdownSeconds,
+        autoClaimOnComplete: options?.autoClaimOnComplete,
         rewardAction,
         onCancel: options?.onCancel,
       });
@@ -2770,13 +2776,15 @@ function DramaWinApp() {
         onComplete={() => setConfettiActive(false)}
       />
 
-      {/* Unified Dark-and-Gold 20s Pause-on-Return Featured Partner Offer Modal */}
+      {/* Unified Dark-and-Gold Pause-on-Return Featured Partner Offer Modal */}
       <FeaturedPartnerOfferModal
         open={Boolean(sponsorOffer)}
         sponsorUrl={appConfig.sponsorAdUrl}
         claimLabel={sponsorOffer?.claimLabel || 'Claim Reward'}
         readyHeadline={sponsorOffer?.readyHeadline}
         initialVisited={Boolean(sponsorOffer?.initialVisited)}
+        countdownSeconds={sponsorOffer?.countdownSeconds}
+        autoClaimOnComplete={Boolean(sponsorOffer?.autoClaimOnComplete)}
         onClaim={async () => {
           const action = sponsorOffer?.rewardAction;
           setSponsorOffer(null);
@@ -2888,7 +2896,7 @@ function DramaWinApp() {
       )}
 
       {/* Main Content — Clean 4-Tab Architecture */}
-      <main className="max-w-6xl mx-auto px-3 sm:px-6 pt-1 sm:pt-2 space-y-3">
+      <main className="max-w-6xl mx-auto px-3 sm:px-6 pt-0 space-y-2.5">
         {activeTab === 'watch' && (
           <WatchTab
             sections={sections}
@@ -3064,7 +3072,7 @@ function DramaWinApp() {
         splashDone &&
         !sponsorOffer &&
         !spinModalOpen && (
-          <div className="fixed bottom-40 right-3 z-50 pointer-events-none">
+          <div className="fixed bottom-52 right-12 sm:bottom-52 sm:right-14 z-50 pointer-events-none">
             <LuckySpinFloatingButton onClick={() => setSpinModalOpen(true)} />
           </div>
         )}

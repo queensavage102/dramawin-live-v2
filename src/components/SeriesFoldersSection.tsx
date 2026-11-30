@@ -8,7 +8,6 @@ import {
   Layers,
   Lock,
   Play,
-  Sparkles,
   Unlock,
   Users,
   X,
@@ -22,7 +21,6 @@ import {
   inferEpisodeCategory,
   isLegacyBrokenEpisode,
   isStrayGojoOrAnimeInWrongSeries,
-  resolveSponsorLink,
   resolveVideoSource,
   sanitizePosterUrl,
   toSeriesId,
@@ -84,6 +82,8 @@ interface SeriesFoldersSectionProps {
       claimLabel?: string;
       readyHeadline?: string;
       initialVisited?: boolean;
+      countdownSeconds?: number;
+      autoClaimOnComplete?: boolean;
       onCancel?: () => void;
     }
   ) => void;
@@ -365,7 +365,6 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   onClaimGiftBoxCoins,
   onShareEpisode,
   onStartSponsorReward,
-  onClaimHeroBonus,
   onMarkEpisodeWatched,
   onUnlockArchiveMovie,
   onUnlockArchiveMovieWithAd,
@@ -769,10 +768,10 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
 
   return (
     <>
-      <section className="space-y-2">
+      <section className="space-y-1.5">
         {/* 1. Full-Bleed Auto-Sliding Hero Carousel with Touch-Swipe */}
         {heroSlides.length > 0 && activeHero ? (
-          <div className="mt-1 space-y-1.5">
+          <div className="mt-0 space-y-1">
             <div
               onTouchStart={(e) => {
                 heroTouchStartX.current = e.touches[0]?.clientX ?? null;
@@ -789,7 +788,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                   setHeroIndex((prev) => (prev - 1 + heroSlides.length) % heroSlides.length);
                 }
               }}
-              className="relative w-full h-[340px] rounded-2xl overflow-hidden border border-white/[0.1] bg-[#111116] shadow-[0_16px_48px_rgba(0,0,0,0.7)] group"
+              className="relative w-full h-[275px] sm:h-[315px] rounded-2xl overflow-hidden border border-white/[0.1] bg-[#111116] shadow-[0_16px_48px_rgba(0,0,0,0.7)] group"
             >
               {activeHero.kind === 'series' ? (
                 <button
@@ -872,41 +871,6 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                 </button>
               )}
 
-              {/* Floating Right Reward Button (Opens Sponsor Ad + Claims Bonus Coins without opening player) */}
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  if (onStartSponsorReward) {
-                    onStartSponsorReward(
-                      async () => {
-                        if (onClaimHeroBonus) {
-                          await onClaimHeroBonus();
-                        }
-                      },
-                      {
-                        claimLabel: 'Claim +100',
-                        readyHeadline: 'Sponsor Ad • Ready! +100 Coins Unlocked',
-                      }
-                    );
-                  } else {
-                    const activeSponsorLink = resolveSponsorLink(sponsorAdUrl);
-                    if (activeSponsorLink && activeSponsorLink !== '#') {
-                      window.open(activeSponsorLink, '_blank', 'noopener,noreferrer');
-                    }
-                    if (onClaimHeroBonus) {
-                      void onClaimHeroBonus();
-                    }
-                  }
-                }}
-                aria-label="Click to claim Coins"
-                className="absolute top-3 right-3 sm:top-4 sm:right-4 z-20 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-gradient-to-r from-amber-400 via-yellow-300 to-fuchsia-400 text-zinc-950 text-[11px] font-extrabold shadow-[0_0_20px_rgba(251,191,36,0.6)] hover:brightness-110 active:scale-95 transition-transform cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Click to claim Coins</span>
-              </button>
-
               {heroSlides.length > 1 && (
                 <>
                   <button
@@ -958,8 +922,8 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
 
         {/* Prominent Live Watch Party (1.5X COINS) Banner with Vibrant Animated Rainbow Neon Glow */}
         {onOpenWatchPartyLobby && (
-          <div className="relative mt-2 p-[2px] rounded-2xl watch-party-neon-border group transition-all duration-300">
-            <div className="rounded-[14px] bg-slate-950/85 backdrop-blur-xl px-4 py-3 sm:px-5 sm:py-3.5 flex items-center justify-between gap-3 shadow-[0_12px_36px_rgba(0,0,0,0.7)] border border-white/10">
+          <div className="relative mt-1 p-[2px] rounded-2xl watch-party-neon-border group transition-all duration-300">
+            <div className="rounded-[14px] bg-slate-950/85 backdrop-blur-xl px-3.5 py-2.5 sm:px-5 sm:py-3 flex items-center justify-between gap-3 shadow-[0_12px_36px_rgba(0,0,0,0.7)] border border-white/10">
               <div className="flex items-center gap-3 min-w-0">
                 <span className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-amber-400 via-fuchsia-500 to-cyan-400 p-[1.5px] shrink-0 shadow-[0_0_18px_rgba(0,240,255,0.4)] flex items-center justify-center">
                   <span className="w-full h-full rounded-[10px] bg-[#0d0c14] flex items-center justify-center">
@@ -1262,14 +1226,13 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
             }
             const matched = combinedEpisodesForPlayer.find((ep) => ep.id === effectivePlayerEpisode.id);
             if (isWatchPartyRoomOpen(watchPartyRoom)) {
-              return matched
-                ? {
-                    ...effectivePlayerEpisode,
-                    endTime: matched.endTime ?? effectivePlayerEpisode.endTime,
-                    totalDurationSeconds:
-                      matched.totalDurationSeconds ?? effectivePlayerEpisode.totalDurationSeconds,
-                  }
-                : effectivePlayerEpisode;
+              return {
+                ...effectivePlayerEpisode,
+                startTime: 0,
+                endTime: undefined,
+                totalDurationSeconds:
+                  matched?.totalDurationSeconds ?? effectivePlayerEpisode.totalDurationSeconds,
+              };
             }
             return matched || effectivePlayerEpisode;
           })()}

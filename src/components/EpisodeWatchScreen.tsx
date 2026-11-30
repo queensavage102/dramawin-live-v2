@@ -24,7 +24,6 @@ import {
 import { buildYouTubeNoCookieEmbedUrl } from '../../api/_dramaFeedCore';
 import {
   COIN_POT_BASE_REWARD,
-  COIN_POT_CYCLE_SECONDS,
   DAILYMOTION_PLAYER_ID,
   DEFAULT_SPONSOR_URL,
   WATCH_PARTY_PRIVATE_CAPACITY,
@@ -52,6 +51,7 @@ import {
 } from '../utils/modernCatalog';
 import {
   attachYouTubeIframeApiPlayer,
+  getYouTubePlayerDuration,
   getYouTubePlayerTime,
   YTPlayerInstance,
 } from '../utils/youtubeIframeApi';
@@ -110,6 +110,8 @@ interface EpisodeWatchScreenProps {
       claimLabel?: string;
       readyHeadline?: string;
       initialVisited?: boolean;
+      countdownSeconds?: number;
+      autoClaimOnComplete?: boolean;
       onCancel?: () => void;
     }
   ) => void;
@@ -327,6 +329,30 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     const iframeReadyRef = useRef<boolean>(false);
     const knownDurationRef = useRef<number>(0);
     const lastProgressTimeRef = useRef<number>(-1);
+    const introSkippedKeyRef = useRef<string>('');
+    const videoIdentityKey = `${episode.id}:${currentYouTubeId || rawVideoUrl}`;
+    const videoIdentityKeyRef = useRef<string>(videoIdentityKey);
+    videoIdentityKeyRef.current = videoIdentityKey;
+
+    const maybeAutoSkipLongIntro = useCallback(
+      (currentSec: number, resolvedDur: number, seekFn: (sec: number) => void) => {
+        if (pausedRef.current) return;
+        const key = videoIdentityKeyRef.current;
+        if (!key || introSkippedKeyRef.current === key) return;
+        if (customStart && customStart > 0) {
+          introSkippedKeyRef.current = key;
+          return;
+        }
+        if (resolvedDur > 900 && currentSec < 7.5) {
+          introSkippedKeyRef.current = key;
+          savedTimeRef.current = 8;
+          pendingSeekRef.current = null;
+          seekFn(8);
+          onTimeUpdateRef.current?.(8, resolvedDur);
+        }
+      },
+      [customStart]
+    );
 
     useEffect(() => {
       onFallbackNextEpisodeRef.current = onFallbackNextEpisode;
@@ -346,15 +372,15 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     }, []);
 
     const scheduleStallPill = useCallback(() => {
-      if (pausedRef.current) return;
+      if (pausedRef.current || inWatchParty) return;
       if (stallPillTimerRef.current !== null) return;
       stallPillTimerRef.current = window.setTimeout(() => {
         stallPillTimerRef.current = null;
-        if (!pausedRef.current) {
+        if (!pausedRef.current && !inWatchParty) {
           onStallStateChangeRef.current?.(true);
         }
       }, 5200);
-    }, []);
+    }, [inWatchParty]);
 
     const clearRecoveryTimers = useCallback(() => {
       if (stallTimerRef.current !== null) {
@@ -465,6 +491,9 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         }
       }
       lastProgressTimeRef.current = -1;
+      if (!wpSameIframe && !sameRawUrl) {
+        introSkippedKeyRef.current = '';
+      }
       setRetryCount(0);
       setIsRecovering(false);
       setRecoveryFailed(false);
@@ -576,9 +605,9 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       }
     }, [previewReplayNonce, videoSource.kind, episode.startTime]);
 
-    // Arm initial load stall check (>5s) for direct or iframe sources while unpaused
+    // Arm initial load stall check (>5s) for direct or iframe sources while unpaused (disabled in Watch Party)
     useEffect(() => {
-      if (paused || videoSource.kind === 'empty') {
+      if (paused || inWatchParty || videoSource.kind === 'empty') {
         clearStallPill();
         return;
       }
@@ -589,10 +618,10 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           stallPillTimerRef.current = null;
         }
       };
-    }, [episode.id, rawVideoUrl, paused, videoSource.kind, scheduleStallPill, clearStallPill]);
+    }, [episode.id, rawVideoUrl, paused, inWatchParty, videoSource.kind, scheduleStallPill, clearStallPill]);
 
     const triggerAutoRecover = useCallback((isDirect: boolean) => {
-      if (pausedRef.current) return;
+      if (pausedRef.current || inWatchParty) return;
       if (stallTimerRef.current !== null) {
         window.clearTimeout(stallTimerRef.current);
         stallTimerRef.current = null;
@@ -626,7 +655,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         }, 900);
         return prev + 1;
       });
-    }, [scheduleStallPill]);
+    }, [inWatchParty, scheduleStallPill]);
 
     const handleManualRetry = useCallback(() => {
       clearRecoveryTimers();
@@ -998,13 +1027,22 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
             pendingSeekRef.current = null;
             postYouTubeCommand(iframeRef.current, 'seekTo', [target, true]);
           }
+          const ytDur = getYouTubePlayerDuration(ytPlayerRef.current) ?? knownDurationRef.current;
+          const ytTime = getYouTubePlayerTime(ytPlayerRef.current) ?? savedTimeRef.current;
+          maybeAutoSkipLongIntro(ytTime, ytDur, (sec) => {
+            if (ytPlayerRef.current?.seekTo) {
+              ytPlayerRef.current.seekTo(sec, true);
+            } else {
+              postYouTubeCommand(iframeRef.current, 'seekTo', [sec, true]);
+            }
+          });
           onPlayingChangeRef.current?.(true);
         } else if (playerState === 2) {
           clearRecoveryTimers();
           clearStallPill();
           onPlayingChangeRef.current?.(false);
         } else if (playerState === 3) {
-          if (!paused) {
+          if (!paused && !inWatchParty) {
             scheduleStallPill();
             if (stallTimerRef.current === null) {
               stallTimerRef.current = window.setTimeout(() => {
@@ -1034,6 +1072,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       clearRecoveryTimers,
       clearStallPill,
       scheduleStallPill,
+      maybeAutoSkipLongIntro,
     ]);
 
     // Official YouTube IFrame API listener (YT.Player) keyed strictly on videoId in Watch Party so 1s ticks never reload iframe
@@ -1067,11 +1106,21 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           if (pausedRef.current) {
             player.pauseVideo?.();
           } else {
+            const ytDur = getYouTubePlayerDuration(player) ?? knownDurationRef.current;
+            const ytTime = getYouTubePlayerTime(player) ?? savedTimeRef.current;
+            if (ytDur > 0) knownDurationRef.current = ytDur;
+            maybeAutoSkipLongIntro(ytTime, ytDur, (sec) => {
+              player.seekTo?.(sec, true);
+            });
             player.playVideo?.();
           }
         },
         onStateChange: (state, player) => {
           ytPlayerRef.current = player;
+          const ytDur = getYouTubePlayerDuration(player);
+          if (ytDur && ytDur > 0) {
+            knownDurationRef.current = ytDur;
+          }
           if (state === 1) {
             clearRecoveryTimers();
             clearStallPill();
@@ -1089,13 +1138,18 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
                 player.seekTo?.(target, true);
               }
             }
+            const curDur = ytDur ?? knownDurationRef.current;
+            const curTime = getYouTubePlayerTime(player) ?? savedTimeRef.current;
+            maybeAutoSkipLongIntro(curTime, curDur, (sec) => {
+              player.seekTo?.(sec, true);
+            });
             onPlayingChangeRef.current?.(true);
           } else if (state === 2) {
             clearRecoveryTimers();
             clearStallPill();
             onPlayingChangeRef.current?.(false);
           } else if (state === 3) {
-            if (!pausedRef.current) {
+            if (!pausedRef.current && !inWatchParty) {
               scheduleStallPill();
             }
           } else if (state === 0) {
@@ -1137,6 +1191,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       clearRecoveryTimers,
       clearStallPill,
       scheduleStallPill,
+      maybeAutoSkipLongIntro,
     ]);
 
     const handleIframeLoad = useCallback(() => {
@@ -1231,8 +1286,20 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         videoRef.current.pause();
         return;
       }
+      if (videoRef.current) {
+        const vid = videoRef.current;
+        const vidDur = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : knownDurationRef.current;
+        if (vidDur > 0) knownDurationRef.current = vidDur;
+        maybeAutoSkipLongIntro(vid.currentTime || 0, vidDur, (sec) => {
+          try {
+            vid.currentTime = sec;
+          } catch {
+            // Ignore seek before readyState
+          }
+        });
+      }
       onPlayingChangeRef.current?.(true);
-    }, [clearRecoveryTimers, clearStallPill]);
+    }, [clearRecoveryTimers, clearStallPill, maybeAutoSkipLongIntro]);
 
     const handleVideoPlay = useCallback(
       (e: React.SyntheticEvent<HTMLVideoElement>) => {
@@ -1439,7 +1506,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
 
     const iframeScaleStyle = useMemo<React.CSSProperties>(
       () => ({
-        transform: fitMode ? 'scale(1.50)' : 'scale(1.82)',
+        transform: fitMode ? 'scale(1.50)' : 'scale(1.85)',
       }),
       [fitMode]
     );
@@ -1745,7 +1812,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   const onRecordEpisodeCompletedRef = useRef(onRecordEpisodeCompleted);
   const onSyncHostPlaybackRef = useRef(onSyncHostPlayback);
   const episodeRef = useRef(episode);
-  const isVideoPlayingRef = useRef(true);
+  const isVideoPlayingRef = useRef(false);
 
   const watchPartyRoomRef = useRef(watchPartyRoom);
 
@@ -1918,13 +1985,16 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   }, [episodes, episode, watchPartyRoom?.seriesId, watchPartyRoom?.episodeIndex]);
 
   const episodeStartSec =
-    typeof episode.startTime === 'number' && Number.isFinite(episode.startTime)
+    !inWatchParty &&
+    typeof episode.startTime === 'number' &&
+    Number.isFinite(episode.startTime)
       ? Math.max(0, Math.floor(episode.startTime))
       : 0;
 
   const hasExplicitSlice =
-    (typeof episode.endTime === 'number' && Number.isFinite(episode.endTime) && episode.endTime > 0) ||
-    episodeStartSec > 0;
+    !inWatchParty &&
+    ((typeof episode.endTime === 'number' && Number.isFinite(episode.endTime) && episode.endTime > 0) ||
+      episodeStartSec > 0);
 
   const episodeSliceStartSec = hasExplicitSlice
     ? typeof episode.endTime === 'number' && episode.endTime > 0
@@ -2044,14 +2114,16 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
   const handlePlayingChange = useCallback(
     (playing: boolean) => {
-      if (inWatchParty) {
-        return;
-      }
-      if (!rewardModalOpenRef.current && !previewLockOpenRef.current && !nextEpUnlockOpenRef.current) {
+      if (
+        !rewardModalOpenRef.current &&
+        !previewLockOpenRef.current &&
+        !nextEpUnlockOpenRef.current &&
+        !soloMonetagOpenRef.current
+      ) {
         isVideoPlayingRef.current = playing;
       }
     },
-    [inWatchParty]
+    []
   );
 
   const handleTogglePlayPause = useCallback(() => {
@@ -2364,10 +2436,12 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
           : computeWatchPartyLiveTime(activeRoom)
         : episodeChapterStart;
 
-    isVideoPlayingRef.current = !initialPartyPaused;
+    isVideoPlayingRef.current = false;
     rewardModalOpenRef.current = false;
     previewLockOpenRef.current = false;
     nextEpUnlockOpenRef.current = false;
+    soloMonetagOpenRef.current = false;
+    rewardCreditedViaOfferRef.current = false;
     previewElapsedMsRef.current = 0;
     lastRemoteTimeUpdateRef.current = 0;
     episodeCompletedFiredRef.current = false;
@@ -2426,7 +2500,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         setCurrentTimeSec((prev) => {
           const next = prev + delta / 1000;
           const durLimit = effectiveDurationSecRef.current;
-          if (!effectiveArchiveLocked && durLimit > 10 && next >= durLimit) {
+          if (!effectiveArchiveLocked && !inWatchParty && durLimit > 10 && next >= durLimit) {
             currentTimeSecRef.current = durLimit;
             handleSliceBoundaryReachedRef.current();
             return durLimit;
@@ -2470,73 +2544,8 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     };
   }, []);
 
-  // Fills Coin Ring up to 100% every 60s of playback (Active in Solo mode only; Hidden in Watch Lobbies)
-  useEffect(() => {
-    if (inWatchParty) {
-      setRingProgress(0);
-      setRewardModalOpen(false);
-      return;
-    }
-
-    const cycleMs = COIN_POT_CYCLE_SECONDS * 1000;
-    let elapsedMs = 0;
-    let lastTick = Date.now();
-    rewardModalOpenRef.current = false;
-    resetPotTimerRef.current = false;
-    setRewardModalOpen(false);
-    setRingProgress(0);
-
-    const interval = window.setInterval(() => {
-      const now = Date.now();
-      const delta = now - lastTick;
-      lastTick = now;
-
-      if (resetPotTimerRef.current) {
-        elapsedMs = 0;
-        resetPotTimerRef.current = false;
-      }
-
-      if (
-        inWatchParty ||
-        document.visibilityState !== 'visible' ||
-        !isVideoPlayingRef.current ||
-        rewardModalOpenRef.current ||
-        previewLockOpenRef.current ||
-        nextEpUnlockOpenRef.current
-      ) {
-        return;
-      }
-
-      elapsedMs += delta * coinPotMultiplierRef.current;
-      watchSecondsBufferRef.current += delta;
-      if (watchSecondsBufferRef.current >= 5000) {
-        const wholeSeconds = Math.floor(watchSecondsBufferRef.current / 1000);
-        watchSecondsBufferRef.current -= wholeSeconds * 1000;
-        onRecordWatchSecondsRef.current?.(wholeSeconds);
-      }
-
-      const pct = Math.min(100, (elapsedMs / cycleMs) * 100);
-      setRingProgress(pct);
-
-      if (pct >= 100 && !rewardModalOpenRef.current) {
-        rewardModalOpenRef.current = true;
-        isVideoPlayingRef.current = false;
-        setRewardModalOpen(true);
-      }
-    }, 100);
-
-    return () => {
-      window.clearInterval(interval);
-      if (watchSecondsBufferRef.current >= 1000) {
-        const wholeSeconds = Math.floor(watchSecondsBufferRef.current / 1000);
-        watchSecondsBufferRef.current -= wholeSeconds * 1000;
-        onRecordWatchSecondsRef.current?.(wholeSeconds);
-      }
-    };
-  }, [episode.id, isPrivateLobby, potReward]);
-
-  const soloMonetagElapsedMsRef = useRef(0);
   const soloMonetagOpenRef = useRef(false);
+  const rewardCreditedViaOfferRef = useRef(false);
   const userPausedRef = useRef(userPaused);
   const onStartSponsorRewardRef = useRef(onStartSponsorReward);
 
@@ -2547,75 +2556,6 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   useEffect(() => {
     onStartSponsorRewardRef.current = onStartSponsorReward;
   }, [onStartSponsorReward]);
-
-  // 180-second (3-minute) Monetag interstitial/vignette trigger — Solo Watch only (strictly disabled in Watch Party Lobby)
-  useEffect(() => {
-    if (inWatchParty) {
-      soloMonetagElapsedMsRef.current = 0;
-      soloMonetagOpenRef.current = false;
-      return;
-    }
-
-    const MONETAG_INTERVAL_MS = 180_000;
-    let lastTick = Date.now();
-
-    const timer = window.setInterval(() => {
-      const now = Date.now();
-      const delta = now - lastTick;
-      lastTick = now;
-
-      if (
-        inWatchParty ||
-        document.visibilityState !== 'visible' ||
-        userPausedRef.current ||
-        !isVideoPlayingRef.current ||
-        rewardModalOpenRef.current ||
-        previewLockOpenRef.current ||
-        nextEpUnlockOpenRef.current ||
-        soloMonetagOpenRef.current
-      ) {
-        return;
-      }
-
-      soloMonetagElapsedMsRef.current += delta;
-      if (soloMonetagElapsedMsRef.current >= MONETAG_INTERVAL_MS) {
-        soloMonetagElapsedMsRef.current = 0;
-        soloMonetagOpenRef.current = true;
-        isVideoPlayingRef.current = false;
-        setUserPaused(true);
-
-        if (onStartSponsorRewardRef.current) {
-          onStartSponsorRewardRef.current(
-            async () => {
-              soloMonetagOpenRef.current = false;
-              soloMonetagElapsedMsRef.current = 0;
-              isVideoPlayingRef.current = true;
-              setUserPaused(false);
-              await awardCoinsOnly(50);
-            },
-            {
-              claimLabel: 'Resume Drama (+50)',
-              readyHeadline: 'Sponsored Break • Ready to Resume!',
-              onCancel: () => {
-                soloMonetagOpenRef.current = false;
-                soloMonetagElapsedMsRef.current = 0;
-                isVideoPlayingRef.current = true;
-                setUserPaused(false);
-              },
-            }
-          );
-        } else {
-          soloMonetagOpenRef.current = false;
-          isVideoPlayingRef.current = true;
-          setUserPaused(false);
-        }
-      }
-    }, 500);
-
-    return () => {
-      window.clearInterval(timer);
-    };
-  }, [inWatchParty]);
 
   const awardCoinsOnly = async (amount: number) => {
     if (awardingRef.current) return;
@@ -2633,6 +2573,110 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     }
   };
 
+  // Unified 180-second (3-minute) Active Playback Coin Ring -> 10s Featured Partner Offer -> +1,000 Coins -> COIN RING COMPLETE Modal (Solo Watch ONLY; strictly disabled in Watch Party Lobby)
+  useEffect(() => {
+    if (inWatchParty) {
+      setRingProgress(0);
+      setRewardModalOpen(false);
+      soloMonetagOpenRef.current = false;
+      rewardCreditedViaOfferRef.current = false;
+      return;
+    }
+
+    const cycleMs = 180_000;
+    let elapsedMs = 0;
+    let lastTick = Date.now();
+    rewardModalOpenRef.current = false;
+    resetPotTimerRef.current = false;
+    soloMonetagOpenRef.current = false;
+    rewardCreditedViaOfferRef.current = false;
+    setRewardModalOpen(false);
+    setRingProgress(0);
+
+    const interval = window.setInterval(() => {
+      const now = Date.now();
+      const delta = now - lastTick;
+      lastTick = now;
+
+      if (resetPotTimerRef.current) {
+        elapsedMs = 0;
+        resetPotTimerRef.current = false;
+      }
+
+      if (
+        inWatchParty ||
+        document.visibilityState !== 'visible' ||
+        userPausedRef.current ||
+        !isVideoPlayingRef.current ||
+        rewardModalOpenRef.current ||
+        previewLockOpenRef.current ||
+        nextEpUnlockOpenRef.current ||
+        soloMonetagOpenRef.current
+      ) {
+        return;
+      }
+
+      elapsedMs += delta * coinPotMultiplierRef.current;
+      watchSecondsBufferRef.current += delta;
+      if (watchSecondsBufferRef.current >= 5000) {
+        const wholeSeconds = Math.floor(watchSecondsBufferRef.current / 1000);
+        watchSecondsBufferRef.current -= wholeSeconds * 1000;
+        onRecordWatchSecondsRef.current?.(wholeSeconds);
+      }
+
+      const pct = Math.min(100, (elapsedMs / cycleMs) * 100);
+      setRingProgress(pct);
+
+      if (pct >= 100 && !soloMonetagOpenRef.current && !rewardModalOpenRef.current) {
+        elapsedMs = 0;
+        setRingProgress(100);
+        isVideoPlayingRef.current = false;
+        setUserPaused(true);
+
+        if (onStartSponsorRewardRef.current) {
+          soloMonetagOpenRef.current = true;
+          onStartSponsorRewardRef.current(
+            async () => {
+              soloMonetagOpenRef.current = false;
+              await awardCoinsOnly(potReward);
+              rewardCreditedViaOfferRef.current = true;
+              rewardModalOpenRef.current = true;
+              isVideoPlayingRef.current = false;
+              setUserPaused(true);
+              setRewardModalOpen(true);
+            },
+            {
+              claimLabel: `Claim +${potReward.toLocaleString()} Coins`,
+              readyHeadline: `Sponsor Ad Complete • +${potReward.toLocaleString()} Coins Credited!`,
+              countdownSeconds: 10,
+              autoClaimOnComplete: true,
+              onCancel: () => {
+                soloMonetagOpenRef.current = false;
+                rewardCreditedViaOfferRef.current = false;
+                resetPotTimerRef.current = true;
+                setRingProgress(0);
+                setUserPaused(false);
+              },
+            }
+          );
+        } else {
+          rewardCreditedViaOfferRef.current = false;
+          rewardModalOpenRef.current = true;
+          setRewardModalOpen(true);
+        }
+      }
+    }, 200);
+
+    return () => {
+      window.clearInterval(interval);
+      if (watchSecondsBufferRef.current >= 1000) {
+        const wholeSeconds = Math.floor(watchSecondsBufferRef.current / 1000);
+        watchSecondsBufferRef.current -= wholeSeconds * 1000;
+        onRecordWatchSecondsRef.current?.(wholeSeconds);
+      }
+    };
+  }, [episode.id, inWatchParty, isPrivateLobby, potReward]);
+
   const handleStagePreviewLimitReached = useCallback(() => {
     if (!effectiveArchiveLocked) return;
     previewLockOpenRef.current = true;
@@ -2642,14 +2686,19 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
   const handleContinueAfterAd = () => {
     rewardModalOpenRef.current = false;
+    rewardCreditedViaOfferRef.current = false;
     resetPotTimerRef.current = true;
-    isVideoPlayingRef.current = true;
     setRewardModalOpen(false);
     setRingProgress(0);
+    setUserPaused(false);
   };
 
   const handleClaimBaseReward = async (amount: number) => {
-    await awardCoinsOnly(amount);
+    if (rewardCreditedViaOfferRef.current) {
+      rewardCreditedViaOfferRef.current = false;
+    } else {
+      await awardCoinsOnly(amount);
+    }
     handleContinueAfterAd();
   };
 
@@ -2706,10 +2755,14 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       ? episodeSliceEndSec
       : durationSec > 0
         ? durationSec
-        : Math.max(
-            isArchiveLocked ? PREVIEW_FREE_SECONDS : PREVIEW_FREE_SECONDS,
-            Math.ceil(currentTimeSec)
-          );
+        : inWatchParty
+          ? Math.max(
+              typeof episode.totalDurationSeconds === 'number' && episode.totalDurationSeconds > 0
+                ? episode.totalDurationSeconds
+                : 1,
+              Math.ceil(currentTimeSec)
+            )
+          : Math.max(PREVIEW_FREE_SECONDS, Math.ceil(currentTimeSec));
 
   useEffect(() => {
     effectiveDurationSecRef.current = effectiveDurationSec;
@@ -2719,7 +2772,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   const displayElapsedSec = Math.min(sliceSpanSec, Math.max(0, currentTimeSec - episodeSliceStartSec));
   const scrubFillPct = Math.min(100, Math.max(0, (displayElapsedSec / sliceSpanSec) * 100));
   const previewGatePct =
-    isArchiveLocked && sliceSpanSec > 0
+    !inWatchParty && isArchiveLocked && sliceSpanSec > 0
       ? Math.min(100, Math.max(0, (PREVIEW_FREE_SECONDS / sliceSpanSec) * 100))
       : null;
 
@@ -2757,7 +2810,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             resumePlaybackSignal={resumePlaybackSignal}
             manualReloadNonce={videoReloadNonce}
             isPreviewLocked={effectiveArchiveLocked}
-            episodeSliceEndSec={!effectiveArchiveLocked ? episodeSliceEndSec : 0}
+            episodeSliceEndSec={!inWatchParty && !effectiveArchiveLocked ? episodeSliceEndSec : 0}
             previewReplayNonce={previewReplayNonce}
             seekRequest={seekRequest}
             watchParty16x9={false}
@@ -3043,7 +3096,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                   onClick={() => setIsFitMode((prev) => !prev)}
                   aria-pressed={isFitMode}
                   aria-label={isFitMode ? 'Fit mode — tap for Fill' : 'Fill mode — tap for Fit'}
-                  title={isFitMode ? 'Fit (1.50x) — tap for Fill (1.82x)' : 'Fill (1.82x) — tap for Fit (1.50x)'}
+                  title={isFitMode ? 'Fit (1.50x) — tap for Fill (1.85x)' : 'Fill (1.85x) — tap for Fit (1.50x)'}
                   className={`h-7 px-2 rounded-full border text-[10px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${
                     isFitMode
                       ? 'border-[#FBBF24] bg-[#241A07]/90 text-[#FFF3B0]'
@@ -3630,7 +3683,13 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
           sponsorUrl={episode.sponsorUrl || sponsorAdUrl || DEFAULT_SPONSOR_URL}
           episodeTitle={`${episode.series} — ${episode.episodeLabel}`}
           onStartSponsorTimer={() => onStartSponsorReward?.()}
-          onClaimDouble={() => awardCoinsOnly(potReward * 2)}
+          onClaimDouble={() => {
+            if (rewardCreditedViaOfferRef.current) {
+              rewardCreditedViaOfferRef.current = false;
+              return awardCoinsOnly(potReward);
+            }
+            return awardCoinsOnly(potReward * 2);
+          }}
           onContinueAfterAd={handleContinueAfterAd}
           onCancelAd={handleContinueAfterAd}
           onClaimBase={() => handleClaimBaseReward(potReward)}

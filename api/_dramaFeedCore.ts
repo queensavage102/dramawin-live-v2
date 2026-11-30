@@ -65,7 +65,7 @@ export const OFFICIAL_DRAMA_CHANNELS: readonly OfficialDramaChannel[] = [
 ] as const;
 
 export const CHAPTER_DURATION_SECONDS = 300;
-export const MIN_FULL_MOVIE_SECONDS = 1200;
+export const MIN_FULL_MOVIE_SECONDS = 300;
 export const MIN_EPISODES_PER_SERIES = 4;
 
 export interface DramaFeedItem {
@@ -258,9 +258,9 @@ export function slugifySeriesId(seriesTitle: string, videoId?: string): string {
 
 export function isDisallowedShortOrTrailerTitle(rawTitle: string): boolean {
   const lower = decodeXmlEntities(rawTitle).toLowerCase();
-  return /\b(short|shorts|teaser|trailer|promo|sneak\s*peek|clip|highlight|behind\s+the\s+scenes|interview|live\s+stream)\b/i.test(
+  return /\b(teaser|trailer|promo|sneak\s*peek|behind\s+the\s+scenes|interview|live\s+stream)\b/i.test(
     lower
-  ) || /#shorts\b/i.test(lower);
+  );
 }
 
 export function inferOfficialGenre(
@@ -444,34 +444,40 @@ const YOUTUBE_API_SEARCH_QUERIES: Array<{
   defaultGenre: OfficialGenre;
 }> = [
   {
-    query: 'Vision Films full movie',
-    studio: 'FilmRise',
-    channelId: OFFICIAL_DRAMA_CHANNELS[0].channelId,
+    query: 'vertical short drama full episode',
+    studio: 'DramaBox Official' as any,
+    channelId: OFFICIAL_DRAMA_CHANNELS[1].channelId,
     defaultGenre: 'Drama',
   },
   {
-    query: 'Alter horror short film',
-    studio: 'Kings of Horror',
-    channelId: OFFICIAL_DRAMA_CHANNELS[3].channelId,
-    defaultGenre: 'Horror',
-  },
-  {
-    query: 'DUST sci fi full',
-    studio: 'Movie Central',
-    channelId: OFFICIAL_DRAMA_CHANNELS[2].channelId,
-    defaultGenre: 'Anime',
-  },
-  {
-    query: 'ReelShort full compilation',
+    query: 'vertical short drama full episode romance',
     studio: 'DramaBox Official' as any,
     channelId: OFFICIAL_DRAMA_CHANNELS[1].channelId,
     defaultGenre: 'Romance',
   },
   {
-    query: 'DramaBox full compilation',
+    query: 'ReelShort vertical drama full episode #shorts',
+    studio: 'FilmRise',
+    channelId: OFFICIAL_DRAMA_CHANNELS[0].channelId,
+    defaultGenre: 'Romance',
+  },
+  {
+    query: 'DramaBox vertical short drama full',
     studio: 'DramaBox Official' as any,
     channelId: OFFICIAL_DRAMA_CHANNELS[1].channelId,
     defaultGenre: 'Drama',
+  },
+  {
+    query: 'vertical horror short drama full #shorts',
+    studio: 'Kings of Horror',
+    channelId: OFFICIAL_DRAMA_CHANNELS[3].channelId,
+    defaultGenre: 'Horror',
+  },
+  {
+    query: 'vertical anime short drama full episode',
+    studio: 'Movie Central',
+    channelId: OFFICIAL_DRAMA_CHANNELS[2].channelId,
+    defaultGenre: 'Anime',
   },
 ];
 
@@ -561,7 +567,7 @@ export async function fetchYouTubeDataApiFullMovies(
         const searchUrl = new URL('https://www.googleapis.com/youtube/v3/search');
         searchUrl.searchParams.set('part', 'snippet');
         searchUrl.searchParams.set('type', 'video');
-        searchUrl.searchParams.set('videoDuration', 'long');
+        searchUrl.searchParams.set('videoDuration', 'any');
         searchUrl.searchParams.set('videoEmbeddable', 'true');
         searchUrl.searchParams.set('videoSyndicated', 'true');
         searchUrl.searchParams.set('maxResults', '10');

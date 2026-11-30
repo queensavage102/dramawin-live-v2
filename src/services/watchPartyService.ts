@@ -334,10 +334,9 @@ export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
         ? room.basePosition
         : typeof room.currentTime === 'number' && Number.isFinite(room.currentTime)
           ? room.currentTime
-          : epIdx * 300
+          : 0
     )
   );
-  const sliceEndTime = (epIdx + 1) * 300;
 
   return {
     id: room.episodeId,
@@ -346,7 +345,7 @@ export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
     seriesId: room.seriesId || toSeriesId(room.seriesTitle || safeTitle),
     category: room.category,
     episodeLabel: room.episodeLabel,
-    duration: '5m · Watch Party',
+    duration: 'Full · Watch Party',
     rewardCoins: 1000,
     coverImage: room.coverImage || '',
     posterUrl: room.coverImage || '',
@@ -356,7 +355,6 @@ export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
     videoUrl: playerUrl,
     youtubeUrl: playerUrl,
     startTime: liveStart,
-    endTime: sliceEndTime,
     sortOrder: epIdx + 1,
     isPublic: true,
     ...(room.archiveIdentifier ? { archiveIdentifier: room.archiveIdentifier } : {}),
