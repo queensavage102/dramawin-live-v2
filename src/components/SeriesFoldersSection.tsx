@@ -623,24 +623,15 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
     }).filter((group) => group.episodes.length >= 2);
   }, [sections, episodes, cloudSeries]);
 
-  // Hero Carousel slides: custom /admin series with playable episodes first, or top curated modern shows
+  // Hero Carousel slides: 8 Partner Affiliate Dramas
   const heroSlides = useMemo(() => {
-    const playableGroups = seriesGroups.filter((g) => g.episodes.length > 0);
-    if (playableGroups.length > 0) {
-      return playableGroups.slice(0, 5).map((series) => ({
-        key: series.seriesId,
-        label: series.seriesName,
-        kind: 'series' as const,
-        series,
-      }));
-    }
-    return modernShows.slice(0, 5).map((show) => ({
-      key: `hero-modern-${show.id}`,
-      label: show.title,
-      kind: 'modern' as const,
-      show,
+    return TOP_SHORTS_FEATURED.map((item) => ({
+      key: item.id,
+      label: item.title,
+      kind: 'partner' as const,
+      item,
     }));
-  }, [seriesGroups, modernShows]);
+  }, []);
 
   useEffect(() => {
     if (heroIndex >= heroSlides.length && heroSlides.length > 0) {
@@ -792,86 +783,44 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
               }}
               className="relative w-full h-[275px] sm:h-[315px] rounded-2xl overflow-hidden border border-white/[0.1] bg-[#111116] shadow-[0_16px_48px_rgba(0,0,0,0.7)] group"
             >
-              {activeHero.kind === 'series' ? (
-                <button
-                  type="button"
-                  onClick={() => setSelectedSeriesId(activeHero.series.seriesId)}
-                  className="w-full h-full relative text-left cursor-pointer block"
-                >
-                  <EpisodeCover
-                    key={`hero-${heroIndex}-${activeHero.series.seriesId}-${activeHero.series.posterUrl}`}
-                    src={activeHero.series.posterUrl}
-                    fallbackSrc={activeHero.series.fallbackYtThumb}
-                    alt={activeHero.series.seriesName}
-                    className="hero-ken-burns w-full h-full object-cover object-top opacity-100 brightness-105 contrast-105 saturate-115"
-                  />
-                  {/* Dark gradient strictly confined to bottom behind title text */}
-                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[36%] bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
+              <a
+                href={activeHero.item.trackingUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full h-full relative text-left block cursor-pointer group"
+              >
+                <EpisodeCover
+                  key={`hero-partner-${heroIndex}-${activeHero.item.id}`}
+                  src={activeHero.item.coverImage}
+                  alt={activeHero.item.title}
+                  className="hero-ken-burns w-full h-full object-cover object-top opacity-100 brightness-105 contrast-105 saturate-115"
+                />
+                {/* Dark gradient strictly confined to bottom behind title text */}
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[45%] bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
 
-                  {/* Bottom-Left Overlay: Genre Pills & Series Title | Bottom-Right: Compact Gold Watch ▶ Pill */}
-                  <div className="absolute bottom-3 left-3.5 right-3.5 sm:bottom-4 sm:left-6 sm:right-6 flex items-end justify-between gap-3">
-                    <div className="min-w-0 max-w-2xl space-y-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="px-2 py-0.5 rounded-full bg-black/75 backdrop-blur-md border border-white/20 text-[10px] font-bold text-white uppercase tracking-wider shadow-sm">
-                          {activeHero.series.category}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full bg-black/75 backdrop-blur-md border border-white/20 text-[10px] font-mono-num font-semibold text-white shadow-sm">
-                          {activeHero.series.episodes.length}{' '}
-                          {activeHero.series.episodes.length === 1 ? 'Episode' : 'Episodes'}
-                        </span>
-                      </div>
-                      <h1 className="text-lg sm:text-3xl font-display font-bold text-white line-clamp-2 leading-tight text-balance drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
-                        {activeHero.series.seriesName}
-                      </h1>
+                {/* Bottom-Left Overlay: Genre & Episodes + Title | Bottom-Right: Watch Full Series ↗ Pill */}
+                <div className="absolute bottom-3 left-3.5 right-3.5 sm:bottom-4 sm:left-6 sm:right-6 flex items-end justify-between gap-3">
+                  <div className="min-w-0 max-w-2xl space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded-full bg-black/75 text-white backdrop-blur-md border border-white/20 text-[10px] font-bold uppercase tracking-wider shadow-sm">
+                        {activeHero.item.genre}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-black/75 backdrop-blur-md border border-[#D4AF37]/45 text-[10px] font-mono-num font-semibold text-[#FCE7A2] shadow-sm">
+                        {activeHero.item.episodesCount} Episodes · Partner Series
+                      </span>
                     </div>
-
-                    <span className="shrink-0 px-3 py-1.5 rounded-full gold-gradient-bg text-[#181307] text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1 whitespace-nowrap shadow-[0_4px_14px_rgba(212,175,55,0.45)] group-hover:brightness-105 transition">
-                      <span>Watch</span>
-                      <Play className="w-3 h-3 fill-current" />
-                    </span>
+                    <h1 className="text-lg sm:text-3xl font-display font-bold text-white line-clamp-2 leading-tight text-balance drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                      {activeHero.item.title}
+                    </h1>
+                    <p className="text-xs text-zinc-300 line-clamp-1">{activeHero.item.tagline}</p>
                   </div>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => handleWatchModernShow(activeHero.show)}
-                  className="w-full h-full relative text-left block cursor-pointer"
-                >
-                  <img
-                    key={`hero-modern-${heroIndex}-${activeHero.show.id}`}
-                    src={activeHero.show.coverUrl}
-                    alt={activeHero.show.title}
-                    referrerPolicy="no-referrer"
-                    className="hero-ken-burns w-full h-full object-cover object-top opacity-100 brightness-105 contrast-105 saturate-115"
-                  />
-                  {/* Dark gradient strictly confined to bottom behind title text */}
-                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
 
-                  {/* Bottom-Left Overlay: Genre & Preview Status + Title | Bottom-Right: Compact Gold Watch ▶ Pill */}
-                  <div className="absolute bottom-3 left-3.5 right-3.5 sm:bottom-4 sm:left-6 sm:right-6 flex items-end justify-between gap-3">
-                    <div className="min-w-0 max-w-2xl space-y-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="px-2 py-0.5 rounded-full bg-black/75 text-white backdrop-blur-md border border-white/20 text-[10px] font-bold uppercase tracking-wider shadow-sm">
-                          {activeHero.show.genre}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full bg-black/75 backdrop-blur-md border border-[#D4AF37]/45 text-[10px] font-mono-num font-semibold text-[#FCE7A2] shadow-sm">
-                          {unlockedSet.has(activeHero.show.id)
-                            ? 'Full Series Unlocked'
-                            : '5m Free · 500 Coins Next Ep'}
-                        </span>
-                      </div>
-                      <h1 className="text-lg sm:text-3xl font-display font-bold text-white line-clamp-2 leading-tight text-balance drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
-                        {activeHero.show.title}
-                      </h1>
-                    </div>
-
-                    <span className="shrink-0 px-3 py-1.5 rounded-full gold-gradient-bg text-[#181307] text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1 whitespace-nowrap shadow-[0_6px_20px_rgba(212,175,55,0.45)] group-hover:brightness-105 transition">
-                      <span>Watch</span>
-                      <Play className="w-3 h-3 fill-current" />
-                    </span>
-                  </div>
-                </button>
-              )}
+                  <span className="shrink-0 px-3.5 py-2 rounded-full gold-gradient-bg text-[#181307] text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shadow-[0_6px_20px_rgba(212,175,55,0.45)] group-hover:brightness-105 transition">
+                    <span>Watch Full Series ↗</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </span>
+                </div>
+              </a>
 
               {heroSlides.length > 1 && (
                 <>

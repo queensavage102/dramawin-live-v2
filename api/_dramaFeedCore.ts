@@ -256,9 +256,9 @@ export function slugifySeriesId(seriesTitle: string, videoId?: string): string {
   return `series-${slug || 'movie'}${suffix}`;
 }
 
-export function isDisallowedShortOrTrailerTitle(rawTitle: string): boolean {
-  const lower = decodeXmlEntities(rawTitle).toLowerCase();
-  return /\b(teaser|trailer|promo|sneak\s*peek|behind\s+the\s+scenes|interview|live\s+stream)\b/i.test(
+export function isDisallowedShortOrTrailerTitle(rawTitle: string, description?: string): boolean {
+  const lower = decodeXmlEntities(`${rawTitle} ${description || ''}`).toLowerCase();
+  return /\b(teaser|trailer|promo|sneak\s*peek|behind\s+the\s+scenes|interview|live\s+stream|documentary|how\s+vertical|explained|review|reaction|news|16:9|widescreen|horizontal|landscape)\b/i.test(
     lower
   );
 }
@@ -339,7 +339,7 @@ export function sliceMovieIntoFiveMinuteSeries(
   const totalSeconds = Math.floor(spec.totalSeconds || 0);
   if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId)) return null;
   if (!Number.isFinite(totalSeconds) || totalSeconds < MIN_FULL_MOVIE_SECONDS) return null;
-  if (isDisallowedShortOrTrailerTitle(spec.rawTitle)) return null;
+  if (isDisallowedShortOrTrailerTitle(spec.rawTitle, spec.description)) return null;
 
   const cleanTitle = cleanRssDramaTitle(spec.rawTitle);
   const seriesTitle = deriveSeriesTitleFromTitle(cleanTitle);
@@ -436,7 +436,6 @@ export function groupItemsIntoSeries(items: DramaFeedItem[]): DramaFeedSeries[] 
 
 
 
-
 const YOUTUBE_API_SEARCH_QUERIES: Array<{
   query: string;
   studio: OfficialDramaChannel['studio'];
@@ -444,37 +443,37 @@ const YOUTUBE_API_SEARCH_QUERIES: Array<{
   defaultGenre: OfficialGenre;
 }> = [
   {
-    query: 'vertical short drama full episode',
+    query: 'vertical short drama full episode -documentary -explained -review -trailer -breakdown',
     studio: 'DramaBox Official' as any,
     channelId: OFFICIAL_DRAMA_CHANNELS[1].channelId,
     defaultGenre: 'Drama',
   },
   {
-    query: 'vertical short drama full episode romance',
+    query: 'vertical short drama full episode romance -documentary -explained -review -trailer -breakdown',
     studio: 'DramaBox Official' as any,
     channelId: OFFICIAL_DRAMA_CHANNELS[1].channelId,
     defaultGenre: 'Romance',
   },
   {
-    query: 'ReelShort vertical drama full episode #shorts',
+    query: 'ReelShort vertical drama full episode #shorts -documentary -explained -review -trailer -breakdown',
     studio: 'FilmRise',
     channelId: OFFICIAL_DRAMA_CHANNELS[0].channelId,
     defaultGenre: 'Romance',
   },
   {
-    query: 'DramaBox vertical short drama full',
+    query: 'DramaBox vertical short drama full -documentary -explained -review -trailer -breakdown',
     studio: 'DramaBox Official' as any,
     channelId: OFFICIAL_DRAMA_CHANNELS[1].channelId,
     defaultGenre: 'Drama',
   },
   {
-    query: 'vertical horror short drama full #shorts',
+    query: 'vertical horror short drama full #shorts -documentary -explained -review -trailer -breakdown',
     studio: 'Kings of Horror',
     channelId: OFFICIAL_DRAMA_CHANNELS[3].channelId,
     defaultGenre: 'Horror',
   },
   {
-    query: 'vertical anime short drama full episode',
+    query: 'vertical anime short drama full episode -documentary -explained -review -trailer -breakdown',
     studio: 'Movie Central',
     channelId: OFFICIAL_DRAMA_CHANNELS[2].channelId,
     defaultGenre: 'Anime',

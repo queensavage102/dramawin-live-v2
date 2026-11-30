@@ -35,6 +35,17 @@ import {
 } from '../constants';
 import { DramaEpisode } from '../types';
 
+export const PARTNER_AFFILIATE_URLS = {
+  taintedDesire: 'https://reelsgo.tv',
+  americanTenant: 'https://reelsgo.tv',
+  dragonEar: 'https://reelsgo.tv',
+  forbiddenVampire: 'https://reelsgo.tv',
+  wrongCrown: 'https://reelsgo.tv',
+  chainedSatan: 'https://reelsgo.tv',
+  alphaVirgin: 'https://reelsgo.tv',
+  fourHusbands: 'https://reelsgo.tv',
+} as const;
+
 export const MODERN_GENRES = [
   'All',
   'Horror',
