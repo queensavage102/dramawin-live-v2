@@ -89,7 +89,15 @@ interface ForYouTabProps {
   onShareEpisode: (episode: DramaEpisode) => void;
   onAwardCoinPot: (episode: DramaEpisode, amount: number) => Promise<void>;
   onClaimGiftBoxCoins?: () => Promise<void>;
-  onStartSponsorReward?: (rewardAction?: () => Promise<void>) => void;
+  onStartSponsorReward?: (
+    rewardAction?: () => Promise<void>,
+    options?: {
+      claimLabel?: string;
+      readyHeadline?: string;
+      initialVisited?: boolean;
+      onCancel?: () => void;
+    }
+  ) => void;
   onMarkEpisodeWatched?: (episode: DramaEpisode) => Promise<void>;
   onUnlockArchiveMovie?: (identifier: string, movieTitle: string) => Promise<boolean>;
   onUnlockArchiveMovieWithAd?: (identifier: string, movieTitle: string) => Promise<boolean>;
@@ -198,6 +206,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   const isCurrentArchiveLockedRef = useRef(false);
   const episodeSliceEndSecRef = useRef(0);
   const onAwardRef = useRef(onAwardCoinPot);
+  const onStartSponsorRewardRef = useRef(onStartSponsorReward);
   const onMarkEpisodeWatchedRef = useRef(onMarkEpisodeWatched);
   const onRecordWatchSecondsRef = useRef(onRecordWatchSeconds);
   const onRecordEpisodeCompletedRef = useRef(onRecordEpisodeCompleted);
@@ -210,12 +219,18 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   const lastRemoteTimeUpdateRef = useRef<number>(0);
   const activeEpisodeWatchMsRef = useRef<number>(0);
   const episodeCompletedFiredRef = useRef<boolean>(false);
+  const monetagElapsedMsRef = useRef<number>(0);
+  const monetagOpenRef = useRef<boolean>(false);
 
   const unlockedSet = useMemo(() => new Set(unlockedMovieIds), [unlockedMovieIds]);
 
   useEffect(() => {
     onAwardRef.current = onAwardCoinPot;
   }, [onAwardCoinPot]);
+
+  useEffect(() => {
+    onStartSponsorRewardRef.current = onStartSponsorReward;
+  }, [onStartSponsorReward]);
 
   useEffect(() => {
     onMarkEpisodeWatchedRef.current = onMarkEpisodeWatched;
@@ -1369,6 +1384,69 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     return () => window.clearInterval(interval);
   }, [currentEpisode?.id, isFeaturedPreviewSlide, isCurrentArchiveLocked, markEpisodeFullyCompleted]);
 
+  // 180-second (3-minute) Monetag interstitial/vignette trigger during active solo For You playback
+  useEffect(() => {
+    const MONETAG_INTERVAL_MS = 180_000;
+    let lastTick = Date.now();
+
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      const delta = now - lastTick;
+      lastTick = now;
+
+      if (
+        !currentEpisodeRef.current ||
+        Boolean(currentEpisodeRef.current.featuredDrama) ||
+        document.visibilityState !== 'visible' ||
+        !isPlayingRef.current ||
+        rewardModalOpenRef.current ||
+        previewLockOpenRef.current ||
+        nextEpUnlockOpenRef.current ||
+        monetagOpenRef.current
+      ) {
+        return;
+      }
+
+      monetagElapsedMsRef.current += delta;
+      if (monetagElapsedMsRef.current >= MONETAG_INTERVAL_MS) {
+        monetagElapsedMsRef.current = 0;
+        monetagOpenRef.current = true;
+        isPlayingRef.current = false;
+        setIsPlaying(false);
+
+        if (onStartSponsorRewardRef.current) {
+          onStartSponsorRewardRef.current(
+            async () => {
+              monetagOpenRef.current = false;
+              monetagElapsedMsRef.current = 0;
+              isPlayingRef.current = true;
+              setIsPlaying(true);
+              if (currentEpisodeRef.current) {
+                await onAwardRef.current(currentEpisodeRef.current, 50);
+              }
+            },
+            {
+              claimLabel: 'Resume Drama (+50)',
+              readyHeadline: 'Sponsored Break • Ready to Resume!',
+              onCancel: () => {
+                monetagOpenRef.current = false;
+                monetagElapsedMsRef.current = 0;
+                isPlayingRef.current = true;
+                setIsPlaying(true);
+              },
+            }
+          );
+        } else {
+          monetagOpenRef.current = false;
+          isPlayingRef.current = true;
+          setIsPlaying(true);
+        }
+      }
+    }, 500);
+
+    return () => window.clearInterval(timer);
+  }, []);
+
   const tapFeedbackTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -1631,7 +1709,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                     className={FORYOU_IFRAME_CLASS}
                     style={{
                       border: 0,
-                      transform: isFitMode ? 'scale(1.75)' : 'scale(2.15)',
+                      transform: isFitMode ? 'scale(1.50)' : 'scale(1.82)',
                     }}
                   />
                 </div>
@@ -1654,7 +1732,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                 allowFullScreen
                 className={FORYOU_IFRAME_CLASS}
                 style={{
-                  transform: isFitMode ? 'scale(1.75)' : 'scale(2.15)',
+                  transform: isFitMode ? 'scale(1.50)' : 'scale(1.82)',
                 }}
               />
             </div>
@@ -1837,11 +1915,16 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
             </div>
           )}
 
-          {/* Floating Right Action Stack: Glowing Lucky Spin Wheel above Next */}
-          <div className="pointer-events-none absolute right-3 bottom-3 z-30 flex flex-col items-center gap-2.5">
-            {onOpenSpinWheel && <LuckySpinFloatingButton onClick={onOpenSpinWheel} />}
+          {/* Floating Lucky Spin Wheel Button (clear of Next button and subtitles) */}
+          {onOpenSpinWheel && (
+            <div className="pointer-events-none absolute right-3 bottom-40 z-30">
+              <LuckySpinFloatingButton onClick={onOpenSpinWheel} />
+            </div>
+          )}
 
-            {feedEpisodes.length > 1 && (
+          {/* Floating Bottom-Right Next Button */}
+          {feedEpisodes.length > 1 && (
+            <div className="pointer-events-none absolute right-3 bottom-3 z-30">
               <button
                 type="button"
                 onClick={handleNext}
@@ -1851,8 +1934,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                 <span>Next</span>
                 <SkipForward className="w-3 h-3 fill-current" />
               </button>
-            )}
-          </div>
+            </div>
+          )}
 
           {/* 2. Single Slim Top Bar + Genre Filter Pills (All, Horror, Romance, Drama, Anime, Sci-Fi) */}
           <header className="pointer-events-none absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/90 via-black/55 to-transparent px-3 sm:px-5 pt-[max(0.45rem,env(safe-area-inset-top))] pb-3 space-y-2">

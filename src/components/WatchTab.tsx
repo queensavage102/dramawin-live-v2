@@ -33,7 +33,12 @@ interface WatchTabProps {
   onShareEpisode?: (episode: DramaEpisode) => void;
   onStartSponsorReward?: (
     rewardAction?: () => Promise<void>,
-    options?: { claimLabel?: string; readyHeadline?: string }
+    options?: {
+      claimLabel?: string;
+      readyHeadline?: string;
+      initialVisited?: boolean;
+      onCancel?: () => void;
+    }
   ) => void;
   onClaimHeroBonus?: () => Promise<void>;
   onMarkEpisodeWatched?: (episode: DramaEpisode) => Promise<void>;

@@ -78,7 +78,12 @@ interface SeriesFoldersSectionProps {
   onShareEpisode?: (episode: DramaEpisode) => void;
   onStartSponsorReward?: (
     rewardAction?: () => Promise<void>,
-    options?: { claimLabel?: string; readyHeadline?: string }
+    options?: {
+      claimLabel?: string;
+      readyHeadline?: string;
+      initialVisited?: boolean;
+      onCancel?: () => void;
+    }
   ) => void;
   onClaimHeroBonus?: () => Promise<void>;
   onMarkEpisodeWatched?: (episode: DramaEpisode) => Promise<void>;
@@ -760,10 +765,10 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
 
   return (
     <>
-      <section className="space-y-2.5 sm:space-y-3">
+      <section className="space-y-2">
         {/* 1. Full-Bleed Auto-Sliding Hero Carousel with Touch-Swipe */}
         {heroSlides.length > 0 && activeHero ? (
-          <div className="space-y-2">
+          <div className="mt-1 space-y-1.5">
             <div
               onTouchStart={(e) => {
                 heroTouchStartX.current = e.touches[0]?.clientX ?? null;
@@ -780,7 +785,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                   setHeroIndex((prev) => (prev - 1 + heroSlides.length) % heroSlides.length);
                 }
               }}
-              className="relative w-full aspect-[4/5] min-h-[18rem] sm:aspect-[21/9] sm:min-h-[20rem] rounded-2xl overflow-hidden border border-white/[0.1] bg-[#111116] shadow-[0_16px_48px_rgba(0,0,0,0.7)] group"
+              className="relative w-full h-[340px] rounded-2xl overflow-hidden border border-white/[0.1] bg-[#111116] shadow-[0_16px_48px_rgba(0,0,0,0.7)] group"
             >
               {activeHero.kind === 'series' ? (
                 <button
@@ -949,7 +954,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
 
         {/* Prominent Live Watch Party (1.5X COINS) Banner with Vibrant Animated Rainbow Neon Glow */}
         {onOpenWatchPartyLobby && (
-          <div className="relative p-[2px] rounded-2xl watch-party-neon-border group transition-all duration-300">
+          <div className="relative mt-2 p-[2px] rounded-2xl watch-party-neon-border group transition-all duration-300">
             <div className="rounded-[14px] bg-slate-950/85 backdrop-blur-xl px-4 py-3 sm:px-5 sm:py-3.5 flex items-center justify-between gap-3 shadow-[0_12px_36px_rgba(0,0,0,0.7)] border border-white/10">
               <div className="flex items-center gap-3 min-w-0">
                 <span className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-amber-400 via-fuchsia-500 to-cyan-400 p-[1.5px] shrink-0 shadow-[0_0_18px_rgba(0,240,255,0.4)] flex items-center justify-center">

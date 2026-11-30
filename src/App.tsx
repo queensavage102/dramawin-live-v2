@@ -2877,7 +2877,7 @@ function DramaWinApp() {
       )}
 
       {/* Main Content — Clean 4-Tab Architecture */}
-      <main className="max-w-6xl mx-auto px-3 sm:px-6 pt-2 sm:pt-3 space-y-4">
+      <main className="max-w-6xl mx-auto px-3 sm:px-6 pt-1 sm:pt-2 space-y-3">
         {activeTab === 'watch' && (
           <WatchTab
             sections={sections}
@@ -3052,7 +3052,7 @@ function DramaWinApp() {
         splashDone &&
         !sponsorOffer &&
         !spinModalOpen && (
-          <div className="fixed bottom-52 right-3 z-50 pointer-events-none">
+          <div className="fixed bottom-40 right-3 z-50 pointer-events-none">
             <LuckySpinFloatingButton onClick={() => setSpinModalOpen(true)} />
           </div>
         )}
