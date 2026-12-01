@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ExternalLink, Loader2, ShieldCheck, Sparkles, Users, X } from 'lucide-react';
+import { ExternalLink, Loader2, Pause, ShieldCheck, Sparkles, Users, X } from 'lucide-react';
 import { MONETAG_LINK } from '../constants';
-import { useSponsorVisibilityTimers } from '../utils/useSponsorVisibilityTimer';
 
 const ENTRY_AD_DURATION_MS = 10_000;
 
@@ -22,35 +21,148 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
   onComplete,
   onCancel,
 }) => {
+  const [hasStarted, setHasStarted] = useState(false);
+  const [remainingMs, setRemainingMs] = useState(ENTRY_AD_DURATION_MS);
+  const [isPaused, setIsPaused] = useState(false);
   const [entering, setEntering] = useState(false);
+
   const onCompleteRef = useRef(onComplete);
+  const openRef = useRef(open);
+  const cancelledRef = useRef(false);
+  const completedRef = useRef(false);
+  const remainingMsRef = useRef(ENTRY_AD_DURATION_MS);
 
   useEffect(() => {
     onCompleteRef.current = onComplete;
   }, [onComplete]);
 
-  const handleTimerComplete = useCallback(async () => {
-    setEntering(true);
-    try {
-      await onCompleteRef.current();
-    } finally {
-      setEntering(false);
-    }
-  }, []);
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
 
-  const { timers, startTimer, cancelTimer, resetAllTimers } =
-    useSponsorVisibilityTimers<'entryAd'>(handleTimerComplete);
+  const resetTimerState = useCallback(() => {
+    cancelledRef.current = false;
+    completedRef.current = false;
+    remainingMsRef.current = ENTRY_AD_DURATION_MS;
+    setHasStarted(false);
+    setRemainingMs(ENTRY_AD_DURATION_MS);
+    setIsPaused(false);
+    setEntering(false);
+  }, []);
 
   useEffect(() => {
     if (!open) {
+      cancelledRef.current = true;
+      completedRef.current = false;
+      remainingMsRef.current = ENTRY_AD_DURATION_MS;
+      setHasStarted(false);
+      setRemainingMs(ENTRY_AD_DURATION_MS);
+      setIsPaused(false);
       setEntering(false);
-      resetAllTimers();
+    } else {
+      resetTimerState();
     }
-  }, [open, resetAllTimers]);
+  }, [open, resetTimerState]);
+
+  const handleCancelClick = useCallback(() => {
+    cancelledRef.current = true;
+    completedRef.current = false;
+    remainingMsRef.current = ENTRY_AD_DURATION_MS;
+    setHasStarted(false);
+    setRemainingMs(ENTRY_AD_DURATION_MS);
+    setIsPaused(false);
+    setEntering(false);
+    onCancel();
+  }, [onCancel]);
+
+  useEffect(() => {
+    if (!open || !hasStarted || entering || completedRef.current) return;
+
+    let lastTickMs = Date.now();
+
+    const isScreenVisible = () =>
+      typeof document !== 'undefined' &&
+      document.visibilityState === 'visible' &&
+      !document.hidden;
+
+    const updatePauseUi = () => {
+      if (!isScreenVisible()) {
+        setIsPaused(true);
+      } else {
+        lastTickMs = Date.now();
+        setIsPaused(false);
+      }
+    };
+
+    const handleVisibilityOrHide = () => {
+      updatePauseUi();
+    };
+
+    const handlePageHide = () => {
+      setIsPaused(true);
+    };
+
+    updatePauseUi();
+
+    document.addEventListener('visibilitychange', handleVisibilityOrHide);
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('pageshow', handleVisibilityOrHide);
+    window.addEventListener('focus', handleVisibilityOrHide);
+
+    const intervalId = window.setInterval(() => {
+      if (!openRef.current || cancelledRef.current || completedRef.current) {
+        window.clearInterval(intervalId);
+        return;
+      }
+
+      if (!isScreenVisible()) {
+        setIsPaused(true);
+        lastTickMs = Date.now();
+        return;
+      }
+
+      setIsPaused(false);
+      const now = Date.now();
+      const delta = Math.min(250, Math.max(0, now - lastTickMs));
+      lastTickMs = now;
+
+      const nextRemaining = Math.max(0, remainingMsRef.current - delta);
+      remainingMsRef.current = nextRemaining;
+      setRemainingMs(nextRemaining);
+
+      if (nextRemaining <= 0) {
+        if (!openRef.current || cancelledRef.current || !isScreenVisible()) {
+          return;
+        }
+        completedRef.current = true;
+        window.clearInterval(intervalId);
+        setEntering(true);
+        void Promise.resolve(onCompleteRef.current())
+          .catch(() => {})
+          .finally(() => {
+            if (!cancelledRef.current) {
+              setEntering(false);
+            }
+          });
+      }
+    }, 100);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityOrHide);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('pageshow', handleVisibilityOrHide);
+      window.removeEventListener('focus', handleVisibilityOrHide);
+    };
+  }, [open, hasStarted, entering]);
 
   if (!open) return null;
 
-  const timer = timers.entryAd;
+  const secondsLeft = Math.max(1, Math.ceil(remainingMs / 1000));
+  const progressPct = Math.min(
+    100,
+    Math.max(0, ((ENTRY_AD_DURATION_MS - remainingMs) / ENTRY_AD_DURATION_MS) * 100)
+  );
   const actionLabel =
     mode === 'create'
       ? 'Create & Enter Watch Party'
@@ -66,13 +178,10 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
       className="fixed inset-0 z-[2147483600] bg-black/90 backdrop-blur-md flex items-center justify-center p-4"
     >
       <div className="relative w-full max-w-md rounded-3xl bg-gradient-to-b from-[#1B150A] via-[#100D08] to-[#08080A] border border-[#D4AF37]/55 shadow-[0_0_75px_rgba(212,175,55,0.28)] p-6 sm:p-7 text-center space-y-5 overflow-hidden">
-        {!entering && !timer?.isCompleting && (
+        {!entering && (
           <button
             type="button"
-            onClick={() => {
-              cancelTimer('entryAd');
-              onCancel();
-            }}
+            onClick={handleCancelClick}
             aria-label="Cancel Watch Party entry"
             className="absolute top-3.5 right-3.5 w-9 h-9 rounded-full bg-white/[0.07] hover:bg-white/[0.15] border border-white/15 text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer transition"
           >
@@ -110,31 +219,36 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
           </p>
         </div>
 
-        {timer || entering ? (
+        {hasStarted || entering ? (
           <div className="space-y-3">
             <div className="relative w-full overflow-hidden min-h-[52px] px-4 rounded-2xl bg-[#151109] border border-[#D4AF37]/80 text-[#FFF8E7] text-sm font-extrabold font-mono-num flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(251,191,36,0.3)]">
               <span
                 aria-hidden="true"
                 className="absolute inset-y-0 left-0 gold-gradient-bg opacity-85 transition-[width] duration-150 ease-linear"
-                style={{ width: `${entering || timer?.isCompleting ? 100 : timer?.progressPct || 0}%` }}
+                style={{ width: `${entering ? 100 : progressPct}%` }}
               />
               <span className="relative z-10 inline-flex items-center gap-2 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
-                <Loader2 className="w-4 h-4 animate-spin text-[#FFF3B0]" />
+                {entering ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-[#FFF3B0]" />
+                ) : isPaused ? (
+                  <Pause className="w-4 h-4 text-[#FFF3B0]" />
+                ) : (
+                  <Loader2 className="w-4 h-4 animate-spin text-[#FFF3B0]" />
+                )}
                 <span>
-                  {entering || timer?.isCompleting
+                  {entering
                     ? 'Entering Watch Party...'
-                    : `Unlocking Room in ${timer?.secondsLeft ?? 10}s...`}
+                    : isPaused
+                      ? `Paused · Keep screen open (${secondsLeft}s)`
+                      : `Unlocking Room in ${secondsLeft}s...`}
                 </span>
               </span>
             </div>
 
-            {!entering && !timer?.isCompleting && (
+            {!entering && (
               <button
                 type="button"
-                onClick={() => {
-                  cancelTimer('entryAd');
-                  onCancel();
-                }}
+                onClick={handleCancelClick}
                 className="text-xs font-semibold text-zinc-400 hover:text-zinc-200 underline underline-offset-4 cursor-pointer"
               >
                 Cancel
@@ -147,7 +261,14 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
               href={MONETAG_LINK}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={() => startTimer('entryAd', ENTRY_AD_DURATION_MS)}
+              onClick={() => {
+                cancelledRef.current = false;
+                completedRef.current = false;
+                remainingMsRef.current = ENTRY_AD_DURATION_MS;
+                setRemainingMs(ENTRY_AD_DURATION_MS);
+                setIsPaused(false);
+                setHasStarted(true);
+              }}
               className="w-full min-h-[52px] px-5 rounded-2xl gold-gradient-bg text-[#181307] text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_10px_28px_rgba(212,175,55,0.45)] hover:brightness-105 active:scale-[0.98] cursor-pointer transition"
             >
               <Sparkles className="w-4 h-4 shrink-0" />
@@ -157,7 +278,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
 
             <button
               type="button"
-              onClick={onCancel}
+              onClick={handleCancelClick}
               className="inline-block text-xs font-semibold text-zinc-400 hover:text-zinc-200 underline underline-offset-4 cursor-pointer pt-1"
             >
               Cancel

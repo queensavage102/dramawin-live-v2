@@ -194,6 +194,7 @@ export interface WatchPartyRoom {
   episodeLabel: string;
   category: string;
   episodeIndex?: number;
+  youtubeVideoId?: string;
   youtubeId?: string;
   dmId?: string;
   dailymotionId?: string;
@@ -219,6 +220,7 @@ export interface WatchPartyParticipant {
   uid: string;
   username: string;
   role: 'host' | 'guest';
+  isReady?: boolean;
   lastSeenMs: number;
   joinedAt?: Timestamp;
   updatedAt?: Timestamp;

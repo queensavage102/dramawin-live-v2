@@ -14,6 +14,7 @@ import {
   RotateCcw,
   Scan,
   SkipForward,
+  Sparkles,
   Trophy,
   Unlock,
   Volume2,
@@ -52,13 +53,9 @@ import {
   getYouTubePlayerTime,
   YTPlayerInstance,
 } from '../utils/youtubeIframeApi';
-import {
-  FeaturedShortDrama,
-} from '../utils/externalCatalog';
 import { useResolvedMediaUrl } from '../utils/mediaStore';
 import { BottomAdBanner } from './BottomAdBanner';
 import { DoubleRewardModal } from './DoubleRewardModal';
-import { FeaturedShortPosterArtwork } from './FeaturedShortPosterArtwork';
 import { IsolatedHtml5Video, IsolatedYouTubeIframe } from './IsolatedYouTubeIframe';
 import { LuckySpinFloatingButton } from './LuckySpinFloatingButton';
 import { MovieUnlockOverlay } from './MovieUnlockOverlay';
@@ -66,7 +63,6 @@ import { RealisticGoldCoin } from './RealisticGoldCoin';
 
 interface ForYouFeedItem extends DramaEpisode {
   externalWatchUrl?: string;
-  featuredDrama?: FeaturedShortDrama;
 }
 
 const FORYOU_YOUTUBE_ALLOW =
@@ -173,7 +169,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   onOpenSpinWheel,
   onSwitchToHome,
 }) => {
-  const [selectedGenre, setSelectedGenre] = useState<ModernGenre>('All');
+  const [selectedGenre, setSelectedGenre] = useState<ModernGenre>('Romance');
   const [officialShows, setOfficialShows] = useState<ModernShowItem[]>(
     () => getCachedOfficialDramaShows() || getOfficialFallbackShows()
   );
@@ -187,6 +183,10 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   const [rewardModalOpen, setRewardModalOpen] = useState(false);
   const [previewLockOpen, setPreviewLockOpen] = useState(false);
   const [nextEpUnlockOpen, setNextEpUnlockOpen] = useState(false);
+  const [outroOpen, setOutroOpen] = useState(false);
+  const [outroCountdownSec, setOutroCountdownSec] = useState(5);
+  const [sponsorBreakOpen, setSponsorBreakOpen] = useState(false);
+  const [sponsorBreakSecondsLeft, setSponsorBreakSecondsLeft] = useState(5);
   const [flyingBurst, setFlyingBurst] = useState<{ id: number; amount: number } | null>(null);
 
   const [retryCount, setRetryCount] = useState(0);
@@ -209,6 +209,9 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   const rewardModalOpenRef = useRef(false);
   const previewLockOpenRef = useRef(false);
   const nextEpUnlockOpenRef = useRef(false);
+  const outroOpenRef = useRef(false);
+  const sponsorBreakOpenRef = useRef(false);
+  const replayIgnoreUntilRef = useRef(0);
   const isCurrentArchiveLockedRef = useRef(false);
   const episodeSliceEndSecRef = useRef(0);
   const onAwardRef = useRef(onAwardCoinPot);
@@ -381,7 +384,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   const modernShows = useMemo(
     () =>
       getOfficialDramaShowsByGenre(selectedGenre, officialShows).filter(
-        (show) => (show.episodes?.length || 0) >= 2
+        (show) => (show.episodes?.length || 0) >= 1
       ),
     [selectedGenre, officialShows]
   );
@@ -417,8 +420,11 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       }
     }
 
-    if (selectedGenre === 'All' && playableAdminEpisodes.length > 0) {
-      return [...playableAdminEpisodes, ...modernItems];
+    const matchingAdmin = playableAdminEpisodes.filter(
+      (ep) => (ep.category || 'Drama').toLowerCase() === selectedGenre.toLowerCase()
+    );
+    if (matchingAdmin.length > 0) {
+      return [...matchingAdmin, ...modernItems];
     }
     return modernItems;
   }, [modernShows, selectedGenre, playableAdminEpisodes]);
@@ -519,6 +525,12 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     previewLockOpenRef.current = false;
     setNextEpUnlockOpen(false);
     nextEpUnlockOpenRef.current = false;
+    setOutroOpen(false);
+    outroOpenRef.current = false;
+    setOutroCountdownSec(5);
+    setSponsorBreakOpen(false);
+    sponsorBreakOpenRef.current = false;
+    setSponsorBreakSecondsLeft(5);
     elapsedMsRef.current = 0;
     previewElapsedMsRef.current = 0;
     setRingProgress(0);
@@ -647,14 +659,23 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     onRecordEpisodeCompletedRef.current?.(ep.id);
   }, []);
 
+  useEffect(() => {
+    outroOpenRef.current = outroOpen;
+  }, [outroOpen]);
+
+  useEffect(() => {
+    sponsorBreakOpenRef.current = sponsorBreakOpen;
+  }, [sponsorBreakOpen]);
+
   const handleSliceEndReached = useCallback(() => {
     if (isCurrentArchiveLockedRef.current) return;
-    if (nextEpUnlockOpenRef.current) return;
+    if (nextEpUnlockOpenRef.current || outroOpenRef.current || sponsorBreakOpenRef.current) return;
     markEpisodeFullyCompleted();
     setIsPlaying(false);
     isPlayingRef.current = false;
     if (sourceKindRef.current === 'youtube') {
       postYouTubeCommand(iframeRef.current, 'pauseVideo');
+      ytPlayerRef.current?.pauseVideo?.();
     } else if (sourceKindRef.current === 'vimeo') {
       postVimeoCommand(iframeRef.current, 'pause');
     }
@@ -662,34 +683,85 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       videoRef.current.pause();
     }
 
-    if (
-      isNextInSameSeries &&
-      nextFeedEpisode &&
-      !unlockedSet.has(nextFeedEpisode.id) &&
-      (onUnlockArchiveMovie || onUnlockArchiveMovieWithAd)
-    ) {
-      nextEpUnlockOpenRef.current = true;
-      setNextEpUnlockOpen(true);
-    } else if (feedEpisodes.length > 1) {
-      setActiveIndex((prev) => (prev + 1) % feedEpisodes.length);
-    }
-  }, [
-    markEpisodeFullyCompleted,
-    isNextInSameSeries,
-    nextFeedEpisode,
-    unlockedSet,
-    onUnlockArchiveMovie,
-    onUnlockArchiveMovieWithAd,
-    feedEpisodes.length,
-  ]);
+    setOutroCountdownSec(5);
+    outroOpenRef.current = true;
+    setOutroOpen(true);
+  }, [markEpisodeFullyCompleted]);
 
   const handleSliceEndReachedRef = useRef(handleSliceEndReached);
   useEffect(() => {
     handleSliceEndReachedRef.current = handleSliceEndReached;
   }, [handleSliceEndReached]);
 
+  const handleAdvanceToNextFeed = useCallback(() => {
+    if (feedEpisodes.length > 1) {
+      setActiveIndex((prev) => (prev + 1) % feedEpisodes.length);
+    }
+  }, [feedEpisodes.length]);
+
+  useEffect(() => {
+    if (!outroOpen || sponsorBreakOpen || feedEpisodes.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setOutroCountdownSec((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(timer);
+          outroOpenRef.current = false;
+          setOutroOpen(false);
+          setSponsorBreakSecondsLeft(5);
+          sponsorBreakOpenRef.current = true;
+          setSponsorBreakOpen(true);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [outroOpen, sponsorBreakOpen, feedEpisodes.length]);
+
+  useEffect(() => {
+    if (!sponsorBreakOpen) return;
+    const timer = window.setInterval(() => {
+      setSponsorBreakSecondsLeft((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(timer);
+          sponsorBreakOpenRef.current = false;
+          setSponsorBreakOpen(false);
+          if (
+            isNextInSameSeries &&
+            nextFeedEpisode &&
+            !unlockedSet.has(nextFeedEpisode.id) &&
+            onUnlockArchiveMovieWithAd
+          ) {
+            void onUnlockArchiveMovieWithAd(
+              nextFeedEpisode.id,
+              formatEpisodeDisplayTitle(
+                nextFeedEpisode.series,
+                nextFeedEpisode.episodeLabel,
+                nextFeedEpisode.title
+              )
+            );
+          }
+          handleAdvanceToNextFeed();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [
+    sponsorBreakOpen,
+    isNextInSameSeries,
+    nextFeedEpisode,
+    unlockedSet,
+    onUnlockArchiveMovieWithAd,
+    handleAdvanceToNextFeed,
+  ]);
+
   const handleTimeProgress = useCallback(
     (timeSec: number, durSec: number) => {
+      if (Date.now() < replayIgnoreUntilRef.current && timeSec > customStartSeconds + 5) {
+        return;
+      }
       lastRemoteTimeUpdateRef.current = Date.now();
       if (Number.isFinite(timeSec) && timeSec >= 0) {
         setCurrentTimeSec(timeSec);
@@ -703,17 +775,24 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         if (timeSec >= Math.max(sliceEnd - 45, sliceEnd * 0.85)) {
           markEpisodeFullyCompleted();
         }
-        if (timeSec >= sliceEnd - 0.25) {
+        const sliceTriggerSec =
+          !durSec || sliceEnd >= durSec - 5 ? Math.max(1, sliceEnd - 5) : sliceEnd - 0.25;
+        if (timeSec >= sliceTriggerSec) {
           savedTimeRef.current = sliceEnd;
           setCurrentTimeSec(sliceEnd);
           handleSliceEndReachedRef.current();
           return;
         }
-      } else if (Number.isFinite(durSec) && durSec >= 15 && timeSec >= durSec * 0.85) {
-        markEpisodeFullyCompleted();
+      } else if (!isCurrentArchiveLockedRef.current && Number.isFinite(durSec) && durSec >= 10) {
+        if (timeSec >= durSec * 0.85) {
+          markEpisodeFullyCompleted();
+        }
+        if (timeSec >= durSec - 5) {
+          handleSliceEndReachedRef.current();
+        }
       }
     },
-    [markEpisodeFullyCompleted]
+    [customStartSeconds, markEpisodeFullyCompleted]
   );
 
   const handleScrubSeek = useCallback((rawTarget: number) => {
@@ -1285,7 +1364,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
 
   // Official YouTube IFrame API listener (YT.Player) for reliable onError (100, 101, 150, 2) auto-skip
   useEffect(() => {
-    if (videoSource.kind !== 'youtube' || !iframeRef.current || Boolean(currentEpisode?.featuredDrama)) {
+    if (videoSource.kind !== 'youtube' || !iframeRef.current) {
       ytPlayerRef.current = null;
       return;
     }
@@ -1369,11 +1448,40 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     maybeAutoSkipLongIntro,
   ]);
 
-  const isFeaturedPreviewSlide = Boolean(currentEpisode?.featuredDrama);
+  // Periodic YT.Player time polling so last-5s Episode Complete triggers reliably
+  useEffect(() => {
+    if (videoSource.kind !== 'youtube' || !isPlaying) return;
+    const poll = window.setInterval(() => {
+      if (!ytPlayerRef.current) return;
+      const ytTime = getYouTubePlayerTime(ytPlayerRef.current);
+      const ytDur = getYouTubePlayerDuration(ytPlayerRef.current);
+      if (ytDur && ytDur > 0) {
+        knownDurationRef.current = ytDur;
+      }
+      if (ytTime === null || ytTime < 0) return;
+      if (isCurrentArchiveLockedRef.current && ytTime >= PREVIEW_FREE_SECONDS) {
+        savedTimeRef.current = PREVIEW_FREE_SECONDS - 1;
+        ytPlayerRef.current.seekTo?.(PREVIEW_FREE_SECONDS - 1, true);
+        ytPlayerRef.current.pauseVideo?.();
+        clearRecoveryTimers();
+        clearStallPill();
+        setIsPlaying(false);
+        isPlayingRef.current = false;
+        previewLockOpenRef.current = true;
+        setPreviewLockOpen(true);
+        return;
+      }
+      savedTimeRef.current = ytTime;
+      handleTimeProgress(ytTime, knownDurationRef.current);
+    }, 250);
+    return () => window.clearInterval(poll);
+  }, [videoSource.kind, isPlaying, handleTimeProgress, clearRecoveryTimers, clearStallPill]);
+
+  const isFeaturedPreviewSlide = false;
 
   // Unified 180-second (3-minute) Active Playback Coin Ring -> 10s Featured Partner Offer -> +1,000 Coins -> COIN RING COMPLETE Modal
   useEffect(() => {
-    if (!currentEpisode || isFeaturedPreviewSlide) return;
+    if (!currentEpisode) return;
     const cycleMs = 180_000;
     let lastTick = Date.now();
 
@@ -1389,6 +1497,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         rewardModalOpenRef.current ||
         previewLockOpenRef.current ||
         nextEpUnlockOpenRef.current ||
+        outroOpenRef.current ||
+        sponsorBreakOpenRef.current ||
         monetagOpenRef.current
       ) {
         return;
@@ -1476,7 +1586,15 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   }, []);
 
   const handleTogglePlayPause = useCallback(() => {
-    if (previewLockOpenRef.current || nextEpUnlockOpenRef.current || rewardModalOpenRef.current) return;
+    if (
+      previewLockOpenRef.current ||
+      nextEpUnlockOpenRef.current ||
+      rewardModalOpenRef.current ||
+      outroOpenRef.current ||
+      sponsorBreakOpenRef.current
+    ) {
+      return;
+    }
     setIsPlaying((prev) => {
       const nextPlaying = !prev;
       setTapFeedback(nextPlaying ? 'play' : 'pause');
@@ -1581,7 +1699,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     return (
       <section className="max-w-lg mx-auto my-8 rounded-3xl bg-[#111116] border border-white/[0.08] p-6 sm:p-8 text-center space-y-4">
         <div className="flex items-center justify-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-          {MODERN_GENRES.map((genre) => {
+          {MODERN_GENRES.filter((genre) => genre !== 'All').map((genre) => {
             const active = selectedGenre === genre;
             return (
               <button
@@ -1673,51 +1791,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       >
         {/* 1. True Zero-Escape Full-Screen Video Stage */}
         <div className="relative flex-1 w-full min-h-0 bg-[#060608] overflow-hidden flex items-center justify-center">
-          {/* Video Frame / Featured Drama Preview Layer */}
-          {currentEpisode.featuredDrama ? (
-            <div className="relative w-full h-full overflow-hidden bg-[#060608]">
-              <FeaturedShortPosterArtwork
-                item={currentEpisode.featuredDrama}
-                showCenterTitle={false}
-                variant="stage"
-              />
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[35%] bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
-
-              <div className="relative z-20 h-full w-full flex flex-col items-center justify-end px-5 pb-8 pt-16 text-center max-w-md mx-auto gap-3.5">
-                <div className="inline-flex flex-wrap items-center justify-center gap-2 text-[11px] font-mono-num uppercase tracking-[0.14em]">
-                  <span className="px-2.5 py-0.5 rounded-full bg-black/75 text-white border border-white/20 backdrop-blur-md font-bold">
-                    {currentEpisode.featuredDrama.genre}
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-black/75 text-white border border-white/20 backdrop-blur-md font-semibold">
-                    {currentEpisode.featuredDrama.episodesCount} Eps
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-black/75 text-[#FCE7A2] border border-[#D4AF37]/35 backdrop-blur-md font-semibold">
-                    Featured Short
-                  </span>
-                </div>
-
-                <h2 className="text-3xl sm:text-4xl font-display font-black uppercase tracking-tight leading-[1.05] text-white drop-shadow-[0_4px_16px_rgba(0,0,0,0.95)] text-balance">
-                  {currentEpisode.featuredDrama.title}
-                </h2>
-
-                <p className="text-xs sm:text-sm text-zinc-200/90 leading-relaxed max-w-xs">
-                  {currentEpisode.featuredDrama.tagline}
-                </p>
-
-                <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-                  <a
-                    href={currentEpisode.featuredDrama.trackingUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-h-[44px] px-5 rounded-xl gold-gradient-bg text-[#181307] text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 hover:brightness-105 active:scale-[0.98] shadow-[0_8px_24px_rgba(212,175,55,0.4)] transition"
-                  >
-                    <span>Watch Full Series</span>
-                    <ExternalLink className="w-4 h-4 shrink-0" />
-                  </a>
-                </div>
-              </div>
-            </div>
-          ) : videoSource.kind === 'dailymotion' && videoSource.dailymotionId ? (
+          {/* Video Frame Layer */}
+          {videoSource.kind === 'dailymotion' && videoSource.dailymotionId ? (
             (() => {
               const cleanDmId =
                 getCleanDailymotionId(videoSource.dailymotionId) || videoSource.dailymotionId;
@@ -1889,7 +1964,13 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
               style={{ position: 'absolute', inset: 0, zIndex: 10 }}
               className="w-full h-full bg-transparent cursor-pointer flex items-center justify-center focus:outline-none"
             >
-              {!isPlaying && !previewLockOpen && !nextEpUnlockOpen && !rewardModalOpen && videoSource.kind !== 'empty' ? (
+              {!isPlaying &&
+              !previewLockOpen &&
+              !nextEpUnlockOpen &&
+              !rewardModalOpen &&
+              !outroOpen &&
+              !sponsorBreakOpen &&
+              videoSource.kind !== 'empty' ? (
                 <span className="w-16 h-16 rounded-full bg-black/75 backdrop-blur-md border-2 border-[#D4AF37] text-[#FCE7A2] flex items-center justify-center shadow-[0_0_28px_rgba(212,175,55,0.45)]">
                   <Play className="w-7 h-7 fill-current ml-1" />
                 </span>
@@ -1961,7 +2042,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
             </div>
           )}
 
-          {/* 2. Single Slim Top Bar + Genre Filter Pills (All, Horror, Romance, Drama, Anime, Sci-Fi) */}
+          {/* 2. Single Slim Top Bar + Genre Filter Pills (Romance, Horror, Thriller, Drama, Anime) */}
           <header className="pointer-events-none absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/90 via-black/55 to-transparent px-3 sm:px-5 pt-[max(0.45rem,env(safe-area-inset-top))] pb-3 space-y-2">
             <div className="pointer-events-auto flex items-center justify-between gap-2">
               <button
@@ -2028,7 +2109,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
               aria-label="Filter For You stream by genre"
               className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
             >
-              {MODERN_GENRES.map((genre) => {
+              {MODERN_GENRES.filter((genre) => genre !== 'All').map((genre) => {
                 const isSelected = selectedGenre === genre;
                 return (
                   <button
@@ -2053,144 +2134,54 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
             </div>
           </header>
 
-          {/* 3. Compact Side / Collapsible Pill: +300 Coin Pot Ring + Sunday Tournament Progress */}
+          {/* 3. Minimal Circular Coin Ring Progress Bar Only (No Extra Wording) */}
           <div className="pointer-events-none absolute top-[max(6.25rem,calc(env(safe-area-inset-top)+5.75rem))] right-3 z-30 flex flex-col items-end gap-1.5">
-            <button
-              type="button"
-              onClick={() => setHudExpanded((prev) => !prev)}
-              aria-expanded={hudExpanded}
-              aria-label="Toggle tournament progress and coin pot details"
-              className="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-black/75 hover:bg-black/90 backdrop-blur-md border border-[#D4AF37]/60 pl-1.5 pr-2.5 py-1 shadow-[0_4px_18px_rgba(0,0,0,0.65)] cursor-pointer transition"
+            <div
+              aria-label={`Coin reward progress ${Math.round(ringProgress)}%`}
+              className="pointer-events-auto relative w-[42px] h-[42px] rounded-full bg-black/75 backdrop-blur-md border border-[#D4AF37]/50 flex items-center justify-center shadow-[0_4px_18px_rgba(0,0,0,0.65)]"
             >
-              <div className="relative w-[36px] h-[36px] rounded-full bg-black/80 flex items-center justify-center shrink-0">
-                <svg
-                  width={ringSize}
-                  height={ringSize}
-                  viewBox={`0 0 ${ringSize} ${ringSize}`}
-                  className="-rotate-90 absolute inset-0"
-                  aria-hidden="true"
-                >
-                  <defs>
-                    <linearGradient id="fy-ring-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#FFF7CC" />
-                      <stop offset="50%" stopColor="#D4AF37" />
-                      <stop offset="100%" stopColor="#A88220" />
-                    </linearGradient>
-                  </defs>
-                  <circle
-                    cx={ringSize / 2}
-                    cy={ringSize / 2}
-                    r={radius}
-                    fill="none"
-                    stroke="rgba(255,255,255,0.16)"
-                    strokeWidth={strokeWidth}
-                  />
-                  <circle
-                    cx={ringSize / 2}
-                    cy={ringSize / 2}
-                    r={radius}
-                    fill="none"
-                    stroke="url(#fy-ring-grad)"
-                    strokeWidth={strokeWidth}
-                    strokeLinecap="round"
-                    strokeDasharray={circumference}
-                    strokeDashoffset={dashOffset}
-                    className="transition-[stroke-dashoffset] duration-150 ease-linear"
-                  />
-                </svg>
-                <div className="flex flex-col items-center justify-center">
-                  <Coins className="w-3 h-3 text-amber-300" />
-                  <span className="font-mono-num text-[8px] font-extrabold text-amber-200 leading-none">
-                    +{COIN_POT_BASE_REWARD}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex flex-col items-start text-left leading-tight">
-                <span className="font-mono-num text-[10px] font-extrabold text-[#FCE7A2]">
-                  {isFeaturedPreviewSlide
-                    ? 'Preview'
-                    : isPlaying
-                      ? `${Math.round(ringProgress)}%`
-                      : 'Paused'}
-                </span>
-                <span className="inline-flex items-center gap-1 text-[9px] font-bold text-amber-300/90">
-                  <Trophy className="w-2.5 h-2.5 shrink-0" />
-                  <span>{isQualified ? 'Qualified' : `${weeklyPct.toFixed(1)}%`}</span>
+              <svg
+                width={36}
+                height={36}
+                viewBox={`0 0 ${ringSize} ${ringSize}`}
+                className="-rotate-90 absolute inset-0 m-auto"
+                aria-hidden="true"
+              >
+                <defs>
+                  <linearGradient id="fy-ring-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#FFF7CC" />
+                    <stop offset="50%" stopColor="#D4AF37" />
+                    <stop offset="100%" stopColor="#A88220" />
+                  </linearGradient>
+                </defs>
+                <circle
+                  cx={ringSize / 2}
+                  cy={ringSize / 2}
+                  r={radius}
+                  fill="none"
+                  stroke="rgba(255,255,255,0.16)"
+                  strokeWidth={strokeWidth}
+                />
+                <circle
+                  cx={ringSize / 2}
+                  cy={ringSize / 2}
+                  r={radius}
+                  fill="none"
+                  stroke="url(#fy-ring-grad)"
+                  strokeWidth={strokeWidth}
+                  strokeLinecap="round"
+                  strokeDasharray={circumference}
+                  strokeDashoffset={dashOffset}
+                  className="transition-[stroke-dashoffset] duration-150 ease-linear"
+                />
+              </svg>
+              <div className="flex flex-col items-center justify-center pointer-events-none">
+                <Coins className="w-3.5 h-3.5 text-amber-300" />
+                <span className="font-mono-num text-[7.5px] font-black text-amber-200 leading-none">
+                  +{COIN_POT_BASE_REWARD}
                 </span>
               </div>
-
-              {hudExpanded ? (
-                <ChevronUp className="w-3.5 h-3.5 text-[#FCE7A2]/80 shrink-0" />
-              ) : (
-                <ChevronDown className="w-3.5 h-3.5 text-[#FCE7A2]/80 shrink-0" />
-              )}
-            </button>
-
-            {hudExpanded && (
-              <div className="pointer-events-auto w-64 sm:w-72 rounded-2xl bg-black/88 backdrop-blur-md border border-[#D4AF37]/60 p-3 shadow-[0_12px_32px_rgba(0,0,0,0.85)] space-y-2.5">
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="inline-flex items-center gap-1 font-bold text-[#FCE7A2]">
-                      <Trophy className="w-3.5 h-3.5 text-[#FBBF24] shrink-0" />
-                      <span>Sunday Tournament</span>
-                    </span>
-                    <span className="font-mono-num font-bold text-[#FFF8E7]">
-                      {playerWeeklyCoins.toLocaleString()} / {safeThreshold.toLocaleString()}
-                    </span>
-                  </div>
-                  <div
-                    role="progressbar"
-                    aria-valuenow={playerWeeklyCoins}
-                    aria-valuemin={0}
-                    aria-valuemax={safeThreshold}
-                    aria-label="Sunday Tournament Progress"
-                    className="h-1.5 w-full rounded-full bg-white/10 border border-[#D4AF37]/30 overflow-hidden"
-                  >
-                    <div
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        isQualified
-                          ? 'bg-gradient-to-r from-emerald-400 via-teal-300 to-emerald-500'
-                          : 'gold-gradient-bg shadow-[0_0_10px_rgba(251,191,36,0.5)]'
-                      }`}
-                      style={{ width: `${weeklyPct}%` }}
-                    />
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/10">
-                  <span className="font-mono-num text-[10px] font-semibold text-zinc-300">
-                    {activeIndex + 1} / {feedEpisodes.length}
-                  </span>
-
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => void handleToggleFullscreen()}
-                      aria-label={isExpandedFull ? 'Exit full screen' : 'Full screen'}
-                      className="min-h-[30px] min-w-[30px] rounded-full bg-white/10 border border-[#D4AF37]/40 text-[#FCE7A2] flex items-center justify-center cursor-pointer"
-                    >
-                      {isExpandedFull ? (
-                        <Minimize2 className="w-3.5 h-3.5" />
-                      ) : (
-                        <Maximize2 className="w-3.5 h-3.5" />
-                      )}
-                    </button>
-
-                    {feedEpisodes.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={handleNext}
-                        className="min-h-[30px] px-2.5 rounded-full gold-gradient-bg text-[#181307] text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <span>Next</span>
-                        <SkipForward className="w-3 h-3 fill-current" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
+            </div>
 
             {!isFeaturedPreviewSlide && isStalledOver5s && (
               <button
@@ -2382,6 +2373,180 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                 setNextEpUnlockOpen(false);
               }}
             />
+          )}
+
+          {/* Dark-Gold 'Episode Complete' Outro Overlay (Covers last 5s / end so third-party app screens stay hidden) */}
+          {outroOpen && !sponsorBreakOpen && !isCurrentArchiveLocked && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Episode Complete"
+              onClick={(e) => e.stopPropagation()}
+              className="absolute inset-0 z-40 bg-black/95 backdrop-blur-md flex flex-col items-center justify-center p-4 sm:p-6 animate-in fade-in zoom-in-95 duration-200"
+            >
+              <div className="relative w-full max-w-sm rounded-3xl border border-[#D4AF37]/60 bg-gradient-to-b from-[#1e170b]/95 via-[#100f15]/95 to-black/95 p-5 sm:p-6 shadow-[0_24px_70px_rgba(0,0,0,0.95)] ring-1 ring-inset ring-[#FCE7A2]/15 flex flex-col items-center text-center gap-3.5">
+                <div className="w-14 h-14 rounded-2xl gold-gradient-bg flex items-center justify-center text-[#181307] shadow-[0_0_24px_rgba(251,191,36,0.5)]">
+                  <Film className="w-7 h-7" />
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="inline-block px-3 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-[#D4AF37]/20 text-[#FCE7A2] border border-[#D4AF37]/45">
+                    Episode Complete
+                  </span>
+                  <h3 className="text-base sm:text-lg font-display font-extrabold text-[#FFF8E7] leading-tight line-clamp-2">
+                    {sanitizeVideoTitle(currentEpisode.title)}
+                  </h3>
+                  {nextFeedEpisode && feedEpisodes.length > 1 ? (
+                    <div className="space-y-1 pt-0.5">
+                      <p className="text-xs font-semibold text-zinc-300 line-clamp-1">
+                        Up next: {formatEpisodeDisplayTitle(nextFeedEpisode.series, nextFeedEpisode.episodeLabel, nextFeedEpisode.title)}
+                      </p>
+                      <p className="font-mono-num text-xs font-extrabold text-[#FBBF24]">
+                        Next Episode starting in {outroCountdownSec}s...
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-zinc-400">
+                      Episode complete! Return to the lobby or replay.
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-col w-full gap-2 pt-1">
+                  {feedEpisodes.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        outroOpenRef.current = false;
+                        setOutroOpen(false);
+                        if (
+                          isNextInSameSeries &&
+                          nextFeedEpisode &&
+                          !unlockedSet.has(nextFeedEpisode.id) &&
+                          onUnlockArchiveMovieWithAd
+                        ) {
+                          setSponsorBreakSecondsLeft(5);
+                          sponsorBreakOpenRef.current = true;
+                          setSponsorBreakOpen(true);
+                        } else {
+                          handleNext();
+                        }
+                      }}
+                      className="w-full min-h-[46px] px-4 rounded-xl gold-gradient-bg text-[#181307] text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(251,191,36,0.45)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer"
+                    >
+                      <SkipForward className="w-4 h-4 fill-current shrink-0" />
+                      <span>Play Next Now</span>
+                    </button>
+                  )}
+
+                  {onSwitchToHome && (
+                    <button
+                      type="button"
+                      onClick={onSwitchToHome}
+                      className="w-full min-h-[44px] px-4 rounded-xl border border-[#D4AF37]/50 bg-white/[0.07] hover:bg-white/[0.13] text-[#FCE7A2] text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 active:scale-[0.98] transition cursor-pointer"
+                    >
+                      <ArrowLeft className="w-4 h-4 shrink-0" />
+                      <span>Back to Lobby</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      replayIgnoreUntilRef.current = Date.now() + 2000;
+                      outroOpenRef.current = false;
+                      setOutroOpen(false);
+                      setOutroCountdownSec(5);
+                      setCurrentTimeSec(episodeSliceStartSec);
+                      savedTimeRef.current = episodeSliceStartSec;
+                      if (videoSource.kind === 'youtube') {
+                        postYouTubeCommand(iframeRef.current, 'seekTo', [episodeSliceStartSec, true]);
+                        postYouTubeCommand(iframeRef.current, 'playVideo');
+                      } else if (videoSource.kind === 'dailymotion') {
+                        setReplayNonce((prev) => prev + 1);
+                      } else if (videoSource.kind === 'vimeo') {
+                        postVimeoCommand(iframeRef.current, 'setCurrentTime', episodeSliceStartSec);
+                        postVimeoCommand(iframeRef.current, 'play');
+                      }
+                      if (videoRef.current) {
+                        try {
+                          videoRef.current.currentTime = episodeSliceStartSec;
+                        } catch {
+                          // Ignore seek errors
+                        }
+                      }
+                      isPlayingRef.current = true;
+                      setIsPlaying(true);
+                    }}
+                    className="min-h-[36px] px-3 rounded-xl text-zinc-400 hover:text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Replay Episode</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Structured 'Sponsor Break (5s)' Modal Card before auto-starting next episode */}
+          {sponsorBreakOpen && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Sponsor Break (5s)"
+              onClick={(e) => e.stopPropagation()}
+              className="absolute inset-0 z-[45] bg-black/95 backdrop-blur-md flex flex-col items-center justify-center p-4 sm:p-6 animate-in fade-in zoom-in-95 duration-200"
+            >
+              <div className="relative w-full max-w-sm rounded-3xl border border-[#D4AF37]/65 bg-gradient-to-b from-[#21190b]/95 via-[#100e14]/95 to-black/95 p-5 sm:p-6 shadow-[0_24px_75px_rgba(0,0,0,0.95)] ring-1 ring-inset ring-[#FCE7A2]/20 flex flex-col items-center text-center gap-4">
+                <div className="w-full flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/45 text-[10px] font-black uppercase tracking-widest text-[#FCE7A2]">
+                    <Sparkles className="w-3 h-3 text-[#FBBF24]" />
+                    <span>Sponsor Break (5s)</span>
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-black/80 border border-amber-400/50 font-mono-num text-xs font-black text-[#FBBF24]">
+                    {sponsorBreakSecondsLeft}s
+                  </span>
+                </div>
+
+                <div className="space-y-1.5">
+                  <h3 className="text-lg font-display font-extrabold text-[#FFF8E7] leading-tight">
+                    Sponsor Break (5s)
+                  </h3>
+                  <p className="text-xs text-zinc-300 leading-relaxed">
+                    {nextFeedEpisode
+                      ? `Next episode "${formatEpisodeDisplayTitle(nextFeedEpisode.series, nextFeedEpisode.episodeLabel, nextFeedEpisode.title)}" starting in ${sponsorBreakSecondsLeft}s...`
+                      : `Next episode starting in ${sponsorBreakSecondsLeft}s...`}
+                  </p>
+                </div>
+
+                <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full gold-gradient-bg transition-[width] duration-300 ease-linear shadow-[0_0_12px_rgba(251,191,36,0.8)]"
+                    style={{ width: `${Math.min(100, Math.max(0, ((5 - sponsorBreakSecondsLeft) / 5) * 100))}%` }}
+                  />
+                </div>
+
+                <a
+                  href={currentEpisode.sponsorUrl || sponsorAdUrl || DEFAULT_SPONSOR_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full min-h-[46px] px-4 rounded-xl gold-gradient-bg text-[#181307] text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(212,175,55,0.45)] hover:brightness-105 active:scale-[0.98] transition cursor-pointer"
+                >
+                  <span>Visit Featured Sponsor</span>
+                  <ExternalLink className="w-4 h-4 shrink-0" />
+                </a>
+
+                {onSwitchToHome && (
+                  <button
+                    type="button"
+                    onClick={onSwitchToHome}
+                    className="text-[11px] font-semibold text-zinc-400 hover:text-white underline underline-offset-4 cursor-pointer"
+                  >
+                    Back to Lobby
+                  </button>
+                )}
+              </div>
+            </div>
           )}
         </div>
 

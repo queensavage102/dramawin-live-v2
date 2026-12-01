@@ -11,7 +11,6 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { FeaturedPartnerOfferModal } from './components/FeaturedPartnerOfferModal';
 import { ForYouTab } from './components/ForYouTab';
 import { InAppBrowserBanner } from './components/InAppBrowserBanner';
-import { LuckySpinFloatingButton } from './components/LuckySpinFloatingButton';
 import { LuckySpinWheelModal, type SpinSliceSpec } from './components/LuckySpinWheelModal';
 import { MeTab } from './components/MeTab';
 import { MysteryRevealState, MysteryVaultCard } from './components/MysteryVaultCard';
@@ -31,7 +30,9 @@ import {
   MYSTERY_CYCLE_BOXES,
   REFERRAL_REWARD_COINS,
   STREAK_DAYS,
+  WATCH_PARTY_ENTRY_COIN_COST,
   buildPersonalInviteLink,
+  extractYouTubeId,
   getCurrentWeekKey,
   getMondayStartTimestampSAST,
   getTodayDateKey,
@@ -88,6 +89,7 @@ import {
   loadRestorableWatchPartySession,
   normalizeRoomCode,
   saveWatchPartySessionState,
+  setWatchPartyParticipantReady,
   startWatchPartyPlayback,
   subscribeWatchPartyParticipants,
   subscribeWatchPartyRoom,
@@ -274,6 +276,7 @@ function DramaWinApp() {
   });
 
   const [activeTab, setActiveTab] = useState<AppTab>('watch');
+  const [externalWatchEpisode, setExternalWatchEpisode] = useState<DramaEpisode | null>(null);
   const [watchPlayerOpen, setWatchPlayerOpen] = useState(false);
   const [homeReturnNonce, setHomeReturnNonce] = useState(0);
   const [giftVaultModalOpen, setGiftVaultModalOpen] = useState(false);
@@ -339,6 +342,7 @@ function DramaWinApp() {
   const claimingReferralIdsRef = useRef<Set<string>>(new Set());
   const activeWatchPartyRoomRef = useRef<WatchPartyRoom | null>(activeWatchPartyRoom);
   const activeWatchPartyRoleRef = useRef<'host' | 'guest'>(activeWatchPartyRole);
+  const chargedWatchPartyRoomsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     activeWatchPartyRoomRef.current = activeWatchPartyRoom;
@@ -1292,20 +1296,11 @@ function DramaWinApp() {
     );
   }, [showToast]);
 
-  const handleOpenInviteSocial = useCallback(() => {
-    setActiveTab('me');
-    window.setTimeout(() => {
-      document.getElementById('invite-social-section')?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'start',
-      });
-    }, 90);
-  }, []);
-
   const [spinState, setSpinState] = useState<DailySpinState>(() =>
     loadDailySpinState(guestPlayer.uid)
   );
   const [spinModalOpen, setSpinModalOpen] = useState(false);
+  const [supportChatOpen, setSupportChatOpen] = useState(false);
 
   useEffect(() => {
     setSpinState(loadDailySpinState(currentPlayer.uid));
@@ -1933,8 +1928,29 @@ function DramaWinApp() {
   const handleStartWatchParty = useCallback(async (): Promise<void> => {
     const room = activeWatchPartyRoomRef.current;
     if (!room || activeWatchPartyRoleRef.current !== 'host') return;
-    await startWatchPartyPlayback(room.roomId);
+    const ytId =
+      extractYouTubeId(room.youtubeVideoId || room.youtubeId || room.videoUrl || '') || undefined;
+    await startWatchPartyPlayback(room.roomId, ytId);
   }, []);
+
+  const handleToggleWatchPartyReady = useCallback(
+    async (isReady: boolean): Promise<void> => {
+      const room = activeWatchPartyRoomRef.current;
+      if (!room) return;
+      try {
+        await setWatchPartyParticipantReady(room.roomId, isReady);
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : 'Unable to update ready status right now.',
+          undefined,
+          'error',
+          undefined,
+          2800
+        );
+      }
+    },
+    [showToast]
+  );
 
   const requestWatchPartyEntryWithAdGate = useCallback(
     (
@@ -1985,8 +2001,11 @@ function DramaWinApp() {
 
       const safeCost = Math.max(1, Math.min(1000, Math.round(cost)));
       if (playerNow.coins < safeCost) {
+        const isTicket = /admission|ticket/i.test(title);
         showToast(
-          `You need ${safeCost.toLocaleString()} Coins for VIP Animated Reactions & Highlighted Chat.`,
+          isTicket
+            ? `You need ${safeCost.toLocaleString()} Coins for a Watch Party Admission Ticket.`
+            : `You need ${safeCost.toLocaleString()} Coins for VIP Animated Reactions & Highlighted Chat.`,
           undefined,
           'error',
           undefined,
@@ -2099,6 +2118,16 @@ function DramaWinApp() {
       }
 
       if (!isHost) {
+        if (latestStateRef.current.currentPlayer.coins < WATCH_PARTY_ENTRY_COIN_COST) {
+          showToast(
+            `You need ${WATCH_PARTY_ENTRY_COIN_COST.toLocaleString()} Coins for a Watch Party Admission Ticket.`,
+            undefined,
+            'error',
+            undefined,
+            3200
+          );
+          return;
+        }
         const capacityCheck = await isWatchPartyRoomFull(room);
         if (capacityCheck.full) {
           showToast(
@@ -2161,6 +2190,16 @@ function DramaWinApp() {
           }
           const isHost = isWatchPartyRoomHost(room);
           if (!isHost) {
+            if (latestStateRef.current.currentPlayer.coins < WATCH_PARTY_ENTRY_COIN_COST) {
+              showToast(
+                `You need ${WATCH_PARTY_ENTRY_COIN_COST.toLocaleString()} Coins for a Watch Party Admission Ticket to join ${room.roomId}.`,
+                undefined,
+                'error',
+                undefined,
+                3500
+              );
+              return;
+            }
             const capacityCheck = await isWatchPartyRoomFull(room);
             if (capacityCheck.full) {
               showToast(
@@ -2207,6 +2246,42 @@ function DramaWinApp() {
       })
       .catch(() => {});
   }, [isAdminRoute, splashDone, requestWatchPartyEntryWithAdGate, showToast]);
+
+  // Deduct 1,000-Coin Admission Ticket once when Host starts the Watch Party (no prize pool payout)
+  const activePartyStatus = activeWatchPartyRoom?.status;
+  useEffect(() => {
+    const room = activeWatchPartyRoomRef.current;
+    if (!room) return;
+    if (activeWatchPartyRole !== 'guest') return;
+    if (activePartyStatus !== 'playing' && activePartyStatus !== 'active') return;
+    if (chargedWatchPartyRoomsRef.current.has(room.roomId)) return;
+
+    chargedWatchPartyRoomsRef.current.add(room.roomId);
+    void handleSpendWatchPartyCoins(
+      WATCH_PARTY_ENTRY_COIN_COST,
+      `Watch Party Admission Ticket · ${room.roomId}`
+    ).then((paid) => {
+      if (paid) {
+        showToast(
+          `🎟️ -${WATCH_PARTY_ENTRY_COIN_COST.toLocaleString()} Coins Watch Party Admission Ticket!`,
+          undefined,
+          'gold',
+          undefined,
+          3000
+        );
+      } else {
+        chargedWatchPartyRoomsRef.current.delete(room.roomId);
+        handleLeaveWatchParty();
+      }
+    });
+  }, [
+    activeWatchPartyRoom?.roomId,
+    activePartyStatus,
+    activeWatchPartyRole,
+    handleSpendWatchPartyCoins,
+    handleLeaveWatchParty,
+    showToast,
+  ]);
 
   // Real-time room + participant presence listeners while inside an active Watch Party
   const activePartyRoomId = activeWatchPartyRoom?.roomId || null;
@@ -2816,6 +2891,8 @@ function DramaWinApp() {
         coins={currentPlayer.coins}
         muted={muted}
         onOpenGiftVault={handleOpenGiftVaultFromHeader}
+        onOpenSpinWheel={() => setSpinModalOpen(true)}
+        onOpenSupportChat={() => setSupportChatOpen(true)}
         onToggleMute={handleToggleMute}
         onOpenAdmin={navigateToAdmin}
       />
@@ -2924,6 +3001,7 @@ function DramaWinApp() {
             onOpenWatchPartyLobby={handleOpenWatchPartyLobby}
             onLeaveWatchParty={handleLeaveWatchParty}
             onStartWatchParty={handleStartWatchParty}
+            onToggleWatchPartyReady={handleToggleWatchPartyReady}
             onSyncHostPlayback={handleSyncHostPlayback}
             onSwitchWatchPartyEpisode={handleSwitchWatchPartyEpisode}
             onDeductSuperReactionCoins={handleSpendWatchPartyCoins}
@@ -2942,6 +3020,7 @@ function DramaWinApp() {
             onPlayerOpenChange={setWatchPlayerOpen}
             closePlayerSignal={homeReturnNonce}
             onGoToBoost={() => setActiveTab('boost')}
+            externalWatchEpisode={externalWatchEpisode}
           />
         )}
 
@@ -2987,7 +3066,16 @@ function DramaWinApp() {
             onClaimHourlyMysteryBox={handleClaimHourlyMysteryBox}
             onClaimVipPartner2500={handleClaimVipPartner2500}
             onClaimWhatsappShare1500={handleClaimWhatsappShare1500}
-            referralUserId={currentPlayer.uid}
+            referralUserId={referralUserId}
+            referralsJoinedCount={referralsJoinedCount}
+            onNotifyInviteLinkCopied={handleNotifyInviteLinkCopied}
+            onNotifyWhatsappShared={handleNotifyWhatsappShared}
+            onMarkTiktokVisited={handleMarkTiktokVisited}
+            onClaimTiktokBoost={handleClaimTiktokBoost}
+            onSelectEpisode={(ep) => {
+              setExternalWatchEpisode(ep);
+              setActiveTab('watch');
+            }}
           />
         )}
 
@@ -3012,7 +3100,6 @@ function DramaWinApp() {
             onStartSponsorReward={startSponsorRewardFlow}
             onOpenMysteryBox={handleOpenMysteryBox}
             onDismissVoucherModal={() => setMysteryVoucherModal(null)}
-            onOpenInviteSocial={handleOpenInviteSocial}
           />
         )}
 
@@ -3021,8 +3108,6 @@ function DramaWinApp() {
             player={currentPlayer}
             privateState={privateProfile}
             trackingId={playerTrackingId}
-            referralUserId={referralUserId}
-            referralsJoinedCount={referralsJoinedCount}
             boostState={boostState}
             episodes={episodes}
             myListSeriesIds={myListSeriesIds}
@@ -3031,10 +3116,6 @@ function DramaWinApp() {
             onUpdatePlayerName={handleUpdatePlayerName}
             onToggleMyList={handleToggleMyList}
             onGoToHome={() => setActiveTab('watch')}
-            onNotifyInviteLinkCopied={handleNotifyInviteLinkCopied}
-            onNotifyWhatsappShared={handleNotifyWhatsappShared}
-            onMarkTiktokVisited={handleMarkTiktokVisited}
-            onClaimTiktokBoost={handleClaimTiktokBoost}
             onSeriesRequestReward={handleSeriesRequestReward}
           />
         )}
@@ -3049,7 +3130,7 @@ function DramaWinApp() {
             </span>
             <span className="text-white/20">•</span>
             <span className="text-[11px] text-[#9E978B]">
-              Featured Drama, Horror &amp; Anime Streaming
+              Featured Romance, Horror, Thriller, Drama &amp; Anime Streaming
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -3065,19 +3146,7 @@ function DramaWinApp() {
         </footer>
       </main>
 
-      {/* Floating Glowing SPIN Wheel Icon on Home Screen (above AI Assistant button & sticky ad banner) */}
-      {activeTab === 'watch' &&
-        !watchPlayerOpen &&
-        !isWatchPartyRoomOpen(activeWatchPartyRoom) &&
-        splashDone &&
-        !sponsorOffer &&
-        !spinModalOpen && (
-          <div className="fixed bottom-44 right-3 z-50 pointer-events-none">
-            <LuckySpinFloatingButton onClick={() => setSpinModalOpen(true)} />
-          </div>
-        )}
-
-      {/* Existing Floating Yellow Support Button & VIP Support Chat Modal (Gmail/Web3Forms forwarding intact) */}
+      {/* Existing VIP Support Chat Modal (Docked cleanly in TopHeader next to Gift icon) */}
       <SupportChatWidget
         username={currentPlayer.username}
         contact={privateProfile.contact}
@@ -3086,11 +3155,9 @@ function DramaWinApp() {
         qualificationThreshold={qualificationThreshold}
         poolPrizeZar={appConfig.poolPrizeZar || DEFAULT_POOL_PRIZE_ZAR}
         firebaseEmail={firebaseUser?.email || null}
-        hideFloatingButton={
-          activeTab === 'foryou' ||
-          (activeTab === 'watch' && watchPlayerOpen) ||
-          isWatchPartyRoomOpen(activeWatchPartyRoom)
-        }
+        open={supportChatOpen}
+        onClose={() => setSupportChatOpen(false)}
+        hideFloatingButton
       />
 
       {/* Sticky Adsterra 320x50px Banner Cleanly Anchored at bottom-16 Above Bottom Navigation Bar */}
@@ -3159,6 +3226,7 @@ function DramaWinApp() {
         episodes={episodes}
         initialEpisode={watchPartyModalInitialEpisode}
         activeRoom={activeWatchPartyRoom}
+        playerCoins={currentPlayer.coins}
         onCreateFreeRoom={handleCreateFreeWatchPartyRoom}
         onEnterCreatedRoom={handleEnterCreatedWatchPartyRoom}
         onRequestJoinRoom={handleRequestJoinWatchLobby}
@@ -3221,12 +3289,11 @@ function DramaWinApp() {
 
             <div className="mt-4 space-y-4 text-xs sm:text-sm text-[#C8C0B2] leading-relaxed max-h-[65vh] overflow-y-auto pr-1">
               <section className="space-y-1.5">
-                <h3 className="font-semibold text-[#E8C96D]">1. Affiliate &amp; Partner Disclosure</h3>
+                <h3 className="font-semibold text-[#E8C96D]">1. Affiliate &amp; Sponsor Disclosure</h3>
                 <p>
-                  Some external &ldquo;Watch Full Series&rdquo; links (including ReelsGo links) and
-                  sponsored partner placements on {BRAND_NAME} are affiliate or referral tracking
-                  links. Opening or engaging with these partner links may earn {BRAND_NAME} a
-                  commission or reward credit at no extra cost to you.
+                  Some external sponsor offers and partner placements on {BRAND_NAME} are referral or
+                  affiliate links. Opening or engaging with sponsor placements may earn {BRAND_NAME}{' '}
+                  a commission or reward credit at no extra cost to you.
                 </p>
               </section>
 

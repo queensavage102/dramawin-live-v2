@@ -63,6 +63,7 @@ interface WatchPartyOverlayProps {
   chatDrawerOpen: boolean;
   onCloseChatDrawer: () => void;
   onCloseEpisodeSwitcher: () => void;
+  onOpenEpisodeSwitcher: () => void;
   onRequestSwitchEpisode: (episode: DramaEpisode) => void;
   onDeductSuperReactionCoins?: (cost: number, title: string) => Promise<boolean>;
   onNotify?: (message: string, tone?: 'gold' | 'neutral' | 'error') => void;
@@ -565,7 +566,7 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
                   type="text"
                   value={switcherSearch}
                   onChange={(e) => setSwitcherSearch(e.target.value)}
-                  placeholder="Search drama, horror, romance, English anime..."
+                  placeholder="Search romance, horror, thriller, drama, or anime..."
                   className="w-full min-h-[38px] pl-9 pr-9 rounded-xl bg-black/65 border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#D4AF37]"
                 />
                 {switcherSearch && (
@@ -680,6 +681,7 @@ interface WatchPartyReactionDockProps {
   chatDrawerOpen: boolean;
   unreadChatCount?: number;
   onToggleChatDrawer: () => void;
+  onOpenEpisodeSwitcher: () => void;
   onDeductSuperReactionCoins?: (cost: number, title: string) => Promise<boolean>;
   onWatchBonusAd?: () => void;
   onNotify?: (message: string, tone?: 'gold' | 'neutral' | 'error') => void;
@@ -691,6 +693,7 @@ export const WatchPartyReactionDock: React.FC<WatchPartyReactionDockProps> = ({
   chatDrawerOpen,
   unreadChatCount = 0,
   onToggleChatDrawer,
+  onOpenEpisodeSwitcher,
   onNotify,
 }) => {
   const [sending, setSending] = useState(false);
@@ -714,24 +717,36 @@ export const WatchPartyReactionDock: React.FC<WatchPartyReactionDockProps> = ({
 
   return (
     <div className="shrink-0 relative z-30 w-full bg-[#0d0d12]/95 border-t border-white/10 px-2.5 sm:px-4 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-2 overflow-x-auto no-scrollbar whitespace-nowrap">
-      {/* Collapsible Chat Drawer Trigger */}
-      <button
-        type="button"
-        onClick={onToggleChatDrawer}
-        aria-expanded={chatDrawerOpen}
-        className={`relative h-8 px-3 rounded-full border text-[11px] font-black inline-flex items-center gap-1 whitespace-nowrap active:scale-95 cursor-pointer transition shrink-0 ${
-          chatDrawerOpen
-            ? 'gold-gradient-bg border-amber-200 text-[#181307] shadow-[0_0_12px_rgba(251,191,36,0.45)]'
-            : 'bg-white/[0.1] hover:bg-white/[0.18] border-white/20 text-white'
-        }`}
-      >
-        <span>💬 Chat</span>
-        {!chatDrawerOpen && unreadChatCount > 0 && (
-          <span className="px-1.5 py-[1px] rounded-full bg-amber-400 text-[#181307] font-mono-num text-[9px] font-black leading-none">
-            {unreadChatCount > 99 ? '99+' : unreadChatCount}
-          </span>
-        )}
-      </button>
+      {/* Left Group: Chat & Library */}
+      <div className="flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          onClick={onToggleChatDrawer}
+          aria-expanded={chatDrawerOpen}
+          className={`relative h-8 px-3 rounded-full border text-[11px] font-black inline-flex items-center gap-1 whitespace-nowrap active:scale-95 cursor-pointer transition shrink-0 ${
+            chatDrawerOpen
+              ? 'gold-gradient-bg border-amber-200 text-[#181307] shadow-[0_0_12px_rgba(251,191,36,0.45)]'
+              : 'bg-white/[0.1] hover:bg-white/[0.18] border-white/20 text-white'
+          }`}
+        >
+          <span>💬 Chat</span>
+          {!chatDrawerOpen && unreadChatCount > 0 && (
+            <span className="px-1.5 py-[1px] rounded-full bg-amber-400 text-[#181307] font-mono-num text-[9px] font-black leading-none">
+              {unreadChatCount > 99 ? '99+' : unreadChatCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenEpisodeSwitcher}
+          aria-label="Open Video Library"
+          className="h-8 px-3 rounded-full border border-amber-400/50 bg-amber-400/15 hover:bg-amber-400/25 text-[#FCE7A2] text-[11px] font-bold inline-flex items-center gap-1.5 active:scale-95 cursor-pointer transition shrink-0"
+        >
+          <Film className="w-3.5 h-3.5 text-amber-300" />
+          <span>Library</span>
+        </button>
+      </div>
 
       {/* Free Quick Reactions (😂, 😱, ❤️, 🔥, 👑) */}
       <div className="flex items-center gap-1.5 shrink-0">

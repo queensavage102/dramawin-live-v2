@@ -23,7 +23,9 @@ import {
   buildYouTubeNoCookieEmbedUrl,
   fetchOfficialDramaFeed,
   formatEpisodeDisplayTitle,
+  getFallbackDramaSeries,
   groupItemsIntoSeries,
+  isMembersOnlyTitle,
   sanitizeVideoTitle,
 } from '../../api/_dramaFeedCore';
 
@@ -35,21 +37,11 @@ import {
 } from '../constants';
 import { DramaEpisode } from '../types';
 
-export const PARTNER_AFFILIATE_URLS = {
-  taintedDesire: 'https://reelsgo.tv',
-  americanTenant: 'https://reelsgo.tv',
-  dragonEar: 'https://reelsgo.tv',
-  forbiddenVampire: 'https://reelsgo.tv',
-  wrongCrown: 'https://reelsgo.tv',
-  chainedSatan: 'https://reelsgo.tv',
-  alphaVirgin: 'https://reelsgo.tv',
-  fourHusbands: 'https://reelsgo.tv',
-} as const;
-
 export const MODERN_GENRES = [
   'All',
-  'Horror',
   'Romance',
+  'Horror',
+  'Thriller',
   'Drama',
   'Anime',
 ] as const;
@@ -102,15 +94,18 @@ const NON_ENGLISH_SCRIPT_REGEX =
 const NON_ENGLISH_TAG_REGEX =
   /\b(raw|no\s*sub|unsubbed|vostfr|sub\s*espa[nñ]ol|espa[nñ]ol|castellano|indo\s*sub|sub\s*indo|leg\s*pt|dublado|vf|fran[cç]ais|deutsch|italiano|chinese|mandarin|cantonese|tagalog|hindi|urdu|tamil|telugu|viet|khmer|bahasa|pinoy|sub\s*chi|chi\s*sub|eng\s*sub\s*raw)\b/i;
 
-export function isEnglishCatalogTitle(title?: string): boolean {
+export function isEnglishCatalogTitle(title?: string, genre?: string): boolean {
   const clean = (title || '').trim();
   if (!clean) return false;
-  if (NON_ENGLISH_SCRIPT_REGEX.test(clean)) return false;
   if (NON_ENGLISH_TAG_REGEX.test(clean)) return false;
+  if (genre && genre.toLowerCase() === 'anime' && /[a-zA-Z]{2,}/.test(clean)) {
+    return true;
+  }
+  if (NON_ENGLISH_SCRIPT_REGEX.test(clean)) return false;
   return true;
 }
 
-const FEED_SESSION_STORAGE_KEY = 'drama_validated_v6';
+const FEED_SESSION_STORAGE_KEY = 'drama_validated_v8';
 const INVALID_YT_IDS_STORAGE_KEY = 'drama_invalid_yt_ids_v5';
 const INVALID_YT_EVENT_NAME = 'dramawin:invalid-youtube-video';
 const LEGACY_FEED_CACHE_KEYS = [
@@ -120,6 +115,8 @@ const LEGACY_FEED_CACHE_KEYS = [
   'drama_catalog_clean_v3',
   'drama_clean_v4',
   'drama_validated_v5',
+  'drama_validated_v6',
+  'drama_validated_v7',
 ] as const;
 const FEED_CLIENT_TTL_MS = 15 * 60 * 1000;
 
@@ -343,12 +340,15 @@ function mapFeedPayloadToShows(payload: DramaFeedPayload): ModernShowItem[] {
 
   for (const series of rawSeries) {
     if (!series?.seriesId || seenSeries.has(series.seriesId)) continue;
+    if (isMembersOnlyTitle(series.title)) continue;
     const validEpisodes = (series.episodes || []).filter(
-      (ep) => ep?.videoId && !invalidIds.has(ep.videoId)
+      (ep) =>
+        ep?.videoId &&
+        !invalidIds.has(ep.videoId) &&
+        !isMembersOnlyTitle(ep.title)
     );
-    // Purge old 1-episode items: only allow multi-episode (>= 2 episodes) full movies
-    if (validEpisodes.length < 2) continue;
-    if (!isEnglishCatalogTitle(series.title)) continue;
+    if (validEpisodes.length < 1) continue;
+    if (!isEnglishCatalogTitle(series.title, series.genre)) continue;
     seenSeries.add(series.seriesId);
     shows.push(mapFeedSeriesToModernShow({ ...series, episodes: validEpisodes }));
   }
@@ -357,7 +357,7 @@ function mapFeedPayloadToShows(payload: DramaFeedPayload): ModernShowItem[] {
 }
 
 export function getOfficialFallbackShows(): ModernShowItem[] {
-  return [];
+  return getFallbackDramaSeries().map((series) => mapFeedSeriesToModernShow(series));
 }
 
 export function getCachedOfficialDramaShows(): ModernShowItem[] | null {
@@ -366,7 +366,8 @@ export function getCachedOfficialDramaShows(): ModernShowItem[] | null {
   if (cachedOfficialShows && cachedOfficialShows.length > 0 && Date.now() - cachedAtMs < FEED_CLIENT_TTL_MS) {
     const valid = cachedOfficialShows.filter(
       (s) =>
-        (s.episodes?.length || 0) >= 2 &&
+        (s.episodes?.length || 0) >= 1 &&
+        !isMembersOnlyTitle(s.title) &&
         !invalidIds.has(s.youtubeId) &&
         !invalidIds.has(extractYouTubeId(s.videoUrl) || '')
     );
@@ -387,7 +388,8 @@ export function getCachedOfficialDramaShows(): ModernShowItem[] | null {
           const validShows = parsed.shows
             .filter(
               (s) =>
-                (s.episodes?.length || 0) >= 2 &&
+                (s.episodes?.length || 0) >= 1 &&
+                !isMembersOnlyTitle(s.title) &&
                 !invalidIds.has(s.youtubeId) &&
                 !invalidIds.has(extractYouTubeId(s.videoUrl) || '')
             )
@@ -531,7 +533,7 @@ export function getOfficialDramaShowsByGenre(
       : source.filter((item) => item.genre.toLowerCase() === genre.toLowerCase());
 
   if (filtered.length > 0) {
-    return filtered.filter((item) => isEnglishCatalogTitle(item.title));
+    return filtered.filter((item) => isEnglishCatalogTitle(item.title, item.genre));
   }
 
   return genre === 'All' ? source : [];

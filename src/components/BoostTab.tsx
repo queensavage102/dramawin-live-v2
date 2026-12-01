@@ -1,31 +1,31 @@
-import React, { useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Clock,
+  Coins,
+  Copy,
   ExternalLink,
-  Film,
-  Gift,
   Loader2,
   Lock,
+  MessageCircle,
   Play,
   Share2,
-  Smartphone,
-  Sparkles,
   Trophy,
+  Users,
   Zap,
 } from 'lucide-react';
-import { DEFAULT_SPONSOR_URL, MONETAG_LINK } from '../constants';
-import { TOP_SHORTS_FEATURED } from '../utils/externalCatalog';
+import {
+  MONETAG_LINK,
+  REFERRAL_REWARD_COINS,
+  buildPersonalInviteLink,
+} from '../constants';
 import { BoostTrackerState } from '../utils/localState';
-import { FeaturedShortPosterArtwork } from './FeaturedShortPosterArtwork';
 import { InstallAppWidget } from './InstallAppWidget';
 import { RealisticGoldCoin } from './RealisticGoldCoin';
+import { DramaEpisode } from '../types';
 
-const SHORTPEAK_PARTNER_DRAMAS = TOP_SHORTS_FEATURED.map((item) =>
-  item.id === 'top-short-american-tenant'
-    ? { ...item, title: 'The American Talent' }
-    : item
-);
+const TIKTOK_PROFILE_URL = 'https://tiktok.com/@faceless_creator_sa';
+const TIKTOK_VERIFY_SECONDS = 15;
 
 interface BoostTabProps {
   trackingId?: string;
@@ -45,10 +45,16 @@ interface BoostTabProps {
     }
   ) => void;
   onClaimAdBoost: (kind: 'speed' | 'mega', rewardCoins: number, title: string) => Promise<void>;
-  onClaimHourlyMysteryBox: () => Promise<void>;
-  onClaimVipPartner2500: () => Promise<void>;
-  onClaimWhatsappShare1500: () => Promise<void>;
+  onClaimHourlyMysteryBox?: () => Promise<void>;
+  onClaimVipPartner2500?: () => Promise<void>;
+  onClaimWhatsappShare1500?: () => Promise<void>;
   referralUserId?: string;
+  referralsJoinedCount?: number;
+  onNotifyInviteLinkCopied?: (url: string) => void;
+  onNotifyWhatsappShared?: () => void;
+  onMarkTiktokVisited?: () => void;
+  onClaimTiktokBoost?: (tiktokUsername: string) => Promise<void>;
+  onSelectEpisode?: (episode: DramaEpisode) => void;
 }
 
 export const BoostTab: React.FC<BoostTabProps> = ({
@@ -58,17 +64,183 @@ export const BoostTab: React.FC<BoostTabProps> = ({
   boostState,
   onStartSponsorReward,
   onClaimAdBoost,
-  onClaimHourlyMysteryBox,
-  onClaimVipPartner2500,
-  onClaimWhatsappShare1500,
+  referralUserId = '',
+  referralsJoinedCount = 0,
+  onNotifyInviteLinkCopied,
+  onNotifyWhatsappShared,
+  onMarkTiktokVisited,
+  onClaimTiktokBoost,
 }) => {
   const [claimingAd, setClaimingAd] = useState(false);
-  const [claimingPartner, setClaimingPartner] = useState(false);
-  const [claimingWhatsapp, setClaimingWhatsapp] = useState(false);
-  const [claimingMysteryBox, setClaimingMysteryBox] = useState(false);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+  const [claimingTiktok, setClaimingTiktok] = useState(false);
+  const [tiktokStarted, setTiktokStarted] = useState(false);
+  const [tiktokSecondsLeft, setTiktokSecondsLeft] = useState(TIKTOK_VERIFY_SECONDS);
+  const [tiktokTimerComplete, setTiktokTimerComplete] = useState(false);
+  const [tiktokUsername, setTiktokUsername] = useState('');
+  const [tiktokError, setTiktokError] = useState<string | null>(null);
+  const tiktokStartedRef = useRef(false);
+  const tiktokAccumulatedAwayMsRef = useRef(0);
+  const tiktokAwayStartAtRef = useRef(0);
 
   const safeTarget = Math.max(500000, qualificationThreshold || 500000);
   const weeklyPct = Math.min(100, Math.max(0, (weeklyCoins / safeTarget) * 100));
+
+  // Strict 15-second off-tab (document.hidden === true) verification timer for TikTok follow
+  useEffect(() => {
+    if (!tiktokStarted || tiktokTimerComplete || boostState.tiktokClaimed) return;
+
+    const totalMs = TIKTOK_VERIFY_SECONDS * 1000;
+
+    const getEffectiveAwayMs = () => {
+      if (tiktokAwayStartAtRef.current > 0 && document.hidden) {
+        return Math.min(
+          totalMs,
+          tiktokAccumulatedAwayMsRef.current +
+            Math.max(0, Date.now() - tiktokAwayStartAtRef.current)
+        );
+      }
+      return Math.min(totalMs, tiktokAccumulatedAwayMsRef.current);
+    };
+
+    const syncCountdown = (effectiveMs: number) => {
+      const remaining = Math.max(0, Math.ceil((totalMs - effectiveMs) / 1000));
+      setTiktokSecondsLeft(remaining);
+      if (effectiveMs >= totalMs) {
+        tiktokAccumulatedAwayMsRef.current = totalMs;
+        tiktokAwayStartAtRef.current = 0;
+        setTiktokSecondsLeft(0);
+        setTiktokTimerComplete(true);
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (!tiktokStartedRef.current) return;
+
+      if (document.hidden) {
+        if (tiktokAwayStartAtRef.current === 0 && tiktokAccumulatedAwayMsRef.current < totalMs) {
+          tiktokAwayStartAtRef.current = Date.now();
+        }
+        return;
+      }
+
+      if (tiktokAwayStartAtRef.current > 0) {
+        const chunk = Math.max(0, Date.now() - tiktokAwayStartAtRef.current);
+        tiktokAccumulatedAwayMsRef.current = Math.min(
+          totalMs,
+          tiktokAccumulatedAwayMsRef.current + chunk
+        );
+        tiktokAwayStartAtRef.current = 0;
+      }
+      syncCountdown(tiktokAccumulatedAwayMsRef.current);
+    };
+
+    const handlePageHide = () => {
+      if (
+        tiktokStartedRef.current &&
+        tiktokAwayStartAtRef.current === 0 &&
+        tiktokAccumulatedAwayMsRef.current < totalMs
+      ) {
+        tiktokAwayStartAtRef.current = Date.now();
+      }
+    };
+
+    const handleReturnCheck = () => {
+      if (!document.hidden) {
+        handleVisibilityChange();
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      if (!tiktokStartedRef.current) return;
+      if (!document.hidden) return;
+      if (tiktokAwayStartAtRef.current === 0) {
+        tiktokAwayStartAtRef.current = Date.now();
+      }
+      syncCountdown(getEffectiveAwayMs());
+    }, 250);
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('focus', handleReturnCheck);
+    window.addEventListener('pageshow', handleReturnCheck);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('focus', handleReturnCheck);
+      window.removeEventListener('pageshow', handleReturnCheck);
+    };
+  }, [tiktokStarted, tiktokTimerComplete, boostState.tiktokClaimed]);
+
+  const personalInviteLink = buildPersonalInviteLink(referralUserId);
+  const whatsappShareHref = `https://wa.me/?text=${encodeURIComponent(
+    `🔥 Watch free short dramas & win virtual Coins on DramaWin! Join using my invite link: ${personalInviteLink}`
+  )}`;
+
+  const copyTextToClipboard = async (value: string) => {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value);
+      return;
+    }
+    const el = document.createElement('textarea');
+    el.value = value;
+    el.setAttribute('readonly', '');
+    el.className = 'sr-only';
+    document.body.appendChild(el);
+    el.select();
+    document.execCommand('copy');
+    document.body.removeChild(el);
+  };
+
+  const handleCopyInviteLink = async () => {
+    try {
+      await copyTextToClipboard(personalInviteLink);
+      setCopiedInvite(true);
+      window.setTimeout(() => setCopiedInvite(false), 2200);
+      onNotifyInviteLinkCopied?.(personalInviteLink);
+    } catch {
+      // Fallback ignored if clipboard blocked
+    }
+  };
+
+  const cleanedTiktokHandle = tiktokUsername.trim();
+  const isValidTiktokHandle =
+    /^@[a-zA-Z0-9._]{2,24}$/.test(cleanedTiktokHandle) &&
+    cleanedTiktokHandle.toLowerCase() !== '@faceless_creator_sa';
+
+  const handleStartTiktokFollow = () => {
+    setTiktokError(null);
+    tiktokStartedRef.current = true;
+    setTiktokStarted(true);
+    if (document.hidden && tiktokAwayStartAtRef.current === 0) {
+      tiktokAwayStartAtRef.current = Date.now();
+    }
+    onMarkTiktokVisited?.();
+  };
+
+  const handleClaimTiktok = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (boostState.tiktokClaimed || claimingTiktok || !onClaimTiktokBoost) return;
+    setTiktokError(null);
+
+    if (!tiktokTimerComplete) {
+      setTiktokError(`Stay on the TikTok tab for ${tiktokSecondsLeft}s more before claiming.`);
+      return;
+    }
+    if (!isValidTiktokHandle) {
+      setTiktokError('Enter your own TikTok username starting with @ (e.g. @yourname).');
+      return;
+    }
+
+    setClaimingTiktok(true);
+    try {
+      await onClaimTiktokBoost(cleanedTiktokHandle);
+    } finally {
+      setClaimingTiktok(false);
+    }
+  };
 
   const handleWatchSponsorAd = () => {
     if (claimingAd) return;
@@ -91,36 +263,6 @@ export const BoostTab: React.FC<BoostTabProps> = ({
     window.open(MONETAG_LINK, '_blank');
   };
 
-  const handleVisitPartner = async () => {
-    if (claimingPartner) return;
-    setClaimingPartner(true);
-    try {
-      await onClaimVipPartner2500();
-    } finally {
-      setClaimingPartner(false);
-    }
-  };
-
-  const handleShareWhatsapp = async () => {
-    if (claimingWhatsapp) return;
-    setClaimingWhatsapp(true);
-    try {
-      await onClaimWhatsappShare1500();
-    } finally {
-      setClaimingWhatsapp(false);
-    }
-  };
-
-  const handleMysteryBox = async () => {
-    if (claimingMysteryBox) return;
-    setClaimingMysteryBox(true);
-    try {
-      await onClaimHourlyMysteryBox();
-    } finally {
-      setClaimingMysteryBox(false);
-    }
-  };
-
   return (
     <div className="space-y-3.5 pb-8 max-w-xl mx-auto w-full">
       {/* Header + Wallet Summary */}
@@ -130,7 +272,7 @@ export const BoostTab: React.FC<BoostTabProps> = ({
             Earn Coins &amp; Boosts
           </h1>
           <p className="text-[11px] text-[#A69F91] truncate">
-            Complete partner tasks, ads &amp; invite friends to boost your wallet
+            Complete daily boosts, sponsor ads &amp; invite friends to grow your wallet
           </p>
         </div>
 
@@ -151,8 +293,8 @@ export const BoostTab: React.FC<BoostTabProps> = ({
       {/* Install App Widget */}
       <InstallAppWidget storageKey="dramawin_install_boost_dismissed_v1" />
 
-      {/* Working Boost Card: Watch Sponsor Ad (+500 Coins) */}
-      <div className="space-y-2.5">
+      {/* Watch Sponsor Ad */}
+      <div className="space-y-3">
         <div className="obsidian-card rounded-2xl border border-[#D4AF37]/40 bg-gradient-to-br from-[#16120B] via-[#111016] to-[#0B0A0F] p-3.5 flex items-center gap-3 shadow-lg">
           <div className="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-400/60 text-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.3)] flex items-center justify-center shrink-0">
             <Zap className="w-5 h-5 text-[#FBBF24]" />
@@ -182,72 +324,183 @@ export const BoostTab: React.FC<BoostTabProps> = ({
             <span>{claimingAd ? 'Verifying...' : 'Watch Ad'}</span>
           </button>
         </div>
-      </div>
 
-      {/* Partner Drama Bonuses (ShortPeak / ReelsGo Affiliate Dramas) */}
-      <section className="obsidian-card rounded-2xl border border-[#D4AF37]/35 bg-gradient-to-b from-[#15110A] via-[#100F14] to-[#0A0A0E] p-3.5 space-y-3 shadow-xl">
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <Film className="w-4 h-4 text-[#FBBF24] shrink-0" />
-              <h2 className="text-sm sm:text-base font-display font-bold text-[#FFF8E7] truncate">
-                Partner Drama Bonuses
-              </h2>
+        {/* Unified Invite & Social Section (Share on WhatsApp, Copy Personal Link, Follow TikTok) */}
+        <section
+          id="invite-social-section"
+          aria-labelledby="invite-social-heading"
+          className="obsidian-card rounded-2xl p-4 sm:p-5 border border-[#D4AF37]/45 bg-gradient-to-br from-[#161209] via-[#100F14] to-[#0A0A0E] shadow-[0_10px_32px_-16px_rgba(212,175,55,0.38)] space-y-3.5 scroll-mt-24"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl gold-gradient-bg text-[#181307] flex items-center justify-center shrink-0">
+                <Users className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h2
+                  id="invite-social-heading"
+                  className="text-base sm:text-lg font-display font-bold text-[#F6F2E9]"
+                >
+                  Invite &amp; Social
+                </h2>
+                <p className="text-[11px] sm:text-xs text-[#A69F91]">
+                  Earn <strong className="text-[#FCE7A2]">+{REFERRAL_REWARD_COINS.toLocaleString()} Coins</strong> only when a new friend visits your personal link
+                </p>
+              </div>
             </div>
-            <p className="text-[11px] text-[#A69F91] truncate mt-0.5">
-              Stream exclusive ShortPeak partner series
-            </p>
+
+            <span className="font-mono-num text-xs font-bold text-[#FCE7A2] whitespace-nowrap">
+              Friends Joined: {referralsJoinedCount}
+            </span>
           </div>
-          <span className="shrink-0 px-2.5 py-1 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/45 text-[10px] font-bold uppercase tracking-wider text-[#FDE68A]">
-            ShortPeak Partner
-          </span>
-        </div>
 
-        {/* Glowing Animated Neon Orange & Pink Gradient Banner */}
-        <div className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-orange-500 via-pink-500 to-rose-500 text-white font-extrabold text-xs sm:text-sm text-center shadow-[0_0_20px_rgba(255,105,180,0.6)] animate-pulse tracking-wide">
-          🔥 Watch More Full Episodes — Tap to Watch ↓
-        </div>
+          {/* Personal Referral Link Display */}
+          <div className="rounded-xl bg-[#070709] border border-[#D4AF37]/30 px-3 py-2 flex items-center justify-between gap-2">
+            <code className="font-mono-num text-[11px] sm:text-xs text-[#FCE7A2] truncate select-all">
+              {personalInviteLink}
+            </code>
+            <span className="text-[10px] font-semibold text-[#8D867A] whitespace-nowrap shrink-0">
+              Personal Link
+            </span>
+          </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-2 gap-2.5">
-          {SHORTPEAK_PARTNER_DRAMAS.map((item) => (
+          {/* Share on WhatsApp + Copy Personal Link (No instant coins on click) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <a
-              key={item.id}
-              href={item.trackingUrl}
+              href={whatsappShareHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="group relative rounded-xl overflow-hidden border border-[#D4AF37]/30 hover:border-[#FBBF24]/75 bg-[#09090D] flex flex-col transition-all duration-200 hover:-translate-y-0.5 shadow-md"
+              onClick={onNotifyWhatsappShared}
+              className="min-h-[44px] px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-green-600 hover:brightness-110 text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
             >
-              <div className="relative aspect-[2/3] w-full overflow-hidden">
-                <FeaturedShortPosterArtwork item={item} showCenterTitle={false} variant="card" />
-                <div className="pointer-events-none absolute inset-x-0 top-0 p-1.5 flex items-center justify-between gap-1 bg-gradient-to-b from-black/75 via-black/30 to-transparent">
-                  <span className="px-1.5 py-0.5 rounded bg-black/75 border border-white/15 text-[9px] font-bold uppercase tracking-wide text-[#FDE68A]">
-                    {item.genre}
-                  </span>
-                  <span className="px-1.5 py-0.5 rounded bg-black/75 border border-white/15 font-mono-num text-[9px] font-bold text-white/90">
-                    {item.episodesCount} Eps
-                  </span>
+              <MessageCircle className="w-4 h-4 shrink-0" />
+              <span>Share on WhatsApp</span>
+            </a>
+
+            <button
+              type="button"
+              onClick={() => void handleCopyInviteLink()}
+              className="min-h-[44px] px-4 rounded-xl gold-gradient-bg text-[#181307] text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-md shadow-[#D4AF37]/25 hover:brightness-105 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+            >
+              {copiedInvite ? (
+                <>
+                  <Check className="w-4 h-4 shrink-0" />
+                  <span>Personal Link Copied!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-4 h-4 shrink-0" />
+                  <span>Copy Personal Link</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          {/* Follow @faceless_creator_sa on TikTok Row (Strict 15s Off-Tab + @username Verification) */}
+          <div className="pt-2.5 border-t border-white/[0.08] space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-amber-500/15 border border-[#D4AF37]/35 flex items-center justify-center text-[#FCE7A2] shrink-0">
+                  <Share2 className="w-4 h-4" />
                 </div>
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#09090D] via-[#09090D]/70 to-transparent" />
+                <div className="min-w-0">
+                  <div className="text-xs sm:text-sm font-bold text-[#F6F2E9] truncate">
+                    Follow @faceless_creator_sa on TikTok
+                  </div>
+                  <div className="text-[11px] text-[#8D867A] font-mono-num">
+                    +500 Coins · 15s TikTok stay + @username check
+                  </div>
+                </div>
               </div>
 
-              <div className="p-2 pt-1 flex-1 flex flex-col justify-between gap-1.5 bg-[#09090D]">
-                <div>
-                  <h3 className="text-[11px] font-display font-bold text-[#FFF8E7] leading-tight line-clamp-2 group-hover:text-[#FBBF24] transition-colors">
-                    {item.title}
-                  </h3>
-                  <p className="text-[9px] text-[#8D867A] truncate mt-0.5">
-                    {item.tagline}
-                  </p>
-                </div>
-                <span className="w-full py-1.5 px-2 rounded-lg bg-[#D4AF37]/15 group-hover:bg-[#D4AF37] border border-[#D4AF37]/40 text-[#FDE68A] group-hover:text-[#181307] text-[10px] font-extrabold inline-flex items-center justify-center gap-1 transition-colors">
-                  <span>Watch on ShortPeak</span>
-                  <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+              {boostState.tiktokClaimed ? (
+                <span className="min-h-[38px] px-3.5 rounded-full bg-emerald-950/40 border border-emerald-500/40 text-emerald-300 text-xs font-bold inline-flex items-center gap-1.5 shrink-0">
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Claimed (+500)</span>
                 </span>
-              </div>
-            </a>
-          ))}
-        </div>
-      </section>
+              ) : (
+                <a
+                  href={TIKTOK_PROFILE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={handleStartTiktokFollow}
+                  className="min-h-[38px] px-4 rounded-full gold-gradient-bg text-[#181307] text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 hover:brightness-105 cursor-pointer"
+                >
+                  <span>{tiktokStarted && !tiktokTimerComplete ? `Open TikTok (${tiktokSecondsLeft}s)` : 'Follow TikTok'}</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
+            </div>
+
+            {!boostState.tiktokClaimed && tiktokStarted && (
+              <form
+                onSubmit={(e) => void handleClaimTiktok(e)}
+                className="rounded-xl bg-[#070709] border border-[#D4AF37]/30 p-3 space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2 text-[11px] font-mono-num">
+                  {tiktokTimerComplete ? (
+                    <span className="inline-flex items-center gap-1.5 font-bold text-emerald-300">
+                      <Check className="w-3.5 h-3.5 shrink-0" />
+                      <span>15s TikTok check complete — confirm your @username below</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-[#FCE7A2]">
+                      <Clock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span>
+                        Paused ({tiktokSecondsLeft}s left) — Tap Open TikTok &amp; stay 15s to unlock
+                      </span>
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={tiktokUsername}
+                    onChange={(e) => {
+                      setTiktokUsername(e.target.value);
+                      if (tiktokError) setTiktokError(null);
+                    }}
+                    maxLength={30}
+                    placeholder="@tiktok_username"
+                    aria-label="Enter your TikTok username"
+                    className="flex-1 min-h-[40px] px-3 py-1.5 rounded-xl bg-[#111117] border border-white/15 focus:border-[#D4AF37] text-xs sm:text-sm text-[#F6F2E9] placeholder:text-[#7A746A] focus:outline-none font-mono-num"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!tiktokTimerComplete || !isValidTiktokHandle || claimingTiktok}
+                    className={`min-h-[40px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
+                      tiktokTimerComplete && isValidTiktokHandle && !claimingTiktok
+                        ? 'gold-gradient-bg text-[#181307] shadow-[0_0_16px_rgba(251,191,36,0.45)] hover:brightness-105 cursor-pointer'
+                        : 'bg-white/[0.06] border border-white/15 text-zinc-400 cursor-not-allowed opacity-80'
+                    }`}
+                  >
+                    {tiktokTimerComplete && isValidTiktokHandle ? (
+                      <Coins className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <Lock className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span>
+                      {claimingTiktok ? 'Claiming...' : 'Verify & Claim +500 Coins'}
+                    </span>
+                  </button>
+                </div>
+
+                {cleanedTiktokHandle.length > 0 && !isValidTiktokHandle && (
+                  <p className="text-[11px] text-amber-300/90">
+                    {cleanedTiktokHandle.toLowerCase() === '@faceless_creator_sa'
+                      ? 'Enter your own TikTok username, not @faceless_creator_sa.'
+                      : 'Include @ at the start (e.g. @yourname).'}
+                  </p>
+                )}
+                {tiktokError && (
+                  <p className="text-[11px] text-rose-400 font-medium">{tiktokError}</p>
+                )}
+              </form>
+            )}
+          </div>
+        </section>
+      </div>
     </div>
   );
 };

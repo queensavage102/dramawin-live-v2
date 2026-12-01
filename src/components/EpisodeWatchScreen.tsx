@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Check,
   Crown,
+  ExternalLink,
   Film,
   Loader2,
   Lock,
@@ -14,6 +15,7 @@ import {
   Scan,
   Share2,
   SkipForward,
+  Sparkles,
   Tv,
   Unlock,
   Users,
@@ -30,12 +32,14 @@ import {
   WATCH_PARTY_PUBLIC_CAPACITY,
   buildWatchPartyInviteLink,
   extractYouTubeId,
+  getCanonicalVideoKey,
   getCleanDailymotionId,
   getEpisodeSeriesId,
   isValidDailymotionId,
   resolveVideoSource,
   sanitizeMediaUrl,
 } from '../constants';
+import { auth } from '../firebase';
 import {
   computeWatchPartyLiveTime,
   fetchWatchPartyRoom,
@@ -51,6 +55,7 @@ import {
 } from '../utils/modernCatalog';
 import {
   attachYouTubeIframeApiPlayer,
+  createYouTubeIframeApiPlayer,
   getYouTubePlayerDuration,
   getYouTubePlayerTime,
   YTPlayerInstance,
@@ -88,6 +93,7 @@ interface EpisodeWatchScreenProps {
   onOpenWatchPartyLobby?: (currentEpisode: DramaEpisode) => void;
   onLeaveWatchParty?: () => void;
   onStartWatchParty?: () => Promise<void>;
+  onToggleWatchPartyReady?: (isReady: boolean) => Promise<void>;
   onSyncHostPlayback?: (playback: { isPlaying: boolean; currentTime: number; basePosition?: number; startedAt?: number }) => void;
   onSwitchWatchPartyEpisode?: (episode: DramaEpisode) => Promise<void>;
   onDeductSuperReactionCoins?: (cost: number, title: string) => Promise<boolean>;
@@ -98,7 +104,7 @@ interface EpisodeWatchScreenProps {
   onRecordWatchSeconds?: (deltaSeconds: number) => void;
   onRecordEpisodeCompleted?: (episodeId: string) => void;
   onGoToBoost?: () => void;
-  onNextEpisode?: (failedVideoId?: string) => void;
+  onNextEpisode?: (failedVideoId?: string, targetEpisode?: DramaEpisode) => void;
   onSelectEpisode?: (episode: DramaEpisode) => void;
   onShareEpisode?: (episode: DramaEpisode) => void;
   onClaimGiftBoxCoins?: () => Promise<void>;
@@ -289,24 +295,21 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         return Math.max(0, Math.floor(latestWatchPartyTimeRef.current));
       }
       return Math.max(0, Math.floor(customStart ?? 0));
-      // Capture start offset strictly when Watch Party videoId or explicit manual reload changes (never on 1s ticks, pause, mute, or seek)
+      // Capture start offset strictly when Watch Party mounts or reloads
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [resolvedWatchPartyYoutubeId, resolvedWatchPartyDailymotionId, manualReloadNonce]);
-
-    const wpYtSrc = useMemo(() => {
-      if (!resolvedWatchPartyYoutubeId) return '';
-      return buildYouTubeNoCookieEmbedUrl(resolvedWatchPartyYoutubeId, wpMountStartSec, {
-        autoplay: !wpInitialPausedRef.current,
-        muted: true,
-      });
-    }, [resolvedWatchPartyYoutubeId, wpMountStartSec]);
+    }, [inWatchParty, manualReloadNonce]);
 
     const resolvedDirectUrl = useResolvedMediaUrl(
       videoSource.kind === 'direct' ? videoSource.url : ''
     );
 
+    const wpPlayerContainerRef = useRef<HTMLDivElement | null>(null);
     const iframeRef = useRef<HTMLIFrameElement | null>(null);
     const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
+    const isYtPlayerReadyRef = useRef<boolean>(false);
+    const loadedWpVideoIdRef = useRef<string>('');
+    const latestWpVideoIdRef = useRef<string>(resolvedWatchPartyYoutubeId);
+    latestWpVideoIdRef.current = resolvedWatchPartyYoutubeId;
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const onPlayingChangeRef = useRef(onPlayingChange);
     const onVideoEndedRef = useRef(onVideoEnded);
@@ -472,14 +475,13 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       } else {
         savedTimeRef.current = chapterStart;
         pendingSeekRef.current = chapterStart;
-        if (wpSameIframe && iframeReadyRef.current && (videoSource.kind === 'youtube' || resolvedWatchPartyYoutubeId)) {
-          if (ytPlayerRef.current?.seekTo) {
-            ytPlayerRef.current.seekTo(chapterStart, true);
+        if (wpSameIframe && isYtPlayerReadyRef.current && ytPlayerRef.current && (videoSource.kind === 'youtube' || resolvedWatchPartyYoutubeId)) {
+          try {
+            ytPlayerRef.current.seekTo?.(chapterStart, true);
             if (pausedRef.current) ytPlayerRef.current.pauseVideo?.();
             else ytPlayerRef.current.playVideo?.();
-          } else {
-            postYouTubeCommand(iframeRef.current, 'seekTo', [chapterStart, true]);
-            postYouTubeCommand(iframeRef.current, pausedRef.current ? 'pauseVideo' : 'playVideo');
+          } catch {
+            // Ignore seek errors before player ready
           }
           pendingSeekRef.current = null;
         } else if (!wpSameIframe && !sameRawUrl) {
@@ -487,6 +489,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           knownDurationRef.current = 0;
         } else if (!inWatchParty) {
           iframeReadyRef.current = false;
+          isYtPlayerReadyRef.current = false;
           knownDurationRef.current = 0;
         }
       }
@@ -551,7 +554,21 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       savedTimeRef.current = target;
       pendingSeekRef.current = target;
       if (isYouTubeActive) {
-        if (ytPlayerRef.current?.seekTo) {
+        if (inWatchParty) {
+          if (isYtPlayerReadyRef.current && ytPlayerRef.current) {
+            try {
+              ytPlayerRef.current.seekTo?.(target, true);
+              if (pausedRef.current) {
+                ytPlayerRef.current.pauseVideo?.();
+              } else {
+                ytPlayerRef.current.playVideo?.();
+              }
+              pendingSeekRef.current = null;
+            } catch {
+              // Keep pendingSeekRef for onReady
+            }
+          }
+        } else if (isYtPlayerReadyRef.current && ytPlayerRef.current?.seekTo) {
           ytPlayerRef.current.seekTo(target, true);
           if (pausedRef.current) {
             ytPlayerRef.current.pauseVideo?.();
@@ -559,9 +576,10 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
             ytPlayerRef.current.playVideo?.();
           }
           pendingSeekRef.current = null;
-        } else {
+        } else if (iframeReadyRef.current) {
           postYouTubeCommand(iframeRef.current, 'seekTo', [target, true]);
           postYouTubeCommand(iframeRef.current, pausedRef.current ? 'pauseVideo' : 'playVideo');
+          pendingSeekRef.current = null;
         }
       } else if (videoSource.kind === 'vimeo') {
         postVimeoCommand(iframeRef.current, 'setCurrentTime', target);
@@ -704,24 +722,44 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         videoSource.kind === 'youtube' || (inWatchParty && Boolean(resolvedWatchPartyYoutubeId));
 
       if (isYouTubeActive) {
-        if (!paused && wasPaused && !inWatchParty && savedTimeRef.current > 0.5) {
-          if (ytPlayerRef.current?.seekTo) {
-            ytPlayerRef.current.seekTo(savedTimeRef.current, true);
-          } else {
-            postYouTubeCommand(iframeRef.current, 'seekTo', [savedTimeRef.current, true]);
-          }
-        }
-        if (paused) {
-          if (ytPlayerRef.current?.pauseVideo) {
-            ytPlayerRef.current.pauseVideo();
-          } else {
-            postYouTubeCommand(iframeRef.current, 'pauseVideo');
+        if (inWatchParty) {
+          if (isYtPlayerReadyRef.current && ytPlayerRef.current) {
+            try {
+              if (mutedRef.current) {
+                ytPlayerRef.current.mute?.();
+              } else {
+                ytPlayerRef.current.unMute?.();
+                ytPlayerRef.current.setVolume?.(100);
+              }
+              if (paused) {
+                ytPlayerRef.current.pauseVideo?.();
+              } else {
+                ytPlayerRef.current.playVideo?.();
+              }
+            } catch {
+              // Ignore transient playback command errors
+            }
           }
         } else {
-          if (ytPlayerRef.current?.playVideo) {
-            ytPlayerRef.current.playVideo();
+          if (!paused && wasPaused && savedTimeRef.current > 0.5) {
+            if (isYtPlayerReadyRef.current && ytPlayerRef.current?.seekTo) {
+              ytPlayerRef.current.seekTo(savedTimeRef.current, true);
+            } else if (iframeReadyRef.current) {
+              postYouTubeCommand(iframeRef.current, 'seekTo', [savedTimeRef.current, true]);
+            }
+          }
+          if (paused) {
+            if (isYtPlayerReadyRef.current && ytPlayerRef.current?.pauseVideo) {
+              ytPlayerRef.current.pauseVideo();
+            } else if (iframeReadyRef.current) {
+              postYouTubeCommand(iframeRef.current, 'pauseVideo');
+            }
           } else {
-            postYouTubeCommand(iframeRef.current, 'playVideo');
+            if (isYtPlayerReadyRef.current && ytPlayerRef.current?.playVideo) {
+              ytPlayerRef.current.playVideo();
+            } else if (iframeReadyRef.current) {
+              postYouTubeCommand(iframeRef.current, 'playVideo');
+            }
           }
         }
       } else if (videoSource.kind === 'vimeo') {
@@ -779,14 +817,33 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       const isYouTubeActive =
         videoSource.kind === 'youtube' || (inWatchParty && Boolean(resolvedWatchPartyYoutubeId));
       if (isYouTubeActive) {
-        if (muted) {
-          ytPlayerRef.current?.mute?.();
-          postYouTubeCommand(iframeRef.current, 'mute');
-        } else {
-          ytPlayerRef.current?.unMute?.();
-          ytPlayerRef.current?.setVolume?.(100);
-          postYouTubeCommand(iframeRef.current, 'unMute');
-          postYouTubeCommand(iframeRef.current, 'setVolume', [100]);
+        if (inWatchParty) {
+          if (isYtPlayerReadyRef.current && ytPlayerRef.current) {
+            try {
+              if (muted) {
+                ytPlayerRef.current.mute?.();
+              } else {
+                ytPlayerRef.current.unMute?.();
+                ytPlayerRef.current.setVolume?.(100);
+              }
+            } catch {
+              // Ignore mute command errors before player ready
+            }
+          }
+        } else if (isYtPlayerReadyRef.current && ytPlayerRef.current) {
+          if (muted) {
+            ytPlayerRef.current.mute?.();
+          } else {
+            ytPlayerRef.current.unMute?.();
+            ytPlayerRef.current.setVolume?.(100);
+          }
+        } else if (iframeReadyRef.current) {
+          if (muted) {
+            postYouTubeCommand(iframeRef.current, 'mute');
+          } else {
+            postYouTubeCommand(iframeRef.current, 'unMute');
+            postYouTubeCommand(iframeRef.current, 'setVolume', [100]);
+          }
         }
       } else if (videoSource.kind === 'vimeo') {
         postVimeoCommand(iframeRef.current, 'setMuted', muted);
@@ -1075,20 +1132,207 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       maybeAutoSkipLongIntro,
     ]);
 
-    // Official YouTube IFrame API listener (YT.Player) keyed strictly on videoId in Watch Party so 1s ticks never reload iframe
-    const ytAttachIdentity = inWatchParty
-      ? resolvedWatchPartyYoutubeId
-      : `${episode.id}:${videoSource.url}`;
+    // Dedicated Watch Party YT.Player controller: guarantees onReady before loadVideoById/playVideo and starts guests muted
+    const hasWatchPartyYoutubeVideo = inWatchParty && Boolean(resolvedWatchPartyYoutubeId);
     useEffect(() => {
-      const isYouTubeActive =
-        videoSource.kind === 'youtube' || (inWatchParty && Boolean(resolvedWatchPartyYoutubeId));
-      if (!isYouTubeActive || !iframeRef.current) {
-        ytPlayerRef.current = null;
+      if (!hasWatchPartyYoutubeVideo || !wpPlayerContainerRef.current) {
+        if (inWatchParty) {
+          isYtPlayerReadyRef.current = false;
+          ytPlayerRef.current = null;
+          loadedWpVideoIdRef.current = '';
+        }
         return;
       }
+      const mountVideoId = latestWpVideoIdRef.current;
+      if (!mountVideoId) return;
+
+      isYtPlayerReadyRef.current = false;
+      ytPlayerRef.current = null;
+      loadedWpVideoIdRef.current = '';
+
+      const detach = createYouTubeIframeApiPlayer(wpPlayerContainerRef.current, {
+        videoId: mountVideoId,
+        title: sanitizeVideoTitle(episode.title),
+        startSeconds: wpMountStartSec,
+        autoplay: !pausedRef.current,
+        muted: true,
+        allow: YOUTUBE_IFRAME_ALLOW,
+        onReady: (player) => {
+          ytPlayerRef.current = player;
+          isYtPlayerReadyRef.current = true;
+          iframeReadyRef.current = true;
+          loadedWpVideoIdRef.current = mountVideoId;
+          setIsRecovering(false);
+          clearStallPill();
+
+          try {
+            if (mutedRef.current) {
+              player.mute?.();
+            } else {
+              player.unMute?.();
+              player.setVolume?.(100);
+            }
+
+            const desiredId = latestWpVideoIdRef.current || mountVideoId;
+            const targetSeek = pendingSeekRef.current ?? savedTimeRef.current;
+
+            if (desiredId && desiredId !== mountVideoId) {
+              loadedWpVideoIdRef.current = desiredId;
+              pendingSeekRef.current = null;
+              if (pausedRef.current) {
+                player.cueVideoById?.({
+                  videoId: desiredId,
+                  startSeconds: Math.max(0, Math.floor(targetSeek)),
+                });
+                player.pauseVideo?.();
+              } else {
+                player.loadVideoById?.({
+                  videoId: desiredId,
+                  startSeconds: Math.max(0, Math.floor(targetSeek)),
+                });
+                player.playVideo?.();
+              }
+            } else {
+              if (pendingSeekRef.current !== null) {
+                const live = getYouTubePlayerTime(player);
+                if (live === null || Math.abs(live - pendingSeekRef.current) > 3) {
+                  player.seekTo?.(pendingSeekRef.current, true);
+                }
+                pendingSeekRef.current = null;
+              }
+              if (pausedRef.current) {
+                player.pauseVideo?.();
+              } else {
+                player.playVideo?.();
+              }
+            }
+          } catch {
+            // Ignore transient YT player ready command errors
+          }
+        },
+        onStateChange: (state, player) => {
+          ytPlayerRef.current = player;
+          isYtPlayerReadyRef.current = true;
+          const ytDur = getYouTubePlayerDuration(player);
+          if (ytDur && ytDur > 0) {
+            knownDurationRef.current = ytDur;
+          }
+          if (state === 1) {
+            clearRecoveryTimers();
+            clearStallPill();
+            setIsRecovering(false);
+            setRecoveryFailed(false);
+            if (pausedRef.current) {
+              player.pauseVideo?.();
+              return;
+            }
+            if (pendingSeekRef.current !== null) {
+              const target = pendingSeekRef.current;
+              pendingSeekRef.current = null;
+              const live = getYouTubePlayerTime(player);
+              if (live === null || Math.abs(live - target) > 3) {
+                player.seekTo?.(target, true);
+              }
+            }
+            onPlayingChangeRef.current?.(true);
+          } else if (state === 2) {
+            clearRecoveryTimers();
+            clearStallPill();
+            onPlayingChangeRef.current?.(false);
+          } else if (state === 0) {
+            clearRecoveryTimers();
+            clearStallPill();
+            player.pauseVideo?.();
+            onPlayingChangeRef.current?.(false);
+            onVideoEndedRef.current?.();
+          }
+        },
+        onError: (code) => {
+          if (![2, 5, 100, 101, 150, 153].includes(code)) return;
+          clearRecoveryTimers();
+          clearStallPill();
+          onPlayingChangeRef.current?.(false);
+          const failedId = latestWpVideoIdRef.current || mountVideoId;
+          if (failedId) {
+            markYouTubeVideoInvalid(failedId);
+          }
+          if (onFallbackNextEpisodeRef.current) {
+            onFallbackNextEpisodeRef.current(failedId || undefined);
+            return;
+          }
+          setRecoveryFailed(true);
+          setIsRecovering(false);
+        },
+      });
+
+      return () => {
+        isYtPlayerReadyRef.current = false;
+        ytPlayerRef.current = null;
+        loadedWpVideoIdRef.current = '';
+        detach();
+      };
+      // Mount Watch Party YT.Player strictly once per session/reload; episode switches use loadVideoById after onReady
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [
+      hasWatchPartyYoutubeVideo,
+      inWatchParty,
+      manualReloadNonce,
+      retryCount,
+      wpMountStartSec,
+      clearRecoveryTimers,
+      clearStallPill,
+    ]);
+
+    // Watch Party episode switch: wait until onReady fired before calling loadVideoById/cueVideoById
+    useEffect(() => {
+      if (!inWatchParty || !resolvedWatchPartyYoutubeId) return;
+      if (!isYtPlayerReadyRef.current || !ytPlayerRef.current) return;
+      if (loadedWpVideoIdRef.current === resolvedWatchPartyYoutubeId) return;
+
+      loadedWpVideoIdRef.current = resolvedWatchPartyYoutubeId;
+      const startAt = Math.max(0, Math.floor(pendingSeekRef.current ?? savedTimeRef.current));
+      pendingSeekRef.current = null;
+
+      try {
+        if (mutedRef.current) {
+          ytPlayerRef.current.mute?.();
+        } else {
+          ytPlayerRef.current.unMute?.();
+          ytPlayerRef.current.setVolume?.(100);
+        }
+        if (pausedRef.current) {
+          ytPlayerRef.current.cueVideoById?.({
+            videoId: resolvedWatchPartyYoutubeId,
+            startSeconds: startAt,
+          });
+          ytPlayerRef.current.pauseVideo?.();
+        } else {
+          ytPlayerRef.current.loadVideoById?.({
+            videoId: resolvedWatchPartyYoutubeId,
+            startSeconds: startAt,
+          });
+          ytPlayerRef.current.playVideo?.();
+        }
+      } catch {
+        // Ignore transient loadVideoById errors
+      }
+    }, [inWatchParty, resolvedWatchPartyYoutubeId]);
+
+    // Solo Watch YouTube IFrame API listener (YT.Player) keyed strictly on episode video
+    const soloYtAttachIdentity = `${episode.id}:${videoSource.url}`;
+    useEffect(() => {
+      if (inWatchParty || videoSource.kind !== 'youtube' || !iframeRef.current) {
+        if (!inWatchParty) {
+          isYtPlayerReadyRef.current = false;
+          ytPlayerRef.current = null;
+        }
+        return;
+      }
+      isYtPlayerReadyRef.current = false;
       const detach = attachYouTubeIframeApiPlayer(iframeRef.current, {
         onReady: (player) => {
           ytPlayerRef.current = player;
+          isYtPlayerReadyRef.current = true;
           iframeReadyRef.current = true;
           if (mutedRef.current) {
             player.mute?.();
@@ -1117,6 +1361,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         },
         onStateChange: (state, player) => {
           ytPlayerRef.current = player;
+          isYtPlayerReadyRef.current = true;
           const ytDur = getYouTubePlayerDuration(player);
           if (ytDur && ytDur > 0) {
             knownDurationRef.current = ytDur;
@@ -1149,7 +1394,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
             clearStallPill();
             onPlayingChangeRef.current?.(false);
           } else if (state === 3) {
-            if (!pausedRef.current && !inWatchParty) {
+            if (!pausedRef.current) {
               scheduleStallPill();
             }
           } else if (state === 0) {
@@ -1177,14 +1422,14 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         },
       });
       return () => {
+        isYtPlayerReadyRef.current = false;
         ytPlayerRef.current = null;
         detach();
       };
     }, [
       videoSource.kind,
       inWatchParty,
-      resolvedWatchPartyYoutubeId,
-      ytAttachIdentity,
+      soloYtAttachIdentity,
       currentYouTubeId,
       manualReloadNonce,
       retryCount,
@@ -1192,6 +1437,64 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       clearStallPill,
       scheduleStallPill,
       maybeAutoSkipLongIntro,
+    ]);
+
+    // Periodic YT.Player time polling (ensures accurate last-5s detection & scrubbing for Solo and Watch Party)
+    useEffect(() => {
+      const isYouTubeActive =
+        videoSource.kind === 'youtube' || (inWatchParty && Boolean(resolvedWatchPartyYoutubeId));
+      if (!isYouTubeActive || paused) return;
+
+      const poll = window.setInterval(() => {
+        if (!isYtPlayerReadyRef.current || !ytPlayerRef.current) return;
+        const ytTime = getYouTubePlayerTime(ytPlayerRef.current);
+        const ytDur = getYouTubePlayerDuration(ytPlayerRef.current);
+        if (ytDur && ytDur > 0) {
+          knownDurationRef.current = ytDur;
+        }
+        if (ytTime === null || ytTime < 0) return;
+
+        if (isPreviewLockedRef.current && ytTime >= PREVIEW_FREE_SECONDS) {
+          savedTimeRef.current = PREVIEW_FREE_SECONDS - 1;
+          try {
+            ytPlayerRef.current.seekTo?.(PREVIEW_FREE_SECONDS - 1, true);
+            ytPlayerRef.current.pauseVideo?.();
+          } catch {
+            // Ignore transient YT seek errors
+          }
+          clearRecoveryTimers();
+          clearStallPill();
+          onPlayingChangeRef.current?.(false);
+          onPreviewLimitReachedRef.current?.();
+          return;
+        }
+
+        if (episodeSliceEndSecRef.current > 0 && ytTime >= episodeSliceEndSecRef.current) {
+          savedTimeRef.current = episodeSliceEndSecRef.current;
+          try {
+            ytPlayerRef.current.pauseVideo?.();
+          } catch {
+            // Ignore transient YT pause errors
+          }
+          clearRecoveryTimers();
+          clearStallPill();
+          onPlayingChangeRef.current?.(false);
+          onSliceEndReachedRef.current?.();
+          return;
+        }
+
+        savedTimeRef.current = ytTime;
+        onTimeUpdateRef.current?.(ytTime, knownDurationRef.current);
+      }, 250);
+
+      return () => window.clearInterval(poll);
+    }, [
+      videoSource.kind,
+      inWatchParty,
+      resolvedWatchPartyYoutubeId,
+      paused,
+      clearRecoveryTimers,
+      clearStallPill,
     ]);
 
     const handleIframeLoad = useCallback(() => {
@@ -1511,19 +1814,11 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       [fitMode]
     );
 
-    if (inWatchParty && resolvedWatchPartyYoutubeId && wpYtSrc) {
+    if (inWatchParty && resolvedWatchPartyYoutubeId) {
       return (
         <div className="relative flex-1 w-full h-full min-h-0 overflow-hidden bg-black flex items-center justify-center">
-          <IsolatedYouTubeIframe
-            iframeRef={iframeRef}
-            iframeKey={`wp-yt-${resolvedWatchPartyYoutubeId}-${manualReloadNonce}`}
-            src={wpYtSrc}
-            title={sanitizeVideoTitle(episode.title)}
-            onLoad={handleIframeLoad}
-            onError={handleVideoError}
-            referrerPolicy="strict-origin-when-cross-origin"
-            allow={YOUTUBE_IFRAME_ALLOW}
-            allowFullScreen
+          <div
+            ref={wpPlayerContainerRef}
             className={wpIframeClassName}
             style={iframeScaleStyle}
           />
@@ -1642,6 +1937,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   onOpenWatchPartyLobby,
   onLeaveWatchParty,
   onStartWatchParty,
+  onToggleWatchPartyReady,
   onSyncHostPlayback,
   onSwitchWatchPartyEpisode,
   onDeductSuperReactionCoins,
@@ -1652,6 +1948,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   onRecordEpisodeCompleted,
   onGoToBoost,
   onNextEpisode,
+  onSelectEpisode,
   onToggleMute,
   onAwardCoinPot,
   onStartSponsorReward,
@@ -1677,7 +1974,15 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   const [previewReplayNonce, setPreviewReplayNonce] = useState(0);
   const [flyingBurst, setFlyingBurst] = useState<{ id: number; amount: number } | null>(null);
   const [isExpandedFull, setIsExpandedFull] = useState(false);
-  const [isFitMode, setIsFitMode] = useState(false);
+  const [isFitMode, setIsFitMode] = useState(() =>
+    Boolean(episode?.id?.startsWith('partner-') || episode?.seriesId?.startsWith('partner-series-'))
+  );
+
+  useEffect(() => {
+    if (episode?.id?.startsWith('partner-') || episode?.seriesId?.startsWith('partner-series-')) {
+      setIsFitMode(true);
+    }
+  }, [episode?.id, episode?.seriesId]);
   const initialPartyLiveSec = useMemo(
     () =>
       inWatchParty && watchPartyRoom && watchPartyRoom.status !== 'waiting'
@@ -1693,6 +1998,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         : false
   );
   const [startingWatchParty, setStartingWatchParty] = useState(false);
+  const [togglingReady, setTogglingReady] = useState(false);
   const [tapFeedback, setTapFeedback] = useState<'play' | 'pause' | null>(null);
   const [videoReloadNonce, setVideoReloadNonce] = useState(0);
   const [isVideoStalledOver5s, setIsVideoStalledOver5s] = useState(false);
@@ -1703,19 +2009,43 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   const [partySwitcherOpen, setPartySwitcherOpen] = useState(false);
   const [partyChatDrawerOpen, setPartyChatDrawerOpen] = useState(false);
   const [partyUnreadCount, setPartyUnreadCount] = useState(0);
-  const [partyTapToUnmute, setPartyTapToUnmute] = useState<boolean>(() => inWatchParty);
+  const [partyTapToUnmute, setPartyTapToUnmute] = useState<boolean>(
+    () => inWatchParty && watchPartyRole === 'guest'
+  );
   const [inviteCopied, setInviteCopied] = useState(false);
   const [partyMovieFinished, setPartyMovieFinished] = useState(false);
+  const [outroCountdownSec, setOutroCountdownSec] = useState(5);
+  const [sponsorBreakOpen, setSponsorBreakOpen] = useState(false);
+  const [sponsorBreakSecondsLeft, setSponsorBreakSecondsLeft] = useState(5);
+  const [pendingSponsorNextAction, setPendingSponsorNextAction] = useState<'solo' | 'party_host' | null>(null);
+  const [topOverlayVisible, setTopOverlayVisible] = useState(true);
+  const topOverlayHideTimerRef = useRef<number | null>(null);
   const effectiveDurationSecRef = useRef<number>(0);
+  const partyMovieFinishedRef = useRef(false);
+  const sponsorBreakOpenRef = useRef(false);
+  const replayIgnoreUntilRef = useRef(0);
+
+  useEffect(() => {
+    partyMovieFinishedRef.current = partyMovieFinished;
+  }, [partyMovieFinished]);
+
+  useEffect(() => {
+    sponsorBreakOpenRef.current = sponsorBreakOpen;
+  }, [sponsorBreakOpen]);
 
   useEffect(() => {
     setPartyChatDrawerOpen(false);
     setPartyUnreadCount(0);
-    setPartyTapToUnmute(inWatchParty);
+    setPartyTapToUnmute(inWatchParty && watchPartyRole === 'guest');
     setPartyMovieFinished(false);
+    setOutroCountdownSec(5);
+    setSponsorBreakOpen(false);
+    setSponsorBreakSecondsLeft(5);
+    setPendingSponsorNextAction(null);
     setNextEpUnlockOpen(false);
     setStartingWatchParty(false);
-  }, [inWatchParty, watchPartyRoom?.roomId, episode.id]);
+    setTopOverlayVisible(true);
+  }, [inWatchParty, watchPartyRoom?.roomId, episode.id, watchPartyRole]);
 
   const effectiveMuted = inWatchParty ? partyTapToUnmute || muted : muted;
 
@@ -1860,7 +2190,13 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   const syncGuestToRoomState = useCallback(
     (room: WatchPartyRoom | null | undefined, forceSeek = false) => {
       if (!room || !isWatchPartyRoomOpen(room)) return;
-      if (rewardModalOpenRef.current || previewLockOpenRef.current || nextEpUnlockOpenRef.current) return;
+      if (
+        rewardModalOpenRef.current ||
+        previewLockOpenRef.current ||
+        nextEpUnlockOpenRef.current ||
+        sponsorBreakOpenRef.current
+      )
+        return;
 
       if (room.status === 'waiting') {
         setUserPaused(true);
@@ -1896,9 +2232,12 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       }
 
       const durLimit = effectiveDurationSecRef.current;
-      if (!hostPlaying && durLimit > 10 && targetTime >= durLimit - 2) {
+      if (!hostPlaying && durLimit > 10 && targetTime >= durLimit - 6) {
+        if (!partyMovieFinishedRef.current) {
+          setOutroCountdownSec(5);
+        }
         setPartyMovieFinished(true);
-      } else if (hostPlaying) {
+      } else if (hostPlaying && (!durLimit || targetTime < durLimit - 6)) {
         setPartyMovieFinished(false);
       }
     },
@@ -1921,6 +2260,9 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     setStartingWatchParty(true);
     try {
       await onStartWatchParty();
+      if (!muted) {
+        setPartyTapToUnmute(false);
+      }
       setUserPaused(false);
       isVideoPlayingRef.current = true;
       currentTimeSecRef.current = 0;
@@ -1928,7 +2270,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     } finally {
       setStartingWatchParty(false);
     }
-  }, [inWatchParty, watchPartyRole, startingWatchParty, onStartWatchParty]);
+  }, [inWatchParty, watchPartyRole, startingWatchParty, onStartWatchParty, muted]);
 
   const { seriesEpNumber, seriesEpTotal, resolvedNextEpisode, isFinalSeriesEpisode } = useMemo(() => {
     const list = episodes || [];
@@ -1945,7 +2287,19 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       .filter((e) => getEpisodeSeriesId(e) === activeSeriesId)
       .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
     const pool = sameSeries.length > 0 ? sameSeries : [episode];
-    let idxInPool = pool.findIndex((e) => e.id === episode.id);
+
+    const activeVKey = getCanonicalVideoKey(episode.videoUrl || episode.youtubeUrl);
+    let idxInPool = pool.findIndex((e) => {
+      if (e.id === episode.id) return true;
+      const vKey = getCanonicalVideoKey(e.videoUrl || e.youtubeUrl);
+      if (activeVKey && vKey && activeVKey === vKey) {
+        const s1 = typeof e.startTime === 'number' ? Math.floor(e.startTime) : 0;
+        const s2 = typeof episode.startTime === 'number' ? Math.floor(episode.startTime) : 0;
+        return s1 === s2;
+      }
+      return false;
+    });
+
     if (
       idxInPool < 0 &&
       typeof watchPartyRoom?.episodeIndex === 'number' &&
@@ -1957,9 +2311,11 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     const epNum =
       idxInPool >= 0
         ? idxInPool + 1
-        : typeof watchPartyRoom?.episodeIndex === 'number' && watchPartyRoom.episodeIndex >= 0
-          ? watchPartyRoom.episodeIndex + 1
-          : 1;
+        : typeof episode.sortOrder === 'number' && episode.sortOrder > 0
+          ? episode.sortOrder
+          : typeof watchPartyRoom?.episodeIndex === 'number' && watchPartyRoom.episodeIndex >= 0
+            ? watchPartyRoom.episodeIndex + 1
+            : 1;
     const total = Math.max(pool.length, epNum);
 
     let nextEp: DramaEpisode | null = null;
@@ -1967,10 +2323,15 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     if (idxInPool >= 0 && idxInPool + 1 < pool.length) {
       nextEp = pool[idxInPool + 1];
     } else {
-      finalInSeries = true;
-      const otherSeries = list.filter((e) => getEpisodeSeriesId(e) !== activeSeriesId);
-      if (otherSeries.length > 0) {
-        nextEp = otherSeries[0];
+      const nextBySort = pool.find((e) => (e.sortOrder || 0) > (episode.sortOrder || 0));
+      if (nextBySort) {
+        nextEp = nextBySort;
+      } else {
+        finalInSeries = true;
+        const otherSeries = list.filter((e) => getEpisodeSeriesId(e) !== activeSeriesId);
+        if (otherSeries.length > 0) {
+          nextEp = otherSeries[0];
+        }
       }
     }
     if (nextEp && nextEp.id === episode.id) {
@@ -2057,7 +2418,9 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
   const handleSliceBoundaryReached = useCallback(() => {
     if (effectiveArchiveLocked) return;
-    if (nextEpUnlockOpenRef.current || partyMovieFinished) return;
+    if (nextEpUnlockOpenRef.current || partyMovieFinishedRef.current || sponsorBreakOpenRef.current) {
+      return;
+    }
     markEpisodeFullyCompleted();
     setUserPaused(true);
     isVideoPlayingRef.current = false;
@@ -2072,39 +2435,13 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       });
     }
 
-    const canPromptNextEpUnlock =
-      !inWatchParty &&
-      Boolean(resolvedNextEpisode) &&
-      !isFinalSeriesEpisode &&
-      !unlockedSet.has(resolvedNextEpisode!.id) &&
-      Boolean(onUnlockArchiveMovie || onUnlockArchiveMovieWithAd);
-
-    if (canPromptNextEpUnlock) {
-      nextEpUnlockOpenRef.current = true;
-      setNextEpUnlockOpen(true);
-    } else if (
-      !inWatchParty &&
-      resolvedNextEpisode &&
-      !isFinalSeriesEpisode &&
-      unlockedSet.has(resolvedNextEpisode.id) &&
-      onNextEpisode
-    ) {
-      onNextEpisode();
-    } else {
-      setPartyMovieFinished(true);
-    }
+    setOutroCountdownSec(5);
+    setPartyMovieFinished(true);
   }, [
     effectiveArchiveLocked,
-    partyMovieFinished,
     markEpisodeFullyCompleted,
     inWatchParty,
     watchPartyRole,
-    resolvedNextEpisode,
-    isFinalSeriesEpisode,
-    unlockedSet,
-    onUnlockArchiveMovie,
-    onUnlockArchiveMovieWithAd,
-    onNextEpisode,
   ]);
 
   const handleSliceBoundaryReachedRef = useRef(handleSliceBoundaryReached);
@@ -2112,13 +2449,113 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     handleSliceBoundaryReachedRef.current = handleSliceBoundaryReached;
   }, [handleSliceBoundaryReached]);
 
+  // 5-second 'Episode Complete' countdown timer -> Seamless Auto-Advance to Next Episode
+  useEffect(() => {
+    if (!partyMovieFinished || sponsorBreakOpen || partySwitcherOpen || !resolvedNextEpisode) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setOutroCountdownSec((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(timer);
+          if (!inWatchParty && onNextEpisode) {
+            setPartyMovieFinished(false);
+            if (
+              resolvedNextEpisode &&
+              !unlockedSet.has(resolvedNextEpisode.id) &&
+              onUnlockArchiveMovieWithAd
+            ) {
+              void onUnlockArchiveMovieWithAd(
+                resolvedNextEpisode.id,
+                formatEpisodeDisplayTitle(
+                  resolvedNextEpisode.series,
+                  resolvedNextEpisode.episodeLabel,
+                  resolvedNextEpisode.title
+                )
+              );
+            }
+            if (onSelectEpisode && resolvedNextEpisode) {
+              onSelectEpisode(resolvedNextEpisode);
+            }
+            onNextEpisode(undefined, resolvedNextEpisode);
+          } else if (inWatchParty && watchPartyRole === 'host' && onSwitchWatchPartyEpisode) {
+            setPartyMovieFinished(false);
+            void handleHostRequestSwitchEpisode(resolvedNextEpisode);
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [
+    partyMovieFinished,
+    sponsorBreakOpen,
+    partySwitcherOpen,
+    resolvedNextEpisode,
+    inWatchParty,
+    watchPartyRole,
+    unlockedSet,
+    onUnlockArchiveMovieWithAd,
+    onSelectEpisode,
+    onNextEpisode,
+    onSwitchWatchPartyEpisode,
+    handleHostRequestSwitchEpisode,
+  ]);
+
+  // Structured 'Sponsor Break (5s)' visible countdown timer before auto-starting next episode
+  useEffect(() => {
+    if (!sponsorBreakOpen) return;
+    const timer = window.setInterval(() => {
+      setSponsorBreakSecondsLeft((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(timer);
+          setSponsorBreakOpen(false);
+          if (
+            resolvedNextEpisode &&
+            !unlockedSet.has(resolvedNextEpisode.id) &&
+            onUnlockArchiveMovieWithAd
+          ) {
+            void onUnlockArchiveMovieWithAd(
+              resolvedNextEpisode.id,
+              formatEpisodeDisplayTitle(
+                resolvedNextEpisode.series,
+                resolvedNextEpisode.episodeLabel,
+                resolvedNextEpisode.title
+              )
+            );
+          }
+          if (pendingSponsorNextAction === 'solo') {
+            onNextEpisode?.();
+          } else if (pendingSponsorNextAction === 'party_host' && resolvedNextEpisode) {
+            void handleHostRequestSwitchEpisode(resolvedNextEpisode);
+          }
+          setPendingSponsorNextAction(null);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [
+    sponsorBreakOpen,
+    pendingSponsorNextAction,
+    resolvedNextEpisode,
+    unlockedSet,
+    onUnlockArchiveMovieWithAd,
+    onNextEpisode,
+    handleHostRequestSwitchEpisode,
+  ]);
+
   const handlePlayingChange = useCallback(
     (playing: boolean) => {
       if (
         !rewardModalOpenRef.current &&
         !previewLockOpenRef.current &&
         !nextEpUnlockOpenRef.current &&
-        !soloMonetagOpenRef.current
+        !soloMonetagOpenRef.current &&
+        !partyMovieFinishedRef.current &&
+        !sponsorBreakOpenRef.current
       ) {
         isVideoPlayingRef.current = playing;
       }
@@ -2126,9 +2563,62 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     []
   );
 
+  const shouldKeepTopOverlayVisible =
+    userPaused ||
+    isWaitingRoom ||
+    rewardModalOpen ||
+    previewLockOpen ||
+    nextEpUnlockOpen ||
+    partyMovieFinished ||
+    sponsorBreakOpen;
+
+  const scheduleTopOverlayAutoHide = useCallback(() => {
+    if (topOverlayHideTimerRef.current !== null) {
+      window.clearTimeout(topOverlayHideTimerRef.current);
+      topOverlayHideTimerRef.current = null;
+    }
+    if (shouldKeepTopOverlayVisible) return;
+    topOverlayHideTimerRef.current = window.setTimeout(() => {
+      topOverlayHideTimerRef.current = null;
+      setTopOverlayVisible(false);
+    }, 3000);
+  }, [shouldKeepTopOverlayVisible]);
+
+  const revealTopOverlay = useCallback(() => {
+    setTopOverlayVisible(true);
+    scheduleTopOverlayAutoHide();
+  }, [scheduleTopOverlayAutoHide]);
+
+  useEffect(() => {
+    if (shouldKeepTopOverlayVisible) {
+      if (topOverlayHideTimerRef.current !== null) {
+        window.clearTimeout(topOverlayHideTimerRef.current);
+        topOverlayHideTimerRef.current = null;
+      }
+      setTopOverlayVisible(true);
+    } else {
+      setTopOverlayVisible(true);
+      scheduleTopOverlayAutoHide();
+    }
+    return () => {
+      if (topOverlayHideTimerRef.current !== null) {
+        window.clearTimeout(topOverlayHideTimerRef.current);
+        topOverlayHideTimerRef.current = null;
+      }
+    };
+  }, [shouldKeepTopOverlayVisible, scheduleTopOverlayAutoHide, episode.id]);
+
   const handleTogglePlayPause = useCallback(() => {
+    revealTopOverlay();
     if (isWaitingRoom) return;
-    if (rewardModalOpenRef.current || previewLockOpenRef.current || nextEpUnlockOpenRef.current) return;
+    if (
+      rewardModalOpenRef.current ||
+      previewLockOpenRef.current ||
+      nextEpUnlockOpenRef.current ||
+      partyMovieFinishedRef.current ||
+      sponsorBreakOpenRef.current
+    )
+      return;
     if (inWatchParty && watchPartyRole === 'guest') {
       onNotifyWatchParty?.(
         `Synced to Host (${watchPartyRoom?.hostName || 'Host'})`,
@@ -2162,7 +2652,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       tapFeedbackTimerRef.current = null;
       setTapFeedback(null);
     }, 650);
-  }, [isWaitingRoom, inWatchParty, watchPartyRole, watchPartyRoom?.hostName, userPaused, onNotifyWatchParty]);
+  }, [revealTopOverlay, isWaitingRoom, inWatchParty, watchPartyRole, watchPartyRoom?.hostName, userPaused, onNotifyWatchParty]);
 
   const handleVideoEnded = useCallback(() => {
     handleSliceBoundaryReachedRef.current();
@@ -2170,6 +2660,9 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
   const handleStageTimeUpdate = useCallback(
     (timeSec: number, durSec: number) => {
+      if (Date.now() < replayIgnoreUntilRef.current && timeSec > episodeStartSec + 5) {
+        return;
+      }
       lastRemoteTimeUpdateRef.current = Date.now();
       if (Number.isFinite(timeSec) && timeSec >= 0) {
         currentTimeSecRef.current = timeSec;
@@ -2184,22 +2677,24 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         if (timeSec >= Math.max(sliceEnd - 45, sliceEnd * 0.85)) {
           markEpisodeFullyCompleted();
         }
-        if (timeSec >= sliceEnd - 0.25) {
+        const sliceTriggerSec =
+          !durSec || sliceEnd >= durSec - 5 ? Math.max(1, sliceEnd - 5) : sliceEnd - 0.25;
+        if (timeSec >= sliceTriggerSec) {
           currentTimeSecRef.current = sliceEnd;
           setCurrentTimeSec(sliceEnd);
           handleSliceBoundaryReachedRef.current();
           return;
         }
-      } else if (Number.isFinite(durSec) && durSec >= 10) {
+      } else if (!effectiveArchiveLocked && Number.isFinite(durSec) && durSec >= 10) {
         if (timeSec >= durSec * 0.85) {
           markEpisodeFullyCompleted();
         }
-        if (timeSec >= durSec - 1) {
+        if (timeSec >= durSec - 5) {
           handleSliceBoundaryReachedRef.current();
         }
       }
     },
-    [effectiveArchiveLocked, markEpisodeFullyCompleted]
+    [effectiveArchiveLocked, episodeStartSec, markEpisodeFullyCompleted]
   );
 
   const handleScrubSeek = useCallback(
@@ -2275,15 +2770,18 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       setCurrentTimeSec(0);
       return;
     }
-    if (prevStatus === 'waiting' && nextStatus === 'playing') {
+    if (prevStatus === 'waiting' && (nextStatus === 'playing' || nextStatus === 'active')) {
       setPartyMovieFinished(false);
+      if (watchPartyRole === 'guest') {
+        setPartyTapToUnmute(true);
+      }
       setUserPaused(false);
       isVideoPlayingRef.current = true;
       currentTimeSecRef.current = 0;
       setCurrentTimeSec(0);
       setSeekRequest({ time: 0, nonce: Date.now(), force: false });
     }
-  }, [inWatchParty, watchPartyRoom]);
+  }, [inWatchParty, watchPartyRoom, watchPartyRole]);
 
   // Sync Guest playback (play/pause + drift correction) to Host WatchPartyRoom state
   useEffect(() => {
@@ -2447,12 +2945,16 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     episodeCompletedFiredRef.current = false;
     activeEpisodeWatchMsRef.current = 0;
     setPartyMovieFinished(false);
+    setOutroCountdownSec(5);
+    setSponsorBreakOpen(false);
+    setSponsorBreakSecondsLeft(5);
+    setPendingSponsorNextAction(null);
     setRewardModalOpen(false);
     setPreviewLockOpen(false);
     setNextEpUnlockOpen(false);
     setPreviewReplayNonce(0);
     setRingProgress(0);
-    setIsFitMode(false);
+    setIsFitMode(Boolean(episode?.id?.startsWith('partner-') || episode?.seriesId?.startsWith('partner-series-')));
     setUserPaused(initialPartyPaused);
     setTapFeedback(null);
     setVideoReloadNonce(0);
@@ -2469,9 +2971,9 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         tapFeedbackTimerRef.current = null;
       }
     };
-  }, [episode.id, episode.startTime, watchPartyRoom?.roomId, inWatchParty]);
+  }, [episode.id, episode.startTime, episode.seriesId, watchPartyRoom?.roomId, inWatchParty]);
 
-  // 5-minute free preview timer & local fallback scrub clock (enforces ep.endTime slice boundary)
+  // 5-minute free preview timer & local fallback scrub clock (enforces ep.endTime slice & last-5s outro)
   useEffect(() => {
     const limitMs = PREVIEW_FREE_SECONDS * 1000;
     let lastTick = Date.now();
@@ -2486,7 +2988,9 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         !isVideoPlayingRef.current ||
         rewardModalOpenRef.current ||
         previewLockOpenRef.current ||
-        nextEpUnlockOpenRef.current
+        nextEpUnlockOpenRef.current ||
+        partyMovieFinishedRef.current ||
+        sponsorBreakOpenRef.current
       ) {
         return;
       }
@@ -2500,10 +3004,11 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         setCurrentTimeSec((prev) => {
           const next = prev + delta / 1000;
           const durLimit = effectiveDurationSecRef.current;
-          if (!effectiveArchiveLocked && !inWatchParty && durLimit > 10 && next >= durLimit) {
-            currentTimeSecRef.current = durLimit;
+          const outroTrigger = durLimit >= 15 ? durLimit - 5 : durLimit;
+          if (!effectiveArchiveLocked && durLimit > 10 && next >= outroTrigger) {
+            currentTimeSecRef.current = next;
             handleSliceBoundaryReachedRef.current();
-            return durLimit;
+            return next;
           }
           const clamped = effectiveArchiveLocked ? Math.min(PREVIEW_FREE_SECONDS, next) : next;
           currentTimeSecRef.current = clamped;
@@ -2611,7 +3116,9 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         rewardModalOpenRef.current ||
         previewLockOpenRef.current ||
         nextEpUnlockOpenRef.current ||
-        soloMonetagOpenRef.current
+        soloMonetagOpenRef.current ||
+        partyMovieFinishedRef.current ||
+        sponsorBreakOpenRef.current
       ) {
         return;
       }
@@ -2804,7 +3311,15 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
           <WatchVideoStage
             episode={episode}
             fitMode={isFitMode}
-            paused={userPaused || isWaitingRoom || rewardModalOpen || previewLockOpen || nextEpUnlockOpen}
+            paused={
+              userPaused ||
+              isWaitingRoom ||
+              rewardModalOpen ||
+              previewLockOpen ||
+              nextEpUnlockOpen ||
+              partyMovieFinished ||
+              sponsorBreakOpen
+            }
             muted={effectiveMuted}
             playbackRate={1}
             resumePlaybackSignal={resumePlaybackSignal}
@@ -2815,7 +3330,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             seekRequest={seekRequest}
             watchParty16x9={false}
             inWatchParty={inWatchParty}
-            watchPartyYoutubeId={watchPartyRoom?.youtubeId}
+            watchPartyYoutubeId={watchPartyRoom?.youtubeVideoId || watchPartyRoom?.youtubeId}
             watchPartyDailymotionId={watchPartyRoom?.dailymotionId || watchPartyRoom?.dmId}
             watchPartyCurrentTime={initialPartyLiveSec}
             playerTimeGetterRef={playerTimeGetterRef}
@@ -2873,144 +3388,260 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             </div>
           )}
 
-          {/* Waiting Room Overlay (status === 'waiting'): Room Code, Share, Joined Participants, Host Start Button */}
-          {isWaitingRoom && watchPartyRoom && (
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="absolute inset-0 z-[22] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
-            >
-              <div className="w-full max-w-sm rounded-3xl border border-[#D4AF37]/55 bg-gradient-to-b from-[#1B150A]/95 via-[#0E0E14]/95 to-black/95 p-5 sm:p-6 shadow-[0_24px_64px_rgba(0,0,0,0.9)] space-y-4 text-center">
-                <div className="space-y-1">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/40 text-[10px] font-black uppercase tracking-widest text-[#FCE7A2]">
-                    <Radio className="w-3 h-3 text-emerald-400 animate-pulse" />
-                    <span>Waiting Room · Paused at 00:00</span>
-                  </span>
-                  <h2 className="text-base sm:text-lg font-display font-extrabold text-white line-clamp-2 pt-1">
-                    {formatEpisodeDisplayTitle(episode.series, episode.episodeLabel, episode.title)}
-                  </h2>
-                </div>
+          {/* Waiting Room Overlay (status === 'waiting'): Room Code, Share, Live Ready/Waiting Participants, Host Start & Override */}
+          {isWaitingRoom && watchPartyRoom && (() => {
+            const currentUid = auth.currentUser?.uid || '';
+            const displayedParticipants: WatchPartyParticipant[] =
+              watchPartyParticipants.length > 0
+                ? watchPartyParticipants
+                : [
+                    {
+                      roomId: watchPartyRoom.roomId,
+                      uid: watchPartyRoom.hostUid,
+                      username: watchPartyRoom.hostName || 'Host',
+                      role: 'host',
+                      isReady: true,
+                      lastSeenMs: Date.now(),
+                    },
+                  ];
+            const joinedGuests = displayedParticipants.filter((p) => p.role !== 'host');
+            const readyGuestsCount = joinedGuests.filter((p) => Boolean(p.isReady)).length;
+            const allGuestsReady =
+              joinedGuests.length > 0 && joinedGuests.every((p) => Boolean(p.isReady));
+            const myParticipant = displayedParticipants.find((p) => p.uid === currentUid);
+            const isMyGuestReady = Boolean(myParticipant?.isReady);
 
-                {/* Room Code & Share Button */}
-                <div className="rounded-2xl bg-black/70 border border-[#D4AF37]/40 p-3 flex items-center justify-between gap-2">
-                  <div className="text-left min-w-0">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                      Room Code
-                    </p>
-                    <p className="font-mono-num text-lg sm:text-xl font-black tracking-widest text-[#FCE7A2] truncate">
-                      {watchPartyRoom.roomCode || watchPartyRoom.roomId}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleShareInviteLink}
-                    className="min-h-[40px] px-3.5 rounded-xl gold-gradient-bg text-[#181307] text-xs font-black inline-flex items-center gap-1.5 shrink-0 cursor-pointer hover:brightness-105 active:scale-95 transition"
-                  >
-                    {inviteCopied ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-900" />
-                    ) : (
-                      <Share2 className="w-3.5 h-3.5" />
-                    )}
-                    <span>{inviteCopied ? 'Copied!' : 'Share'}</span>
-                  </button>
-                </div>
-
-                {/* Real-time List of Joined Participants */}
-                <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 text-left space-y-2">
-                  <div className="flex items-center justify-between text-[11px] font-bold text-zinc-300">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Users className="w-3.5 h-3.5 text-[#FBBF24]" />
-                      <span>Joined Participants</span>
+            return (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute inset-0 z-[22] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+              >
+                <div className="w-full max-w-sm rounded-3xl border border-[#D4AF37]/55 bg-gradient-to-b from-[#1B150A]/95 via-[#0E0E14]/95 to-black/95 p-5 sm:p-6 shadow-[0_24px_64px_rgba(0,0,0,0.9)] space-y-4 text-center">
+                  <div className="space-y-1">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/40 text-[10px] font-black uppercase tracking-widest text-[#FCE7A2]">
+                      <Radio className="w-3 h-3 text-emerald-400 animate-pulse" />
+                      <span>Waiting Room · Paused at 00:00</span>
                     </span>
-                    <span className="font-mono-num text-[#FCE7A2]">
-                      {Math.max(1, watchPartyParticipants.length || watchPartyViewerCount)} /{' '}
-                      {isPrivateLobby ? WATCH_PARTY_PRIVATE_CAPACITY : WATCH_PARTY_PUBLIC_CAPACITY}
-                    </span>
+                    <h2 className="text-base sm:text-lg font-display font-extrabold text-white line-clamp-2 pt-1">
+                      {formatEpisodeDisplayTitle(episode.series, episode.episodeLabel, episode.title)}
+                    </h2>
                   </div>
 
-                  <div className="max-h-32 overflow-y-auto space-y-1.5 pr-1">
-                    {(watchPartyParticipants.length > 0
-                      ? watchPartyParticipants
-                      : [
-                          {
-                            roomId: watchPartyRoom.roomId,
-                            uid: watchPartyRoom.hostUid,
-                            username: watchPartyRoom.hostName || 'Host',
-                            role: 'host' as const,
-                            lastSeenMs: Date.now(),
-                          },
-                        ]
-                    ).map((participant) => (
-                      <div
-                        key={participant.uid}
-                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-black/50 border border-white/[0.08] text-xs"
+                  {/* Room Code & Share Button */}
+                  <div className="rounded-2xl bg-black/70 border border-[#D4AF37]/40 p-3 flex items-center justify-between gap-2">
+                    <div className="text-left min-w-0">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                        Room Code
+                      </p>
+                      <p className="font-mono-num text-lg sm:text-xl font-black tracking-widest text-[#FCE7A2] truncate">
+                        {watchPartyRoom.roomCode || watchPartyRoom.roomId}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleShareInviteLink}
+                      className="min-h-[40px] px-3.5 rounded-xl gold-gradient-bg text-[#181307] text-xs font-black inline-flex items-center gap-1.5 shrink-0 cursor-pointer hover:brightness-105 active:scale-95 transition"
+                    >
+                      {inviteCopied ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-900" />
+                      ) : (
+                        <Share2 className="w-3.5 h-3.5" />
+                      )}
+                      <span>{inviteCopied ? 'Copied!' : 'Share'}</span>
+                    </button>
+                  </div>
+
+                  {/* Real-time List of Joined Participants with Ready / Waiting Status Badges */}
+                  <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 text-left space-y-2">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-zinc-300">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Users className="w-3.5 h-3.5 text-[#FBBF24]" />
+                        <span>Joined Participants</span>
+                      </span>
+                      <span className="font-mono-num text-[#FCE7A2]">
+                        {Math.max(1, displayedParticipants.length || watchPartyViewerCount)} /{' '}
+                        {isPrivateLobby ? WATCH_PARTY_PRIVATE_CAPACITY : WATCH_PARTY_PUBLIC_CAPACITY}
+                        {joinedGuests.length > 0 ? ` · ${readyGuestsCount}/${joinedGuests.length} Ready` : ''}
+                      </span>
+                    </div>
+
+                    <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+                      {displayedParticipants.map((participant) => {
+                        const isHostParticipant = participant.role === 'host';
+                        const isReady = isHostParticipant || Boolean(participant.isReady);
+                        return (
+                          <div
+                            key={participant.uid}
+                            className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-black/50 border border-white/[0.08] text-xs"
+                          >
+                            <span className="inline-flex items-center gap-1.5 font-bold text-white truncate min-w-0">
+                              <span
+                                className={`w-2 h-2 rounded-full shrink-0 ${
+                                  isReady ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'
+                                }`}
+                              />
+                              <span className="truncate">{participant.username}</span>
+                              {participant.uid === currentUid && (
+                                <span className="text-[9px] font-semibold text-zinc-400 shrink-0">(You)</span>
+                              )}
+                            </span>
+
+                            <div className="flex items-center gap-1 shrink-0">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider inline-flex items-center gap-1 ${
+                                  isHostParticipant
+                                    ? 'bg-amber-400/20 text-[#FCE7A2] border border-amber-400/40'
+                                    : 'bg-white/10 text-zinc-300'
+                                }`}
+                              >
+                                {isHostParticipant && <Crown className="w-2.5 h-2.5 text-[#FBBF24]" />}
+                                <span>{isHostParticipant ? 'Host' : 'Guest'}</span>
+                              </span>
+
+                              {!isHostParticipant && (
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider inline-flex items-center gap-1 border ${
+                                    isReady
+                                      ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/45'
+                                      : 'bg-amber-500/15 text-amber-200 border-amber-400/35'
+                                  }`}
+                                >
+                                  {isReady ? <Check className="w-2.5 h-2.5" /> : null}
+                                  <span>{isReady ? 'Ready' : 'Waiting'}</span>
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Host Start Controls (Disabled until all guests Ready + Start Anyway override) OR Guest Ready Toggle */}
+                  {watchPartyRole === 'host' ? (
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        disabled={startingWatchParty || !allGuestsReady}
+                        onClick={() => void handleStartWatchPartyClick()}
+                        className="w-full min-h-[50px] px-5 rounded-2xl gold-gradient-bg text-[#181307] text-sm sm:text-base font-black inline-flex items-center justify-center gap-2 shadow-[0_10px_28px_rgba(251,191,36,0.5)] hover:brightness-105 active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition"
                       >
-                        <span className="inline-flex items-center gap-1.5 font-bold text-white truncate">
-                          <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-                          <span className="truncate">{participant.username}</span>
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider shrink-0 inline-flex items-center gap-1 ${
-                            participant.role === 'host'
-                              ? 'bg-amber-400/20 text-[#FCE7A2] border border-amber-400/40'
-                              : 'bg-white/10 text-zinc-300'
+                        {startingWatchParty ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>Starting Watch Party...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-4 h-4 fill-current" />
+                            <span>
+                              {joinedGuests.length === 0
+                                ? 'Start Watch Party (Waiting for Guests)'
+                                : allGuestsReady
+                                  ? 'Start Watch Party'
+                                  : `Start Watch Party (${readyGuestsCount}/${joinedGuests.length} Ready)`}
+                            </span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={startingWatchParty}
+                        onClick={() => void handleStartWatchPartyClick()}
+                        className="w-full min-h-[40px] px-4 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/20 text-xs font-extrabold text-zinc-100 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition"
+                      >
+                        <span>Start Anyway</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {onToggleWatchPartyReady && (
+                        <button
+                          type="button"
+                          disabled={togglingReady}
+                          onClick={async () => {
+                            if (togglingReady) return;
+                            setTogglingReady(true);
+                            try {
+                              await onToggleWatchPartyReady(!isMyGuestReady);
+                            } finally {
+                              setTogglingReady(false);
+                            }
+                          }}
+                          className={`w-full min-h-[48px] px-5 rounded-2xl text-sm font-black inline-flex items-center justify-center gap-2 cursor-pointer transition active:scale-[0.98] disabled:opacity-60 ${
+                            isMyGuestReady
+                              ? 'bg-emerald-500/25 border-2 border-emerald-400/70 text-emerald-200 shadow-[0_0_20px_rgba(16,185,129,0.3)]'
+                              : 'gold-gradient-bg text-[#181307] shadow-[0_8px_24px_rgba(251,191,36,0.45)] hover:brightness-105'
                           }`}
                         >
-                          {participant.role === 'host' && <Crown className="w-2.5 h-2.5 text-[#FBBF24]" />}
-                          <span>{participant.role === 'host' ? 'Host' : 'Guest'}</span>
+                          {togglingReady ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : isMyGuestReady ? (
+                            <Check className="w-4 h-4 stroke-[3]" />
+                          ) : null}
+                          <span>
+                            {isMyGuestReady ? "Ready ✓ (Tap to Unready)" : "I'm Ready"}
+                          </span>
+                        </button>
+                      )}
+
+                      <div className="w-full min-h-[40px] px-3 rounded-xl bg-white/[0.06] border border-amber-400/30 text-[#FCE7A2] text-[11px] font-bold inline-flex items-center justify-center gap-2">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-300 shrink-0" />
+                        <span>
+                          {isMyGuestReady
+                            ? 'Ready! Waiting for host to start...'
+                            : 'Tap "I\'m Ready" · Waiting for host...'}
                         </span>
                       </div>
-                    ))}
-                  </div>
+
+                      <p className="text-[10px] text-amber-200/80 font-semibold">
+                        🎟️ 1,000 Coins Admission Ticket charged when Host starts
+                      </p>
+                    </div>
+                  )}
                 </div>
-
-                {/* Host Start Watch Party Button OR Guest Waiting Banner */}
-                {watchPartyRole === 'host' ? (
-                  <button
-                    type="button"
-                    disabled={startingWatchParty}
-                    onClick={() => void handleStartWatchPartyClick()}
-                    className="w-full min-h-[50px] px-5 rounded-2xl gold-gradient-bg text-[#181307] text-sm sm:text-base font-black inline-flex items-center justify-center gap-2 shadow-[0_10px_28px_rgba(251,191,36,0.5)] hover:brightness-105 active:scale-[0.98] disabled:opacity-60 cursor-pointer transition"
-                  >
-                    {startingWatchParty ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Starting Watch Party...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-4 h-4 fill-current" />
-                        <span>Start Watch Party</span>
-                      </>
-                    )}
-                  </button>
-                ) : (
-                  <div className="w-full min-h-[48px] px-4 rounded-2xl bg-white/[0.07] border border-amber-400/35 text-[#FCE7A2] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2">
-                    <Loader2 className="w-4 h-4 animate-spin text-amber-300" />
-                    <span>Waiting for host to start...</span>
-                  </div>
-                )}
               </div>
-            </div>
-          )}
+            );
+          })()}
 
-          {/* Mobile Safari/Chrome Autoplay Unblock: Crisp 'Tap to Unmute' Button */}
-          {inWatchParty && !isWaitingRoom && effectiveMuted && !userPaused && !previewLockOpen && !nextEpUnlockOpen && !rewardModalOpen && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-4 z-[25] flex items-center justify-center px-4 bg-transparent">
+          {/* Mobile Safari/Chrome Autoplay Unblock: Prominent 'Tap to Unmute 🔊' Button for Guests */}
+          {inWatchParty &&
+            !isWaitingRoom &&
+            watchPartyRole === 'guest' &&
+            effectiveMuted &&
+            !previewLockOpen &&
+            !nextEpUnlockOpen &&
+            !rewardModalOpen &&
+            !partyMovieFinished &&
+            !sponsorBreakOpen && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-16 sm:bottom-20 z-[25] flex items-center justify-center px-4 bg-transparent">
               <button
                 type="button"
                 onClick={handleUnmuteFromOverlay}
                 aria-label="Tap to unmute Watch Party audio"
-                className="pointer-events-auto px-5 py-2.5 rounded-full gold-gradient-bg border-2 border-[#FFF3B0] text-[#181307] text-xs sm:text-sm font-black inline-flex items-center gap-2 shadow-[0_0_28px_rgba(251,191,36,0.65)] hover:brightness-105 active:scale-95 cursor-pointer focus:outline-none transition"
+                className="pointer-events-auto px-6 py-3 rounded-full gold-gradient-bg border-2 border-[#FFF3B0] text-[#181307] text-sm font-black inline-flex items-center gap-2 shadow-[0_0_32px_rgba(251,191,36,0.75)] hover:brightness-105 active:scale-95 cursor-pointer focus:outline-none transition animate-pulse"
               >
-                <Volume2 className="w-4 h-4" />
-                <span>Tap to Unmute</span>
+                <Volume2 className="w-5 h-5" />
+                <span>Tap to Unmute 🔊</span>
               </button>
             </div>
           )}
 
-          {/* 2. Single Compact Floating Glass Header (Solo Watch & Watch Party Lobby) */}
-          <header className="pointer-events-none absolute inset-x-0 top-0 z-30 px-2 sm:px-3 pt-[max(0.4rem,env(safe-area-inset-top))] pb-1">
-            <div className="pointer-events-auto w-full rounded-2xl bg-black/55 backdrop-blur-md border border-white/15 px-2 py-1 shadow-[0_6px_22px_rgba(0,0,0,0.55)] flex items-center justify-between gap-1.5">
+          {/* 2. Single Compact Floating Transparent Header (Auto-hides after 3s of playback; reappears on video tap) */}
+          <header
+            onPointerDown={revealTopOverlay}
+            className={`absolute inset-x-0 top-0 z-30 px-2 sm:px-3 pt-[max(0.45rem,env(safe-area-inset-top))] pb-6 bg-gradient-to-b from-black/70 via-black/30 to-transparent transition-all duration-300 ${
+              topOverlayVisible
+                ? 'opacity-100 translate-y-0 pointer-events-none'
+                : 'opacity-0 -translate-y-2 pointer-events-none'
+            }`}
+          >
+            <div
+              className={`w-full px-1 py-0.5 flex items-center justify-between gap-1.5 ${
+                topOverlayVisible ? 'pointer-events-auto' : 'pointer-events-none'
+              }`}
+            >
               {/* Left: Back Button + Room/Ep + Title */}
               <div className="min-w-0 flex-1 flex items-center gap-1.5">
                 <button
@@ -3129,71 +3760,51 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                   )}
                 </button>
 
-                {/* Slim 0 / 500,000 Tournament Bar + +1000 Coin Badge (Solo Watch ONLY; completely removed inside Watch Party Lobby) */}
+                {/* Minimal Circular Coin Ring Progress Bar Only (Solo Watch ONLY; completely removed inside Watch Party Lobby) */}
                 {!inWatchParty && (
                   <div
-                    aria-label={`Tournament ${playerWeeklyCoins.toLocaleString()} of ${safeThreshold.toLocaleString()} and Coin Pot +${potReward}`}
-                    className="flex items-center gap-1.5 pl-1.5 pr-0.5 py-0.5 rounded-full bg-black/55 border border-[#D4AF37]/40 shrink-0"
+                    aria-label={`Coin reward progress +${potReward}`}
+                    title={`Watch to earn +${potReward} coins`}
+                    className="relative w-7 h-7 rounded-full bg-black/75 border border-[#D4AF37]/50 flex items-center justify-center shrink-0 shadow-sm"
                   >
-                    <div className="flex flex-col items-end gap-0.5 min-w-[46px] sm:min-w-[68px]">
-                      <span className="font-mono-num text-[8px] sm:text-[9px] font-bold text-amber-200 leading-none tabular-nums whitespace-nowrap">
-                        {playerWeeklyCoins.toLocaleString()} / {safeThreshold.toLocaleString()}
-                      </span>
-                      <div
-                        role="progressbar"
-                        aria-valuenow={Math.round(weeklyPct)}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-label="Sunday Tournament Progress"
-                        className="w-full h-1 rounded-full bg-white/20 overflow-hidden"
-                      >
-                        <div
-                          className="h-full rounded-full gold-gradient-bg transition-[width] duration-300 ease-out"
-                          style={{ width: `${Math.min(100, Math.max(0, weeklyPct))}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="relative w-7 h-7 rounded-full bg-black/75 flex items-center justify-center shrink-0">
-                      <svg
-                        width={28}
-                        height={28}
-                        viewBox={`0 0 ${ringSize} ${ringSize}`}
-                        className="-rotate-90 absolute inset-0"
-                        aria-hidden="true"
-                      >
-                        <defs>
-                          <linearGradient id="watch-coin-ring-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                            <stop offset="0%" stopColor="#FFF7CC" />
-                            <stop offset="50%" stopColor="#D4AF37" />
-                            <stop offset="100%" stopColor="#A88220" />
-                          </linearGradient>
-                        </defs>
-                        <circle
-                          cx={ringSize / 2}
-                          cy={ringSize / 2}
-                          r={radius}
-                          fill="none"
-                          stroke="rgba(255,255,255,0.16)"
-                          strokeWidth={strokeWidth}
-                        />
-                        <circle
-                          cx={ringSize / 2}
-                          cy={ringSize / 2}
-                          r={radius}
-                          fill="none"
-                          stroke="url(#watch-coin-ring-grad)"
-                          strokeWidth={strokeWidth}
-                          strokeLinecap="round"
-                          strokeDasharray={circumference}
-                          strokeDashoffset={dashOffset}
-                          className="transition-[stroke-dashoffset] duration-150 ease-linear"
-                        />
-                      </svg>
-                      <span className="font-mono-num text-[7.5px] font-black text-amber-200 leading-none">
-                        +{potReward}
-                      </span>
-                    </div>
+                    <svg
+                      width={28}
+                      height={28}
+                      viewBox={`0 0 ${ringSize} ${ringSize}`}
+                      className="-rotate-90 absolute inset-0"
+                      aria-hidden="true"
+                    >
+                      <defs>
+                        <linearGradient id="watch-coin-ring-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                          <stop offset="0%" stopColor="#FFF7CC" />
+                          <stop offset="50%" stopColor="#D4AF37" />
+                          <stop offset="100%" stopColor="#A88220" />
+                        </linearGradient>
+                      </defs>
+                      <circle
+                        cx={ringSize / 2}
+                        cy={ringSize / 2}
+                        r={radius}
+                        fill="none"
+                        stroke="rgba(255,255,255,0.16)"
+                        strokeWidth={strokeWidth}
+                      />
+                      <circle
+                        cx={ringSize / 2}
+                        cy={ringSize / 2}
+                        r={radius}
+                        fill="none"
+                        stroke="url(#watch-coin-ring-grad)"
+                        strokeWidth={strokeWidth}
+                        strokeLinecap="round"
+                        strokeDasharray={circumference}
+                        strokeDashoffset={dashOffset}
+                        className="transition-[stroke-dashoffset] duration-150 ease-linear"
+                      />
+                    </svg>
+                    <span className="font-mono-num text-[7.5px] font-black text-amber-200 leading-none pointer-events-none">
+                      +{potReward}
+                    </span>
                   </div>
                 )}
               </div>
@@ -3381,158 +3992,201 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
               chatDrawerOpen={partyChatDrawerOpen}
               onCloseChatDrawer={() => setPartyChatDrawerOpen(false)}
               onCloseEpisodeSwitcher={() => setPartySwitcherOpen(false)}
+              onOpenEpisodeSwitcher={() => setPartySwitcherOpen(true)}
               onRequestSwitchEpisode={handleHostRequestSwitchEpisode}
               onNotify={onNotifyWatchParty}
               onIncomingChatPing={() => setPartyUnreadCount((prev) => prev + 1)}
             />
           )}
 
-          {/* Watch Party Movie/Episode Finished Overlay: Host picks next / switches; Guests see synced status */}
-          {inWatchParty && partyMovieFinished && (
-            <div className="absolute inset-0 z-40 bg-black/85 backdrop-blur-md flex flex-col items-center justify-center p-4 sm:p-6 animate-in fade-in zoom-in-95 duration-200">
-              <div className="relative w-full max-w-sm rounded-3xl border border-[#D4AF37]/50 bg-gradient-to-b from-[#1c160b]/95 via-[#0d0d12]/95 to-black/95 p-5 sm:p-6 shadow-2xl flex flex-col items-center text-center gap-3.5">
-                <div className="w-14 h-14 rounded-2xl gold-gradient-bg flex items-center justify-center text-black shadow-[0_0_20px_rgba(251,191,36,0.5)]">
+          {/* End-of-Episode Overlay (Solo & Watch Party): Dark-gold 'Episode Complete' card covering YouTube end-screens */}
+          {partyMovieFinished && !sponsorBreakOpen && !effectiveArchiveLocked && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Episode Complete"
+              onClick={(e) => e.stopPropagation()}
+              className="absolute inset-0 z-40 bg-black/95 backdrop-blur-md flex flex-col items-center justify-center p-4 sm:p-6 animate-in fade-in zoom-in-95 duration-200"
+            >
+              <div className="relative w-full max-w-sm rounded-3xl border border-[#D4AF37]/60 bg-gradient-to-b from-[#1e170b]/95 via-[#100f15]/95 to-black/95 p-5 sm:p-6 shadow-[0_24px_70px_rgba(0,0,0,0.95)] ring-1 ring-inset ring-[#FCE7A2]/15 flex flex-col items-center text-center gap-3.5">
+                <div className="w-14 h-14 rounded-2xl gold-gradient-bg flex items-center justify-center text-[#181307] shadow-[0_0_24px_rgba(251,191,36,0.5)]">
                   <Film className="w-7 h-7" />
                 </div>
 
-                <div className="space-y-1">
-                  <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-400/20 text-amber-300 border border-amber-400/30">
-                    {isFinalSeriesEpisode ? 'Series Complete' : 'Episode Finished'}
+                <div className="space-y-1.5">
+                  <span className="inline-block px-3 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-[#D4AF37]/20 text-[#FCE7A2] border border-[#D4AF37]/45">
+                    Episode Complete
                   </span>
-                  <h3 className="text-base sm:text-lg font-display font-extrabold text-[#FFF8E7] leading-tight">
+                  <h3 className="text-base sm:text-lg font-display font-extrabold text-[#FFF8E7] leading-tight line-clamp-2">
                     {sanitizeVideoTitle(episode.title)}
                   </h3>
-                  <p className="text-xs text-zinc-400">
-                    {watchPartyRole === 'host'
-                      ? isFinalSeriesEpisode
-                        ? 'Final episode complete! Start the next series or pick another title.'
-                        : `Continue watching ${sanitizeVideoTitle(episode.series)} (${sanitizeVideoTitle(episode.episodeLabel)}) or pick another title!`
-                      : `Waiting for Host (${watchPartyRoom?.hostName || 'Host'}) to play the next episode...`}
-                  </p>
+                  {resolvedNextEpisode ? (
+                    <div className="space-y-1 pt-0.5">
+                      <p className="text-xs font-semibold text-zinc-300 line-clamp-1">
+                        Up next: {formatEpisodeDisplayTitle(resolvedNextEpisode.series, resolvedNextEpisode.episodeLabel, resolvedNextEpisode.title)}
+                      </p>
+                      <p className="font-mono-num text-xs font-extrabold text-[#FBBF24]">
+                        {inWatchParty && watchPartyRole === 'guest'
+                          ? `Next Episode starting in ${outroCountdownSec}s... (Synced with Host)`
+                          : `Next Episode starting in ${outroCountdownSec}s...`}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-zinc-400">
+                      You finished this title! Return to the lobby to pick another drama.
+                    </p>
+                  )}
                 </div>
 
-                {watchPartyRole === 'host' ? (
-                  <div className="flex flex-col w-full gap-2 pt-1">
-                    {resolvedNextEpisode && onSwitchWatchPartyEpisode && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPartyMovieFinished(false);
-                          void handleHostRequestSwitchEpisode(resolvedNextEpisode);
-                        }}
-                        className="w-full min-h-[44px] px-4 rounded-xl gold-gradient-bg text-[#181307] text-xs font-black inline-flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(251,191,36,0.4)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer"
-                      >
-                        <SkipForward className="w-4 h-4 fill-current" />
-                        <span className="truncate">
-                          {isFinalSeriesEpisode
-                            ? `Watch Next Series: ${sanitizeVideoTitle(resolvedNextEpisode.series || resolvedNextEpisode.title)}`
-                            : `Play Next: ${formatEpisodeDisplayTitle(resolvedNextEpisode.series, resolvedNextEpisode.episodeLabel, resolvedNextEpisode.title)}`}
-                        </span>
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPartySwitcherOpen(true);
-                      }}
-                      className="w-full min-h-[42px] px-4 rounded-xl border border-[#D4AF37]/60 bg-white/[0.08] hover:bg-white/[0.14] text-[#FCE7A2] text-xs font-bold inline-flex items-center justify-center gap-2 active:scale-[0.98] transition cursor-pointer"
-                    >
-                      <Tv className="w-4 h-4 text-amber-300" />
-                      <span>Pick Another Title</span>
-                    </button>
-
+                <div className="flex flex-col w-full gap-2 pt-1">
+                  {inWatchParty && watchPartyRole === 'host' && resolvedNextEpisode && onSwitchWatchPartyEpisode ? (
                     <button
                       type="button"
                       onClick={() => {
                         setPartyMovieFinished(false);
-                        setCurrentTimeSec(episodeStartSec);
-                        currentTimeSecRef.current = episodeStartSec;
-                        setUserPaused(false);
-                        isVideoPlayingRef.current = true;
-                        setSeekRequest({ time: episodeStartSec, nonce: Date.now() });
-                        onSyncHostPlaybackRef.current?.({
-                          isPlaying: true,
-                          currentTime: episodeStartSec,
-                          basePosition: episodeStartSec,
-                          startedAt: Date.now(),
-                        });
+                        void handleHostRequestSwitchEpisode(resolvedNextEpisode);
                       }}
-                      className="w-full min-h-[36px] px-4 rounded-xl text-zinc-400 hover:text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="w-full min-h-[46px] px-4 rounded-xl gold-gradient-bg text-[#181307] text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(251,191,36,0.45)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer"
                     >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Replay Episode</span>
+                      <SkipForward className="w-4 h-4 fill-current shrink-0" />
+                      <span>Play Next Now</span>
                     </button>
-                  </div>
-                ) : (
-                  <div className="flex flex-col items-center gap-3 pt-2">
-                    <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/5 border border-white/10 text-xs text-zinc-300">
-                      <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                      <span>Party Host is selecting the next episode...</span>
+                  ) : !inWatchParty && resolvedNextEpisode && onNextEpisode ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPartyMovieFinished(false);
+                        setSponsorBreakOpen(false);
+                        if (!unlockedSet.has(resolvedNextEpisode.id) && onUnlockArchiveMovieWithAd) {
+                          void onUnlockArchiveMovieWithAd(
+                            resolvedNextEpisode.id,
+                            formatEpisodeDisplayTitle(
+                              resolvedNextEpisode.series,
+                              resolvedNextEpisode.episodeLabel,
+                              resolvedNextEpisode.title
+                            )
+                          );
+                        }
+                        if (onSelectEpisode && resolvedNextEpisode) {
+                          onSelectEpisode(resolvedNextEpisode);
+                        }
+                        onNextEpisode(undefined, resolvedNextEpisode);
+                      }}
+                      className="w-full min-h-[46px] px-4 rounded-xl gold-gradient-bg text-[#181307] text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(251,191,36,0.45)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer"
+                    >
+                      <SkipForward className="w-4 h-4 fill-current shrink-0" />
+                      <span>Play Next Now</span>
+                    </button>
+                  ) : null}
+
+                  <button
+                    type="button"
+                    onClick={handleClose}
+                    className="w-full min-h-[44px] px-4 rounded-xl border border-[#D4AF37]/50 bg-white/[0.07] hover:bg-white/[0.13] text-[#FCE7A2] text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 active:scale-[0.98] transition cursor-pointer"
+                  >
+                    <ArrowLeft className="w-4 h-4 shrink-0" />
+                    <span>Back to Lobby</span>
+                  </button>
+
+                  {(!inWatchParty || watchPartyRole === 'host') && (
+                    <div className="flex items-center justify-center gap-2 pt-0.5">
+                      {inWatchParty && watchPartyRole === 'host' && (
+                        <button
+                          type="button"
+                          onClick={() => setPartySwitcherOpen(true)}
+                          className="min-h-[36px] px-3 rounded-xl border border-white/15 bg-white/[0.05] hover:bg-white/[0.1] text-zinc-200 text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Tv className="w-3.5 h-3.5 text-amber-300" />
+                          <span>Pick Another Title</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          replayIgnoreUntilRef.current = Date.now() + 2000;
+                          setPartyMovieFinished(false);
+                          setOutroCountdownSec(5);
+                          setCurrentTimeSec(episodeStartSec);
+                          currentTimeSecRef.current = episodeStartSec;
+                          setUserPaused(false);
+                          isVideoPlayingRef.current = true;
+                          setSeekRequest({ time: episodeStartSec, nonce: Date.now(), force: true });
+                          if (inWatchParty && watchPartyRole === 'host') {
+                            onSyncHostPlaybackRef.current?.({
+                              isPlaying: true,
+                              currentTime: episodeStartSec,
+                              basePosition: episodeStartSec,
+                              startedAt: Date.now(),
+                            });
+                          }
+                        }}
+                        className="min-h-[36px] px-3 rounded-xl text-zinc-400 hover:text-white text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Replay Episode</span>
+                      </button>
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             </div>
           )}
 
-          {/* Solo Episode/Series Finished Overlay */}
-          {!inWatchParty && partyMovieFinished && !effectiveArchiveLocked && (
-            <div className="absolute inset-0 z-40 bg-black/85 backdrop-blur-md flex flex-col items-center justify-center p-4 sm:p-6 animate-in fade-in zoom-in-95 duration-200">
-              <div className="relative w-full max-w-sm rounded-3xl border border-[#D4AF37]/50 bg-gradient-to-b from-[#1c160b]/95 via-[#0d0d12]/95 to-black/95 p-5 sm:p-6 shadow-2xl flex flex-col items-center text-center gap-3.5">
-                <div className="w-14 h-14 rounded-2xl gold-gradient-bg flex items-center justify-center text-black shadow-[0_0_20px_rgba(251,191,36,0.5)]">
-                  <Film className="w-7 h-7" />
+          {/* Structured Interstitial Modal: 'Sponsor Break (5s)' with visible countdown timer before auto-starting next episode */}
+          {sponsorBreakOpen && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Sponsor Break (5s)"
+              onClick={(e) => e.stopPropagation()}
+              className="absolute inset-0 z-[45] bg-black/95 backdrop-blur-md flex flex-col items-center justify-center p-4 sm:p-6 animate-in fade-in zoom-in-95 duration-200"
+            >
+              <div className="relative w-full max-w-sm rounded-3xl border border-[#D4AF37]/65 bg-gradient-to-b from-[#21190b]/95 via-[#100e14]/95 to-black/95 p-5 sm:p-6 shadow-[0_24px_75px_rgba(0,0,0,0.95)] ring-1 ring-inset ring-[#FCE7A2]/20 flex flex-col items-center text-center gap-4">
+                <div className="w-full flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/45 text-[10px] font-black uppercase tracking-widest text-[#FCE7A2]">
+                    <Sparkles className="w-3 h-3 text-[#FBBF24]" />
+                    <span>Sponsor Break (5s)</span>
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-black/80 border border-amber-400/50 font-mono-num text-xs font-black text-[#FBBF24]">
+                    {sponsorBreakSecondsLeft}s
+                  </span>
                 </div>
 
-                <div className="space-y-1">
-                  <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-400/20 text-amber-300 border border-amber-400/30">
-                    {isFinalSeriesEpisode ? 'Series Complete' : 'Episode Finished'}
-                  </span>
-                  <h3 className="text-base sm:text-lg font-display font-extrabold text-[#FFF8E7] leading-tight">
-                    {sanitizeVideoTitle(episode.title)}
+                <div className="space-y-1.5">
+                  <h3 className="text-lg font-display font-extrabold text-[#FFF8E7] leading-tight">
+                    Sponsor Break (5s)
                   </h3>
-                  <p className="text-xs text-zinc-400">
-                    {isFinalSeriesEpisode
-                      ? 'You finished every episode in this series! Continue with another trending show.'
-                      : `Up next in ${sanitizeVideoTitle(episode.series)}: ${sanitizeVideoTitle(resolvedNextEpisode?.episodeLabel || 'Next Episode')}`}
+                  <p className="text-xs text-zinc-300 leading-relaxed">
+                    {resolvedNextEpisode
+                      ? `Next episode "${formatEpisodeDisplayTitle(resolvedNextEpisode.series, resolvedNextEpisode.episodeLabel, resolvedNextEpisode.title)}" starting in ${sponsorBreakSecondsLeft}s...`
+                      : `Next episode starting in ${sponsorBreakSecondsLeft}s...`}
                   </p>
                 </div>
 
-                <div className="flex flex-col w-full gap-2 pt-1">
-                  {onNextEpisode && hasNextEpisode && resolvedNextEpisode && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPartyMovieFinished(false);
-                        onNextEpisode();
-                      }}
-                      className="w-full min-h-[44px] px-4 rounded-xl gold-gradient-bg text-[#181307] text-xs font-black inline-flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(251,191,36,0.4)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer"
-                    >
-                      <SkipForward className="w-4 h-4 fill-current" />
-                      <span className="truncate">
-                        {isFinalSeriesEpisode
-                          ? `Watch Next Series: ${sanitizeVideoTitle(resolvedNextEpisode.series || resolvedNextEpisode.title)}`
-                          : `Play Next: ${formatEpisodeDisplayTitle(resolvedNextEpisode.series, resolvedNextEpisode.episodeLabel, resolvedNextEpisode.title)}`}
-                      </span>
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPartyMovieFinished(false);
-                      setCurrentTimeSec(episodeStartSec);
-                      currentTimeSecRef.current = episodeStartSec;
-                      setUserPaused(false);
-                      isVideoPlayingRef.current = true;
-                      setSeekRequest({ time: episodeStartSec, nonce: Date.now() });
-                    }}
-                    className="w-full min-h-[38px] px-4 rounded-xl border border-white/15 bg-white/[0.06] text-zinc-200 hover:text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Replay Episode</span>
-                  </button>
+                <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full gold-gradient-bg transition-[width] duration-300 ease-linear shadow-[0_0_12px_rgba(251,191,36,0.8)]"
+                    style={{ width: `${Math.min(100, Math.max(0, ((5 - sponsorBreakSecondsLeft) / 5) * 100))}%` }}
+                  />
                 </div>
+
+                <a
+                  href={episode.sponsorUrl || sponsorAdUrl || DEFAULT_SPONSOR_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full min-h-[46px] px-4 rounded-xl gold-gradient-bg text-[#181307] text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(212,175,55,0.45)] hover:brightness-105 active:scale-[0.98] transition cursor-pointer"
+                >
+                  <span>Visit Featured Sponsor</span>
+                  <ExternalLink className="w-4 h-4 shrink-0" />
+                </a>
+
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  className="text-[11px] font-semibold text-zinc-400 hover:text-white underline underline-offset-4 cursor-pointer"
+                >
+                  Back to Lobby
+                </button>
               </div>
             </div>
           )}
@@ -3660,6 +4314,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                 return next;
               });
             }}
+            onOpenEpisodeSwitcher={() => setPartySwitcherOpen(true)}
             onNotify={onNotifyWatchParty}
           />
         )}

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   CheckCircle2,
+  Coins,
   Copy,
   Crown,
   Film,
@@ -17,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  WATCH_PARTY_ENTRY_COIN_COST,
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
   buildWatchPartyInviteLink,
@@ -29,12 +31,15 @@ import {
   fetchWatchPartyRoom,
   getWatchPartyCapacity,
   isWatchPartyRoomFull,
+  isWatchPartyRoomHost,
   isWatchPartyRoomOpen,
   normalizeRoomCode,
   subscribePublicWatchParties,
 } from '../services/watchPartyService';
 import { DramaEpisode, WatchPartyRoom } from '../types';
 import {
+  MODERN_GENRES,
+  ModernGenre,
   fetchOfficialYouTubeDramaFeed,
   getAllOfficialDramaEpisodes,
   getCachedOfficialDramaShows,
@@ -44,12 +49,15 @@ import {
   sanitizeVideoTitle,
   subscribeInvalidYouTubeVideos,
 } from '../utils/modernCatalog';
+import { buildYouTubeNoCookieEmbedUrl } from '../../api/_dramaFeedCore';
+import { DEFAULT_SPONSOR_URL } from '../constants';
 
 interface WatchPartyLobbyModalProps {
   open: boolean;
   episodes: DramaEpisode[];
   initialEpisode?: DramaEpisode | null;
   activeRoom?: WatchPartyRoom | null;
+  playerCoins?: number;
   onCreateFreeRoom: (episode: DramaEpisode, isPublic: boolean) => Promise<WatchPartyRoom | null>;
   onEnterCreatedRoom: (room: WatchPartyRoom) => void;
   onRequestJoinRoom: (room: WatchPartyRoom) => void;
@@ -64,6 +72,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
   episodes,
   initialEpisode = null,
   activeRoom = null,
+  playerCoins = 0,
   onCreateFreeRoom,
   onEnterCreatedRoom,
   onRequestJoinRoom,
@@ -79,6 +88,8 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
   const [officialEpisodes, setOfficialEpisodes] = useState<DramaEpisode[]>(() =>
     getAllOfficialDramaEpisodes(getCachedOfficialDramaShows() || getOfficialFallbackShows())
   );
+  const [lobbyGenre, setLobbyGenre] = useState<ModernGenre | 'All'>('All');
+  const [extraEpisodes, setExtraEpisodes] = useState<DramaEpisode[]>([]);
   const [creatingRoom, setCreatingRoom] = useState(false);
   const [createdRoom, setCreatedRoom] = useState<WatchPartyRoom | null>(null);
   const [joining, setJoining] = useState(false);
@@ -91,6 +102,8 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       setCreatingRoom(false);
       setCopiedType(null);
       setErrorMsg(null);
+      setSearchQuery('');
+      setLobbyGenre('All');
       return;
     }
     setErrorMsg(null);
@@ -154,62 +167,76 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       map.set(ep.id, ep);
     };
 
+    extraEpisodes.forEach(tryAdd);
     tryAdd(initialEpisode);
     episodes.forEach(tryAdd);
     officialEpisodes.forEach(tryAdd);
 
     return Array.from(map.values());
-  }, [initialEpisode, episodes, officialEpisodes]);
+  }, [initialEpisode, episodes, officialEpisodes, extraEpisodes]);
 
   const { filteredEpisodes, seriesCountMap } = useMemo(() => {
-    const bySeries = new Map<string, DramaEpisode[]>();
+    const genreFiltered =
+      lobbyGenre === 'All'
+        ? allPlayableEpisodes
+        : allPlayableEpisodes.filter(
+            (ep) => (ep.category || 'Drama').toLowerCase() === lobbyGenre.toLowerCase()
+          );
+
+    const counts = new Map<string, number>();
     for (const ep of allPlayableEpisodes) {
       const sId = getEpisodeSeriesId(ep);
-      const list = bySeries.get(sId) || [];
-      list.push(ep);
-      bySeries.set(sId, list);
+      counts.set(sId, (counts.get(sId) || 0) + 1);
     }
 
-    const multiEpItems: DramaEpisode[] = [];
-    const counts = new Map<string, number>();
-    for (const [sId, list] of bySeries.entries()) {
-      if (list.length < 2) continue;
-      const sorted = [...list].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
-      counts.set(sId, sorted.length);
-      multiEpItems.push(...sorted);
-    }
-
-    const pool = multiEpItems.length > 0 ? multiEpItems : allPlayableEpisodes;
     const cleanQ = searchQuery.trim().toLowerCase();
     if (!cleanQ) {
-      const seenSeries = new Set<string>();
-      const primaryPerSeries: DramaEpisode[] = [];
-      const remainder: DramaEpisode[] = [];
-      for (const ep of pool) {
-        const sId = getEpisodeSeriesId(ep);
-        if (!seenSeries.has(sId)) {
-          seenSeries.add(sId);
-          primaryPerSeries.push(ep);
-        } else {
-          remainder.push(ep);
-        }
-      }
       return {
-        filteredEpisodes: [...primaryPerSeries, ...remainder].slice(0, 80),
+        filteredEpisodes: genreFiltered.slice(0, 100),
         seriesCountMap: counts,
       };
     }
+
     const tokens = cleanQ.split(/\s+/).filter(Boolean);
     return {
-      filteredEpisodes: pool
+      filteredEpisodes: genreFiltered
         .filter((ep) => {
           const hay = `${ep.title} ${ep.series} ${ep.category || ''} ${ep.episodeLabel} ${ep.synopsis || ''}`.toLowerCase();
           return tokens.every((token) => hay.includes(token));
         })
-        .slice(0, 80),
+        .slice(0, 100),
       seriesCountMap: counts,
     };
-  }, [allPlayableEpisodes, searchQuery]);
+  }, [allPlayableEpisodes, lobbyGenre, searchQuery]);
+
+  // If user pastes a direct YouTube URL or video ID into the search input, load it locally
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed) return;
+    const ytId = extractYouTubeId(trimmed);
+    if (ytId && !allPlayableEpisodes.some((ep) => ep.id === `yt-${ytId}`)) {
+      const newEp: DramaEpisode = {
+        id: `yt-${ytId}`,
+        title: `Custom YouTube Video (${ytId})`,
+        series: 'Custom Stream',
+        category: lobbyGenre === 'All' ? 'Romance' : lobbyGenre,
+        episodeLabel: 'Full Ep',
+        duration: 'Full Video',
+        rewardCoins: 500,
+        coverImage: `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`,
+        thumbnailUrl: `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`,
+        synopsis: 'Custom added YouTube video for Watch Party.',
+        sponsorUrl: DEFAULT_SPONSOR_URL,
+        youtubeUrl: buildYouTubeNoCookieEmbedUrl(ytId),
+        videoUrl: buildYouTubeNoCookieEmbedUrl(ytId),
+        sortOrder: 1,
+        isPublic: true,
+      };
+      setExtraEpisodes((prev) => (prev.some((e) => e.id === newEp.id) ? prev : [newEp, ...prev]));
+      setSelectedEpisodeId(newEp.id);
+      onNotify?.('YouTube video loaded for Watch Party!', 'gold');
+    }
+  }, [searchQuery, allPlayableEpisodes, lobbyGenre, onNotify]);
 
   useEffect(() => {
     if (!open) return;
@@ -309,6 +336,14 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       const room = await fetchWatchPartyRoom(cleanCode);
       if (!room) {
         setErrorMsg(`Lobby "${cleanCode}" was not found or has already ended.`);
+        return;
+      }
+      const isHostOrCurrent =
+        isWatchPartyRoomHost(room) || activeRoom?.roomId === room.roomId;
+      if (!isHostOrCurrent && playerCoins < WATCH_PARTY_ENTRY_COIN_COST) {
+        setErrorMsg(
+          `You need ${WATCH_PARTY_ENTRY_COIN_COST.toLocaleString()} Coins for a Watch Party Admission Ticket (Your balance: ${playerCoins.toLocaleString()} Coins).`
+        );
         return;
       }
       const capacityCheck = await isWatchPartyRoomFull(room);
@@ -589,13 +624,40 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                 </div>
 
                 {/* Search Movie / Episode Input + Picker */}
-                <div className="space-y-2">
-                  <label
-                    htmlFor="watch-party-movie-search"
-                    className="block text-[11px] font-semibold text-zinc-400"
-                  >
-                    Pick Movie / Episode ({isPublicRoom ? 'Visible in Public Lobbies' : 'Hidden · Join by Code Only'})
-                  </label>
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="watch-party-movie-search"
+                      className="block text-[11px] font-semibold text-zinc-400"
+                    >
+                      Pick Movie / Episode ({isPublicRoom ? 'Visible in Public Lobbies' : 'Hidden · Join by Code Only'})
+                    </label>
+                    <span className="text-[11px] font-mono-num text-amber-300 font-bold">
+                      {filteredEpisodes.length} Available
+                    </span>
+                  </div>
+
+                  {/* Category Filter Pills (All, Romance, Horror, Thriller, Anime) */}
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                    {['All', ...MODERN_GENRES.filter((g) => g !== 'All')].map((genre) => {
+                      const active = lobbyGenre === genre;
+                      return (
+                        <button
+                          key={`lobby-genre-${genre}`}
+                          type="button"
+                          onClick={() => setLobbyGenre(genre as any)}
+                          className={`min-h-[34px] px-3 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer transition border ${
+                            active
+                              ? 'gold-gradient-bg border-amber-200 text-[#181307]'
+                              : 'bg-white/5 border-white/10 text-zinc-300 hover:text-white'
+                          }`}
+                        >
+                          {genre}
+                        </button>
+                      );
+                    })}
+                  </div>
+
                   <div className="relative flex items-center">
                     <Search className="w-4 h-4 text-amber-400/80 absolute left-3 pointer-events-none" />
                     <input
@@ -603,22 +665,22 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search drama, horror, romance, English anime..."
-                      className="w-full min-h-[44px] pl-9 pr-9 rounded-xl bg-black/65 border border-white/15 text-xs sm:text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#D4AF37]"
+                      placeholder="Search title or paste YouTube URL..."
+                      className="w-full min-h-[42px] pl-9 pr-9 rounded-xl bg-black/65 border border-white/15 text-xs sm:text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#D4AF37]"
                     />
                     {searchQuery && (
                       <button
                         type="button"
                         onClick={() => setSearchQuery('')}
                         aria-label="Clear search"
-                        className="absolute right-2.5 w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-zinc-300 flex items-center justify-center cursor-pointer"
+                        className="absolute right-2.5 w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-zinc-300 flex items-center justify-center cursor-pointer"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
                     )}
                   </div>
 
-                  <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
+                  <div className="max-h-60 overflow-y-auto space-y-1.5 pr-1">
                     {filteredEpisodes.length === 0 ? (
                       <div className="rounded-xl bg-black/40 border border-white/10 p-4 text-center text-xs text-zinc-400">
                         No matching English movies found for &ldquo;{searchQuery}&rdquo;.
@@ -703,6 +765,32 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
             )
           ) : (
             <div className="space-y-5">
+              {/* 1,000-Coin Admission Ticket Banner */}
+              <div className="rounded-2xl bg-gradient-to-r from-[#211807] via-[#15131b] to-[#111118] border border-[#D4AF37]/45 px-3.5 py-2.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-amber-400/15 border border-amber-400/50 text-[#FBBF24] flex items-center justify-center shrink-0">
+                    <Coins className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-[#FCE7A2] truncate">
+                      Admission Ticket: {WATCH_PARTY_ENTRY_COIN_COST.toLocaleString()} Coins
+                    </p>
+                    <p className="text-[10px] text-zinc-400 truncate">
+                      Social hangout room · Deducted when Host starts playback
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className={`px-2.5 py-1 rounded-full border font-mono-num text-[10px] font-bold shrink-0 ${
+                    playerCoins >= WATCH_PARTY_ENTRY_COIN_COST
+                      ? 'bg-emerald-950/70 border-emerald-400/45 text-emerald-200'
+                      : 'bg-red-950/70 border-red-400/45 text-red-200'
+                  }`}
+                >
+                  {playerCoins.toLocaleString()} Coins
+                </span>
+              </div>
+
               <div className="rounded-2xl bg-[#13131b] border border-[#D4AF37]/35 p-4 sm:p-5 text-center space-y-3">
                 <label
                   htmlFor="watch-party-code-input"
@@ -733,7 +821,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   className="w-full max-w-xs mx-auto min-h-[46px] px-6 rounded-xl gold-gradient-bg text-[#181307] text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(212,175,55,0.38)] hover:brightness-105 disabled:opacity-50 cursor-pointer transition"
                 >
                   <Play className="w-4 h-4 fill-current" />
-                  <span>{joining ? 'Joining...' : 'Join Room'}</span>
+                  <span>{joining ? 'Checking...' : 'Join Room (1,000 Coins)'}</span>
                 </button>
               </div>
 
@@ -815,7 +903,18 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                           <button
                             type="button"
                             disabled={joining || isFull}
-                            onClick={() => onRequestJoinRoom(room)}
+                            onClick={() => {
+                              const isHostOrCurrent =
+                                isWatchPartyRoomHost(room) || activeRoom?.roomId === room.roomId;
+                              if (!isHostOrCurrent && playerCoins < WATCH_PARTY_ENTRY_COIN_COST) {
+                                setErrorMsg(
+                                  `You need ${WATCH_PARTY_ENTRY_COIN_COST.toLocaleString()} Coins for a Watch Party Admission Ticket (Your balance: ${playerCoins.toLocaleString()} Coins).`
+                                );
+                                return;
+                              }
+                              setErrorMsg(null);
+                              onRequestJoinRoom(room);
+                            }}
                             className={`min-h-[40px] px-4 rounded-xl text-xs font-black inline-flex items-center gap-1 shrink-0 transition ${
                               isFull
                                 ? 'bg-zinc-800 text-zinc-500 border border-white/10 cursor-not-allowed opacity-60'
@@ -827,7 +926,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                             ) : (
                               <>
                                 <Play className="w-3.5 h-3.5 fill-current" />
-                                <span>Join Room</span>
+                                <span>Join · 1k</span>
                               </>
                             )}
                           </button>

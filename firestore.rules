@@ -249,7 +249,7 @@ service cloud.firestore {
 
     function isValidWatchPartyRoom(data) {
       return data.keys().hasAll(['roomId', 'hostUid', 'hostName', 'episodeId', 'episodeTitle', 'seriesTitle', 'episodeLabel', 'category', 'dailymotionId', 'videoUrl', 'isPlaying', 'currentTime', 'playbackUpdatedAtMs', 'status', 'isPublic', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['roomId', 'roomCode', 'hostUid', 'hostId', 'hostName', 'episodeId', 'seriesId', 'episodeIndex', 'title', 'episodeTitle', 'seriesTitle', 'episodeLabel', 'category', 'youtubeId', 'dmId', 'dailymotionId', 'videoUrl', 'coverImage', 'archiveIdentifier', 'isPlaying', 'currentTime', 'basePosition', 'startedAt', 'playbackUpdatedAtMs', 'status', 'isPublic', 'isPrivate', 'maxCapacity', 'viewerCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['roomId', 'roomCode', 'hostUid', 'hostId', 'hostName', 'episodeId', 'seriesId', 'episodeIndex', 'title', 'episodeTitle', 'seriesTitle', 'episodeLabel', 'category', 'youtubeVideoId', 'youtubeId', 'dmId', 'dailymotionId', 'videoUrl', 'coverImage', 'archiveIdentifier', 'isPlaying', 'currentTime', 'basePosition', 'startedAt', 'playbackUpdatedAtMs', 'status', 'isPublic', 'isPrivate', 'maxCapacity', 'viewerCount', 'createdAt', 'updatedAt'])
         && data.roomId is string && data.roomId.size() >= 4 && data.roomId.size() <= 64 && data.roomId.matches('^[a-zA-Z0-9_\\-]+$')
         && (!('roomCode' in data) || (data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 64 && data.roomCode == data.roomId))
         && data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 && data.hostUid.matches('^[a-zA-Z0-9_\\-]+$')
@@ -263,6 +263,7 @@ service cloud.firestore {
         && data.seriesTitle is string && data.seriesTitle.size() >= 1 && data.seriesTitle.size() <= 80
         && data.episodeLabel is string && data.episodeLabel.size() >= 1 && data.episodeLabel.size() <= 32
         && data.category is string && data.category.size() >= 1 && data.category.size() <= 32
+        && (!('youtubeVideoId' in data) || (data.youtubeVideoId is string && data.youtubeVideoId.size() <= 32 && (data.youtubeVideoId.size() == 0 || data.youtubeVideoId.matches('^[a-zA-Z0-9_\\-]+$'))))
         && (!('youtubeId' in data) || (data.youtubeId is string && data.youtubeId.size() <= 32 && (data.youtubeId.size() == 0 || data.youtubeId.matches('^[a-zA-Z0-9_\\-]+$'))))
         && (!('dmId' in data) || (data.dmId is string && data.dmId.size() <= 32 && (data.dmId.size() == 0 || (data.dmId.size() >= 4 && data.dmId.matches('^[xkXK][a-zA-Z0-9]+$')))))
         && data.dailymotionId is string && data.dailymotionId.size() <= 32 && (data.dailymotionId.size() == 0 || (data.dailymotionId.size() >= 4 && data.dailymotionId.matches('^[xkXK][a-zA-Z0-9]+$')))
@@ -285,11 +286,12 @@ service cloud.firestore {
 
     function isValidWatchPartyParticipant(data) {
       return data.keys().hasAll(['roomId', 'uid', 'username', 'role', 'lastSeenMs', 'joinedAt', 'updatedAt'])
-        && data.keys().hasOnly(['roomId', 'uid', 'username', 'role', 'lastSeenMs', 'joinedAt', 'updatedAt'])
+        && data.keys().hasOnly(['roomId', 'uid', 'username', 'role', 'isReady', 'lastSeenMs', 'joinedAt', 'updatedAt'])
         && data.roomId is string && data.roomId.size() >= 4 && data.roomId.size() <= 64 && data.roomId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
         && data.username is string && data.username.size() >= 2 && data.username.size() <= 32
         && data.role in ['host', 'guest']
+        && (!('isReady' in data) || data.isReady is bool)
         && data.lastSeenMs is number && data.lastSeenMs >= 0
         && data.joinedAt is timestamp
         && data.updatedAt is timestamp;
@@ -618,7 +620,7 @@ service cloud.firestore {
         && isValidId(roomId)
         && isValidWatchPartyRoom(incoming())
         && incoming().keys().hasAll(['roomCode', 'hostId', 'title', 'dmId'])
-        && (incoming().dmId.size() >= 4 || (('youtubeId' in incoming()) && incoming().youtubeId.size() >= 4))
+        && (incoming().dmId.size() >= 4 || (('youtubeId' in incoming()) && incoming().youtubeId.size() >= 4) || (('youtubeVideoId' in incoming()) && incoming().youtubeVideoId.size() >= 4))
         && incoming().roomId == roomId
         && incoming().hostUid == request.auth.uid
         && incoming().status in ['waiting', 'playing', 'active']
@@ -644,6 +646,7 @@ service cloud.firestore {
           'seriesTitle',
           'episodeLabel',
           'category',
+          'youtubeVideoId',
           'youtubeId',
           'dmId',
           'dailymotionId',
@@ -691,7 +694,7 @@ service cloud.firestore {
           && incoming().joinedAt == existing().joinedAt
           && incoming().updatedAt == request.time
           && get(/databases/$(database)/documents/watchParties/$(roomId)).data.status in ['waiting', 'playing', 'active']
-          && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'lastSeenMs', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'lastSeenMs', 'isReady', 'updatedAt']);
         allow delete: if isSignedIn()
           && isValidId(roomId)
           && isValidId(participantId)

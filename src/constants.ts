@@ -236,7 +236,10 @@ export function isStrayGojoOrAnimeInWrongSeries(
 ): boolean {
   if (!ep) return false;
   const seriesText = (ep.series || '').toLowerCase();
+  const isExplicitAnimeCategory =
+    (ep.category || '').trim().toLowerCase() === 'anime' && !seriesText.includes('candy man');
   const seriesIsAnimeOrGojo =
+    isExplicitAnimeCategory ||
     seriesText.includes('jujutsu') ||
     seriesText.includes('gojo') ||
     seriesText.includes('jjk') ||

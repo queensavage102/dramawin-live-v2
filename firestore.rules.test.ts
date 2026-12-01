@@ -136,4 +136,12 @@ export const DIRTY_DOZEN_CASES = [
     payload: { roomId: 'DW-PARTY1', uid: 'guestUser', username: 'Guest', role: 'host', lastSeenMs: 1000 },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    name: '18. Watch Party Guest Forging Another Participant Ready Status',
+    path: 'watchParties/DW-PARTY1/participants/otherUser',
+    operation: 'update',
+    auth: { uid: 'guestUser', email_verified: false },
+    payload: { isReady: true },
+    expected: 'PERMISSION_DENIED',
+  },
 ] as const;

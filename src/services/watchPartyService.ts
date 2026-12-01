@@ -297,6 +297,7 @@ function buildEpisodeFields(episode: DramaEpisode) {
     category: (episode.category || 'Drama').trim().slice(0, 32),
     seriesId,
     episodeIndex,
+    youtubeVideoId: youtubeId,
     youtubeId,
     dmId,
     dailymotionId: dmId,
@@ -307,7 +308,7 @@ function buildEpisodeFields(episode: DramaEpisode) {
 }
 
 export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
-  const ytId = extractYouTubeId(room.youtubeId || room.videoUrl || '');
+  const ytId = extractYouTubeId(room.youtubeVideoId || room.youtubeId || room.videoUrl || '');
   const dmId = !ytId
     ? getCleanDailymotionId(room.dailymotionId || room.dmId || room.videoUrl) || ''
     : '';
@@ -487,7 +488,7 @@ export function subscribePublicWatchParties(
     playingRooms.forEach((r, id) => merged.set(id, r));
     const list = Array.from(merged.values())
       .filter((r) => {
-        const roomYtId = extractYouTubeId(r.youtubeId || r.videoUrl || '');
+        const roomYtId = extractYouTubeId(r.youtubeVideoId || r.youtubeId || r.videoUrl || '');
         if (roomYtId && isYouTubeVideoMarkedInvalid(roomYtId)) return false;
         return (
           isWatchPartyRoomOpen(r) &&
@@ -635,6 +636,7 @@ export async function joinWatchPartyRoom(
     if (existing.exists()) {
       await updateDoc(partRef, {
         username: safeName,
+        ...(role === 'host' ? { isReady: true } : {}),
         lastSeenMs: Date.now(),
         updatedAt: serverTimestamp(),
       });
@@ -673,6 +675,7 @@ export async function joinWatchPartyRoom(
         uid: user.uid,
         username: safeName,
         role,
+        isReady: role === 'host',
         lastSeenMs: Date.now(),
         joinedAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -702,6 +705,25 @@ export async function heartbeatWatchPartyParticipant(
     });
   } catch {
     // Ignore transient heartbeat errors if room ended
+  }
+}
+
+export async function setWatchPartyParticipantReady(
+  roomId: string,
+  isReady: boolean
+): Promise<void> {
+  const user = await ensureWatchPartyAuth();
+  const cleanId = normalizeRoomCode(roomId);
+  const participantPath = `watchParties/${cleanId}/participants/${user.uid}`;
+  const partRef = doc(db, 'watchParties', cleanId, 'participants', user.uid);
+  try {
+    await updateDoc(partRef, {
+      isReady: Boolean(isReady),
+      lastSeenMs: Date.now(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, participantPath);
   }
 }
 
@@ -785,14 +807,19 @@ export async function syncWatchPartyPlayback(
   }
 }
 
-export async function startWatchPartyPlayback(roomId: string): Promise<void> {
+export async function startWatchPartyPlayback(
+  roomId: string,
+  youtubeVideoId?: string
+): Promise<void> {
   const user = await ensureWatchPartyAuth();
   if (!user) return;
   const cleanId = normalizeRoomCode(roomId);
+  const cleanYtId = youtubeVideoId ? extractYouTubeId(youtubeVideoId) || '' : '';
   const nowMs = Date.now();
   const path = `watchParties/${cleanId}`;
   try {
     await updateDoc(doc(db, 'watchParties', cleanId), {
+      ...(cleanYtId ? { youtubeVideoId: cleanYtId, youtubeId: cleanYtId } : {}),
       status: 'playing',
       isPlaying: true,
       currentTime: 0,

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronRight, Gift, Trophy, Users } from 'lucide-react';
+import { Gift, Trophy } from 'lucide-react';
 import { getTodayDateKey } from '../constants';
 import {
   CoinTransaction,
@@ -43,7 +43,6 @@ interface CheckInVaultTabProps {
   ) => void;
   onOpenMysteryBox: (boxNumber: number) => void;
   onDismissVoucherModal: () => void;
-  onOpenInviteSocial?: () => void;
 }
 
 export const CheckInVaultTab: React.FC<CheckInVaultTabProps> = ({
@@ -67,31 +66,12 @@ export const CheckInVaultTab: React.FC<CheckInVaultTabProps> = ({
   onStartSponsorReward,
   onOpenMysteryBox,
   onDismissVoucherModal,
-  onOpenInviteSocial,
 }) => {
   const [subView, setSubView] = useState<'gifts' | 'leaderboard'>('gifts');
   const todayKey = getTodayDateKey();
 
   return (
     <div className="space-y-4">
-      {/* Compact Top Entry to Unified Invite & Social Section */}
-      {onOpenInviteSocial && (
-        <button
-          type="button"
-          onClick={onOpenInviteSocial}
-          className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[#14110A] hover:bg-[#1C170D] border border-[#D4AF37]/35 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
-        >
-          <span className="flex items-center gap-2.5 min-w-0">
-            <span className="w-7 h-7 rounded-lg bg-amber-500/15 border border-[#D4AF37]/35 text-[#FCE7A2] flex items-center justify-center shrink-0">
-              <Users className="w-3.5 h-3.5" />
-            </span>
-            <span className="text-xs font-bold text-[#F6F2E9] truncate">
-              Invite &amp; Social · Share personal link (+1,000 / friend) &amp; TikTok
-            </span>
-          </span>
-          <ChevronRight className="w-4 h-4 text-[#D4AF37] shrink-0" />
-        </button>
-      )}
 
       {/* Sub-Navigation inside Rewards Tab */}
       <div

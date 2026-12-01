@@ -3,6 +3,7 @@ import {
   Coins,
   Gift,
   Shield,
+  Sparkles,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -11,6 +12,8 @@ interface TopHeaderProps {
   coins: number;
   muted: boolean;
   onOpenGiftVault: () => void;
+  onOpenSpinWheel?: () => void;
+  onOpenSupportChat?: () => void;
   onToggleMute: () => void;
   onOpenAdmin: () => void;
 }
@@ -19,6 +22,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   coins,
   muted,
   onOpenGiftVault,
+  onOpenSpinWheel,
+  onOpenSupportChat,
   onToggleMute,
   onOpenAdmin,
 }) => {
@@ -89,8 +94,40 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           </span>
         </div>
 
-        {/* Top-Right: Standalone Gift Box + Utility Controls */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Top-Right: Spin Wheel, Sparkle Assistant, Gift Box + Utility Controls */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {onOpenSpinWheel && (
+            <button
+              type="button"
+              onClick={onOpenSpinWheel}
+              aria-label="Open Lucky Spin Wheel"
+              title="Lucky Spin Wheel"
+              className="w-[34px] h-[34px] min-w-[34px] min-h-[34px] rounded-xl bg-gradient-to-br from-[#FFF3B0]/20 via-amber-500/20 to-amber-700/25 border border-amber-400/60 hover:border-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.35)] flex items-center justify-center hover:brightness-110 active:scale-95 transition shrink-0 cursor-pointer"
+            >
+              <svg viewBox="0 0 36 36" className="w-5 h-5" aria-hidden="true">
+                <circle cx="18" cy="18" r="16" fill="#181307" stroke="#FFF3B0" strokeWidth="1.5" />
+                <path d="M18 18 L18 3 A15 15 0 0 1 31 10.5 Z" fill="#FBBF24" />
+                <path d="M18 18 L31 10.5 A15 15 0 0 1 31 25.5 Z" fill="#EC4899" />
+                <path d="M18 18 L31 25.5 A15 15 0 0 1 18 33 Z" fill="#F59E0B" />
+                <path d="M18 18 L18 33 A15 15 0 0 1 5 25.5 Z" fill="#8B5CF6" />
+                <path d="M18 18 L5 25.5 A15 15 0 0 1 5 10.5 Z" fill="#10B981" />
+                <path d="M18 18 L5 10.5 A15 15 0 0 1 18 3 Z" fill="#FDE68A" />
+                <circle cx="18" cy="18" r="4.5" fill="#FFFDF0" stroke="#181307" strokeWidth="1.5" />
+              </svg>
+            </button>
+          )}
+
+          {onOpenSupportChat && (
+            <button
+              type="button"
+              onClick={onOpenSupportChat}
+              aria-label="AI Assistant"
+              title="AI Assistant"
+              className="w-[34px] h-[34px] min-w-[34px] min-h-[34px] rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 border border-yellow-200 shadow-[0_0_12px_rgba(251,191,36,0.45)] flex items-center justify-center active:scale-95 transition shrink-0 cursor-pointer"
+            >
+              <Sparkles className="w-4 h-4 stroke-[2.2]" />
+            </button>
+          )}
 
           <button
             type="button"
