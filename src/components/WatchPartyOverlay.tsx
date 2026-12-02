@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ChevronDown,
   Crown,
   Film,
   Search,
@@ -37,6 +36,9 @@ import {
   sanitizeVideoTitle,
 } from '../utils/modernCatalog';
 
+const LOBBY_FREE_EMOJIS: WatchPartyEmoji[] = ['😂', '😱', '❤️', '🔥', '👑'];
+const CHAT_BUBBLE_LIFETIME_MS = 5050;
+
 interface FloatingBurstReaction {
   localKey: string;
   emoji: WatchPartyEmoji;
@@ -44,7 +46,7 @@ interface FloatingBurstReaction {
   isSuper: boolean;
   superCost: number;
   vipLabel?: string;
-  leftPct: number;
+  rightPx: number;
 }
 
 interface FloatingChatPill {
@@ -56,39 +58,28 @@ interface WatchPartyOverlayProps {
   room: WatchPartyRoom;
   role: 'host' | 'guest';
   username: string;
-  playerTotalCoins?: number;
-  viewerCount: number;
   episodes: DramaEpisode[];
   episodeSwitcherOpen: boolean;
-  chatDrawerOpen: boolean;
-  onCloseChatDrawer: () => void;
   onCloseEpisodeSwitcher: () => void;
-  onOpenEpisodeSwitcher: () => void;
   onRequestSwitchEpisode: (episode: DramaEpisode) => void;
-  onDeductSuperReactionCoins?: (cost: number, title: string) => Promise<boolean>;
   onNotify?: (message: string, tone?: 'gold' | 'neutral' | 'error') => void;
-  onIncomingChatPing?: () => void;
 }
 
 export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
   room,
   role,
   username,
-  viewerCount,
   episodes,
   episodeSwitcherOpen,
-  chatDrawerOpen,
-  onCloseChatDrawer,
   onCloseEpisodeSwitcher,
   onRequestSwitchEpisode,
   onNotify,
-  onIncomingChatPing,
 }) => {
-  const [messages, setMessages] = useState<WatchPartyMessage[]>([]);
   const [floatingChatPills, setFloatingChatPills] = useState<FloatingChatPill[]>([]);
   const [floatingBursts, setFloatingBursts] = useState<FloatingBurstReaction[]>([]);
   const [chatInput, setChatInput] = useState('');
-  const [sending, setSending] = useState(false);
+  const [sendingChat, setSendingChat] = useState(false);
+  const [sendingEmoji, setSendingEmoji] = useState(false);
 
   const [switcherGenre, setSwitcherGenre] = useState<ModernGenre>('All');
   const [switcherSearch, setSwitcherSearch] = useState('');
@@ -100,32 +91,21 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
   const initialReactionSnapDoneRef = useRef(false);
   const seenMessageIdsRef = useRef<Set<string>>(new Set());
   const initialMessageSnapDoneRef = useRef(false);
-  const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const chatInputRef = useRef<HTMLInputElement | null>(null);
-  const chatDrawerOpenRef = useRef(chatDrawerOpen);
-  const onIncomingChatPingRef = useRef(onIncomingChatPing);
-
-  useEffect(() => {
-    chatDrawerOpenRef.current = chatDrawerOpen;
-  }, [chatDrawerOpen]);
-
-  useEffect(() => {
-    onIncomingChatPingRef.current = onIncomingChatPing;
-  }, [onIncomingChatPing]);
+  const pillTimersRef = useRef<number[]>([]);
+  const reactionTimersRef = useRef<number[]>([]);
 
   useEffect(() => {
     seenReactionIdsRef.current.clear();
     initialReactionSnapDoneRef.current = false;
     seenMessageIdsRef.current.clear();
     initialMessageSnapDoneRef.current = false;
-    setMessages([]);
     setFloatingChatPills([]);
     setFloatingBursts([]);
 
     const unsubMessages = subscribeWatchPartyMessages(
       room.roomId,
       (list) => {
-        setMessages(list);
         const nowMs = Date.now();
         const freshlyArrived: FloatingChatPill[] = [];
 
@@ -139,9 +119,6 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
             if (seenMessageIdsRef.current.has(m.id)) return;
             seenMessageIdsRef.current.add(m.id);
             freshlyArrived.push({ localKey: `${m.id}_${nowMs}`, message: m });
-            if (!chatDrawerOpenRef.current) {
-              onIncomingChatPingRef.current?.();
-            }
           });
         }
 
@@ -149,11 +126,12 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
           const capped = freshlyArrived.slice(-4);
           setFloatingChatPills((prev) => [...prev, ...capped].slice(-4));
           capped.forEach((item) => {
-            window.setTimeout(() => {
+            const timerId = window.setTimeout(() => {
               setFloatingChatPills((prev) =>
                 prev.filter((pill) => pill.localKey !== item.localKey)
               );
-            }, 8050);
+            }, CHAT_BUBBLE_LIFETIME_MS);
+            pillTimersRef.current.push(timerId);
           });
         }
       },
@@ -179,20 +157,19 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
             isSuper: rx.isSuper,
             superCost: rx.superCost || 0,
             vipLabel: rx.vipLabel,
-            leftPct: rx.isSuper
-              ? 20 + Math.round(Math.random() * 52)
-              : 10 + Math.round(Math.random() * 76),
+            rightPx: 14 + Math.round(Math.random() * 52),
           });
         });
         if (newlyAdded.length > 0) {
           setFloatingBursts((prev) => [...prev, ...newlyAdded].slice(-20));
           newlyAdded.forEach((item) => {
-            window.setTimeout(
+            const timerId = window.setTimeout(
               () => {
                 setFloatingBursts((prev) => prev.filter((b) => b.localKey !== item.localKey));
               },
               item.isSuper ? 3400 : 2700
             );
+            reactionTimersRef.current.push(timerId);
           });
         }
       },
@@ -202,15 +179,12 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
     return () => {
       unsubMessages();
       unsubReactions();
+      pillTimersRef.current.forEach((id) => window.clearTimeout(id));
+      pillTimersRef.current = [];
+      reactionTimersRef.current.forEach((id) => window.clearTimeout(id));
+      reactionTimersRef.current = [];
     };
   }, [room.roomId]);
-
-  useEffect(() => {
-    if (!chatDrawerOpen) return;
-    if (chatScrollRef.current) {
-      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
-    }
-  }, [messages, chatDrawerOpen]);
 
   useEffect(() => {
     if (!episodeSwitcherOpen) return;
@@ -312,15 +286,14 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
     e?.preventDefault();
     const rawValue = chatInput || chatInputRef.current?.value || '';
     const clean = rawValue.trim();
-    if (!clean || sending) return;
+    if (!clean || sendingChat) return;
 
-    // Immediately clear text input upon send
     setChatInput('');
     if (chatInputRef.current) {
       chatInputRef.current.value = '';
     }
 
-    setSending(true);
+    setSendingChat(true);
     try {
       await sendWatchPartyMessage(room.roomId, {
         username,
@@ -330,32 +303,44 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
     } catch {
       onNotify?.('Unable to send message right now.', 'error');
     } finally {
-      setSending(false);
+      setSendingChat(false);
+    }
+  };
+
+  const handleFreeReaction = async (emoji: WatchPartyEmoji) => {
+    if (sendingEmoji) return;
+    setSendingEmoji(true);
+    try {
+      await sendWatchPartyReaction(room.roomId, {
+        username,
+        emoji,
+        isSuper: false,
+        superCost: 0,
+      });
+    } catch {
+      onNotify?.('Unable to send reaction right now.', 'error');
+    } finally {
+      setSendingEmoji(false);
     }
   };
 
   return (
     <>
-      {/* 1. TikTok Live-Style Floating Chat Overlay (Last 3-4 Incoming Messages, Fade Out After 8s) */}
-      {!chatDrawerOpen && floatingChatPills.length > 0 && (
+      {/* 1. Bottom-Left Disappearing Glass Chat Bubbles (Auto-Fade After 5s) */}
+      {floatingChatPills.length > 0 && (
         <div
           aria-live="polite"
-          className="pointer-events-none absolute bottom-3 left-2.5 sm:left-4 z-20 max-w-[min(82vw,330px)] flex flex-col items-start gap-1.5"
+          className="pointer-events-none absolute bottom-[max(4.5rem,calc(env(safe-area-inset-bottom)+3.75rem))] left-3 sm:left-4 z-25 max-w-[min(76vw,340px)] flex flex-col items-start gap-1.5"
         >
           {floatingChatPills.slice(-4).map(({ localKey, message }) => (
             <div
               key={localKey}
-              className={`watch-party-chat-pill rounded-2xl px-3 py-1.5 text-xs leading-snug bg-black/60 backdrop-blur-sm shadow-[0_4px_16px_rgba(0,0,0,0.45)] border ${
+              className={`watch-party-chat-pill bg-black/55 backdrop-blur-md rounded-full px-3 py-1.5 text-xs leading-snug shadow-[0_4px_16px_rgba(0,0,0,0.45)] border max-w-full ${
                 message.isSuper
                   ? 'border-[#D4AF37]/65 text-[#FFF8E7]'
                   : 'border-white/15 text-white'
               }`}
             >
-              {message.isSuper && (
-                <span className="inline-block mr-1.5 px-1.5 py-[1px] rounded bg-amber-400 text-[#181307] text-[9px] font-black uppercase tracking-wider align-middle">
-                  VIP
-                </span>
-              )}
               <span
                 className={`font-black mr-1.5 ${
                   message.uid === room.hostUid ? 'text-amber-300' : 'text-[#FCE7A2]'
@@ -370,42 +355,30 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
         </div>
       )}
 
-      {/* 2. Full-Screen Cross-Screen Floating Emoji & VIP Celebration Reactions Layer */}
+      {/* 2. Right-Side Rising Floating Emoji Reactions Layer */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
+        className="pointer-events-none absolute inset-0 z-25 overflow-hidden"
       >
         {floatingBursts.map((burst) =>
           burst.isSuper ? (
             <div
               key={burst.localKey}
-              className="watch-party-vip-float absolute bottom-20 flex flex-col items-center gap-1 -translate-x-1/2"
-              style={{ left: `${burst.leftPct}%` }}
+              className="watch-party-vip-float absolute bottom-[max(4.5rem,calc(env(safe-area-inset-bottom)+3.75rem))] flex flex-col items-end gap-1"
+              style={{ right: `${burst.rightPx}px` }}
             >
-              <span
-                className={`text-6xl sm:text-7xl drop-shadow-[0_0_28px_rgba(251,191,36,0.95)] ${
-                  burst.emoji === '🔥'
-                    ? 'filter drop-shadow-[0_0_28px_rgba(249,115,22,0.95)]'
-                    : ''
-                }`}
-              >
+              <span className="text-5xl sm:text-6xl drop-shadow-[0_0_24px_rgba(251,191,36,0.95)]">
                 {burst.emoji}
               </span>
-              <span
-                className={`px-3 py-1 rounded-full text-[11px] sm:text-xs font-black uppercase tracking-wider whitespace-nowrap shadow-[0_6px_24px_rgba(0,0,0,0.85)] border ${
-                  burst.superCost >= 250 || burst.emoji === '👑'
-                    ? 'gold-gradient-bg border-yellow-100 text-[#181307]'
-                    : 'bg-gradient-to-r from-orange-500 via-amber-500 to-rose-500 border-amber-200 text-white'
-                }`}
-              >
-                {burst.emoji} {burst.username} · {burst.vipLabel || 'VIP Reaction'}!
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider whitespace-nowrap shadow-lg border gold-gradient-bg border-yellow-100 text-[#181307]">
+                {burst.emoji} {burst.username}
               </span>
             </div>
           ) : (
             <div
               key={burst.localKey}
-              className="watch-party-float absolute bottom-16 -translate-x-1/2 flex flex-col items-center"
-              style={{ left: `${burst.leftPct}%` }}
+              className="watch-party-float absolute bottom-[max(4.25rem,calc(env(safe-area-inset-bottom)+3.5rem))] flex flex-col items-center"
+              style={{ right: `${burst.rightPx}px` }}
             >
               <span className="text-3xl sm:text-4xl drop-shadow-[0_4px_14px_rgba(0,0,0,0.9)]">
                 {burst.emoji}
@@ -415,113 +388,54 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
         )}
       </div>
 
-      {/* 3. Slide-Up Semi-Transparent Collapsible Chat Drawer */}
-      {chatDrawerOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Live Party Chat Drawer"
-          onClick={(e) => {
-            e.stopPropagation();
-            if (e.target === e.currentTarget) onCloseChatDrawer();
-          }}
-          className="fixed inset-0 z-[70] bg-black/35 flex flex-col justify-end"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="watch-party-drawer-slide w-full max-h-[60dvh] rounded-t-3xl bg-[#0d0d12]/88 backdrop-blur-xl border-t border-[#D4AF37]/40 shadow-[0_-18px_50px_rgba(0,0,0,0.9)] flex flex-col overflow-hidden"
+      {/* 3. Compact Translucent Floating Input Bar + Right Emoji Tap Buttons (No Bulky Bottom Panels) */}
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-30 px-3 sm:px-4 pt-8 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-black/65 via-black/20 to-transparent"
+      >
+        <div className="pointer-events-auto flex items-center gap-2">
+          <form
+            onSubmit={(e) => void handleSendChat(e)}
+            className="flex-1 min-w-0 flex items-center gap-1.5"
           >
-            {/* Drawer Header */}
-            <div className="shrink-0 px-4 py-2.5 border-b border-white/10 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-[#FCE7A2] truncate">
-                  💬 Live Party Chat
-                </h3>
-                <span className="px-2 py-0.5 rounded-full bg-white/[0.08] font-mono-num text-[10px] font-bold text-zinc-300 shrink-0">
-                  {Math.max(1, viewerCount)} online
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={onCloseChatDrawer}
-                aria-label="Close chat drawer"
-                className="h-8 w-8 rounded-full bg-white/[0.08] hover:bg-white/[0.16] border border-white/15 text-zinc-200 flex items-center justify-center cursor-pointer shrink-0 transition"
-              >
-                <ChevronDown className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Full Message History */}
-            <div
-              ref={chatScrollRef}
-              className="flex-1 min-h-[160px] overflow-y-auto px-3.5 py-2.5 space-y-2"
-            >
-              {messages.length === 0 ? (
-                <div className="h-full min-h-[120px] flex items-center justify-center text-center px-4">
-                  <p className="text-xs text-zinc-400">
-                    Room <strong className="text-[#FCE7A2] font-mono-num">{room.roomId}</strong> is live — send the first message!
-                  </p>
-                </div>
-              ) : (
-                messages.map((msg) => (
-                  <div
-                    key={msg.id}
-                    className={`rounded-2xl px-3 py-2 text-xs leading-snug ${
-                      msg.isSuper
-                        ? 'bg-gradient-to-r from-[#281e09]/90 to-[#181308]/90 border border-[#D4AF37]/50 text-[#FFF8E7] shadow-sm'
-                        : 'bg-white/[0.06] border border-white/10 text-zinc-100'
-                    }`}
-                  >
-                    {msg.isSuper && (
-                      <span className="inline-block mr-1.5 px-1.5 py-[1px] rounded bg-amber-400 text-[#181307] text-[9px] font-black uppercase tracking-wider align-middle">
-                        VIP
-                      </span>
-                    )}
-                    <span
-                      className={`font-black mr-1.5 ${
-                        msg.uid === room.hostUid ? 'text-amber-300' : 'text-[#FCE7A2]'
-                      }`}
-                    >
-                      {msg.uid === room.hostUid ? '👑 ' : ''}
-                      {msg.username}:
-                    </span>
-                    <span className="break-words">{msg.text}</span>
-                  </div>
-                ))
-              )}
-            </div>
-
-            {/* Chat Text Input Box */}
-            <form
-              onSubmit={(e) => void handleSendChat(e)}
-              className="shrink-0 px-3 sm:px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-white/10 bg-black/55 flex items-center gap-2"
-            >
-              <input
-                ref={chatInputRef}
-                type="text"
-                maxLength={240}
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                placeholder="Say something to the room..."
-                autoFocus
-                className="flex-1 min-w-0 min-h-[40px] px-3.5 rounded-full bg-black/75 border border-white/20 text-xs sm:text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#D4AF37]"
-              />
-
+            <input
+              ref={chatInputRef}
+              type="text"
+              maxLength={240}
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+              placeholder="Say something..."
+              aria-label="Say something in Watch Party chat"
+              className="flex-1 min-w-0 h-10 px-3.5 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-xs text-white placeholder:text-white/65 focus:outline-none focus:border-[#D4AF37]"
+            />
+            {chatInput.trim().length > 0 && (
               <button
                 type="submit"
-                disabled={sending || !chatInput.trim()}
-                aria-label="Send message"
-                className="min-h-[40px] px-4 rounded-full gold-gradient-bg text-[#181307] text-xs font-black inline-flex items-center justify-center gap-1 shrink-0 disabled:opacity-45 cursor-pointer shadow transition"
+                disabled={sendingChat}
+                aria-label="Send chat message"
+                className="h-10 w-10 rounded-full gold-gradient-bg text-[#181307] flex items-center justify-center shrink-0 cursor-pointer shadow-md active:scale-95 transition"
               >
-                <Send className="w-3.5 h-3.5" />
-                <span>Send</span>
+                <Send className="w-4 h-4" />
               </button>
-            </form>
+            )}
+          </form>
+
+          <div className="flex items-center gap-1 shrink-0">
+            {LOBBY_FREE_EMOJIS.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                disabled={sendingEmoji}
+                onClick={() => void handleFreeReaction(emoji)}
+                aria-label={`React with ${emoji}`}
+                className="h-9 w-9 sm:h-10 sm:w-10 rounded-full bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/15 text-base flex items-center justify-center active:scale-90 cursor-pointer transition shrink-0"
+              >
+                {emoji}
+              </button>
+            ))}
           </div>
         </div>
-      )}
+      </div>
 
       {/* 4. Host Episode Switcher Modal */}
       {episodeSwitcherOpen && role === 'host' && (
@@ -671,100 +585,5 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
         </div>
       )}
     </>
-  );
-};
-
-const LOBBY_FREE_EMOJIS: WatchPartyEmoji[] = ['😂', '😱', '❤️', '🔥', '👑'];
-
-interface WatchPartyReactionDockProps {
-  room: WatchPartyRoom;
-  username: string;
-  playerTotalCoins?: number;
-  chatDrawerOpen: boolean;
-  unreadChatCount?: number;
-  onToggleChatDrawer: () => void;
-  onOpenEpisodeSwitcher: () => void;
-  onDeductSuperReactionCoins?: (cost: number, title: string) => Promise<boolean>;
-  onWatchBonusAd?: () => void;
-  onNotify?: (message: string, tone?: 'gold' | 'neutral' | 'error') => void;
-}
-
-export const WatchPartyReactionDock: React.FC<WatchPartyReactionDockProps> = ({
-  room,
-  username,
-  chatDrawerOpen,
-  unreadChatCount = 0,
-  onToggleChatDrawer,
-  onOpenEpisodeSwitcher,
-  onNotify,
-}) => {
-  const [sending, setSending] = useState(false);
-
-  const handleFreeReaction = async (emoji: WatchPartyEmoji) => {
-    if (sending) return;
-    setSending(true);
-    try {
-      await sendWatchPartyReaction(room.roomId, {
-        username,
-        emoji,
-        isSuper: false,
-        superCost: 0,
-      });
-    } catch {
-      onNotify?.('Unable to send reaction right now.', 'error');
-    } finally {
-      setSending(false);
-    }
-  };
-
-  return (
-    <div className="shrink-0 relative z-30 w-full bg-[#0d0d12]/95 border-t border-white/10 px-2.5 sm:px-4 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-2 overflow-x-auto no-scrollbar whitespace-nowrap">
-      {/* Left Group: Chat & Library */}
-      <div className="flex items-center gap-1.5 shrink-0">
-        <button
-          type="button"
-          onClick={onToggleChatDrawer}
-          aria-expanded={chatDrawerOpen}
-          className={`relative h-8 px-3 rounded-full border text-[11px] font-black inline-flex items-center gap-1 whitespace-nowrap active:scale-95 cursor-pointer transition shrink-0 ${
-            chatDrawerOpen
-              ? 'gold-gradient-bg border-amber-200 text-[#181307] shadow-[0_0_12px_rgba(251,191,36,0.45)]'
-              : 'bg-white/[0.1] hover:bg-white/[0.18] border-white/20 text-white'
-          }`}
-        >
-          <span>💬 Chat</span>
-          {!chatDrawerOpen && unreadChatCount > 0 && (
-            <span className="px-1.5 py-[1px] rounded-full bg-amber-400 text-[#181307] font-mono-num text-[9px] font-black leading-none">
-              {unreadChatCount > 99 ? '99+' : unreadChatCount}
-            </span>
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenEpisodeSwitcher}
-          aria-label="Open Video Library"
-          className="h-8 px-3 rounded-full border border-amber-400/50 bg-amber-400/15 hover:bg-amber-400/25 text-[#FCE7A2] text-[11px] font-bold inline-flex items-center gap-1.5 active:scale-95 cursor-pointer transition shrink-0"
-        >
-          <Film className="w-3.5 h-3.5 text-amber-300" />
-          <span>Library</span>
-        </button>
-      </div>
-
-      {/* Free Quick Reactions (😂, 😱, ❤️, 🔥, 👑) */}
-      <div className="flex items-center gap-1.5 shrink-0">
-        {LOBBY_FREE_EMOJIS.map((emoji) => (
-          <button
-            key={emoji}
-            type="button"
-            disabled={sending}
-            onClick={() => void handleFreeReaction(emoji)}
-            aria-label={`Free reaction ${emoji}`}
-            className="h-8 w-8 rounded-full bg-white/[0.08] hover:bg-white/[0.16] border border-white/15 text-base flex items-center justify-center active:scale-90 cursor-pointer transition shrink-0"
-          >
-            {emoji}
-          </button>
-        ))}
-      </div>
-    </div>
   );
 };

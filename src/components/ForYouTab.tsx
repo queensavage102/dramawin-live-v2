@@ -58,7 +58,9 @@ import {
 } from '../utils/youtubeIframeApi';
 import { useResolvedMediaUrl } from '../utils/mediaStore';
 import { BottomAdBanner } from './BottomAdBanner';
+import { BrandWatermarkOverlay } from './BrandWatermarkOverlay';
 import { DoubleRewardModal } from './DoubleRewardModal';
+import { GoldenCoinPotWidget } from './GoldenCoinPotWidget';
 import { IsolatedHtml5Video, IsolatedYouTubeIframe } from './IsolatedYouTubeIframe';
 import { LuckySpinFloatingButton } from './LuckySpinFloatingButton';
 import { MovieUnlockOverlay } from './MovieUnlockOverlay';
@@ -699,10 +701,26 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       videoRef.current.pause();
     }
 
+    if (
+      nextFeedEpisode &&
+      !unlockedSet.has(nextFeedEpisode.id) &&
+      (onUnlockArchiveMovie || onUnlockArchiveMovieWithAd)
+    ) {
+      nextEpUnlockOpenRef.current = true;
+      setNextEpUnlockOpen(true);
+      return;
+    }
+
     setOutroCountdownSec(5);
     outroOpenRef.current = true;
     setOutroOpen(true);
-  }, [markEpisodeFullyCompleted]);
+  }, [
+    markEpisodeFullyCompleted,
+    nextFeedEpisode,
+    unlockedSet,
+    onUnlockArchiveMovie,
+    onUnlockArchiveMovieWithAd,
+  ]);
 
   const handleSliceEndReachedRef = useRef(handleSliceEndReached);
   useEffect(() => {
@@ -714,25 +732,6 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       setActiveIndex((prev) => (prev + 1) % feedEpisodes.length);
     }
   }, [feedEpisodes.length]);
-
-  useEffect(() => {
-    if (!outroOpen || sponsorBreakOpen || feedEpisodes.length <= 1) return;
-    const timer = window.setInterval(() => {
-      setOutroCountdownSec((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(timer);
-          outroOpenRef.current = false;
-          setOutroOpen(false);
-          setSponsorBreakSecondsLeft(5);
-          sponsorBreakOpenRef.current = true;
-          setSponsorBreakOpen(true);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [outroOpen, sponsorBreakOpen, feedEpisodes.length]);
 
   useEffect(() => {
     if (!sponsorBreakOpen) return;
@@ -1722,12 +1721,6 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     }
   };
 
-  const ringSize = 36;
-  const strokeWidth = 3;
-  const radius = (ringSize - strokeWidth) / 2;
-  const circumference = 2 * Math.PI * radius;
-  const dashOffset = circumference * (1 - ringProgress / 100);
-
   if (!currentEpisode) {
     return (
       <section className="max-w-lg mx-auto my-8 rounded-3xl bg-[#111116] border border-white/[0.08] p-6 sm:p-8 text-center space-y-4">
@@ -1820,6 +1813,21 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
           isExpandedFull ? 'h-[100dvh] z-[75]' : 'h-[calc(100dvh-64px)] z-[35]'
         }`}
       >
+        {/* Top Coin Pot Progress Bar (For You Feed Only) */}
+        <div
+          role="progressbar"
+          aria-label="Coin Pot progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(ringProgress)}
+          className="fixed top-0 inset-x-0 z-40 h-1 bg-white/10 pointer-events-none"
+        >
+          <div
+            className="h-full bg-gradient-to-r from-[#FF5E00] via-[#FF2A6D] to-[#FBBF24] shadow-[0_0_12px_rgba(255,42,109,0.75)] transition-[width] duration-150 ease-linear"
+            style={{ width: `${Math.min(100, Math.max(0, ringProgress))}%` }}
+          />
+        </div>
+
         {/* 1. True Full-Screen Video Stage Above Bottom Nav Bar */}
         <div
           onPointerDown={revealTopOverlay}
@@ -2060,12 +2068,25 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
             </div>
           )}
 
-          {/* Floating Lucky Spin Wheel Button (clear of bottom gradient bar and subtitles) */}
-          {onOpenSpinWheel && (
-            <div className="pointer-events-none absolute right-3 bottom-40 z-30">
-              <LuckySpinFloatingButton onClick={onOpenSpinWheel} />
-            </div>
-          )}
+          {/* Brand Watermark Overlay Alternating Upper-Left / Upper-Right Every 20s */}
+          <BrandWatermarkOverlay topClassName="top-[max(6.25rem,calc(env(safe-area-inset-top)+5.5rem))]" />
+
+          {/* Floating Golden Coin Pot + Lucky Spin Wheel Stack (clear of bottom gradient bar and subtitles) */}
+          <div className="pointer-events-none absolute right-3 bottom-36 z-30 flex flex-col items-center gap-3.5">
+            <GoldenCoinPotWidget
+              progress={ringProgress}
+              rewardAmount={COIN_POT_BASE_REWARD}
+              isActive={
+                isPlaying &&
+                !rewardModalOpen &&
+                !previewLockOpen &&
+                !nextEpUnlockOpen &&
+                !outroOpen &&
+                !sponsorBreakOpen
+              }
+            />
+            {onOpenSpinWheel && <LuckySpinFloatingButton onClick={onOpenSpinWheel} />}
+          </div>
 
           {/* 2. Auto-Hiding Top Overlay Gradient (Header + Category Pills + Minimal +1000 Coin Ring) */}
           <header
@@ -2159,51 +2180,6 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                     <Volume2 className="w-4 h-4 text-[#D4AF37]" />
                   )}
                 </button>
-
-                {/* Minimal Circular +1000 Coin Ring Tucked in Top Overlay Gradient */}
-                <div
-                  aria-label={`Coin reward progress ${Math.round(ringProgress)}%`}
-                  className="relative w-[36px] h-[36px] rounded-full bg-black/75 backdrop-blur-md border border-[#D4AF37]/50 flex items-center justify-center shadow-[0_4px_18px_rgba(0,0,0,0.65)] shrink-0"
-                >
-                  <svg
-                    width={36}
-                    height={36}
-                    viewBox={`0 0 ${ringSize} ${ringSize}`}
-                    className="-rotate-90 absolute inset-0 m-auto"
-                    aria-hidden="true"
-                  >
-                    <defs>
-                      <linearGradient id="fy-ring-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stopColor="#FFF7CC" />
-                        <stop offset="50%" stopColor="#D4AF37" />
-                        <stop offset="100%" stopColor="#A88220" />
-                      </linearGradient>
-                    </defs>
-                    <circle
-                      cx={ringSize / 2}
-                      cy={ringSize / 2}
-                      r={radius}
-                      fill="none"
-                      stroke="rgba(255,255,255,0.16)"
-                      strokeWidth={strokeWidth}
-                    />
-                    <circle
-                      cx={ringSize / 2}
-                      cy={ringSize / 2}
-                      r={radius}
-                      fill="none"
-                      stroke="url(#fy-ring-grad)"
-                      strokeWidth={strokeWidth}
-                      strokeLinecap="round"
-                      strokeDasharray={circumference}
-                      strokeDashoffset={dashOffset}
-                      className="transition-[stroke-dashoffset] duration-150 ease-linear"
-                    />
-                  </svg>
-                  <span className="font-mono-num text-[7.5px] font-black text-amber-200 leading-none pointer-events-none">
-                    +{COIN_POT_BASE_REWARD}
-                  </span>
-                </div>
               </div>
             </div>
 
@@ -2281,10 +2257,12 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
               currentEpisode.title
             )}
             playerTotalCoins={playerTotalCoins}
+            sponsorUrl={currentEpisode.sponsorUrl || sponsorAdUrl || DEFAULT_SPONSOR_URL}
             unlockCost={FULL_EPISODE_UNLOCK_COINS}
             badgeText="5-Minute Free Preview Ended"
             headlineText="Unlock Full Episode"
             replayButtonText="Replay Preview"
+            onStartSponsorReward={onStartSponsorReward}
             onUnlock={async () => {
               if (!currentArchiveId || !onUnlockArchiveMovie) return false;
               const ok = await onUnlockArchiveMovie(
@@ -2358,11 +2336,13 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                 nextFeedEpisode.title
               )}
               playerTotalCoins={playerTotalCoins}
+              sponsorUrl={currentEpisode.sponsorUrl || sponsorAdUrl || DEFAULT_SPONSOR_URL}
               unlockCost={FULL_EPISODE_UNLOCK_COINS}
               badgeText="5-Minute Episode Ended"
               headlineText="Episode Finished — Unlock Next Ep"
               unlockButtonText={`Spend ${FULL_EPISODE_UNLOCK_COINS.toLocaleString()} Coins · Unlock Next Ep`}
               replayButtonText="Replay Episode"
+              onStartSponsorReward={onStartSponsorReward}
               onUnlock={async () => {
                 if (!onUnlockArchiveMovie) return false;
                 const ok = await onUnlockArchiveMovie(
@@ -2459,7 +2439,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                         Up next: {formatEpisodeDisplayTitle(nextFeedEpisode.series, nextFeedEpisode.episodeLabel, nextFeedEpisode.title)}
                       </p>
                       <p className="font-mono-num text-xs font-extrabold text-[#FBBF24]">
-                        Next Episode starting in {outroCountdownSec}s...
+                        Confirm below to advance to the next episode
                       </p>
                     </div>
                   ) : (
@@ -2716,7 +2696,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         baseCoins={COIN_POT_BASE_REWARD}
         sponsorUrl={currentEpisode.sponsorUrl || sponsorAdUrl || DEFAULT_SPONSOR_URL}
         episodeTitle={`${currentEpisode.series} — ${currentEpisode.episodeLabel}`}
-        onStartSponsorTimer={() => onStartSponsorReward?.()}
+        onStartSponsorReward={onStartSponsorReward}
         onClaimDouble={() => {
           if (rewardCreditedViaOfferRef.current) {
             rewardCreditedViaOfferRef.current = false;
@@ -2734,6 +2714,14 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         open={sovereignBigScreenOpen}
         episodes={sovereignEpisodes}
         initialEpisodeIndex={Math.max(0, (currentEpisode.sortOrder || 1) - 1)}
+        unlockedMovieIds={unlockedMovieIds}
+        playerTotalCoins={playerTotalCoins}
+        sponsorAdUrl={sponsorAdUrl}
+        onAwardCoinPot={onAwardCoinPot}
+        onStartSponsorReward={onStartSponsorReward}
+        onUnlockArchiveMovie={onUnlockArchiveMovie}
+        onUnlockArchiveMovieWithAd={onUnlockArchiveMovieWithAd}
+        onGoToBoost={onGoToBoost}
         onRecordWatchSeconds={onRecordWatchSeconds}
         onMarkEpisodeWatched={onMarkEpisodeWatched}
         onRecordEpisodeCompleted={onRecordEpisodeCompleted}

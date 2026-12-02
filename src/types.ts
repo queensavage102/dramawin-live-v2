@@ -84,6 +84,7 @@ export interface DramaEpisode {
   updatedAt?: Timestamp;
   updatedAtMs?: number;
   archiveIdentifier?: string;
+  subtitles?: { start: number; end: number; text: string }[];
 }
 
 export interface AppConfig {

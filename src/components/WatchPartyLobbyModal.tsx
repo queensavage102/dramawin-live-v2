@@ -86,14 +86,12 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
   );
   const [lobbyGenre, setLobbyGenre] = useState<ModernGenre | 'All'>('All');
   const [creatingRoom, setCreatingRoom] = useState(false);
-  const [createdRoom, setCreatedRoom] = useState<WatchPartyRoom | null>(null);
   const [joining, setJoining] = useState(false);
   const [copiedType, setCopiedType] = useState<'code' | 'link' | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) {
-      setCreatedRoom(null);
       setCreatingRoom(false);
       setCopiedType(null);
       setErrorMsg(null);
@@ -245,7 +243,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     try {
       const room = await onCreateFreeRoom(selectedEpisode, isPublicRoom);
       if (room) {
-        setCreatedRoom(room);
+        onEnterCreatedRoom(room);
       } else {
         setErrorMsg('Unable to create Watch Party room right now. Please try again.');
       }
@@ -285,14 +283,6 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       const room = await fetchWatchPartyRoom(cleanCode);
       if (!room) {
         setErrorMsg(`Lobby "${cleanCode}" was not found or has already ended.`);
-        return;
-      }
-      const isHostOrCurrent =
-        isWatchPartyRoomHost(room) || activeRoom?.roomId === room.roomId;
-      if (!isHostOrCurrent && playerCoins < WATCH_PARTY_ENTRY_COIN_COST) {
-        setErrorMsg(
-          `You need ${WATCH_PARTY_ENTRY_COIN_COST.toLocaleString()} Coins for a Watch Party Admission Ticket (Your balance: ${playerCoins.toLocaleString()} Coins).`
-        );
         return;
       }
       const capacityCheck = await isWatchPartyRoomFull(room);
@@ -404,7 +394,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
           )}
 
           {/* Active Room Banner */}
-          {activeRoom && isWatchPartyRoomOpen(activeRoom) && !createdRoom && (
+          {activeRoom && isWatchPartyRoomOpen(activeRoom) && (
             <div className="rounded-2xl bg-gradient-to-br from-[#211807] to-[#121218] border border-[#D4AF37]/60 p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -448,88 +438,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
           )}
 
           {modalTab === 'create' ? (
-            createdRoom ? (
-              <div className="rounded-2xl bg-gradient-to-b from-[#1e1708] via-[#13131b] to-[#0e0e14] border-2 border-[#D4AF37]/70 p-5 sm:p-6 text-center space-y-4 shadow-[0_0_40px_rgba(212,175,55,0.22)]">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-xs font-black text-emerald-200 uppercase tracking-wider">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                  <span>Room Created!</span>
-                </div>
-
-                <div className="space-y-1">
-                  <p className="text-[11px] font-bold uppercase tracking-widest text-zinc-400">
-                    Share This Party Code
-                  </p>
-                  <div className="py-3 px-4 rounded-2xl bg-black/70 border border-[#D4AF37]/50 inline-block min-w-[220px]">
-                    <p className="font-mono-num text-2xl sm:text-3xl font-black tracking-[0.2em] text-[#FCE7A2]">
-                      {createdRoom.roomCode || createdRoom.roomId}
-                    </p>
-                  </div>
-                  <p className="text-xs text-zinc-300 pt-1 line-clamp-1">
-                    {createdRoom.isPublic ? 'Public Room (up to 25)' : 'Private Room (up to 8)'} ·{' '}
-                    <strong className="text-white">
-                      {sanitizeVideoTitle(createdRoom.title || createdRoom.episodeTitle || '')}
-                    </strong>
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void copyTextWithFeedback(
-                        createdRoom.roomCode || createdRoom.roomId,
-                        'code',
-                        `Room Code ${createdRoom.roomCode || createdRoom.roomId} copied!`
-                      )
-                    }
-                    className="min-h-[44px] px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-xs sm:text-sm font-bold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
-                  >
-                    {copiedType === 'code' ? (
-                      <Check className="w-4 h-4 text-emerald-400" />
-                    ) : (
-                      <Copy className="w-4 h-4 text-[#FCE7A2]" />
-                    )}
-                    <span>{copiedType === 'code' ? 'Code Copied' : 'Copy Code'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void copyTextWithFeedback(
-                        buildWatchPartyInviteLink(createdRoom.roomCode || createdRoom.roomId),
-                        'link',
-                        `Invite link copied! (?room=${createdRoom.roomCode || createdRoom.roomId})`
-                      )
-                    }
-                    className="min-h-[44px] px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-[#D4AF37]/50 text-xs sm:text-sm font-bold text-[#FCE7A2] inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
-                  >
-                    {copiedType === 'link' ? (
-                      <Check className="w-4 h-4 text-emerald-400" />
-                    ) : (
-                      <Link2 className="w-4 h-4 text-amber-300" />
-                    )}
-                    <span>{copiedType === 'link' ? 'Link Copied' : 'Copy Invite Link'}</span>
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => onEnterCreatedRoom(createdRoom)}
-                  className="w-full min-h-[48px] px-5 rounded-xl gold-gradient-bg text-[#181307] text-sm sm:text-base font-black inline-flex items-center justify-center gap-2 shadow-[0_10px_28px_rgba(212,175,55,0.5)] hover:brightness-105 active:scale-[0.98] cursor-pointer transition"
-                >
-                  <Play className="w-4 h-4 fill-current" />
-                  <span>Enter Room</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setCreatedRoom(null)}
-                  className="text-xs font-semibold text-zinc-400 hover:text-zinc-200 underline underline-offset-4 cursor-pointer"
-                >
-                  Create Another Room
-                </button>
-              </div>
-            ) : (
+            (
               <div className="rounded-2xl bg-[#13131b] border border-[#D4AF37]/30 p-3.5 sm:p-4 space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -686,13 +595,13 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   className="w-full min-h-[48px] px-4 rounded-xl gold-gradient-bg text-[#181307] text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(212,175,55,0.4)] hover:brightness-105 disabled:opacity-50 cursor-pointer"
                 >
                   <Sparkles className="w-4 h-4" />
-                  <span>{creatingRoom ? 'Creating Room...' : 'Create Watch Party Room (Free)'}</span>
+                  <span>{creatingRoom ? 'Opening Lobby...' : 'Create Watch Party Lobby'}</span>
                 </button>
               </div>
             )
           ) : (
             <div className="space-y-5">
-              {/* 1,000-Coin Admission Ticket Banner */}
+              {/* Watch Party Entry Options Banner */}
               <div className="rounded-2xl bg-gradient-to-r from-[#211807] via-[#15131b] to-[#111118] border border-[#D4AF37]/45 px-3.5 py-2.5 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span className="w-8 h-8 rounded-xl bg-amber-400/15 border border-amber-400/50 text-[#FBBF24] flex items-center justify-center shrink-0">
@@ -700,10 +609,10 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   </span>
                   <div className="min-w-0">
                     <p className="text-xs font-extrabold text-[#FCE7A2] truncate">
-                      Admission Ticket: {WATCH_PARTY_ENTRY_COIN_COST.toLocaleString()} Coins
+                      Entry: 10s Sponsor Ad or {WATCH_PARTY_ENTRY_COIN_COST.toLocaleString()} Coins
                     </p>
                     <p className="text-[10px] text-zinc-400 truncate">
-                      Social hangout room · Deducted when Host starts playback
+                      Choose 10s Sponsor Ad (Free) or Spend {WATCH_PARTY_ENTRY_COIN_COST.toLocaleString()} Coins to enter
                     </p>
                   </div>
                 </div>
@@ -711,7 +620,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   className={`px-2.5 py-1 rounded-full border font-mono-num text-[10px] font-bold shrink-0 ${
                     playerCoins >= WATCH_PARTY_ENTRY_COIN_COST
                       ? 'bg-emerald-950/70 border-emerald-400/45 text-emerald-200'
-                      : 'bg-red-950/70 border-red-400/45 text-red-200'
+                      : 'bg-amber-950/70 border-amber-400/45 text-amber-200'
                   }`}
                 >
                   {playerCoins.toLocaleString()} Coins
@@ -748,7 +657,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   className="w-full max-w-xs mx-auto min-h-[46px] px-6 rounded-xl gold-gradient-bg text-[#181307] text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(212,175,55,0.38)] hover:brightness-105 disabled:opacity-50 cursor-pointer transition"
                 >
                   <Play className="w-4 h-4 fill-current" />
-                  <span>{joining ? 'Checking...' : 'Join Room (1,000 Coins)'}</span>
+                  <span>{joining ? 'Checking...' : 'Enter Watch Lobby'}</span>
                 </button>
               </div>
 
@@ -834,14 +743,6 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                             type="button"
                             disabled={joining || isFull}
                             onClick={() => {
-                              const isHostOrCurrent =
-                                isWatchPartyRoomHost(room) || activeRoom?.roomId === room.roomId;
-                              if (!isHostOrCurrent && playerCoins < WATCH_PARTY_ENTRY_COIN_COST) {
-                                setErrorMsg(
-                                  `You need ${WATCH_PARTY_ENTRY_COIN_COST.toLocaleString()} Coins for a Watch Party Admission Ticket (Your balance: ${playerCoins.toLocaleString()} Coins).`
-                                );
-                                return;
-                              }
                               setErrorMsg(null);
                               onRequestJoinRoom(room);
                             }}
@@ -856,7 +757,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                             ) : (
                               <>
                                 <Play className="w-3.5 h-3.5 fill-current" />
-                                <span>Join · 1k</span>
+                                <span>Join</span>
                               </>
                             )}
                           </button>

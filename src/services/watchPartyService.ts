@@ -149,6 +149,64 @@ function clearLocalActiveSession(): void {
   }
 }
 
+const UNLOCKED_WATCH_PARTY_STORAGE_KEY = 'dramawin_unlocked_watch_party_rooms_v1';
+
+export function loadLocalUnlockedWatchPartyRoomIds(): string[] {
+  if (typeof window === 'undefined' || !window.localStorage) return [];
+  try {
+    const raw = window.localStorage.getItem(UNLOCKED_WATCH_PARTY_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((id) => normalizeRoomCode(typeof id === 'string' ? id : ''))
+      .filter((id) => id.length >= 4)
+      .slice(-20);
+  } catch {
+    return [];
+  }
+}
+
+export async function markWatchPartyRoomUnlocked(roomId: string): Promise<string[]> {
+  const cleanId = normalizeRoomCode(roomId);
+  if (cleanId.length < 4) return loadLocalUnlockedWatchPartyRoomIds();
+  const nextLocal = Array.from(new Set([...loadLocalUnlockedWatchPartyRoomIds(), cleanId])).slice(-20);
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.setItem(UNLOCKED_WATCH_PARTY_STORAGE_KEY, JSON.stringify(nextLocal));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  try {
+    const user = await ensureWatchPartyAuth();
+    const sessionRef = doc(db, 'watchPartySessions', user.uid);
+    const snap = await getDoc(sessionRef);
+    if (snap.exists()) {
+      const existingUnlocked = Array.isArray(snap.data()?.unlockedRoomIds)
+        ? (snap.data().unlockedRoomIds as unknown[]).filter((x): x is string => typeof x === 'string')
+        : [];
+      const merged = Array.from(new Set([...existingUnlocked, cleanId])).slice(-20);
+      await updateDoc(sessionRef, {
+        unlockedRoomIds: merged,
+        updatedAt: serverTimestamp(),
+      });
+      return merged;
+    }
+    await setDoc(sessionRef, {
+      uid: user.uid,
+      activeRoomId: cleanId,
+      activeRole: 'guest',
+      unlockedRoomIds: [cleanId],
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return [cleanId];
+  } catch {
+    return nextLocal;
+  }
+}
+
 export async function saveWatchPartySessionState(
   roomId: string,
   role: 'host' | 'guest'
@@ -162,10 +220,15 @@ export async function saveWatchPartySessionState(
     const sessionRef = doc(db, 'watchPartySessions', user.uid);
     const snap = await getDoc(sessionRef);
     if (snap.exists()) {
+      const existingUnlocked = Array.isArray(snap.data()?.unlockedRoomIds)
+        ? (snap.data().unlockedRoomIds as unknown[])
+            .filter((x): x is string => typeof x === 'string')
+            .slice(-20)
+        : [];
       await updateDoc(sessionRef, {
         activeRoomId: cleanId,
         activeRole: role,
-        unlockedRoomIds: [cleanId],
+        unlockedRoomIds: existingUnlocked,
         updatedAt: serverTimestamp(),
       });
     } else {
@@ -173,7 +236,7 @@ export async function saveWatchPartySessionState(
         uid: user.uid,
         activeRoomId: cleanId,
         activeRole: role,
-        unlockedRoomIds: [cleanId],
+        unlockedRoomIds: loadLocalUnlockedWatchPartyRoomIds().slice(-20),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });

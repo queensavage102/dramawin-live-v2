@@ -30,6 +30,8 @@ import { DramaEpisode, DramaSeries, PlayerPrivate, WatchPartyParticipant, WatchP
 import {
   R2_SOVEREIGN_EP1_THUMB,
   R2_SOVEREIGN_SERIES_ID,
+  R2_RIVALS_BROTHER_SERIES_ID,
+  R2_RIVALS_BROTHER_COVER,
 } from '../../api/_dramaFeedCore';
 import {
   MODERN_GENRES,
@@ -43,6 +45,7 @@ import {
   getOfficialDramaShowsByGenre,
   getOfficialFallbackShows,
   getSynchronousBlindfoldedSovereignShow,
+  getSynchronousRivalsBrotherShow,
   sanitizeVideoTitle,
   subscribeInvalidYouTubeVideos,
 } from '../utils/modernCatalog';
@@ -70,6 +73,9 @@ interface SeriesFoldersSectionProps {
   watchPartyViewerCount?: number;
   watchPartyParticipants?: WatchPartyParticipant[];
   watchPartyUsername?: string;
+  isWatchPartyEntryUnlocked?: boolean;
+  onUnlockWatchPartyWithAd?: (room: WatchPartyRoom) => Promise<void> | void;
+  onUnlockWatchPartyWithCoins?: (room: WatchPartyRoom) => Promise<boolean>;
   onOpenWatchPartyLobby?: (currentEpisode?: DramaEpisode | null) => void;
   onLeaveWatchParty?: () => void;
   onStartWatchParty?: () => Promise<void>;
@@ -380,6 +386,9 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   watchPartyViewerCount = 1,
   watchPartyParticipants = [],
   watchPartyUsername = 'Player',
+  isWatchPartyEntryUnlocked = true,
+  onUnlockWatchPartyWithAd,
+  onUnlockWatchPartyWithCoins,
   onOpenWatchPartyLobby,
   onLeaveWatchParty,
   onStartWatchParty,
@@ -429,6 +438,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   );
   const [feedError, setFeedError] = useState<string | null>(() => getLastDramaFeedError());
   const heroTouchStartX = useRef<number | null>(null);
+  const heroScrollRef = useRef<HTMLDivElement | null>(null);
 
   const unlockedSet = useMemo(() => new Set(unlockedMovieIds), [unlockedMovieIds]);
 
@@ -528,6 +538,35 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
     [officialShows]
   );
 
+  const rivalsShow = useMemo(
+    () =>
+      officialShows.find(
+        (s) => s.id === R2_RIVALS_BROTHER_SERIES_ID || s.seriesId === R2_RIVALS_BROTHER_SERIES_ID
+      ) || getSynchronousRivalsBrotherShow(),
+    [officialShows]
+  );
+
+  const [activePlayerProviderShow, setActivePlayerProviderShow] = useState<ModernShowItem>(sovereignShow);
+
+  useEffect(() => {
+    if (externalWatchEpisode) {
+      if (
+        externalWatchEpisode.seriesId === R2_SOVEREIGN_SERIES_ID ||
+        externalWatchEpisode.seriesId === R2_RIVALS_BROTHER_SERIES_ID
+      ) {
+        setActivePlayerProviderShow(
+          externalWatchEpisode.seriesId === R2_RIVALS_BROTHER_SERIES_ID ? rivalsShow : sovereignShow
+        );
+        setActivePlayerEpisode(null);
+        setSovereignInitialIndex(Math.max(0, (externalWatchEpisode.sortOrder || 1) - 1));
+        setSovereignPlayerOpen(true);
+      } else {
+        setSovereignPlayerOpen(false);
+        setActivePlayerEpisode(externalWatchEpisode);
+      }
+    }
+  }, [externalWatchEpisode, sovereignShow, rivalsShow]);
+
   const sovereignEpisodes = useMemo(
     () =>
       sovereignShow.episodes && sovereignShow.episodes.length > 0
@@ -538,9 +577,10 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
 
   const handleWatchModernShow = (show: ModernShowItem) => {
     const targetSeriesId = show.seriesId || show.id;
-    if (targetSeriesId === R2_SOVEREIGN_SERIES_ID) {
+    if (targetSeriesId === R2_SOVEREIGN_SERIES_ID || targetSeriesId === R2_RIVALS_BROTHER_SERIES_ID) {
       setSelectedSeriesId(null);
       setActivePlayerEpisode(null);
+      setActivePlayerProviderShow(show);
       setSovereignInitialIndex(0);
       setSovereignPlayerOpen(true);
       return;
@@ -885,103 +925,103 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           }
         `}</style>
         {/* 1. Full-Bleed Priority Featured Hero Banner (#1 Pinned: Blindfolded Sovereign) */}
-        {heroSlides.length > 0 && activeHero ? (
+        {heroSlides.length > 0 ? (
           <div className="mt-0 space-y-1">
-            <div
-              onTouchStart={(e) => {
-                heroTouchStartX.current = e.touches[0]?.clientX ?? null;
-              }}
-              onTouchEnd={(e) => {
-                const startX = heroTouchStartX.current;
-                heroTouchStartX.current = null;
-                if (startX === null || heroSlides.length <= 1) return;
-                const endX = e.changedTouches[0]?.clientX ?? startX;
-                const diff = startX - endX;
-                if (diff > 45) {
-                  setHeroIndex((prev) => (prev + 1) % heroSlides.length);
-                } else if (diff < -45) {
-                  setHeroIndex((prev) => (prev - 1 + heroSlides.length) % heroSlides.length);
-                }
-              }}
-              className="relative w-full h-[275px] sm:h-[315px] rounded-2xl overflow-hidden border border-white/[0.1] bg-[#111116] shadow-[0_16px_48px_rgba(0,0,0,0.7)] group"
-            >
-              {/* High-Resolution Artwork (object-cover object-top) */}
+            <div className="relative w-full h-[275px] sm:h-[315px] rounded-2xl overflow-hidden border border-white/[0.1] bg-[#111116] shadow-[0_16px_48px_rgba(0,0,0,0.7)] group">
               <div
-                className="absolute inset-0 w-full h-full overflow-hidden bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c]"
-                style={{ animation: 'kenBurnsZoom 7s ease-in-out infinite alternate' }}
-              >
-                {activeHeroIsSovereign ? (
-                  <img
-                    src={activeHero.show.coverUrl || R2_SOVEREIGN_EP1_THUMB}
-                    alt=""
-                    referrerPolicy="no-referrer"
-                    onError={(e) => {
-                      e.currentTarget.style.display = 'none';
-                    }}
-                    className="w-full h-full object-cover object-top opacity-100 brightness-105 contrast-105 saturate-115"
-                  />
-                ) : (
-                  <EpisodeCover
-                    key={`hero-show-${heroIndex}-${activeHero.show.id}`}
-                    src={activeHero.show.coverUrl}
-                    fallbackSrc={getYouTubeFallbackThumbnailUrl(activeHero.show.coverUrl) || ''}
-                    alt=""
-                    className="w-full h-full object-cover object-top opacity-100 brightness-105 contrast-105 saturate-115"
-                  />
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  if (activeHeroIsSovereign) {
-                    setSelectedSeriesId(null);
-                    setActivePlayerEpisode(null);
-                    setSovereignInitialIndex(0);
-                    setSovereignPlayerOpen(true);
-                  } else {
-                    setSelectedSeriesId(null);
-                    setActivePlayerEpisode(buildModernPlayerEpisode(activeHero.show));
+                ref={heroScrollRef}
+                onScroll={(e) => {
+                  const el = e.currentTarget;
+                  const index = Math.round(el.scrollLeft / el.clientWidth);
+                  if (index >= 0 && index < heroSlides.length) {
+                    setHeroIndex(index);
                   }
                 }}
-                className="relative z-10 w-full h-full text-left block cursor-pointer group bg-transparent"
+                className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar w-full h-full scroll-smooth"
               >
-                {/* Smooth bottom dark gradient so ANIME badge, title, episode count & Watch Now stand out sharply */}
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-black/95 via-black/55 to-transparent" />
+                {heroSlides.map((slide, idx) => {
+                  const isSovereign = slide.show.id === R2_SOVEREIGN_SERIES_ID || slide.show.seriesId === R2_SOVEREIGN_SERIES_ID;
+                  const isRivals = slide.show.id === R2_RIVALS_BROTHER_SERIES_ID || slide.show.seriesId === R2_RIVALS_BROTHER_SERIES_ID;
+                  return (
+                    <div
+                      key={slide.key}
+                      className="relative w-full h-full shrink-0 snap-start overflow-hidden"
+                    >
+                      <div
+                        className="absolute inset-0 w-full h-full overflow-hidden bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c]"
+                        style={{ animation: 'kenBurnsZoom 7s ease-in-out infinite alternate' }}
+                      >
+                        {isSovereign ? (
+                          <img
+                            src={slide.show.coverUrl || R2_SOVEREIGN_EP1_THUMB}
+                            alt=""
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover object-top opacity-100 brightness-105 contrast-105 saturate-115"
+                          />
+                        ) : isRivals ? (
+                          <img
+                            src={slide.show.coverUrl || R2_RIVALS_BROTHER_COVER}
+                            alt=""
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover object-top opacity-100 brightness-105 contrast-105 saturate-115"
+                          />
+                        ) : (
+                          <EpisodeCover
+                            key={`hero-show-${idx}-${slide.show.id}`}
+                            src={slide.show.coverUrl}
+                            fallbackSrc={getYouTubeFallbackThumbnailUrl(slide.show.coverUrl) || ''}
+                            alt=""
+                            className="w-full h-full object-cover object-top opacity-100 brightness-105 contrast-105 saturate-115"
+                          />
+                        )}
+                      </div>
 
-                {/* Bottom-Left Overlay: Genre & Episodes + Title | Bottom-Right: Watch Now Pill */}
-                <div className="absolute bottom-3 left-3.5 right-3.5 sm:bottom-4 sm:left-6 sm:right-6 flex items-end justify-between gap-3">
-                  <div className="min-w-0 max-w-2xl space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="px-2 py-0.5 rounded-full bg-black/80 text-white backdrop-blur-md border border-white/25 text-[10px] font-bold uppercase tracking-wider shadow-sm">
-                        {activeHero.show.genre}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-full bg-black/80 backdrop-blur-md border border-[#D4AF37]/55 text-[10px] font-mono-num font-semibold text-[#FCE7A2] shadow-sm">
-                        {activeHero.show.episodesLabel}
-                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleWatchModernShow(slide.show);
+                        }}
+                        className="relative z-10 w-full h-full text-left block cursor-pointer group bg-transparent"
+                      >
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-black/95 via-black/55 to-transparent" />
+                        <div className="absolute bottom-3 left-3.5 right-3.5 sm:bottom-4 sm:left-6 sm:right-6 flex items-end justify-between gap-3">
+                          <div className="min-w-0 max-w-2xl space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="px-2 py-0.5 rounded-full bg-black/80 text-white backdrop-blur-md border border-white/25 text-[10px] font-bold uppercase tracking-wider shadow-sm">
+                                {slide.show.genre}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full bg-black/80 backdrop-blur-md border border-[#D4AF37]/55 text-[10px] font-mono-num font-semibold text-[#FCE7A2] shadow-sm">
+                                {slide.show.episodesLabel}
+                              </span>
+                            </div>
+                            <h1 className="text-lg sm:text-3xl font-display font-bold text-white line-clamp-2 leading-tight text-balance drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                              {sanitizeVideoTitle(slide.show.title)}
+                            </h1>
+                            <p className="text-xs text-zinc-200 line-clamp-1 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
+                              {slide.show.tagline}
+                            </p>
+                          </div>
+
+                          <span className="shrink-0 px-3.5 py-2 rounded-full gold-gradient-bg text-[#181307] text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shadow-[0_6px_20px_rgba(212,175,55,0.45)] group-hover:brightness-105 transition">
+                            <span>Watch Now</span>
+                            <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                          </span>
+                        </div>
+                      </button>
                     </div>
-                    <h1 className="text-lg sm:text-3xl font-display font-bold text-white line-clamp-2 leading-tight text-balance drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
-                      {sanitizeVideoTitle(activeHero.show.title)}
-                    </h1>
-                    <p className="text-xs text-zinc-200 line-clamp-1 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
-                      {activeHero.show.tagline}
-                    </p>
-                  </div>
-
-                  <span className="shrink-0 px-3.5 py-2 rounded-full gold-gradient-bg text-[#181307] text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shadow-[0_6px_20px_rgba(212,175,55,0.45)] group-hover:brightness-105 transition">
-                    <span>Watch Now</span>
-                    <Play className="w-3.5 h-3.5 fill-current shrink-0" />
-                  </span>
-                </div>
-              </button>
+                  );
+                })}
+              </div>
 
               {heroSlides.length > 1 && (
                 <>
                   <button
                     type="button"
-                    onClick={() =>
-                      setHeroIndex((prev) => (prev - 1 + heroSlides.length) % heroSlides.length)
-                    }
+                    onClick={() => {
+                      const next = (heroIndex - 1 + heroSlides.length) % heroSlides.length;
+                      setHeroIndex(next);
+                      heroScrollRef.current?.scrollTo({ left: next * heroScrollRef.current.clientWidth, behavior: 'smooth' });
+                    }}
                     aria-label="Previous featured series"
                     className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-white items-center justify-center hover:border-amber-400/50 cursor-pointer"
                   >
@@ -989,7 +1029,11 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setHeroIndex((prev) => (prev + 1) % heroSlides.length)}
+                    onClick={() => {
+                      const next = (heroIndex + 1) % heroSlides.length;
+                      setHeroIndex(next);
+                      heroScrollRef.current?.scrollTo({ left: next * heroScrollRef.current.clientWidth, behavior: 'smooth' });
+                    }}
                     aria-label="Next featured series"
                     className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-white items-center justify-center hover:border-amber-400/50 cursor-pointer"
                   >
@@ -1008,7 +1052,10 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                     <button
                       key={slide.key}
                       type="button"
-                      onClick={() => setHeroIndex(idx)}
+                      onClick={() => {
+                        setHeroIndex(idx);
+                        heroScrollRef.current?.scrollTo({ left: idx * heroScrollRef.current.clientWidth, behavior: 'smooth' });
+                      }}
                       aria-label={`Slide ${idx + 1}: ${slide.label}`}
                       aria-selected={active}
                       className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
@@ -1402,6 +1449,9 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           watchPartyViewerCount={watchPartyViewerCount}
           watchPartyParticipants={watchPartyParticipants}
           watchPartyUsername={watchPartyUsername}
+          isWatchPartyEntryUnlocked={isWatchPartyEntryUnlocked}
+          onUnlockWatchPartyWithAd={onUnlockWatchPartyWithAd}
+          onUnlockWatchPartyWithCoins={onUnlockWatchPartyWithCoins}
           onOpenWatchPartyLobby={onOpenWatchPartyLobby}
           onLeaveWatchParty={onLeaveWatchParty}
           onStartWatchParty={onStartWatchParty}
@@ -1475,8 +1525,20 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
       {/* Clean Full-Viewport 100dvh Native HTML5 Big-Screen Player for Blindfolded Sovereign */}
       <SovereignBigScreenPlayer
         open={sovereignPlayerOpen}
-        episodes={sovereignEpisodes}
+        episodes={
+          activePlayerProviderShow.episodes && activePlayerProviderShow.episodes.length > 0
+            ? activePlayerProviderShow.episodes
+            : sovereignEpisodes
+        }
         initialEpisodeIndex={sovereignInitialIndex}
+        unlockedMovieIds={unlockedMovieIds}
+        playerTotalCoins={playerTotalCoins}
+        sponsorAdUrl={sponsorAdUrl}
+        onAwardCoinPot={onAwardCoinPot}
+        onStartSponsorReward={onStartSponsorReward}
+        onUnlockArchiveMovie={onUnlockArchiveMovie}
+        onUnlockArchiveMovieWithAd={onUnlockArchiveMovieWithAd}
+        onGoToBoost={onGoToBoost}
         onRecordWatchSeconds={onRecordWatchSeconds}
         onMarkEpisodeWatched={onMarkEpisodeWatched}
         onRecordEpisodeCompleted={onRecordEpisodeCompleted}

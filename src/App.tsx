@@ -18,7 +18,6 @@ import { RealisticGoldCoin } from './components/RealisticGoldCoin';
 import { SupportChatWidget } from './components/SupportChatWidget';
 import { TopHeader } from './components/TopHeader';
 import { VipSplashScreen } from './components/VipSplashScreen';
-import { WatchPartyEntryAdModal } from './components/WatchPartyEntryAdModal';
 import { WatchPartyLobbyModal } from './components/WatchPartyLobbyModal';
 import { WatchTab } from './components/WatchTab';
 import {
@@ -86,7 +85,9 @@ import {
   isWatchPartyRoomOpen,
   joinWatchPartyRoom,
   leaveWatchPartyRoom,
+  loadLocalUnlockedWatchPartyRoomIds,
   loadRestorableWatchPartySession,
+  markWatchPartyRoomUnlocked,
   normalizeRoomCode,
   saveWatchPartySessionState,
   setWatchPartyParticipantReady,
@@ -317,12 +318,9 @@ function DramaWinApp() {
   const [activeWatchPartyRole, setActiveWatchPartyRole] = useState<'host' | 'guest'>('guest');
   const [watchPartyViewerCount, setWatchPartyViewerCount] = useState(1);
   const [watchPartyParticipants, setWatchPartyParticipants] = useState<WatchPartyParticipant[]>([]);
-  const [pendingPartyEntry, setPendingPartyEntry] = useState<{
-    room: WatchPartyRoom;
-    role: 'host' | 'guest';
-    mode: 'create' | 'join' | 'rejoin';
-    toastMessage?: string;
-  } | null>(null);
+  const [unlockedWatchPartyRoomIds, setUnlockedWatchPartyRoomIds] = useState<string[]>(() =>
+    loadLocalUnlockedWatchPartyRoomIds()
+  );
 
   useEffect(() => {
     if (activeTab !== 'watch') {
@@ -342,7 +340,6 @@ function DramaWinApp() {
   const claimingReferralIdsRef = useRef<Set<string>>(new Set());
   const activeWatchPartyRoomRef = useRef<WatchPartyRoom | null>(activeWatchPartyRoom);
   const activeWatchPartyRoleRef = useRef<'host' | 'guest'>(activeWatchPartyRole);
-  const chargedWatchPartyRoomsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     activeWatchPartyRoomRef.current = activeWatchPartyRoom;
@@ -1952,17 +1949,14 @@ function DramaWinApp() {
     [showToast]
   );
 
-  const requestWatchPartyEntryWithAdGate = useCallback(
-    (
-      room: WatchPartyRoom,
-      role: 'host' | 'guest',
-      mode: 'create' | 'join' | 'rejoin',
-      toastMessage?: string
-    ) => {
-      setPendingPartyEntry({ room, role, mode, toastMessage });
-    },
-    []
-  );
+  const handleUnlockWatchPartyWithAd = useCallback(async (room: WatchPartyRoom) => {
+    const cleanId = normalizeRoomCode(room.roomId);
+    setUnlockedWatchPartyRoomIds((prev) => Array.from(new Set([...prev, cleanId])));
+    const updated = await markWatchPartyRoomUnlocked(cleanId);
+    if (updated.length > 0) {
+      setUnlockedWatchPartyRoomIds((prev) => Array.from(new Set([...prev, ...updated])));
+    }
+  }, []);
 
   const handleSyncHostPlayback = useCallback(
     (playback: { isPlaying: boolean; currentTime: number; basePosition?: number; startedAt?: number }) => {
@@ -2063,6 +2057,24 @@ function DramaWinApp() {
     [showToast]
   );
 
+  const handleUnlockWatchPartyWithCoins = useCallback(
+    async (room: WatchPartyRoom): Promise<boolean> => {
+      const paid = await handleSpendWatchPartyCoins(
+        WATCH_PARTY_ENTRY_COIN_COST,
+        `Watch Party Entry · ${room.roomId}`
+      );
+      if (!paid) return false;
+      const cleanId = normalizeRoomCode(room.roomId);
+      setUnlockedWatchPartyRoomIds((prev) => Array.from(new Set([...prev, cleanId])));
+      const updated = await markWatchPartyRoomUnlocked(cleanId);
+      if (updated.length > 0) {
+        setUnlockedWatchPartyRoomIds((prev) => Array.from(new Set([...prev, ...updated])));
+      }
+      return true;
+    },
+    [handleSpendWatchPartyCoins]
+  );
+
   const handleCreateFreeWatchPartyRoom = useCallback(
     async (episode: DramaEpisode, isPublic: boolean): Promise<WatchPartyRoom | null> => {
       try {
@@ -2072,13 +2084,6 @@ function DramaWinApp() {
           isPublic,
         });
         void saveWatchPartySessionState(created.roomId, 'host');
-        showToast(
-          `Room ${created.roomId} created for free! Share your code or enter now.`,
-          undefined,
-          'gold',
-          undefined,
-          3000
-        );
         return created;
       } catch (err) {
         showToast(
@@ -2097,14 +2102,9 @@ function DramaWinApp() {
   const handleEnterCreatedWatchPartyRoom = useCallback(
     (room: WatchPartyRoom) => {
       setWatchPartyModalOpen(false);
-      requestWatchPartyEntryWithAdGate(
-        room,
-        'host',
-        'create',
-        `Watch Lobby ${room.roomId} is ready! Tap Start Watch Party when friends arrive.`
-      );
+      handleEnterWatchPartyRoom(room, 'host');
     },
-    [requestWatchPartyEntryWithAdGate]
+    [handleEnterWatchPartyRoom]
   );
 
   const handleRequestJoinWatchLobby = useCallback(
@@ -2118,16 +2118,6 @@ function DramaWinApp() {
       }
 
       if (!isHost) {
-        if (latestStateRef.current.currentPlayer.coins < WATCH_PARTY_ENTRY_COIN_COST) {
-          showToast(
-            `You need ${WATCH_PARTY_ENTRY_COIN_COST.toLocaleString()} Coins for a Watch Party Admission Ticket.`,
-            undefined,
-            'error',
-            undefined,
-            3200
-          );
-          return;
-        }
         const capacityCheck = await isWatchPartyRoomFull(room);
         if (capacityCheck.full) {
           showToast(
@@ -2141,16 +2131,9 @@ function DramaWinApp() {
         }
       }
 
-      requestWatchPartyEntryWithAdGate(
-        room,
-        isHost ? 'host' : 'guest',
-        isHost ? 'rejoin' : 'join',
-        isHost
-          ? `Returned to your Watch Lobby ${room.roomId}!`
-          : `Joined ${room.hostName}'s Watch Lobby!`
-      );
+      handleEnterWatchPartyRoom(room, isHost ? 'host' : 'guest');
     },
-    [handleEnterWatchPartyRoom, requestWatchPartyEntryWithAdGate, showToast]
+    [handleEnterWatchPartyRoom, showToast]
   );
 
   // Ensure persistent dramawin_user_id exists on startup and lock host role when creator returns
@@ -2169,7 +2152,7 @@ function DramaWinApp() {
     }
   }, [activeWatchPartyRoom, activeWatchPartyRole, firebaseUser?.uid]);
 
-  // Auto-join ?room=CODE invite link OR restore previously active Watch Party session (100% free)
+  // Auto-join ?room=CODE invite link OR restore previously active Watch Party session directly into unified lobby
   useEffect(() => {
     if (isAdminRoute || !splashDone || autoJoinedPartyRef.current) return;
     autoJoinedPartyRef.current = true;
@@ -2190,16 +2173,6 @@ function DramaWinApp() {
           }
           const isHost = isWatchPartyRoomHost(room);
           if (!isHost) {
-            if (latestStateRef.current.currentPlayer.coins < WATCH_PARTY_ENTRY_COIN_COST) {
-              showToast(
-                `You need ${WATCH_PARTY_ENTRY_COIN_COST.toLocaleString()} Coins for a Watch Party Admission Ticket to join ${room.roomId}.`,
-                undefined,
-                'error',
-                undefined,
-                3500
-              );
-              return;
-            }
             const capacityCheck = await isWatchPartyRoomFull(room);
             if (capacityCheck.full) {
               showToast(
@@ -2212,14 +2185,7 @@ function DramaWinApp() {
               return;
             }
           }
-          requestWatchPartyEntryWithAdGate(
-            room,
-            isHost ? 'host' : 'guest',
-            isHost ? 'rejoin' : 'join',
-            isHost
-              ? `Resumed your Watch Lobby ${room.roomId}!`
-              : `Joined ${room.hostName}'s Watch Lobby ${room.roomId}!`
-          );
+          handleEnterWatchPartyRoom(room, isHost ? 'host' : 'guest');
         })
         .catch(() => {
           showToast('Unable to load invited Watch Lobby right now.', undefined, 'error', undefined, 2800);
@@ -2237,51 +2203,12 @@ function DramaWinApp() {
           return;
         }
         const resolvedRole: 'host' | 'guest' = isWatchPartyRoomHost(room) ? 'host' : saved.role;
-        requestWatchPartyEntryWithAdGate(
-          room,
-          resolvedRole,
-          'rejoin',
-          `Resumed your Watch Party ${room.roomId}!`
-        );
+        handleEnterWatchPartyRoom(room, resolvedRole);
       })
       .catch(() => {});
-  }, [isAdminRoute, splashDone, requestWatchPartyEntryWithAdGate, showToast]);
+  }, [isAdminRoute, splashDone, handleEnterWatchPartyRoom, showToast]);
 
-  // Deduct 1,000-Coin Admission Ticket once when Host starts the Watch Party (no prize pool payout)
-  const activePartyStatus = activeWatchPartyRoom?.status;
-  useEffect(() => {
-    const room = activeWatchPartyRoomRef.current;
-    if (!room) return;
-    if (activeWatchPartyRole !== 'guest') return;
-    if (activePartyStatus !== 'playing' && activePartyStatus !== 'active') return;
-    if (chargedWatchPartyRoomsRef.current.has(room.roomId)) return;
-
-    chargedWatchPartyRoomsRef.current.add(room.roomId);
-    void handleSpendWatchPartyCoins(
-      WATCH_PARTY_ENTRY_COIN_COST,
-      `Watch Party Admission Ticket · ${room.roomId}`
-    ).then((paid) => {
-      if (paid) {
-        showToast(
-          `🎟️ -${WATCH_PARTY_ENTRY_COIN_COST.toLocaleString()} Coins Watch Party Admission Ticket!`,
-          undefined,
-          'gold',
-          undefined,
-          3000
-        );
-      } else {
-        chargedWatchPartyRoomsRef.current.delete(room.roomId);
-        handleLeaveWatchParty();
-      }
-    });
-  }, [
-    activeWatchPartyRoom?.roomId,
-    activePartyStatus,
-    activeWatchPartyRole,
-    handleSpendWatchPartyCoins,
-    handleLeaveWatchParty,
-    showToast,
-  ]);
+  // Entry gate (10s Sponsor Ad or 1,000 Coins) lives directly inside the unified Watch Party Lobby screen.
 
   // Real-time room + participant presence listeners while inside an active Watch Party
   const activePartyRoomId = activeWatchPartyRoom?.roomId || null;
@@ -2862,10 +2789,13 @@ function DramaWinApp() {
         autoClaimOnComplete={Boolean(sponsorOffer?.autoClaimOnComplete)}
         onClaim={async () => {
           const action = sponsorOffer?.rewardAction;
-          setSponsorOffer(null);
-          setResumePlaybackSignal((prev) => prev + 1);
-          if (action) {
-            await action();
+          try {
+            if (action) {
+              await action();
+            }
+          } finally {
+            setSponsorOffer(null);
+            setResumePlaybackSignal((prev) => prev + 1);
           }
         }}
         onCancel={() => {
@@ -2998,6 +2928,12 @@ function DramaWinApp() {
             watchPartyViewerCount={watchPartyViewerCount}
             watchPartyParticipants={watchPartyParticipants}
             watchPartyUsername={currentPlayer.username}
+            isWatchPartyEntryUnlocked={Boolean(
+              activeWatchPartyRoom &&
+                unlockedWatchPartyRoomIds.includes(normalizeRoomCode(activeWatchPartyRoom.roomId))
+            )}
+            onUnlockWatchPartyWithAd={handleUnlockWatchPartyWithAd}
+            onUnlockWatchPartyWithCoins={handleUnlockWatchPartyWithCoins}
             onOpenWatchPartyLobby={handleOpenWatchPartyLobby}
             onLeaveWatchParty={handleLeaveWatchParty}
             onStartWatchParty={handleStartWatchParty}
@@ -3222,7 +3158,7 @@ function DramaWinApp() {
 
       {/* Live Watch Party Lobby Modal */}
       <WatchPartyLobbyModal
-        open={watchPartyModalOpen && !sponsorOffer && !pendingPartyEntry}
+        open={watchPartyModalOpen && !sponsorOffer}
         episodes={episodes}
         initialEpisode={watchPartyModalInitialEpisode}
         activeRoom={activeWatchPartyRoom}
@@ -3232,29 +3168,6 @@ function DramaWinApp() {
         onRequestJoinRoom={handleRequestJoinWatchLobby}
         onNotify={handleNotifyWatchParty}
         onClose={() => setWatchPartyModalOpen(false)}
-      />
-
-      {/* 1-Ad 10s Watch Party Entry Gate */}
-      <WatchPartyEntryAdModal
-        open={Boolean(pendingPartyEntry)}
-        roomCode={pendingPartyEntry?.room.roomCode || pendingPartyEntry?.room.roomId}
-        roomTitle={pendingPartyEntry?.room.title || pendingPartyEntry?.room.episodeTitle}
-        mode={pendingPartyEntry?.mode}
-        onComplete={() => {
-          if (!pendingPartyEntry) return;
-          const { room, role, toastMessage } = pendingPartyEntry;
-          setPendingPartyEntry(null);
-          handleEnterWatchPartyRoom(room, role);
-          if (toastMessage) {
-            showToast(toastMessage, undefined, 'gold', undefined, 3000);
-          }
-        }}
-        onCancel={() => {
-          if (pendingPartyEntry?.mode === 'rejoin') {
-            void clearActiveWatchPartySessionState();
-          }
-          setPendingPartyEntry(null);
-        }}
       />
 
       {/* Privacy Policy & Affiliate Disclosure Modal */}

@@ -1,29 +1,73 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  Check,
-  ChevronRight,
-  ListVideo,
+  Eye,
+  Film,
+  Heart,
+  LayoutGrid,
   Play,
+  RotateCcw,
   SkipForward,
   X,
 } from 'lucide-react';
+import { COIN_POT_BASE_REWARD, DEFAULT_SPONSOR_URL } from '../constants';
 import { DramaEpisode } from '../types';
+import {
+  FULL_EPISODE_UNLOCK_COINS,
+  formatEpisodeDisplayTitle,
+  sanitizeVideoTitle,
+} from '../utils/modernCatalog';
+import { BrandWatermarkOverlay } from './BrandWatermarkOverlay';
+import { DoubleRewardModal } from './DoubleRewardModal';
+import { GoldenCoinPotWidget } from './GoldenCoinPotWidget';
+import { MovieUnlockOverlay } from './MovieUnlockOverlay';
+import { RealisticGoldCoin } from './RealisticGoldCoin';
 
 interface SovereignBigScreenPlayerProps {
   open: boolean;
   episodes: DramaEpisode[];
   initialEpisodeIndex?: number;
+  unlockedMovieIds?: string[];
+  playerTotalCoins?: number;
+  sponsorAdUrl?: string;
+  onAwardCoinPot?: (episode: DramaEpisode, amount: number) => Promise<void>;
+  onStartSponsorReward?: (
+    rewardAction?: () => Promise<void>,
+    options?: {
+      claimLabel?: string;
+      readyHeadline?: string;
+      initialVisited?: boolean;
+      countdownSeconds?: number;
+      autoClaimOnComplete?: boolean;
+      onCancel?: () => void;
+    }
+  ) => void;
+  onUnlockArchiveMovie?: (identifier: string, movieTitle: string) => Promise<boolean>;
+  onUnlockArchiveMovieWithAd?: (identifier: string, movieTitle: string) => Promise<boolean>;
+  onGoToBoost?: () => void;
   onRecordWatchSeconds?: (deltaSeconds: number) => void;
   onMarkEpisodeWatched?: (episode: DramaEpisode) => Promise<void>;
   onRecordEpisodeCompleted?: (episodeId: string) => void;
   onClose: () => void;
 }
 
+const DEFAULT_SOVEREIGN_SYNOPSIS =
+  'Betrayed by his own bloodline and stripped of his sight, a fallen sovereign awakens an ancient forbidden power to reclaim his throne.';
+
+const COIN_RING_CYCLE_MS = 120_000;
+
 export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> = ({
   open,
   episodes,
   initialEpisodeIndex = 0,
+  unlockedMovieIds = [],
+  playerTotalCoins = 0,
+  sponsorAdUrl,
+  onAwardCoinPot,
+  onStartSponsorReward,
+  onUnlockArchiveMovie,
+  onUnlockArchiveMovieWithAd,
+  onGoToBoost,
   onRecordWatchSeconds,
   onMarkEpisodeWatched,
   onRecordEpisodeCompleted,
@@ -32,13 +76,35 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   const [activeIndex, setActiveIndex] = useState(initialEpisodeIndex);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [isVideoPlaying, setIsVideoPlaying] = useState(false);
+  const [synopsisExpanded, setSynopsisExpanded] = useState(false);
+  const [likedEpisodes, setLikedEpisodes] = useState<Record<string, boolean>>({});
+  const [ringProgress, setRingProgress] = useState(0);
+  const [rewardModalOpen, setRewardModalOpen] = useState(false);
+  const [nextEpUnlockOpen, setNextEpUnlockOpen] = useState(false);
+  const [episodeEndedOpen, setEpisodeEndedOpen] = useState(false);
+  const [flyingBurst, setFlyingBurst] = useState<{ id: number; amount: number } | null>(null);
+  const [currentTime, setCurrentTime] = useState(0);
+
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const watchSecondsBufferRef = useRef(0);
+  const ringElapsedMsRef = useRef(0);
+  const rewardModalOpenRef = useRef(false);
+  const nextEpUnlockOpenRef = useRef(false);
+  const episodeEndedOpenRef = useRef(false);
+  const isVideoPlayingRef = useRef(false);
+  const rewardClaimedThisCycleRef = useRef(false);
   const completedEpisodesRef = useRef<Set<string>>(new Set());
 
+  const onAwardCoinPotRef = useRef(onAwardCoinPot);
   const onRecordWatchSecondsRef = useRef(onRecordWatchSeconds);
   const onMarkEpisodeWatchedRef = useRef(onMarkEpisodeWatched);
   const onRecordEpisodeCompletedRef = useRef(onRecordEpisodeCompleted);
+
+  const unlockedSet = useMemo(() => new Set(unlockedMovieIds), [unlockedMovieIds]);
+
+  useEffect(() => {
+    onAwardCoinPotRef.current = onAwardCoinPot;
+  }, [onAwardCoinPot]);
 
   useEffect(() => {
     onRecordWatchSecondsRef.current = onRecordWatchSeconds;
@@ -53,12 +119,41 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   }, [onRecordEpisodeCompleted]);
 
   useEffect(() => {
+    isVideoPlayingRef.current = isVideoPlaying;
+  }, [isVideoPlaying]);
+
+  useEffect(() => {
+    rewardModalOpenRef.current = rewardModalOpen;
+  }, [rewardModalOpen]);
+
+  useEffect(() => {
+    nextEpUnlockOpenRef.current = nextEpUnlockOpen;
+  }, [nextEpUnlockOpen]);
+
+  useEffect(() => {
+    episodeEndedOpenRef.current = episodeEndedOpen;
+  }, [episodeEndedOpen]);
+
+  useEffect(() => {
     if (open) {
       const clamped = Math.max(0, Math.min(initialEpisodeIndex, Math.max(0, episodes.length - 1)));
       setActiveIndex(clamped);
       setDrawerOpen(false);
+      setSynopsisExpanded(false);
+      setNextEpUnlockOpen(false);
+      setEpisodeEndedOpen(false);
+      nextEpUnlockOpenRef.current = false;
+      episodeEndedOpenRef.current = false;
     }
   }, [open, initialEpisodeIndex, episodes.length]);
+
+  useEffect(() => {
+    setSynopsisExpanded(false);
+    setNextEpUnlockOpen(false);
+    setEpisodeEndedOpen(false);
+    nextEpUnlockOpenRef.current = false;
+    episodeEndedOpenRef.current = false;
+  }, [activeIndex]);
 
   useEffect(() => {
     if (activeIndex >= episodes.length && episodes.length > 0) {
@@ -72,7 +167,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
       if (e.key === 'Escape') {
         if (drawerOpen) {
           setDrawerOpen(false);
-        } else {
+        } else if (!rewardModalOpenRef.current && !nextEpUnlockOpenRef.current) {
           onClose();
         }
       }
@@ -81,15 +176,47 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, drawerOpen, onClose]);
 
+  const currentEpisode = episodes[activeIndex] || episodes[0] || null;
+  const hasMultipleEpisodes = episodes.length > 1;
+  const nextIndex = hasMultipleEpisodes ? (activeIndex + 1) % episodes.length : 0;
+  const nextEpisode = hasMultipleEpisodes ? episodes[nextIndex] : null;
+
+  const currentEpisodeRef = useRef(currentEpisode);
   useEffect(() => {
-    if (!open) return;
+    currentEpisodeRef.current = currentEpisode;
+  }, [currentEpisode]);
+
+  const activeSubtitle = useMemo(() => {
+    if (!currentEpisode?.subtitles) return null;
+    return currentEpisode.subtitles.find(
+      (sub) => currentTime >= sub.start && currentTime <= sub.end
+    )?.text || null;
+  }, [currentEpisode?.subtitles, currentTime]);
+
+  // Floating Animated Coin Ring + Watch Seconds Tracker
+  useEffect(() => {
+    if (!open) {
+      ringElapsedMsRef.current = 0;
+      setRingProgress(0);
+      setRewardModalOpen(false);
+      rewardModalOpenRef.current = false;
+      rewardClaimedThisCycleRef.current = false;
+      return;
+    }
+
     let lastTick = Date.now();
     const timer = window.setInterval(() => {
       const now = Date.now();
       const delta = now - lastTick;
       lastTick = now;
 
-      if (document.visibilityState !== 'visible' || !isVideoPlaying) {
+      if (
+        document.visibilityState !== 'visible' ||
+        !isVideoPlayingRef.current ||
+        rewardModalOpenRef.current ||
+        nextEpUnlockOpenRef.current ||
+        episodeEndedOpenRef.current
+      ) {
         return;
       }
 
@@ -99,7 +226,22 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         watchSecondsBufferRef.current -= wholeSeconds * 1000;
         onRecordWatchSecondsRef.current?.(wholeSeconds);
       }
-    }, 500);
+
+      ringElapsedMsRef.current += delta;
+      const pct = Math.min(100, (ringElapsedMsRef.current / COIN_RING_CYCLE_MS) * 100);
+      setRingProgress(pct);
+
+      if (pct >= 100 && !rewardModalOpenRef.current) {
+        ringElapsedMsRef.current = 0;
+        setRingProgress(100);
+        videoRef.current?.pause();
+        setIsVideoPlaying(false);
+        isVideoPlayingRef.current = false;
+        rewardClaimedThisCycleRef.current = false;
+        rewardModalOpenRef.current = true;
+        setRewardModalOpen(true);
+      }
+    }, 200);
 
     return () => {
       window.clearInterval(timer);
@@ -109,12 +251,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         onRecordWatchSecondsRef.current?.(wholeSeconds);
       }
     };
-  }, [open, isVideoPlaying]);
-
-  const currentEpisode = episodes[activeIndex] || episodes[0] || null;
-  const hasMultipleEpisodes = episodes.length > 1;
-  const nextIndex = hasMultipleEpisodes ? (activeIndex + 1) % episodes.length : 0;
-  const nextEpisode = hasMultipleEpisodes ? episodes[nextIndex] : null;
+  }, [open]);
 
   const markEpisodeDone = useCallback((ep: DramaEpisode | null) => {
     if (!ep || completedEpisodesRef.current.has(ep.id)) return;
@@ -136,217 +273,455 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
       return;
     }
     setDrawerOpen(false);
+    setNextEpUnlockOpen(false);
+    setEpisodeEndedOpen(false);
     setActiveIndex((prev) => (prev + 1) % episodes.length);
   }, [episodes.length]);
 
   const handleVideoEnded = useCallback(() => {
     setIsVideoPlaying(false);
+    isVideoPlayingRef.current = false;
     markEpisodeDone(currentEpisode);
-    if (activeIndex + 1 < episodes.length) {
-      setActiveIndex(activeIndex + 1);
+
+    if (
+      nextEpisode &&
+      !unlockedSet.has(nextEpisode.id) &&
+      (onUnlockArchiveMovie || onUnlockArchiveMovieWithAd)
+    ) {
+      nextEpUnlockOpenRef.current = true;
+      setNextEpUnlockOpen(true);
+      return;
     }
-  }, [activeIndex, episodes.length, currentEpisode, markEpisodeDone]);
+
+    episodeEndedOpenRef.current = true;
+    setEpisodeEndedOpen(true);
+  }, [
+    currentEpisode,
+    nextEpisode,
+    unlockedSet,
+    onUnlockArchiveMovie,
+    onUnlockArchiveMovieWithAd,
+    markEpisodeDone,
+  ]);
+
+  const handleReplayCurrentEpisode = useCallback(() => {
+    setNextEpUnlockOpen(false);
+    setEpisodeEndedOpen(false);
+    nextEpUnlockOpenRef.current = false;
+    episodeEndedOpenRef.current = false;
+    if (videoRef.current) {
+      try {
+        videoRef.current.currentTime = 0;
+        void videoRef.current.play().catch(() => {});
+      } catch {
+        // Ignore seek errors
+      }
+    }
+  }, []);
+
+  const handleAwardCoinsAndContinue = useCallback(async (amount: number) => {
+    const ep = currentEpisodeRef.current;
+    if (!ep || rewardClaimedThisCycleRef.current) return;
+    rewardClaimedThisCycleRef.current = true;
+    await onAwardCoinPotRef.current?.(ep, amount);
+    const burstId = Date.now();
+    setFlyingBurst({ id: burstId, amount });
+    window.setTimeout(() => {
+      setFlyingBurst((curr) => (curr?.id === burstId ? null : curr));
+    }, 1250);
+  }, []);
+
+  const handleCloseRewardModal = useCallback(() => {
+    ringElapsedMsRef.current = 0;
+    rewardClaimedThisCycleRef.current = false;
+    setRingProgress(0);
+    setRewardModalOpen(false);
+    rewardModalOpenRef.current = false;
+    if (!nextEpUnlockOpenRef.current && !episodeEndedOpenRef.current && videoRef.current) {
+      void videoRef.current.play().catch(() => {});
+    }
+  }, []);
 
   if (!open || !currentEpisode) return null;
 
   const streamUrl = currentEpisode.videoUrl || currentEpisode.youtubeUrl || '';
   const posterUrl =
     currentEpisode.thumbnailUrl || currentEpisode.coverImage || currentEpisode.posterUrl || undefined;
-  const currentEpLabel = currentEpisode.episodeLabel || `EP ${String(activeIndex + 1).padStart(2, '0')}`;
+  const currentEpLabel =
+    currentEpisode.episodeLabel || `EP ${String(activeIndex + 1).padStart(2, '0')}`;
+  const rawSynopsis = (currentEpisode.synopsis || '').trim();
+  const synopsisText =
+    rawSynopsis.length > 70 ? rawSynopsis : DEFAULT_SOVEREIGN_SYNOPSIS;
+  const isLiked = Boolean(likedEpisodes[currentEpisode.id]);
+  const viewsCount = `${(142.8 - activeIndex * 11.4).toFixed(1)}K`;
+  const baseLikes = 24800 - activeIndex * 1900;
+  const likesCount = `${((baseLikes + (isLiked ? 1 : 0)) / 1000).toFixed(1)}K`;
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Blindfolded Sovereign Player"
-      className="fixed inset-0 h-[100dvh] w-screen z-[75] bg-black flex flex-col overflow-hidden select-none"
+      className="fixed inset-0 z-50 w-screen h-[100dvh] bg-black overflow-hidden"
     >
-      {/* Clean Top Bar */}
-      <header className="shrink-0 z-20 w-full bg-gradient-to-b from-black/95 to-black/70 border-b border-white/10 px-3 sm:px-5 pt-[max(0.65rem,env(safe-area-inset-top))] pb-2.5 flex items-center justify-between gap-3">
-        <div className="min-w-0 flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Back to catalog"
-            className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center text-white cursor-pointer shrink-0 transition"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-
-          <div className="min-w-0 flex items-center gap-2">
-            <h1 className="text-sm sm:text-base font-display font-bold text-white truncate">
-              Blindfolded Sovereign
-            </h1>
-            <span className="px-2 py-0.5 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/50 font-mono-num text-[11px] font-extrabold text-[#FCE7A2] shrink-0">
-              {currentEpLabel}
-            </span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setDrawerOpen(true)}
-          className="min-h-[34px] px-3 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold text-white inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition"
-        >
-          <ListVideo className="w-3.5 h-3.5 text-[#FBBF24]" />
-          <span>{episodes.length} Eps</span>
-        </button>
-      </header>
-
-      {/* Big-Screen Native HTML5 Video Stage */}
-      <div className="relative flex-1 min-h-0 w-full bg-black flex items-center justify-center overflow-hidden">
-        <video
-          key={currentEpisode.id}
-          ref={videoRef}
-          src={streamUrl}
-          poster={posterUrl}
-          controls
-          autoPlay
-          playsInline
-          preload="auto"
-          {...({ referrerpolicy: 'no-referrer' } as React.VideoHTMLAttributes<HTMLVideoElement>)}
-          onPlay={() => setIsVideoPlaying(true)}
-          onPause={() => setIsVideoPlaying(false)}
-          onEnded={handleVideoEnded}
-          className="w-full h-full object-contain bg-black"
+      {/* Top Coin Pot Progress Bar */}
+      <div
+        role="progressbar"
+        aria-label="Coin Pot progress"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(ringProgress)}
+        className="fixed top-0 inset-x-0 z-[55] h-1 bg-white/10 pointer-events-none"
+      >
+        <div
+          className="h-full bg-gradient-to-r from-[#FF5E00] via-[#FF2A6D] to-[#FBBF24] shadow-[0_0_12px_rgba(255,42,109,0.75)] transition-[width] duration-150 ease-linear"
+          style={{ width: `${Math.min(100, Math.max(0, ringProgress))}%` }}
         />
       </div>
 
-      {/* Clean Bottom Controls */}
-      <div className="shrink-0 z-20 w-full bg-gradient-to-t from-black via-black/95 to-black/80 border-t border-white/10 px-3.5 sm:px-6 pt-3 pb-[max(0.9rem,env(safe-area-inset-bottom))] space-y-2.5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0 flex items-center gap-2">
-            <span className="px-2 py-0.5 rounded-md bg-[#D4AF37]/20 border border-[#D4AF37]/45 font-mono-num text-[11px] font-black text-[#FCE7A2] shrink-0">
-              {currentEpLabel}
-            </span>
-            <p className="text-sm sm:text-base font-display font-bold text-white truncate">
-              Blindfolded Sovereign
+      {/* Edge-to-Edge Full-Screen Native HTML5 Video */}
+      <video
+        key={currentEpisode.id}
+        ref={videoRef}
+        src={streamUrl}
+        poster={posterUrl}
+        controls
+        autoPlay
+        playsInline
+        preload="auto"
+        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+        {...({ referrerPolicy: 'no-referrer' } as React.VideoHTMLAttributes<HTMLVideoElement>)}
+        onPlay={() => setIsVideoPlaying(true)}
+        onPause={() => setIsVideoPlaying(false)}
+        onEnded={handleVideoEnded}
+        className="absolute inset-0 w-full h-full object-cover"
+      />
+
+      {/* Synced English Subtitles Overlay (Clean Cinema Style) */}
+      {activeSubtitle && (
+        <div className="absolute inset-x-0 bottom-36 z-30 px-4 text-center pointer-events-none">
+          <p className="text-white text-sm sm:text-base font-semibold text-center leading-snug drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] max-w-lg mx-auto">
+            {activeSubtitle}
+          </p>
+        </div>
+      )}
+
+      {/* Sleek Semi-Transparent Brand Watermark Alternating Upper-Left / Upper-Right Every 20s */}
+      <BrandWatermarkOverlay topClassName="top-[max(4rem,calc(env(safe-area-inset-top)+3.25rem))]" />
+
+      {/* Transparent Floating Top Bar: Back Circle + Subtle EP Pill */}
+      <header className="absolute inset-x-0 top-0 z-20 pointer-events-none px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3 flex items-center justify-between">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Back"
+          className="pointer-events-auto w-10 h-10 rounded-full bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/20 flex items-center justify-center text-white transition cursor-pointer"
+        >
+          <ArrowLeft className="w-5 h-5" />
+        </button>
+
+        <span className="px-3 py-1 rounded-full bg-black/45 backdrop-blur-md border border-white/15 font-mono-num text-xs font-semibold tracking-wider text-white/90">
+          {currentEpLabel}
+        </span>
+      </header>
+
+      {/* Floating Golden Coin Pot Progress Widget (Watch Page Only) */}
+      <GoldenCoinPotWidget
+        progress={ringProgress}
+        rewardAmount={COIN_POT_BASE_REWARD}
+        isActive={isVideoPlaying && !rewardModalOpen && !nextEpUnlockOpen && !episodeEndedOpen}
+        className="absolute right-3.5 bottom-44 z-20"
+      />
+
+      {/* Flying Coin Burst Feedback */}
+      {flyingBurst && (
+        <div
+          key={flyingBurst.id}
+          className="coin-shoot-up pointer-events-none absolute right-6 top-28 z-40 flex flex-col items-center gap-1"
+        >
+          <RealisticGoldCoin sizePx={44} emblem="$" />
+          <span className="px-2.5 py-0.5 rounded-full gold-gradient-bg text-[#181307] font-mono-num text-xs font-extrabold shadow-lg">
+            +{flyingBurst.amount}
+          </span>
+        </div>
+      )}
+
+      {/* Floating Bottom Gradient Overlay (Compact & Subtitles-Safe) */}
+      <div className="absolute inset-x-0 bottom-0 z-20 pointer-events-none bg-gradient-to-t from-black/95 via-black/70 to-transparent px-4 sm:px-6 pt-10 pb-[max(0.9rem,env(safe-area-inset-bottom))] space-y-2">
+        <div className="max-w-xl space-y-1.5">
+          <h1 className="text-lg sm:text-xl font-display font-black uppercase tracking-wide text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+            {sanitizeVideoTitle(currentEpisode.series || currentEpisode.title || 'DRAMAWIN ORIGINAL')}
+          </h1>
+
+          <button
+            type="button"
+            onClick={() => setSynopsisExpanded((prev) => !prev)}
+            aria-expanded={synopsisExpanded}
+            className="pointer-events-auto block w-full text-left cursor-pointer focus:outline-none"
+          >
+            <p
+              className={`border-l-2 border-amber-400/80 pl-2.5 text-xs text-zinc-200/95 leading-snug ${
+                synopsisExpanded ? '' : 'line-clamp-1'
+              }`}
+            >
+              {synopsisText}
             </p>
+          </button>
+
+          <div className="flex items-center gap-4 text-[11px] font-mono-num text-zinc-300">
+            <span className="inline-flex items-center gap-1.5">
+              <Eye className="w-3.5 h-3.5 text-zinc-300" />
+              <span>{viewsCount}</span>
+            </span>
+
+            <button
+              type="button"
+              onClick={() =>
+                setLikedEpisodes((prev) => ({
+                  ...prev,
+                  [currentEpisode.id]: !prev[currentEpisode.id],
+                }))
+              }
+              aria-pressed={isLiked}
+              className="pointer-events-auto inline-flex items-center gap-1.5 hover:text-white transition cursor-pointer"
+            >
+              <Heart
+                className={`w-3.5 h-3.5 transition ${
+                  isLiked ? 'text-rose-400 fill-rose-400' : 'text-zinc-300'
+                }`}
+              />
+              <span>{likesCount}</span>
+            </button>
           </div>
+        </div>
+
+        {/* Bottom CTA Row: Neon Orange -> Neon Pink Next Episode + Square Episodes Drawer Button */}
+        <div className="pointer-events-auto flex items-center gap-2.5 pt-0.5 max-w-xl">
+          <button
+            type="button"
+            onClick={handleWatchNextEpisode}
+            className="flex-1 h-12 px-4 rounded-xl bg-gradient-to-r from-[#FF5E00] via-[#FF2A6D] to-[#FF007F] text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(255,42,109,0.55)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer"
+          >
+            <Play className="w-4 h-4 fill-current shrink-0" />
+            <span>Next Episode</span>
+          </button>
 
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            className="min-h-[36px] px-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-xs font-bold text-zinc-100 inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition"
+            aria-label="Open episodes drawer"
+            className="w-12 h-12 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/20 text-white flex items-center justify-center shrink-0 transition cursor-pointer"
           >
-            <ListVideo className="w-4 h-4 text-[#FBBF24]" />
-            <span>Episodes</span>
+            <LayoutGrid className="w-5 h-5 text-[#FF8FB8]" />
           </button>
         </div>
-
-        <button
-          type="button"
-          onClick={handleWatchNextEpisode}
-          className="w-full min-h-[48px] px-4 rounded-xl gold-gradient-bg text-[#181307] text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_6px_22px_rgba(212,175,55,0.4)] hover:brightness-105 active:scale-[0.98] transition cursor-pointer"
-        >
-          <SkipForward className="w-4 h-4 fill-current shrink-0" />
-          <span>Watch / Next Episode</span>
-          {nextEpisode && (
-            <span className="px-2 py-0.5 rounded-full bg-black/15 font-mono-num text-[11px] font-black">
-              {nextEpisode.episodeLabel}
-            </span>
-          )}
-        </button>
       </div>
 
-      {/* Episode Selector Drawer */}
+      {/* Default Episode-End Stopper / Unlock Gate (Viewers Must Unlock or Confirm Before Advancing) */}
+      {nextEpisode && (
+        <MovieUnlockOverlay
+          open={nextEpUnlockOpen}
+          movieTitle={formatEpisodeDisplayTitle(
+            nextEpisode.series,
+            nextEpisode.episodeLabel,
+            nextEpisode.title
+          )}
+          playerTotalCoins={playerTotalCoins}
+          sponsorUrl={currentEpisode.sponsorUrl || sponsorAdUrl || DEFAULT_SPONSOR_URL}
+          unlockCost={FULL_EPISODE_UNLOCK_COINS}
+          badgeText="Episode Ended"
+          headlineText="Episode Finished — Unlock Next Ep"
+          unlockButtonText={`Spend ${FULL_EPISODE_UNLOCK_COINS.toLocaleString()} Coins · Unlock Next Ep`}
+          replayButtonText="Replay Episode"
+          onStartSponsorReward={onStartSponsorReward}
+          onUnlock={async () => {
+            if (!onUnlockArchiveMovie) return false;
+            const ok = await onUnlockArchiveMovie(
+              nextEpisode.id,
+              formatEpisodeDisplayTitle(
+                nextEpisode.series,
+                nextEpisode.episodeLabel,
+                nextEpisode.title
+              )
+            );
+            if (ok) {
+              nextEpUnlockOpenRef.current = false;
+              setNextEpUnlockOpen(false);
+              setActiveIndex(nextIndex);
+            }
+            return ok;
+          }}
+          onUnlockWithAd={
+            onUnlockArchiveMovieWithAd
+              ? async () => {
+                  const ok = await onUnlockArchiveMovieWithAd(
+                    nextEpisode.id,
+                    formatEpisodeDisplayTitle(
+                      nextEpisode.series,
+                      nextEpisode.episodeLabel,
+                      nextEpisode.title
+                    )
+                  );
+                  if (ok) {
+                    nextEpUnlockOpenRef.current = false;
+                    setNextEpUnlockOpen(false);
+                    setActiveIndex(nextIndex);
+                  }
+                  return ok;
+                }
+              : undefined
+          }
+          onReplayPreview={handleReplayCurrentEpisode}
+          onGoToBoost={
+            onGoToBoost
+              ? () => {
+                  onClose();
+                  onGoToBoost();
+                }
+              : undefined
+          }
+          onClose={() => {
+            nextEpUnlockOpenRef.current = false;
+            setNextEpUnlockOpen(false);
+            episodeEndedOpenRef.current = true;
+            setEpisodeEndedOpen(true);
+          }}
+        />
+      )}
+
+      {/* Episode Complete Confirmation Gate (When Next Ep Already Unlocked or Final Episode) */}
+      {episodeEndedOpen && !nextEpUnlockOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Episode Complete"
+          onClick={(e) => e.stopPropagation()}
+          className="absolute inset-0 z-40 bg-black/92 backdrop-blur-md flex flex-col items-center justify-center p-4 sm:p-6"
+        >
+          <div className="w-full max-w-sm rounded-3xl border border-[#FF2A6D]/50 bg-gradient-to-b from-[#1e121a]/95 via-[#100f15]/95 to-black/95 p-5 sm:p-6 shadow-[0_24px_70px_rgba(0,0,0,0.95)] flex flex-col items-center text-center gap-3.5">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-r from-[#FF5E00] via-[#FF2A6D] to-[#FF007F] flex items-center justify-center text-white shadow-[0_0_24px_rgba(255,42,109,0.55)]">
+              <Film className="w-7 h-7" />
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="inline-block px-3 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-[#FF2A6D]/20 text-[#FF9EC2] border border-[#FF2A6D]/45">
+                Episode Complete
+              </span>
+              <h3 className="text-base sm:text-lg font-display font-extrabold text-white leading-tight line-clamp-2">
+                {sanitizeVideoTitle(currentEpisode.title)}
+              </h3>
+              <p className="text-xs text-zinc-300">
+                {nextEpisode
+                  ? `Ready for ${nextEpisode.episodeLabel}? Confirm below to continue.`
+                  : 'You finished all available episodes! Replay or return to the lobby.'}
+              </p>
+            </div>
+
+            <div className="flex flex-col w-full gap-2 pt-1">
+              {nextEpisode && (
+                <button
+                  type="button"
+                  onClick={handleWatchNextEpisode}
+                  className="w-full min-h-[46px] px-4 rounded-xl bg-gradient-to-r from-[#FF5E00] via-[#FF2A6D] to-[#FF007F] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(255,42,109,0.55)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer"
+                >
+                  <SkipForward className="w-4 h-4 fill-current shrink-0" />
+                  <span>Play Next Episode ({nextEpisode.episodeLabel})</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleReplayCurrentEpisode}
+                className="w-full min-h-[42px] px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Replay Episode</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full min-h-[42px] px-4 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to Lobby</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Compact Numbered Square Grid Episodes Drawer */}
       {drawerOpen && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Select Episode"
+          aria-label="Episodes"
           onClick={(e) => {
             if (e.target === e.currentTarget) setDrawerOpen(false);
           }}
-          className="fixed inset-0 z-[85] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center"
+          className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center"
         >
-          <div className="w-full max-w-lg max-h-[75dvh] bg-[#0B0B10] border-t sm:border border-white/15 rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
-            <div className="px-4 py-3.5 border-b border-white/10 flex items-center justify-between gap-3 shrink-0">
-              <div className="min-w-0">
-                <p className="text-[11px] font-mono-num uppercase tracking-wider text-[#FBBF24] font-bold">
-                  Anime Series · {episodes.length} HD {episodes.length === 1 ? 'Episode' : 'Episodes'}
-                </p>
-                <h2 className="text-base font-display font-bold text-white truncate">
-                  Blindfolded Sovereign
-                </h2>
-              </div>
+          <div className="w-full max-w-md max-h-[65dvh] bg-[#0B0B10]/95 backdrop-blur-xl border-t sm:border border-white/15 rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-3 shrink-0">
+              <h2 className="text-sm font-display font-bold text-white">
+                Episodes ({episodes.length})
+              </h2>
 
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
-                aria-label="Close episode selector"
-                className="w-9 h-9 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 flex items-center justify-center text-zinc-300 hover:text-white cursor-pointer shrink-0 transition"
+                aria-label="Close episodes"
+                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-zinc-300 hover:text-white cursor-pointer shrink-0 transition"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-2.5">
-              {episodes.map((ep, idx) => {
-                const isSelected = idx === activeIndex;
-                const thumb = ep.thumbnailUrl || ep.coverImage || ep.posterUrl || '';
-                const epLabel = ep.episodeLabel || `EP ${String(idx + 1).padStart(2, '0')}`;
-                return (
-                  <button
-                    key={ep.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveIndex(idx);
-                      setDrawerOpen(false);
-                    }}
-                    className={`w-full text-left p-2.5 rounded-2xl border flex items-center gap-3 transition cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#D4AF37]/15 border-[#D4AF37]/60'
-                        : 'bg-white/[0.04] border-white/10 hover:border-white/25 hover:bg-white/[0.08]'
-                    }`}
-                  >
-                    <div className="relative w-20 h-14 rounded-xl overflow-hidden bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c] shrink-0 border border-white/10">
-                      {thumb ? (
-                        <img
-                          src={thumb}
-                          alt=""
-                          referrerPolicy="no-referrer"
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none';
-                          }}
-                          className="w-full h-full object-cover object-top"
-                        />
-                      ) : null}
-                      <div className="absolute inset-0 bg-black/25 flex items-center justify-center">
-                        <span className="w-7 h-7 rounded-full bg-black/75 border border-[#D4AF37]/60 flex items-center justify-center text-[#FCE7A2]">
-                          {isSelected ? (
-                            <Check className="w-3.5 h-3.5" />
-                          ) : (
-                            <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
-                          )}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono-num text-xs font-extrabold text-[#FBBF24]">
-                          {epLabel}
-                        </span>
-                        {isSelected && (
-                          <span className="px-1.5 py-0.5 rounded bg-[#D4AF37]/25 text-[10px] font-bold text-[#FCE7A2]">
-                            Now Playing
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-sm font-semibold text-white truncate mt-0.5">
-                        {ep.title || `Blindfolded Sovereign — Episode ${idx + 1}`}
-                      </p>
-                    </div>
-
-                    <ChevronRight className="w-4 h-4 text-zinc-400 shrink-0" />
-                  </button>
-                );
-              })}
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+              <div className="grid grid-cols-5 gap-2.5">
+                {episodes.map((ep, idx) => {
+                  const isSelected = idx === activeIndex;
+                  const epNum = String(ep.sortOrder || idx + 1).padStart(2, '0');
+                  return (
+                    <button
+                      key={ep.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveIndex(idx);
+                        setDrawerOpen(false);
+                      }}
+                      className={`aspect-square rounded-xl flex items-center justify-center font-bold text-sm font-mono-num transition cursor-pointer ${
+                        isSelected
+                          ? 'bg-gradient-to-r from-[#FF5E00] via-[#FF2A6D] to-[#FF007F] text-white shadow-[0_0_16px_rgba(255,42,109,0.55)]'
+                          : 'bg-white/10 text-white hover:bg-white/20'
+                      }`}
+                    >
+                      {epNum}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
       )}
+
+      {/* Celebratory Coin Ring Complete (+1,000 / AD Double Rewards x2 +2,000) Modal */}
+      <DoubleRewardModal
+        open={rewardModalOpen}
+        baseCoins={COIN_POT_BASE_REWARD}
+        sponsorUrl={currentEpisode.sponsorUrl || sponsorAdUrl || DEFAULT_SPONSOR_URL}
+        episodeTitle={`${currentEpisode.series} — ${currentEpisode.episodeLabel}`}
+        onStartSponsorReward={onStartSponsorReward}
+        onClaimDouble={() => handleAwardCoinsAndContinue(COIN_POT_BASE_REWARD * 2)}
+        onContinueAfterAd={handleCloseRewardModal}
+        onCancelAd={handleCloseRewardModal}
+        onClaimBase={async () => {
+          await handleAwardCoinsAndContinue(COIN_POT_BASE_REWARD);
+          handleCloseRewardModal();
+        }}
+      />
     </div>
   );
 };

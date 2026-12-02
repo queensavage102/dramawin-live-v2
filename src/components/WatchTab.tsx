@@ -21,6 +21,9 @@ interface WatchTabProps {
   watchPartyViewerCount?: number;
   watchPartyParticipants?: WatchPartyParticipant[];
   watchPartyUsername?: string;
+  isWatchPartyEntryUnlocked?: boolean;
+  onUnlockWatchPartyWithAd?: (room: WatchPartyRoom) => Promise<void> | void;
+  onUnlockWatchPartyWithCoins?: (room: WatchPartyRoom) => Promise<boolean>;
   onOpenWatchPartyLobby?: (currentEpisode?: DramaEpisode | null) => void;
   onLeaveWatchParty?: () => void;
   onStartWatchParty?: () => Promise<void>;
@@ -76,6 +79,9 @@ export const WatchTab: React.FC<WatchTabProps> = ({
   watchPartyViewerCount,
   watchPartyParticipants,
   watchPartyUsername,
+  isWatchPartyEntryUnlocked,
+  onUnlockWatchPartyWithAd,
+  onUnlockWatchPartyWithCoins,
   onOpenWatchPartyLobby,
   onLeaveWatchParty,
   onStartWatchParty,
@@ -121,6 +127,9 @@ export const WatchTab: React.FC<WatchTabProps> = ({
       watchPartyViewerCount={watchPartyViewerCount}
       watchPartyParticipants={watchPartyParticipants}
       watchPartyUsername={watchPartyUsername}
+      isWatchPartyEntryUnlocked={isWatchPartyEntryUnlocked}
+      onUnlockWatchPartyWithAd={onUnlockWatchPartyWithAd}
+      onUnlockWatchPartyWithCoins={onUnlockWatchPartyWithCoins}
       onOpenWatchPartyLobby={onOpenWatchPartyLobby}
       onLeaveWatchParty={onLeaveWatchParty}
       onStartWatchParty={onStartWatchParty}

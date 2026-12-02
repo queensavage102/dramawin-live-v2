@@ -246,7 +246,7 @@ const AdminVideoPreview: React.FC<{ videoUrl: string; title: string }> = ({
         controls
         playsInline
         preload="auto"
-        {...({ referrerpolicy: 'no-referrer' } as React.VideoHTMLAttributes<HTMLVideoElement>)}
+        {...({ referrerPolicy: 'no-referrer' } as React.VideoHTMLAttributes<HTMLVideoElement>)}
         onError={() => setHasError(true)}
         className="w-full h-full object-contain bg-[#060608] transform-gpu"
       />

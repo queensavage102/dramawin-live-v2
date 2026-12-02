@@ -108,7 +108,7 @@ export const IsolatedHtml5Video = React.memo<IsolatedHtml5VideoProps>(
         autoPlay={autoPlay}
         loop={loop}
         muted={muted}
-        {...({ referrerpolicy: 'no-referrer' } as React.VideoHTMLAttributes<HTMLVideoElement>)}
+        {...({ referrerPolicy: 'no-referrer' } as React.VideoHTMLAttributes<HTMLVideoElement>)}
         onLoadedMetadata={onLoadedMetadata}
         onCanPlay={onCanPlay}
         onPlaying={onPlaying}

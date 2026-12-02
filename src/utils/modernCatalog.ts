@@ -20,16 +20,15 @@ import {
   DramaFeedItem,
   DramaFeedPayload,
   DramaFeedSeries,
-  R2_SOVEREIGN_BASE_URL,
+  R2_BASE_URL,
   R2_SOVEREIGN_EP1_THUMB,
   R2_SOVEREIGN_SERIES_ID,
-  buildYouTubeNoCookieEmbedUrl,
+  R2_RIVALS_BROTHER_SERIES_ID,
+  R2_RIVALS_BROTHER_COVER,
   createBlindfoldedSovereignSeries,
+  createRivalsBrotherSeries,
   fetchOfficialDramaFeed,
   formatEpisodeDisplayTitle,
-  getFallbackDramaSeries,
-  groupItemsIntoSeries,
-  isMembersOnlyTitle,
   sanitizeVideoTitle,
 } from '../../api/_dramaFeedCore';
 
@@ -37,8 +36,6 @@ export { formatEpisodeDisplayTitle, sanitizeVideoTitle };
 import {
   COIN_POT_BASE_REWARD,
   DEFAULT_SPONSOR_URL,
-  extractYouTubeId,
-  isDirectVideoStreamUrl,
 } from '../constants';
 import { DramaEpisode } from '../types';
 
@@ -94,164 +91,34 @@ export const SPLASH_MODERN_POSTERS: readonly string[] = [
   silentDynastyCover,
 ];
 
-const NON_ENGLISH_SCRIPT_REGEX =
-  /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af\u0400-\u04ff\u0600-\u06ff\u0900-\u097f\u0e00-\u0e7f]/;
-const NON_ENGLISH_TAG_REGEX =
-  /\b(raw|no\s*sub|unsubbed|vostfr|sub\s*espa[nñ]ol|espa[nñ]ol|castellano|indo\s*sub|sub\s*indo|leg\s*pt|dublado|vf|fran[cç]ais|deutsch|italiano|chinese|mandarin|cantonese|tagalog|hindi|urdu|tamil|telugu|viet|khmer|bahasa|pinoy|sub\s*chi|chi\s*sub|eng\s*sub\s*raw)\b/i;
+let cachedSovereignShow: ModernShowItem | null = null;
+let inFlightSovereignPromise: Promise<ModernShowItem> | null = null;
 
-export function isEnglishCatalogTitle(title?: string, genre?: string): boolean {
-  const clean = (title || '').trim();
-  if (!clean) return false;
-  if (NON_ENGLISH_TAG_REGEX.test(clean)) return false;
-  if (genre && genre.toLowerCase() === 'anime' && /[a-zA-Z]{2,}/.test(clean)) {
-    return true;
-  }
-  if (NON_ENGLISH_SCRIPT_REGEX.test(clean)) return false;
+let cachedRivalsShow: ModernShowItem | null = null;
+let inFlightRivalsPromise: Promise<ModernShowItem> | null = null;
+
+let cachedOfficialShows: ModernShowItem[] | null = null;
+
+export function markYouTubeVideoInvalid(_id?: string | null): string | null {
+  return null;
+}
+
+export function isYouTubeVideoMarkedInvalid(_id?: string | null): boolean {
+  return false;
+}
+
+export function subscribeInvalidYouTubeVideos(_callback: (videoId: string) => void): () => void {
+  return () => {};
+}
+
+export function isEnglishCatalogTitle(_title?: string, _genre?: string): boolean {
   return true;
 }
 
-const FEED_SESSION_STORAGE_KEY = 'drama_validated_v9';
-const INVALID_YT_IDS_STORAGE_KEY = 'drama_invalid_yt_ids_v5';
-const INVALID_YT_EVENT_NAME = 'dramawin:invalid-youtube-video';
-const LEGACY_FEED_CACHE_KEYS = [
-  'dramawin_official_yt_rss_v1',
-  'dramawin_official_yt_rss_v2_chapters',
-  'drama_catalog_v2',
-  'drama_catalog_clean_v3',
-  'drama_clean_v4',
-  'drama_validated_v5',
-  'drama_validated_v6',
-  'drama_validated_v7',
-  'drama_validated_v8',
-] as const;
-const FEED_CLIENT_TTL_MS = 15 * 60 * 1000;
-
-let cachedOfficialShows: ModernShowItem[] | null = null;
-let cachedAtMs = 0;
-let inFlightFeedPromise: Promise<ModernShowItem[]> | null = null;
-let cachedR2Show: ModernShowItem | null = null;
-let inFlightR2Promise: Promise<ModernShowItem> | null = null;
-let memoryInvalidYouTubeIds = new Set<string>();
-
-function resolveCleanYouTubeId(rawIdOrUrl?: string | null): string | null {
-  const clean = (rawIdOrUrl || '').trim();
-  if (!clean) return null;
-  if (/^[a-zA-Z0-9_-]{11}$/.test(clean)) return clean;
-  return extractYouTubeId(clean);
-}
-
 export function loadInvalidYouTubeIds(): Set<string> {
-  const combined = new Set<string>(memoryInvalidYouTubeIds);
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      const raw = window.localStorage.getItem(INVALID_YT_IDS_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as unknown;
-        if (Array.isArray(parsed)) {
-          for (const item of parsed) {
-            if (typeof item === 'string' && /^[a-zA-Z0-9_-]{11}$/.test(item.trim())) {
-              combined.add(item.trim());
-            }
-          }
-        }
-      }
-    } catch {
-      // Ignore storage errors
-    }
-  }
-  memoryInvalidYouTubeIds = combined;
-  return combined;
+  return new Set();
 }
 
-export function isYouTubeVideoMarkedInvalid(rawIdOrUrl?: string | null): boolean {
-  const id = resolveCleanYouTubeId(rawIdOrUrl);
-  if (!id) return false;
-  return loadInvalidYouTubeIds().has(id);
-}
-
-export function markYouTubeVideoInvalid(rawIdOrUrl?: string | null): string | null {
-  const id = resolveCleanYouTubeId(rawIdOrUrl);
-  if (!id) return null;
-  const set = loadInvalidYouTubeIds();
-  const alreadyInvalid = set.has(id);
-  set.add(id);
-  memoryInvalidYouTubeIds = set;
-
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      window.localStorage.setItem(
-        INVALID_YT_IDS_STORAGE_KEY,
-        JSON.stringify(Array.from(set).slice(-300))
-      );
-    } catch {
-      // Ignore storage errors
-    }
-  }
-
-  if (cachedOfficialShows) {
-    cachedOfficialShows = cachedOfficialShows.filter(
-      (show) => show.youtubeId !== id && extractYouTubeId(show.videoUrl) !== id
-    );
-    if (typeof window !== 'undefined' && window.sessionStorage) {
-      try {
-        window.sessionStorage.setItem(
-          FEED_SESSION_STORAGE_KEY,
-          JSON.stringify({ savedAt: cachedAtMs || Date.now(), shows: cachedOfficialShows })
-        );
-      } catch {
-        // Ignore storage errors
-      }
-    }
-  }
-
-  if (!alreadyInvalid && typeof window !== 'undefined') {
-    try {
-      window.dispatchEvent(new CustomEvent(INVALID_YT_EVENT_NAME, { detail: { videoId: id } }));
-    } catch {
-      // Ignore custom event errors
-    }
-  }
-
-  return id;
-}
-
-export function subscribeInvalidYouTubeVideos(
-  callback: (videoId: string) => void
-): () => void {
-  if (typeof window === 'undefined') return () => {};
-  const handler = (event: Event) => {
-    const customEvent = event as CustomEvent<{ videoId?: string }>;
-    const videoId = customEvent.detail?.videoId;
-    if (videoId) {
-      callback(videoId);
-    }
-  };
-  window.addEventListener(INVALID_YT_EVENT_NAME, handler);
-  return () => window.removeEventListener(INVALID_YT_EVENT_NAME, handler);
-}
-
-function purgeLegacyDramaFeedCaches(): void {
-  if (typeof window === 'undefined') return;
-  for (const key of LEGACY_FEED_CACHE_KEYS) {
-    try {
-      window.sessionStorage?.removeItem(key);
-    } catch {
-      // Ignore
-    }
-    try {
-      window.localStorage?.removeItem(key);
-    } catch {
-      // Ignore
-    }
-  }
-}
-
-function formatChapterStartClock(seconds: number): string {
-  const safe = Math.max(0, Math.floor(seconds));
-  const mins = Math.floor(safe / 60);
-  const secs = safe % 60;
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
 
 function mapFeedEpisodeToDramaEpisode(
   ep: DramaFeedItem,
@@ -259,28 +126,12 @@ function mapFeedEpisodeToDramaEpisode(
   indexInSeries: number
 ): DramaEpisode {
   const rawEmbedUrl = (ep.embedUrl || '').trim();
-  const isDirectVideo = isDirectVideoStreamUrl(rawEmbedUrl);
-  const cleanBaseEmbed = isDirectVideo
-    ? rawEmbedUrl
-    : buildYouTubeNoCookieEmbedUrl(ep.videoId, 0);
-  const startTime = isDirectVideo
-    ? 0
-    : typeof ep.startTime === 'number' && Number.isFinite(ep.startTime) && ep.startTime > 0
-      ? Math.floor(ep.startTime)
-      : indexInSeries * PREVIEW_FREE_SECONDS;
+  const startTime = 0;
   const totalDurationSeconds =
     typeof ep.totalSeconds === 'number' && Number.isFinite(ep.totalSeconds) && ep.totalSeconds > 0
       ? Math.floor(ep.totalSeconds)
-      : typeof series.totalDurationSeconds === 'number' && series.totalDurationSeconds > 0
-        ? Math.floor(series.totalDurationSeconds)
-        : undefined;
-  const endTime = isDirectVideo
-    ? undefined
-    : typeof ep.endTime === 'number' && Number.isFinite(ep.endTime) && ep.endTime > startTime
-      ? Math.floor(ep.endTime)
-      : totalDurationSeconds
-        ? Math.min(totalDurationSeconds, startTime + PREVIEW_FREE_SECONDS)
-        : startTime + PREVIEW_FREE_SECONDS;
+      : undefined;
+  const endTime = totalDurationSeconds ? Math.min(totalDurationSeconds, startTime + 600) : 600;
   const sortOrder =
     typeof ep.episodeNumber === 'number' && Number.isFinite(ep.episodeNumber) && ep.episodeNumber > 0
       ? Math.floor(ep.episodeNumber)
@@ -288,13 +139,6 @@ function mapFeedEpisodeToDramaEpisode(
   const epLabel = sanitizeVideoTitle(ep.episodeLabel || '') || `Ep ${sortOrder}`;
   const cleanSeriesTitle = sanitizeVideoTitle(series.title || '') || 'Featured Drama';
   const cleanEpTitle = sanitizeVideoTitle(ep.title || '') || `${cleanSeriesTitle} · ${epLabel}`;
-  const sliceMins =
-    typeof endTime === 'number' && endTime > startTime
-      ? Math.max(1, Math.ceil((endTime - startTime) / 60))
-      : 0;
-  const durationLabel = isDirectVideo
-    ? 'Full Episode · HD'
-    : `${formatChapterStartClock(startTime)} – ${formatChapterStartClock(endTime || startTime + PREVIEW_FREE_SECONDS)} · ${sliceMins}m`;
 
   return {
     id: ep.id,
@@ -303,20 +147,21 @@ function mapFeedEpisodeToDramaEpisode(
     seriesId: series.seriesId,
     category: series.genre,
     episodeLabel: epLabel,
-    duration: durationLabel,
+    duration: 'Full Episode · HD',
     rewardCoins: COIN_POT_BASE_REWARD,
     coverImage: ep.thumbnailUrl || series.coverUrl,
     posterUrl: ep.thumbnailUrl || series.coverUrl,
     thumbnailUrl: ep.thumbnailUrl || series.coverUrl,
     synopsis: ep.description,
     sponsorUrl: DEFAULT_SPONSOR_URL,
-    youtubeUrl: cleanBaseEmbed,
-    videoUrl: cleanBaseEmbed,
+    youtubeUrl: rawEmbedUrl,
+    videoUrl: rawEmbedUrl,
     startTime,
     endTime,
     totalDurationSeconds,
     sortOrder,
     isPublic: true,
+    subtitles: ep.subtitles,
   };
 }
 
@@ -329,26 +174,18 @@ function mapFeedSeriesToModernShow(series: DramaFeedSeries): ModernShowItem {
   const firstItem = series.episodes[0];
   const firstEp = mappedEpisodes[0];
   const epCount = mappedEpisodes.length;
-  const isDirectSeries = Boolean(firstEp && isDirectVideoStreamUrl(firstEp.videoUrl));
 
   return {
     id: series.seriesId,
     title: cleanSeriesTitle,
     genre: series.genre,
     studio: series.studio,
-    episodesLabel: isDirectSeries
-      ? `${epCount} HD ${epCount === 1 ? 'Episode' : 'Episodes'}`
-      : `${series.studio} · ${epCount} ${epCount === 1 ? 'Ep' : 'Eps'}`,
-    tagline: isDirectSeries
-      ? `${series.studio} · ${epCount} HD ${epCount === 1 ? 'Episode' : 'Episodes'}`
-      : `${series.studio} · ${epCount} Eps (5m Chapters)`,
+    episodesLabel: `${epCount} HD ${epCount === 1 ? 'Episode' : 'Episodes'}`,
+    tagline: `${series.studio} · ${epCount} HD ${epCount === 1 ? 'Episode' : 'Episodes'}`,
     description: firstItem?.description || `${cleanSeriesTitle} — ${series.studio} full feature drama.`,
     coverUrl: series.coverUrl || firstItem?.thumbnailUrl || '',
-    youtubeId: isDirectSeries ? '' : firstItem?.videoId || '',
-    videoUrl:
-      firstEp?.videoUrl ||
-      firstItem?.embedUrl ||
-      buildYouTubeNoCookieEmbedUrl(firstItem?.videoId || '', 0),
+    youtubeId: '',
+    videoUrl: firstEp?.videoUrl || firstItem?.embedUrl || '',
     publishedAt: firstItem?.publishedAt,
     seriesId: series.seriesId,
     totalDurationSeconds: series.totalDurationSeconds,
@@ -356,103 +193,44 @@ function mapFeedSeriesToModernShow(series: DramaFeedSeries): ModernShowItem {
   };
 }
 
-function mapFeedPayloadToShows(payload: DramaFeedPayload): ModernShowItem[] {
-  const invalidIds = loadInvalidYouTubeIds();
-  const rawSeries =
-    Array.isArray(payload?.series) && payload.series.length > 0
-      ? payload.series
-      : groupItemsIntoSeries(Array.isArray(payload?.items) ? payload.items : []);
-
-  const seenSeries = new Set<string>();
-  const shows: ModernShowItem[] = [];
-
-  for (const series of rawSeries) {
-    if (!series?.seriesId || seenSeries.has(series.seriesId)) continue;
-    if (isMembersOnlyTitle(series.title)) continue;
-    const validEpisodes = (series.episodes || []).filter(
-      (ep) =>
-        (ep?.videoId || isDirectVideoStreamUrl(ep?.embedUrl || '')) &&
-        !invalidIds.has(ep.videoId) &&
-        !isMembersOnlyTitle(ep.title)
-    );
-    if (validEpisodes.length < 1) continue;
-    if (!isEnglishCatalogTitle(series.title, series.genre)) continue;
-    seenSeries.add(series.seriesId);
-    shows.push(mapFeedSeriesToModernShow({ ...series, episodes: validEpisodes }));
-  }
-
-  return shows;
-}
-
-function mergeR2ShowFirst(
-  shows: ModernShowItem[],
-  r2Show: ModernShowItem
-): ModernShowItem[] {
-  const filtered = shows.filter(
-    (s) => s.id !== r2Show.id && s.seriesId !== R2_SOVEREIGN_SERIES_ID
-  );
-  return [r2Show, ...filtered];
-}
-
-export async function fetchAutoDiscoveredR2Series(
+export async function fetchAutoDiscoveredSovereignSeries(
   signal?: AbortSignal
 ): Promise<ModernShowItem> {
-  if (cachedR2Show) {
-    return cachedR2Show;
-  }
-  if (inFlightR2Promise) {
-    return inFlightR2Promise;
-  }
+  if (cachedSovereignShow) return cachedSovereignShow;
+  if (inFlightSovereignPromise) return inFlightSovereignPromise;
 
-  inFlightR2Promise = (async () => {
+  inFlightSovereignPromise = (async () => {
     const discoveredExtras: DramaFeedItem[] = [];
 
     for (let epNum = 3; epNum <= 50; epNum += 1) {
       if (signal?.aborted) break;
       const epLabel = `EP ${String(epNum).padStart(2, '0')}`;
-      const mp4Url = `${R2_SOVEREIGN_BASE_URL}Sovereign-ep${epNum}.mp4`;
+      const mp4Url = `${R2_BASE_URL}Sovereign-ep${epNum}.mp4`;
 
       try {
         const controller = new AbortController();
         const timer = window.setTimeout(() => controller.abort(), 3500);
-        const onAbort = () => controller.abort();
-        signal?.addEventListener('abort', onAbort, { once: true });
+        const epRes = await fetch(mp4Url, {
+          method: 'HEAD',
+          referrerPolicy: 'no-referrer',
+          signal: controller.signal,
+        }).finally(() => window.clearTimeout(timer));
 
-        let epRes: Response;
-        try {
-          epRes = await fetch(mp4Url, {
-            method: 'HEAD',
-            referrerPolicy: 'no-referrer',
-            signal: controller.signal,
-          });
-        } finally {
-          window.clearTimeout(timer);
-          signal?.removeEventListener('abort', onAbort);
-        }
-
-        if (!epRes.ok) {
-          break;
-        }
+        if (!epRes.ok) break;
 
         let thumbUrl = R2_SOVEREIGN_EP1_THUMB;
-        const candidateThumb = `${R2_SOVEREIGN_BASE_URL}Sovereign-ep${epNum}.jpg`;
+        const candidateThumb = `${R2_BASE_URL}Sovereign-ep${epNum}.jpg`;
         try {
           const tController = new AbortController();
           const tTimer = window.setTimeout(() => tController.abort(), 2500);
-          try {
-            const thumbRes = await fetch(candidateThumb, {
-              method: 'HEAD',
-              referrerPolicy: 'no-referrer',
-              signal: tController.signal,
-            });
-            if (thumbRes.ok) {
-              thumbUrl = candidateThumb;
-            }
-          } finally {
-            window.clearTimeout(tTimer);
-          }
+          const thumbRes = await fetch(candidateThumb, {
+            method: 'HEAD',
+            referrerPolicy: 'no-referrer',
+            signal: tController.signal,
+          }).finally(() => window.clearTimeout(tTimer));
+          if (thumbRes.ok) thumbUrl = candidateThumb;
         } catch {
-          // Use default Ep 1 thumbnail fallback when per-episode jpg is absent
+          // fallback
         }
 
         discoveredExtras.push({
@@ -479,214 +257,131 @@ export async function fetchAutoDiscoveredR2Series(
       }
     }
 
-    const r2FeedSeries = createBlindfoldedSovereignSeries(discoveredExtras);
-    const mapped = mapFeedSeriesToModernShow(r2FeedSeries);
-    if (!signal?.aborted) {
-      cachedR2Show = mapped;
-    }
+    const series = createBlindfoldedSovereignSeries(discoveredExtras);
+    const mapped = mapFeedSeriesToModernShow(series);
+    if (!signal?.aborted) cachedSovereignShow = mapped;
     return mapped;
   })().finally(() => {
-    inFlightR2Promise = null;
+    inFlightSovereignPromise = null;
   });
 
-  return inFlightR2Promise;
+  return inFlightSovereignPromise;
+}
+
+export async function fetchAutoDiscoveredRivalsBrotherSeries(
+  signal?: AbortSignal
+): Promise<ModernShowItem> {
+  if (cachedRivalsShow) return cachedRivalsShow;
+  if (inFlightRivalsPromise) return inFlightRivalsPromise;
+
+  inFlightRivalsPromise = (async () => {
+    const discoveredExtras: DramaFeedItem[] = [];
+
+    for (let epNum = 2; epNum <= 50; epNum += 1) {
+      if (signal?.aborted) break;
+      const epLabel = `EP ${String(epNum).padStart(2, '0')}`;
+      const mp4Url = `${R2_BASE_URL}RivalsBrother-ep${epNum}.mp4`;
+
+      try {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 3500);
+        const epRes = await fetch(mp4Url, {
+          method: 'HEAD',
+          referrerPolicy: 'no-referrer',
+          signal: controller.signal,
+        }).finally(() => window.clearTimeout(timer));
+
+        if (!epRes.ok) break;
+
+        let thumbUrl = R2_RIVALS_BROTHER_COVER;
+        const candidateThumb = `${R2_BASE_URL}RivalsBrother-ep${epNum}.jpg`;
+        try {
+          const tController = new AbortController();
+          const tTimer = window.setTimeout(() => tController.abort(), 2500);
+          const thumbRes = await fetch(candidateThumb, {
+            method: 'HEAD',
+            referrerPolicy: 'no-referrer',
+            signal: tController.signal,
+          }).finally(() => window.clearTimeout(tTimer));
+          if (thumbRes.ok) thumbUrl = candidateThumb;
+        } catch {
+          // fallback
+        }
+
+        discoveredExtras.push({
+          id: `r2-rivals-brother-ep-${epNum}`,
+          videoId: `r2-rivals-brother-ep-${epNum}`,
+          title: `Married to My Rival's Brother — Episode ${epNum}`,
+          seriesTitle: "Married to My Rival's Brother",
+          seriesId: R2_RIVALS_BROTHER_SERIES_ID,
+          episodeLabel: epLabel,
+          episodeNumber: epNum,
+          startTime: 0,
+          endTime: 0,
+          totalSeconds: 0,
+          channelId: R2_RIVALS_BROTHER_SERIES_ID,
+          studio: 'DramaBox Official' as any,
+          genre: 'Romance',
+          publishedAt: new Date(2026, 0, epNum).toISOString(),
+          thumbnailUrl: thumbUrl,
+          embedUrl: mp4Url,
+          description: `Married to My Rival's Brother — Episode ${epNum} streaming in HD on DramaWin.`,
+        });
+      } catch {
+        break;
+      }
+    }
+
+    const series = createRivalsBrotherSeries(discoveredExtras);
+    const mapped = mapFeedSeriesToModernShow(series);
+    if (!signal?.aborted) cachedRivalsShow = mapped;
+    return mapped;
+  })().finally(() => {
+    inFlightRivalsPromise = null;
+  });
+
+  return inFlightRivalsPromise;
 }
 
 export function getSynchronousBlindfoldedSovereignShow(): ModernShowItem {
-  return cachedR2Show || mapFeedSeriesToModernShow(createBlindfoldedSovereignSeries());
+  return cachedSovereignShow || mapFeedSeriesToModernShow(createBlindfoldedSovereignSeries());
+}
+
+export function getSynchronousRivalsBrotherShow(): ModernShowItem {
+  return cachedRivalsShow || mapFeedSeriesToModernShow(createRivalsBrotherSeries());
 }
 
 export function getOfficialFallbackShows(): ModernShowItem[] {
-  const baseFallbacks = getFallbackDramaSeries().map((series) =>
-    mapFeedSeriesToModernShow(series)
-  );
-  if (cachedR2Show) {
-    return mergeR2ShowFirst(baseFallbacks, cachedR2Show);
-  }
-  return baseFallbacks;
+  const sovereign = getSynchronousBlindfoldedSovereignShow();
+  const rivals = getSynchronousRivalsBrotherShow();
+  return [rivals, sovereign];
 }
 
 export function getCachedOfficialDramaShows(): ModernShowItem[] | null {
-  purgeLegacyDramaFeedCaches();
-  const invalidIds = loadInvalidYouTubeIds();
-  const ensureR2First = (list: ModernShowItem[]): ModernShowItem[] => {
-    const r2Show = getSynchronousBlindfoldedSovereignShow();
-    return mergeR2ShowFirst(list, r2Show);
-  };
+  const sovereign = getSynchronousBlindfoldedSovereignShow();
+  const rivals = getSynchronousRivalsBrotherShow();
+  const list = [rivals, sovereign];
+  cachedOfficialShows = list;
+  return list;
+}
 
-  if (cachedOfficialShows && cachedOfficialShows.length > 0 && Date.now() - cachedAtMs < FEED_CLIENT_TTL_MS) {
-    const valid = cachedOfficialShows.filter(
-      (s) =>
-        (s.episodes?.length || 0) >= 1 &&
-        !isMembersOnlyTitle(s.title) &&
-        !invalidIds.has(s.youtubeId) &&
-        !invalidIds.has(extractYouTubeId(s.videoUrl) || '')
-    );
-    if (valid.length > 0) return ensureR2First(valid);
-  }
-  if (typeof window !== 'undefined' && window.sessionStorage) {
-    try {
-      const raw = window.sessionStorage.getItem(FEED_SESSION_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as { savedAt?: number; shows?: ModernShowItem[] };
-        if (
-          parsed &&
-          typeof parsed.savedAt === 'number' &&
-          Date.now() - parsed.savedAt < FEED_CLIENT_TTL_MS &&
-          Array.isArray(parsed.shows) &&
-          parsed.shows.length > 0
-        ) {
-          const validShows = parsed.shows
-            .filter(
-              (s) =>
-                (s.episodes?.length || 0) >= 1 &&
-                !isMembersOnlyTitle(s.title) &&
-                !invalidIds.has(s.youtubeId) &&
-                !invalidIds.has(extractYouTubeId(s.videoUrl) || '')
-            )
-            .map((s) => {
-              const cleanShowTitle = sanitizeVideoTitle(s.title) || s.title;
-              return {
-                ...s,
-                title: cleanShowTitle,
-                episodes: s.episodes?.map((ep) => ({
-                  ...ep,
-                  title: sanitizeVideoTitle(ep.title) || ep.title,
-                  series: sanitizeVideoTitle(ep.series) || cleanShowTitle,
-                  episodeLabel: sanitizeVideoTitle(ep.episodeLabel) || ep.episodeLabel,
-                })),
-              };
-            });
-          if (validShows.length > 0) {
-            const merged = ensureR2First(validShows);
-            cachedOfficialShows = merged;
-            cachedAtMs = parsed.savedAt;
-            return merged;
-          }
-        }
-      }
-    } catch {
-      // Ignore storage read issues
-    }
-  }
+export function getLastDramaFeedError(): string | null {
   return null;
 }
 
-let lastDramaFeedError: string | null = null;
-
-export function getLastDramaFeedError(): string | null {
-  return lastDramaFeedError;
-}
-
-export function setLastDramaFeedError(err: string | null): void {
-  lastDramaFeedError = err;
-}
+export function setLastDramaFeedError(_err: string | null): void {}
 
 export async function fetchOfficialYouTubeDramaFeed(
   signal?: AbortSignal
 ): Promise<ModernShowItem[]> {
-  purgeLegacyDramaFeedCaches();
-  const cached = getCachedOfficialDramaShows();
-  if (cached && cached.length > 0 && cachedR2Show) {
-    return mergeR2ShowFirst(cached, cachedR2Show);
-  }
+  const [sovereign, rivals] = await Promise.all([
+    fetchAutoDiscoveredSovereignSeries(signal).catch(() => getSynchronousBlindfoldedSovereignShow()),
+    fetchAutoDiscoveredRivalsBrotherSeries(signal).catch(() => getSynchronousRivalsBrotherShow()),
+  ]);
 
-  if (inFlightFeedPromise) {
-    return inFlightFeedPromise;
-  }
-
-  inFlightFeedPromise = (async () => {
-    try {
-      const r2Promise = fetchAutoDiscoveredR2Series(signal).catch(() =>
-        mapFeedSeriesToModernShow(createBlindfoldedSovereignSeries())
-      );
-
-      if (cached && cached.length > 0) {
-        const r2Show = await r2Promise;
-        const mergedCached = mergeR2ShowFirst(cached, r2Show);
-        cachedOfficialShows = mergedCached;
-        return mergedCached;
-      }
-
-      let payload: DramaFeedPayload | null = null;
-
-      try {
-        const response = await fetch('/api/drama-feed?limit=15', {
-          signal,
-          headers: { Accept: 'application/json' },
-        });
-        if (response.ok) {
-          payload = (await response.json()) as DramaFeedPayload;
-          if (payload?.error) {
-            lastDramaFeedError = payload.error;
-          }
-        } else {
-          const errorText = await response.text().catch(() => '');
-          lastDramaFeedError = `API Error HTTP ${response.status}: ${errorText || response.statusText}`;
-        }
-      } catch (fetchErr) {
-        lastDramaFeedError = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
-      }
-
-      // If serverless endpoint returned 0 shows or failed, attempt direct client fetch (supports Vercel static & direct YouTube API)
-      if (!payload || !payload.series || payload.series.length === 0) {
-        try {
-          const directPayload = await fetchOfficialDramaFeed(15);
-          if (directPayload && directPayload.series && directPayload.series.length > 0) {
-            payload = directPayload;
-            lastDramaFeedError = null;
-          } else if (directPayload?.error) {
-            lastDramaFeedError = directPayload.error;
-          }
-        } catch (directErr) {
-          if (!lastDramaFeedError) {
-            lastDramaFeedError = directErr instanceof Error ? directErr.message : String(directErr);
-          }
-        }
-      }
-
-      if (payload?.error && (!payload.series || payload.series.length === 0)) {
-        lastDramaFeedError = payload.error;
-      }
-
-      const [r2Show, mapped] = await Promise.all([
-        r2Promise,
-        Promise.resolve(payload ? mapFeedPayloadToShows(payload) : []),
-      ]);
-
-      const merged =
-        mapped.length > 0
-          ? mergeR2ShowFirst(mapped, r2Show)
-          : mergeR2ShowFirst(getOfficialFallbackShows(), r2Show);
-
-      if (mapped.length > 0) {
-        lastDramaFeedError = null;
-      }
-      cachedOfficialShows = merged;
-      cachedAtMs = Date.now();
-      if (typeof window !== 'undefined' && window.sessionStorage) {
-        try {
-          window.sessionStorage.setItem(
-            FEED_SESSION_STORAGE_KEY,
-            JSON.stringify({ savedAt: cachedAtMs, shows: merged })
-          );
-        } catch {
-          // Ignore sessionStorage quota issues
-        }
-      }
-      return merged;
-    } catch (error) {
-      if (signal?.aborted) throw error;
-      const errMsg = error instanceof Error ? error.message : String(error);
-      lastDramaFeedError = errMsg;
-      const fallback = getOfficialFallbackShows();
-      return cachedR2Show ? mergeR2ShowFirst(fallback, cachedR2Show) : fallback;
-    } finally {
-      inFlightFeedPromise = null;
-    }
-  })();
-
-  return inFlightFeedPromise;
+  const list = [rivals, sovereign];
+  cachedOfficialShows = list;
+  return list;
 }
 
 export function getOfficialDramaShowsByGenre(
@@ -698,41 +393,30 @@ export function getOfficialDramaShowsByGenre(
       ? loadedShows
       : getCachedOfficialDramaShows() || getOfficialFallbackShows();
 
-  const filtered =
-    genre === 'All'
-      ? source
-      : source.filter((item) => item.genre.toLowerCase() === genre.toLowerCase());
-
-  if (filtered.length > 0) {
-    return filtered.filter((item) => isEnglishCatalogTitle(item.title, item.genre));
-  }
-
-  return genre === 'All' ? source : [];
+  if (genre === 'All') return source;
+  return source.filter((item) => item.genre.toLowerCase() === genre.toLowerCase());
 }
 
 export function buildModernPlayerEpisode(item: ModernShowItem): DramaEpisode {
   if (item.episodes && item.episodes.length > 0) {
     return item.episodes[0];
   }
-  const ytId = item.youtubeId || extractYouTubeId(item.videoUrl) || '';
-  const embedUrl = ytId ? buildYouTubeNoCookieEmbedUrl(ytId) : item.videoUrl;
-
   return {
-    id: item.id.startsWith('yt-') ? item.id : `yt-${ytId || item.id}`,
+    id: item.id,
     title: `${item.title} · Ep 1`,
-    series: item.title || item.studio || 'DramaWin',
+    series: item.title,
     seriesId: item.seriesId || item.id,
     category: item.genre,
     episodeLabel: 'Ep 1',
-    duration: '3m · Watch & Earn',
+    duration: 'HD · Watch & Earn',
     rewardCoins: COIN_POT_BASE_REWARD,
     coverImage: item.coverUrl,
     posterUrl: item.coverUrl,
     thumbnailUrl: item.coverUrl,
     synopsis: item.description,
     sponsorUrl: DEFAULT_SPONSOR_URL,
-    youtubeUrl: embedUrl,
-    videoUrl: embedUrl,
+    youtubeUrl: item.videoUrl,
+    videoUrl: item.videoUrl,
     startTime: 0,
     sortOrder: 1,
     isPublic: true,
