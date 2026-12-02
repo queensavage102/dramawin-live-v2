@@ -31,18 +31,21 @@ import {
   sanitizeMediaUrl,
 } from '../constants';
 import { DramaEpisode, PlayerPrivate } from '../types';
+import { R2_SOVEREIGN_SERIES_ID } from '../../api/_dramaFeedCore';
 import {
   FULL_EPISODE_UNLOCK_COINS,
   MODERN_GENRES,
   ModernGenre,
   ModernShowItem,
   PREVIEW_FREE_SECONDS,
+  buildModernPlayerEpisode,
   fetchOfficialYouTubeDramaFeed,
   formatEpisodeDisplayTitle,
   getCachedOfficialDramaShows,
   getLastDramaFeedError,
   getOfficialDramaShowsByGenre,
   getOfficialFallbackShows,
+  getSynchronousBlindfoldedSovereignShow,
   markYouTubeVideoInvalid,
   sanitizeVideoTitle,
   subscribeInvalidYouTubeVideos,
@@ -60,6 +63,7 @@ import { IsolatedHtml5Video, IsolatedYouTubeIframe } from './IsolatedYouTubeIfra
 import { LuckySpinFloatingButton } from './LuckySpinFloatingButton';
 import { MovieUnlockOverlay } from './MovieUnlockOverlay';
 import { RealisticGoldCoin } from './RealisticGoldCoin';
+import { SovereignBigScreenPlayer } from './SovereignBigScreenPlayer';
 
 interface ForYouFeedItem extends DramaEpisode {
   externalWatchUrl?: string;
@@ -169,7 +173,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   onOpenSpinWheel,
   onSwitchToHome,
 }) => {
-  const [selectedGenre, setSelectedGenre] = useState<ModernGenre>('Romance');
+  const [selectedGenre, setSelectedGenre] = useState<ModernGenre>('Anime');
+  const [sovereignBigScreenOpen, setSovereignBigScreenOpen] = useState(false);
   const [officialShows, setOfficialShows] = useState<ModernShowItem[]>(
     () => getCachedOfficialDramaShows() || getOfficialFallbackShows()
   );
@@ -212,6 +217,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   const nextEpUnlockOpenRef = useRef(false);
   const outroOpenRef = useRef(false);
   const sponsorBreakOpenRef = useRef(false);
+  const sovereignBigScreenOpenRef = useRef(false);
   const replayIgnoreUntilRef = useRef(0);
   const isCurrentArchiveLockedRef = useRef(false);
   const episodeSliceEndSecRef = useRef(0);
@@ -381,6 +387,22 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       );
     });
   }, []);
+
+  const sovereignShow = useMemo(
+    () =>
+      officialShows.find(
+        (s) => s.id === R2_SOVEREIGN_SERIES_ID || s.seriesId === R2_SOVEREIGN_SERIES_ID
+      ) || getSynchronousBlindfoldedSovereignShow(),
+    [officialShows]
+  );
+
+  const sovereignEpisodes = useMemo(
+    () =>
+      sovereignShow.episodes && sovereignShow.episodes.length > 0
+        ? sovereignShow.episodes
+        : [buildModernPlayerEpisode(sovereignShow)],
+    [sovereignShow]
+  );
 
   const modernShows = useMemo(
     () =>
@@ -1494,6 +1516,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         nextEpUnlockOpenRef.current ||
         outroOpenRef.current ||
         sponsorBreakOpenRef.current ||
+        sovereignBigScreenOpenRef.current ||
         monetagOpenRef.current
       ) {
         return;
@@ -2069,9 +2092,31 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                 <ArrowLeft className="w-4 h-4" />
               </button>
 
-              <h1 className="flex-1 min-w-0 text-xs sm:text-sm font-display font-extrabold uppercase tracking-wide text-[#FFF8E7] drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] truncate">
-                {sanitizeVideoTitle(currentEpisode.series)} · {sanitizeVideoTitle(currentEpisode.episodeLabel)}
-              </h1>
+              {currentEpisode.seriesId === R2_SOVEREIGN_SERIES_ID ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sovereignBigScreenOpenRef.current = true;
+                    activePlaybackConfirmedRef.current = false;
+                    setIsPlaying(false);
+                    isPlayingRef.current = false;
+                    videoRef.current?.pause();
+                    setSovereignBigScreenOpen(true);
+                  }}
+                  className="flex-1 min-w-0 text-left flex items-center gap-2 cursor-pointer group"
+                >
+                  <span className="text-xs sm:text-sm font-display font-extrabold uppercase tracking-wide text-[#FFF8E7] drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] truncate group-hover:text-[#FBBF24] transition">
+                    {sanitizeVideoTitle(currentEpisode.series)} · {sanitizeVideoTitle(currentEpisode.episodeLabel)}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-[#D4AF37]/25 border border-[#D4AF37]/60 text-[10px] font-bold text-[#FCE7A2] shrink-0">
+                    Episodes
+                  </span>
+                </button>
+              ) : (
+                <h1 className="flex-1 min-w-0 text-xs sm:text-sm font-display font-extrabold uppercase tracking-wide text-[#FFF8E7] drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] truncate">
+                  {sanitizeVideoTitle(currentEpisode.series)} · {sanitizeVideoTitle(currentEpisode.episodeLabel)}
+                </h1>
+              )}
 
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
@@ -2679,6 +2724,22 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         onContinueAfterAd={handleContinueAfterAd}
         onCancelAd={handleContinueAfterAd}
         onClaimBase={() => handleClaimReward(COIN_POT_BASE_REWARD)}
+      />
+
+      {/* Full-Viewport 100dvh Native HTML5 Big-Screen Player for Blindfolded Sovereign */}
+      <SovereignBigScreenPlayer
+        open={sovereignBigScreenOpen}
+        episodes={sovereignEpisodes}
+        initialEpisodeIndex={Math.max(0, (currentEpisode.sortOrder || 1) - 1)}
+        onRecordWatchSeconds={onRecordWatchSeconds}
+        onMarkEpisodeWatched={onMarkEpisodeWatched}
+        onRecordEpisodeCompleted={onRecordEpisodeCompleted}
+        onClose={() => {
+          sovereignBigScreenOpenRef.current = false;
+          setSovereignBigScreenOpen(false);
+          setIsPlaying(true);
+          isPlayingRef.current = true;
+        }}
       />
     </>
   );

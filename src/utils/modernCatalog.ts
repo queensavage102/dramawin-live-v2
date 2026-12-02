@@ -110,7 +110,7 @@ export function isEnglishCatalogTitle(title?: string, genre?: string): boolean {
   return true;
 }
 
-const FEED_SESSION_STORAGE_KEY = 'drama_validated_v8';
+const FEED_SESSION_STORAGE_KEY = 'drama_validated_v9';
 const INVALID_YT_IDS_STORAGE_KEY = 'drama_invalid_yt_ids_v5';
 const INVALID_YT_EVENT_NAME = 'dramawin:invalid-youtube-video';
 const LEGACY_FEED_CACHE_KEYS = [
@@ -122,6 +122,7 @@ const LEGACY_FEED_CACHE_KEYS = [
   'drama_validated_v5',
   'drama_validated_v6',
   'drama_validated_v7',
+  'drama_validated_v8',
 ] as const;
 const FEED_CLIENT_TTL_MS = 15 * 60 * 1000;
 
@@ -335,7 +336,9 @@ function mapFeedSeriesToModernShow(series: DramaFeedSeries): ModernShowItem {
     title: cleanSeriesTitle,
     genre: series.genre,
     studio: series.studio,
-    episodesLabel: `${series.studio} · ${epCount} ${epCount === 1 ? 'Ep' : 'Eps'}`,
+    episodesLabel: isDirectSeries
+      ? `${epCount} HD ${epCount === 1 ? 'Episode' : 'Episodes'}`
+      : `${series.studio} · ${epCount} ${epCount === 1 ? 'Ep' : 'Eps'}`,
     tagline: isDirectSeries
       ? `${series.studio} · ${epCount} HD ${epCount === 1 ? 'Episode' : 'Episodes'}`
       : `${series.studio} · ${epCount} Eps (5m Chapters)`,
@@ -487,6 +490,10 @@ export async function fetchAutoDiscoveredR2Series(
   return inFlightR2Promise;
 }
 
+export function getSynchronousBlindfoldedSovereignShow(): ModernShowItem {
+  return cachedR2Show || mapFeedSeriesToModernShow(createBlindfoldedSovereignSeries());
+}
+
 export function getOfficialFallbackShows(): ModernShowItem[] {
   const baseFallbacks = getFallbackDramaSeries().map((series) =>
     mapFeedSeriesToModernShow(series)
@@ -501,15 +508,8 @@ export function getCachedOfficialDramaShows(): ModernShowItem[] | null {
   purgeLegacyDramaFeedCaches();
   const invalidIds = loadInvalidYouTubeIds();
   const ensureR2First = (list: ModernShowItem[]): ModernShowItem[] => {
-    if (cachedR2Show) {
-      return mergeR2ShowFirst(list, cachedR2Show);
-    }
-    const hasSovereign = list.some(
-      (s) => s.id === R2_SOVEREIGN_SERIES_ID || s.seriesId === R2_SOVEREIGN_SERIES_ID
-    );
-    if (hasSovereign) return list;
-    const baseSovereign = mapFeedSeriesToModernShow(createBlindfoldedSovereignSeries());
-    return mergeR2ShowFirst(list, baseSovereign);
+    const r2Show = getSynchronousBlindfoldedSovereignShow();
+    return mergeR2ShowFirst(list, r2Show);
   };
 
   if (cachedOfficialShows && cachedOfficialShows.length > 0 && Date.now() - cachedAtMs < FEED_CLIENT_TTL_MS) {
