@@ -620,7 +620,7 @@ service cloud.firestore {
         && isValidId(roomId)
         && isValidWatchPartyRoom(incoming())
         && incoming().keys().hasAll(['roomCode', 'hostId', 'title', 'dmId'])
-        && (incoming().dmId.size() >= 4 || (('youtubeId' in incoming()) && incoming().youtubeId.size() >= 4) || (('youtubeVideoId' in incoming()) && incoming().youtubeVideoId.size() >= 4))
+        && (incoming().dmId.size() >= 4 || (('youtubeId' in incoming()) && incoming().youtubeId.size() >= 4) || (('youtubeVideoId' in incoming()) && incoming().youtubeVideoId.size() >= 4) || incoming().videoUrl.matches('^https://.*'))
         && incoming().roomId == roomId
         && incoming().hostUid == request.auth.uid
         && incoming().status in ['waiting', 'playing', 'active']

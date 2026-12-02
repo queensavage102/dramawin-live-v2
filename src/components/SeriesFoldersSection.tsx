@@ -444,7 +444,6 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
     if (cached && cached.length > 0) {
       setOfficialShows(cached);
       setFeedError(null);
-      return;
     }
     const controller = new AbortController();
     fetchOfficialYouTubeDramaFeed(controller.signal)
@@ -453,13 +452,13 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           if (items.length > 0) {
             setOfficialShows(items);
             setFeedError(null);
-          } else {
+          } else if (!cached || cached.length === 0) {
             setFeedError(getLastDramaFeedError());
           }
         }
       })
       .catch((err) => {
-        if (!controller.signal.aborted) {
+        if (!controller.signal.aborted && (!cached || cached.length === 0)) {
           setFeedError(err instanceof Error ? err.message : String(err));
         }
       });

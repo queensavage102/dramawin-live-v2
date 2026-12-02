@@ -70,9 +70,9 @@ const FORYOU_YOUTUBE_ALLOW =
 const FORYOU_IFRAME_CLASS =
   'pointer-events-none absolute inset-0 z-0 w-full h-full border-0 block bg-black origin-center transition-transform duration-300 ease-out';
 const FORYOU_VIDEO_FILL_CLASS =
-  'pointer-events-none w-full h-full object-cover scale-100 origin-center bg-[#060608] transition-transform duration-300 ease-out';
+  'w-full h-full object-cover scale-100 origin-center bg-[#060608] transition-transform duration-300 ease-out';
 const FORYOU_VIDEO_FIT_CLASS =
-  'pointer-events-none w-full h-full object-contain scale-100 origin-center bg-[#060608] transition-transform duration-300 ease-out';
+  'w-full h-full object-contain scale-100 origin-center bg-[#060608] transition-transform duration-300 ease-out';
 
 interface ForYouTabProps {
   episodes: DramaEpisode[];
@@ -175,7 +175,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   );
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
-  const [isFitMode, setIsFitMode] = useState(false);
+  const [isFitMode, setIsFitMode] = useState(true);
+  const [topOverlayVisible, setTopOverlayVisible] = useState(true);
   const [tapFeedback, setTapFeedback] = useState<'play' | 'pause' | null>(null);
   const [hudExpanded, setHudExpanded] = useState(false);
   const [isExpandedFull, setIsExpandedFull] = useState(false);
@@ -231,7 +232,9 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   const monetagElapsedMsRef = useRef<number>(0);
   const monetagOpenRef = useRef<boolean>(false);
   const rewardCreditedViaOfferRef = useRef<boolean>(false);
+  const rewardClaimedThisCycleRef = useRef<boolean>(false);
   const activePlaybackConfirmedRef = useRef<boolean>(false);
+  const topOverlayHideTimerRef = useRef<number | null>(null);
   const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
   const introSkippedKeyRef = useRef<string>('');
 
@@ -352,22 +355,20 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     const cached = getCachedOfficialDramaShows();
     if (cached && cached.length > 0) {
       setOfficialShows(cached);
-    } else {
-      const controller = new AbortController();
-      fetchOfficialYouTubeDramaFeed(controller.signal)
-        .then((items) => {
-          if (!controller.signal.aborted && items.length > 0) {
-            setOfficialShows(items);
-          }
-        })
-        .catch(() => {
-          // Keep verified official fallback shows playing if offline
-        });
-      return () => {
-        controller.abort();
-      };
     }
-    return undefined;
+    const controller = new AbortController();
+    fetchOfficialYouTubeDramaFeed(controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted && items.length > 0) {
+          setOfficialShows(items);
+        }
+      })
+      .catch(() => {
+        // Keep verified official fallback shows playing if offline
+      });
+    return () => {
+      controller.abort();
+    };
   }, []);
 
   useEffect(() => {
@@ -390,19 +391,10 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   );
 
   const playableAdminEpisodes = useMemo(() => {
-    const valid = episodes.filter((ep) => {
+    return episodes.filter((ep) => {
       const raw = (ep.videoUrl || ep.youtubeUrl || '').trim();
       if (!raw) return false;
       return resolveVideoSource(raw).kind !== 'empty';
-    });
-    const countsBySeries = new Map<string, number>();
-    valid.forEach((ep) => {
-      const key = ep.seriesId || ep.series || ep.id;
-      countsBySeries.set(key, (countsBySeries.get(key) || 0) + 1);
-    });
-    return valid.filter((ep) => {
-      const key = ep.seriesId || ep.series || ep.id;
-      return (countsBySeries.get(key) || 0) >= 2;
     });
   }, [episodes]);
 
@@ -538,8 +530,10 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     setDurationSec(0);
     setSeekRequest({ time: customStartSeconds, nonce: Date.now() });
     setReplayNonce(0);
-    setIsFitMode(false);
+    setIsFitMode(true);
+    setTopOverlayVisible(true);
     setTapFeedback(null);
+    rewardClaimedThisCycleRef.current = false;
     return () => {
       clearRecoveryTimers();
       clearStallPill();
@@ -931,6 +925,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       setIsRecovering(false);
       setRecoveryFailed(false);
       setIsPlaying(true);
+      activePlaybackConfirmedRef.current = true;
     },
     [clearRecoveryTimers, clearStallPill]
   );
@@ -1479,10 +1474,10 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
 
   const isFeaturedPreviewSlide = false;
 
-  // Unified 180-second (3-minute) Active Playback Coin Ring -> 10s Featured Partner Offer -> +1,000 Coins -> COIN RING COMPLETE Modal
+  // Unified 120-second (2-minute) Active Playback Coin Ring -> Directly Opens DoubleRewardModal
   useEffect(() => {
     if (!currentEpisode) return;
-    const cycleMs = 180_000;
+    const cycleMs = 120_000;
     let lastTick = Date.now();
 
     const interval = window.setInterval(() => {
@@ -1522,46 +1517,10 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         setIsPlaying(false);
         isPlayingRef.current = false;
         activePlaybackConfirmedRef.current = false;
-
-        if (onStartSponsorRewardRef.current) {
-          monetagOpenRef.current = true;
-          onStartSponsorRewardRef.current(
-            async () => {
-              monetagOpenRef.current = false;
-              if (currentEpisodeRef.current) {
-                await onAwardRef.current(currentEpisodeRef.current, COIN_POT_BASE_REWARD);
-                const burstId = Date.now();
-                setFlyingBurst({ id: burstId, amount: COIN_POT_BASE_REWARD });
-                window.setTimeout(() => {
-                  setFlyingBurst((curr) => (curr?.id === burstId ? null : curr));
-                }, 1250);
-              }
-              rewardCreditedViaOfferRef.current = true;
-              rewardModalOpenRef.current = true;
-              isPlayingRef.current = false;
-              setIsPlaying(false);
-              setRewardModalOpen(true);
-            },
-            {
-              claimLabel: `Claim +${COIN_POT_BASE_REWARD.toLocaleString()} Coins`,
-              readyHeadline: `Sponsor Ad Complete • +${COIN_POT_BASE_REWARD.toLocaleString()} Coins Credited!`,
-              countdownSeconds: 10,
-              autoClaimOnComplete: true,
-              onCancel: () => {
-                monetagOpenRef.current = false;
-                rewardCreditedViaOfferRef.current = false;
-                elapsedMsRef.current = 0;
-                setRingProgress(0);
-                isPlayingRef.current = true;
-                setIsPlaying(true);
-              },
-            }
-          );
-        } else {
-          rewardCreditedViaOfferRef.current = false;
-          rewardModalOpenRef.current = true;
-          setRewardModalOpen(true);
-        }
+        rewardCreditedViaOfferRef.current = false;
+        rewardClaimedThisCycleRef.current = false;
+        rewardModalOpenRef.current = true;
+        setRewardModalOpen(true);
       }
     }, 200);
 
@@ -1575,6 +1534,50 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     };
   }, [currentEpisode?.id, isFeaturedPreviewSlide]);
 
+  const shouldKeepTopOverlayVisible =
+    !isPlaying ||
+    rewardModalOpen ||
+    previewLockOpen ||
+    nextEpUnlockOpen ||
+    outroOpen ||
+    sponsorBreakOpen;
+
+  const scheduleTopOverlayAutoHide = useCallback(() => {
+    if (topOverlayHideTimerRef.current !== null) {
+      window.clearTimeout(topOverlayHideTimerRef.current);
+      topOverlayHideTimerRef.current = null;
+    }
+    if (shouldKeepTopOverlayVisible) return;
+    topOverlayHideTimerRef.current = window.setTimeout(() => {
+      topOverlayHideTimerRef.current = null;
+      setTopOverlayVisible(false);
+    }, 3000);
+  }, [shouldKeepTopOverlayVisible]);
+
+  const revealTopOverlay = useCallback(() => {
+    setTopOverlayVisible(true);
+    scheduleTopOverlayAutoHide();
+  }, [scheduleTopOverlayAutoHide]);
+
+  useEffect(() => {
+    if (shouldKeepTopOverlayVisible) {
+      if (topOverlayHideTimerRef.current !== null) {
+        window.clearTimeout(topOverlayHideTimerRef.current);
+        topOverlayHideTimerRef.current = null;
+      }
+      setTopOverlayVisible(true);
+    } else {
+      setTopOverlayVisible(true);
+      scheduleTopOverlayAutoHide();
+    }
+    return () => {
+      if (topOverlayHideTimerRef.current !== null) {
+        window.clearTimeout(topOverlayHideTimerRef.current);
+        topOverlayHideTimerRef.current = null;
+      }
+    };
+  }, [shouldKeepTopOverlayVisible, scheduleTopOverlayAutoHide, currentEpisode?.id]);
+
   const tapFeedbackTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -1586,6 +1589,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   }, []);
 
   const handleTogglePlayPause = useCallback(() => {
+    revealTopOverlay();
     if (
       previewLockOpenRef.current ||
       nextEpUnlockOpenRef.current ||
@@ -1607,7 +1611,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       }, 650);
       return nextPlaying;
     });
-  }, []);
+  }, [revealTopOverlay]);
 
   const handleToggleFullscreen = async () => {
     const nextState = !isExpandedFull;
@@ -1651,7 +1655,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   }, [handleNext]);
 
   const handleAwardDoubleCoinsOnly = async (amount: number) => {
-    if (!currentEpisode) return;
+    if (!currentEpisode || rewardClaimedThisCycleRef.current) return;
+    rewardClaimedThisCycleRef.current = true;
     await onAwardRef.current(currentEpisode, amount);
     const burstId = Date.now();
     setFlyingBurst({ id: burstId, amount });
@@ -1664,6 +1669,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     elapsedMsRef.current = 0;
     monetagElapsedMsRef.current = 0;
     rewardCreditedViaOfferRef.current = false;
+    rewardClaimedThisCycleRef.current = false;
     setRingProgress(0);
     setRewardModalOpen(false);
     rewardModalOpenRef.current = false;
@@ -1672,7 +1678,11 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   };
 
   const handleClaimReward = async (amount: number) => {
-    if (!currentEpisode) return;
+    if (!currentEpisode || rewardClaimedThisCycleRef.current) {
+      handleContinueAfterAd();
+      return;
+    }
+    rewardClaimedThisCycleRef.current = true;
     try {
       if (rewardCreditedViaOfferRef.current) {
         rewardCreditedViaOfferRef.current = false;
@@ -1783,14 +1793,15 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
           if (diff > 55) handleNext();
           else if (diff < -55) handlePrev();
         }}
-        className={`fixed inset-0 h-[100dvh] w-full overflow-hidden bg-[#060608] select-none flex flex-col ${
-          isExpandedFull
-            ? 'z-[75]'
-            : 'z-[35] pb-[calc(4rem+env(safe-area-inset-bottom,0px))]'
+        className={`fixed inset-x-0 top-0 w-full overflow-hidden bg-[#060608] select-none flex flex-col ${
+          isExpandedFull ? 'h-[100dvh] z-[75]' : 'h-[calc(100dvh-64px)] z-[35]'
         }`}
       >
-        {/* 1. True Zero-Escape Full-Screen Video Stage */}
-        <div className="relative flex-1 w-full min-h-0 bg-[#060608] overflow-hidden flex items-center justify-center">
+        {/* 1. True Full-Screen Video Stage Above Bottom Nav Bar */}
+        <div
+          onPointerDown={revealTopOverlay}
+          className="relative flex-1 w-full h-full min-h-0 bg-[#060608] overflow-hidden flex items-center justify-center"
+        >
           {/* Video Frame Layer */}
           {videoSource.kind === 'dailymotion' && videoSource.dailymotionId ? (
             (() => {
@@ -1808,7 +1819,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                     className={FORYOU_IFRAME_CLASS}
                     style={{
                       border: 0,
-                      transform: isFitMode ? 'scale(1.50)' : 'scale(1.85)',
+                      transform: isFitMode ? 'scale(1)' : 'scale(1.35)',
                     }}
                   />
                 </div>
@@ -1831,40 +1842,43 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                 allowFullScreen
                 className={FORYOU_IFRAME_CLASS}
                 style={{
-                  transform: isFitMode ? 'scale(1.50)' : 'scale(1.85)',
+                  transform: isFitMode ? 'scale(1)' : 'scale(1.35)',
                 }}
               />
             </div>
           ) : videoSource.kind === 'direct' && resolvedMediaUrl ? (
-            <IsolatedHtml5Video
-              videoRef={videoRef}
-              videoKey={`fy-vid-${currentEpisode.id}-${resolvedMediaUrl}-r${retryCount}`}
-              src={resolvedMediaUrl}
-              poster={
-                currentEpisode.coverImage && currentEpisode.coverImage !== 'none'
-                  ? currentEpisode.coverImage
-                  : undefined
-              }
-              autoPlay
-              loop={false}
-              muted={muted}
-              controls={false}
-              onLoadedMetadata={handleVideoLoadedMetadata}
-              onCanPlay={handleVideoCanPlay}
-              onPlaying={handleVideoPlaying}
-              onPlay={handleVideoPlay}
-              onTimeUpdate={handleVideoTimeUpdate}
-              onSeeking={handleVideoSeekingGuard}
-              onSeeked={handleVideoSeekingGuard}
-              onWaiting={handleVideoWaitingOrStalled}
-              onStalled={handleVideoWaitingOrStalled}
-              onError={handleVideoError}
-              onPause={handleVideoPause}
-              onEnded={() => {
-                markEpisodeFullyCompleted();
-              }}
-              className={isFitMode ? FORYOU_VIDEO_FIT_CLASS : FORYOU_VIDEO_FILL_CLASS}
-            />
+            <div className="relative w-full h-full min-h-0 flex items-center justify-center bg-black pb-[106px]">
+              <IsolatedHtml5Video
+                videoRef={videoRef}
+                videoKey={`fy-vid-${currentEpisode.id}-${resolvedMediaUrl}-r${retryCount}`}
+                src={resolvedMediaUrl}
+                poster={
+                  currentEpisode.coverImage && currentEpisode.coverImage !== 'none'
+                    ? currentEpisode.coverImage
+                    : undefined
+                }
+                autoPlay
+                loop={false}
+                muted={muted}
+                controls
+                onLoadedMetadata={handleVideoLoadedMetadata}
+                onCanPlay={handleVideoCanPlay}
+                onPlaying={handleVideoPlaying}
+                onPlay={handleVideoPlay}
+                onTimeUpdate={handleVideoTimeUpdate}
+                onSeeking={handleVideoSeekingGuard}
+                onSeeked={handleVideoSeekingGuard}
+                onWaiting={handleVideoWaitingOrStalled}
+                onStalled={handleVideoWaitingOrStalled}
+                onError={handleVideoError}
+                onPause={handleVideoPause}
+                onEnded={() => {
+                  markEpisodeFullyCompleted();
+                  handleSliceEndReachedRef.current();
+                }}
+                className={isFitMode ? FORYOU_VIDEO_FIT_CLASS : FORYOU_VIDEO_FILL_CLASS}
+              />
+            </div>
           ) : (
             <div className="relative w-full h-full flex flex-col items-center justify-center p-6 text-center gap-3 bg-[#060608]">
               {currentEpisode.coverImage && currentEpisode.coverImage !== 'none' && (
@@ -1949,7 +1963,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
           )}
 
           {/* Transparent Interactive Tap Overlay <div> with Centered Gold Play/Pause Button */}
-          {!isFeaturedPreviewSlide && (
+          {!isFeaturedPreviewSlide && videoSource.kind !== 'direct' && (
             <div
               role="button"
               tabIndex={0}
@@ -1982,9 +1996,9 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
             </div>
           )}
 
-          {/* Archive Preview Status or External Show Link (Bottom-Left) */}
+          {/* Archive Preview Status or External Show Link (Clear above Bottom Overlay) */}
           {!isFeaturedPreviewSlide && (currentArchiveId || currentEpisode.externalWatchUrl) && (
-            <div className="pointer-events-none absolute left-3 bottom-3 z-20 flex items-center gap-2">
+            <div className="pointer-events-none absolute left-3 bottom-32 z-20 flex items-center gap-2">
               {currentArchiveId ? (
                 isCurrentArchiveLocked ? (
                   <button
@@ -2020,31 +2034,27 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
             </div>
           )}
 
-          {/* Floating Lucky Spin Wheel Button (clear of Next button and subtitles) */}
+          {/* Floating Lucky Spin Wheel Button (clear of bottom gradient bar and subtitles) */}
           {onOpenSpinWheel && (
             <div className="pointer-events-none absolute right-3 bottom-40 z-30">
               <LuckySpinFloatingButton onClick={onOpenSpinWheel} />
             </div>
           )}
 
-          {/* Floating Bottom-Right Next Button */}
-          {feedEpisodes.length > 1 && (
-            <div className="pointer-events-none absolute right-3 bottom-3 z-30">
-              <button
-                type="button"
-                onClick={handleNext}
-                aria-label="Next stream"
-                className="pointer-events-auto min-h-[36px] px-3 rounded-full bg-black/75 hover:bg-black/90 backdrop-blur-md border border-white/25 hover:border-amber-400/60 text-[#FFF8E7] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer shadow-lg transition"
-              >
-                <span>Next</span>
-                <SkipForward className="w-3 h-3 fill-current" />
-              </button>
-            </div>
-          )}
-
-          {/* 2. Single Slim Top Bar + Genre Filter Pills (Romance, Horror, Thriller, Drama, Anime) */}
-          <header className="pointer-events-none absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/90 via-black/55 to-transparent px-3 sm:px-5 pt-[max(0.45rem,env(safe-area-inset-top))] pb-3 space-y-2">
-            <div className="pointer-events-auto flex items-center justify-between gap-2">
+          {/* 2. Auto-Hiding Top Overlay Gradient (Header + Category Pills + Minimal +1000 Coin Ring) */}
+          <header
+            onPointerDown={revealTopOverlay}
+            className={`absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/90 via-black/60 to-transparent px-3 sm:px-5 pt-[max(0.45rem,env(safe-area-inset-top))] pb-4 space-y-2 transition-all duration-300 ${
+              topOverlayVisible
+                ? 'opacity-100 translate-y-0 pointer-events-none'
+                : 'opacity-0 -translate-y-2 pointer-events-none'
+            }`}
+          >
+            <div
+              className={`flex items-center justify-between gap-2 ${
+                topOverlayVisible ? 'pointer-events-auto' : 'pointer-events-none'
+              }`}
+            >
               <button
                 type="button"
                 onClick={() => {
@@ -2101,13 +2111,60 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                     <Volume2 className="w-4 h-4 text-[#D4AF37]" />
                   )}
                 </button>
+
+                {/* Minimal Circular +1000 Coin Ring Tucked in Top Overlay Gradient */}
+                <div
+                  aria-label={`Coin reward progress ${Math.round(ringProgress)}%`}
+                  className="relative w-[36px] h-[36px] rounded-full bg-black/75 backdrop-blur-md border border-[#D4AF37]/50 flex items-center justify-center shadow-[0_4px_18px_rgba(0,0,0,0.65)] shrink-0"
+                >
+                  <svg
+                    width={36}
+                    height={36}
+                    viewBox={`0 0 ${ringSize} ${ringSize}`}
+                    className="-rotate-90 absolute inset-0 m-auto"
+                    aria-hidden="true"
+                  >
+                    <defs>
+                      <linearGradient id="fy-ring-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#FFF7CC" />
+                        <stop offset="50%" stopColor="#D4AF37" />
+                        <stop offset="100%" stopColor="#A88220" />
+                      </linearGradient>
+                    </defs>
+                    <circle
+                      cx={ringSize / 2}
+                      cy={ringSize / 2}
+                      r={radius}
+                      fill="none"
+                      stroke="rgba(255,255,255,0.16)"
+                      strokeWidth={strokeWidth}
+                    />
+                    <circle
+                      cx={ringSize / 2}
+                      cy={ringSize / 2}
+                      r={radius}
+                      fill="none"
+                      stroke="url(#fy-ring-grad)"
+                      strokeWidth={strokeWidth}
+                      strokeLinecap="round"
+                      strokeDasharray={circumference}
+                      strokeDashoffset={dashOffset}
+                      className="transition-[stroke-dashoffset] duration-150 ease-linear"
+                    />
+                  </svg>
+                  <span className="font-mono-num text-[7.5px] font-black text-amber-200 leading-none pointer-events-none">
+                    +{COIN_POT_BASE_REWARD}
+                  </span>
+                </div>
               </div>
             </div>
 
             <div
               role="tablist"
               aria-label="Filter For You stream by genre"
-              className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+              className={`flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 ${
+                topOverlayVisible ? 'pointer-events-auto' : 'pointer-events-none'
+              }`}
             >
               {MODERN_GENRES.filter((genre) => genre !== 'All').map((genre) => {
                 const isSelected = selectedGenre === genre;
@@ -2134,56 +2191,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
             </div>
           </header>
 
-          {/* 3. Minimal Circular Coin Ring Progress Bar Only (No Extra Wording) */}
-          <div className="pointer-events-none absolute top-[max(6.25rem,calc(env(safe-area-inset-top)+5.75rem))] right-3 z-30 flex flex-col items-end gap-1.5">
-            <div
-              aria-label={`Coin reward progress ${Math.round(ringProgress)}%`}
-              className="pointer-events-auto relative w-[42px] h-[42px] rounded-full bg-black/75 backdrop-blur-md border border-[#D4AF37]/50 flex items-center justify-center shadow-[0_4px_18px_rgba(0,0,0,0.65)]"
-            >
-              <svg
-                width={36}
-                height={36}
-                viewBox={`0 0 ${ringSize} ${ringSize}`}
-                className="-rotate-90 absolute inset-0 m-auto"
-                aria-hidden="true"
-              >
-                <defs>
-                  <linearGradient id="fy-ring-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#FFF7CC" />
-                    <stop offset="50%" stopColor="#D4AF37" />
-                    <stop offset="100%" stopColor="#A88220" />
-                  </linearGradient>
-                </defs>
-                <circle
-                  cx={ringSize / 2}
-                  cy={ringSize / 2}
-                  r={radius}
-                  fill="none"
-                  stroke="rgba(255,255,255,0.16)"
-                  strokeWidth={strokeWidth}
-                />
-                <circle
-                  cx={ringSize / 2}
-                  cy={ringSize / 2}
-                  r={radius}
-                  fill="none"
-                  stroke="url(#fy-ring-grad)"
-                  strokeWidth={strokeWidth}
-                  strokeLinecap="round"
-                  strokeDasharray={circumference}
-                  strokeDashoffset={dashOffset}
-                  className="transition-[stroke-dashoffset] duration-150 ease-linear"
-                />
-              </svg>
-              <div className="flex flex-col items-center justify-center pointer-events-none">
-                <Coins className="w-3.5 h-3.5 text-amber-300" />
-                <span className="font-mono-num text-[7.5px] font-black text-amber-200 leading-none">
-                  +{COIN_POT_BASE_REWARD}
-                </span>
-              </div>
-            </div>
-
-            {!isFeaturedPreviewSlide && isStalledOver5s && (
+          {!isFeaturedPreviewSlide && isStalledOver5s && (
+            <div className="pointer-events-none absolute top-[max(6.25rem,calc(env(safe-area-inset-top)+5.75rem))] right-3 z-30">
               <button
                 type="button"
                 onClick={() => {
@@ -2199,8 +2208,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                 <RotateCcw className="w-3 h-3 text-[#D4AF37] shrink-0" />
                 <span>Reload</span>
               </button>
-            )}
-          </div>
+            </div>
+          )}
 
           {/* Flying Coin Burst Feedback */}
           {flyingBurst && (
@@ -2548,106 +2557,109 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
               </div>
             </div>
           )}
-        </div>
+          {/* 3. Floating Bottom Dark-Gradient Overlay: Progress Scrubber + Next Ep + BottomAdBanner */}
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-black/95 via-black/75 to-transparent pt-6 pb-1 px-2.5 sm:px-4 flex flex-col gap-1"
+          >
+            {!isFeaturedPreviewSlide && (
+              <div className="w-full flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleTogglePlayPause}
+                  aria-label={isPlaying ? 'Pause episode' : 'Play episode'}
+                  className="w-7 h-7 rounded-full bg-black/75 border border-[#D4AF37]/60 text-[#FCE7A2] flex items-center justify-center shrink-0 cursor-pointer hover:border-[#FBBF24] transition"
+                >
+                  {isPlaying ? (
+                    <Pause className="w-3.5 h-3.5" />
+                  ) : (
+                    <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
+                  )}
+                </button>
 
-        {/* 4. Custom Neon-Gold Interactive Scrub Bar cleanly above Bottom Ad Banner */}
-        {!isFeaturedPreviewSlide && (
-          <div className="shrink-0 relative z-20 w-full bg-[#0B0A10]/95 backdrop-blur-md border-t border-[#D4AF37]/30 px-2.5 sm:px-4 py-1.5 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleTogglePlayPause}
-              aria-label={isPlaying ? 'Pause episode' : 'Play episode'}
-              className="w-7 h-7 rounded-full bg-black/75 border border-[#D4AF37]/60 text-[#FCE7A2] flex items-center justify-center shrink-0 cursor-pointer hover:border-[#FBBF24] transition"
-            >
-              {isPlaying ? (
-                <Pause className="w-3.5 h-3.5" />
-              ) : (
-                <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
-              )}
-            </button>
+                <span className="font-mono-num text-[10px] sm:text-[11px] font-bold text-[#FCE7A2] tabular-nums shrink-0">
+                  {formatPlaybackClock(displayElapsedSec)}
+                </span>
 
-            <span className="font-mono-num text-[10px] sm:text-[11px] font-bold text-[#FCE7A2] tabular-nums shrink-0">
-              {formatPlaybackClock(displayElapsedSec)}
-            </span>
-
-            <div className="relative flex-1 flex items-center h-6">
-              <div className="pointer-events-none relative w-full h-1.5 rounded-full bg-white/15 overflow-hidden">
-                <div
-                  className="h-full rounded-full gold-gradient-bg shadow-[0_0_10px_rgba(251,191,36,0.75)] transition-[width] duration-150 ease-linear"
-                  style={{ width: `${scrubFillPct}%` }}
-                />
-                {previewGatePct !== null && (
+                <div className="relative flex-1 flex items-center h-6">
+                  <div className="pointer-events-none relative w-full h-1.5 rounded-full bg-white/15 overflow-hidden">
+                    <div
+                      className="h-full rounded-full gold-gradient-bg shadow-[0_0_10px_rgba(251,191,36,0.75)] transition-[width] duration-150 ease-linear"
+                      style={{ width: `${scrubFillPct}%` }}
+                    />
+                    {previewGatePct !== null && (
+                      <span
+                        aria-hidden="true"
+                        title="05:00 Free Preview Gate"
+                        className="absolute inset-y-0 w-0.5 bg-rose-400 shadow-[0_0_6px_rgba(251,113,133,0.9)]"
+                        style={{ left: `${previewGatePct}%` }}
+                      />
+                    )}
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="Seek episode playback"
+                    min={episodeSliceStartSec}
+                    max={effectiveDurationSec}
+                    step={1}
+                    value={Math.min(
+                      effectiveDurationSec,
+                      Math.max(episodeSliceStartSec, Math.floor(currentTimeSec))
+                    )}
+                    onChange={(e) => handleScrubSeek(Number(e.target.value))}
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                  />
                   <span
                     aria-hidden="true"
-                    title="05:00 Free Preview Gate"
-                    className="absolute inset-y-0 w-0.5 bg-rose-400 shadow-[0_0_6px_rgba(251,113,133,0.9)]"
-                    style={{ left: `${previewGatePct}%` }}
+                    className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-[#FCE7A2] border border-[#181307] shadow-[0_0_10px_rgba(251,191,36,0.95)]"
+                    style={{ left: `${scrubFillPct}%` }}
                   />
-                )}
+                </div>
+
+                <span className="font-mono-num text-[10px] sm:text-[11px] font-semibold text-zinc-400 tabular-nums shrink-0">
+                  {formatPlaybackClock(sliceSpanSec)}
+                </span>
+
+                {currentArchiveId && isCurrentArchiveLocked ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      previewLockOpenRef.current = true;
+                      setPreviewLockOpen(true);
+                      setIsPlaying(false);
+                      isPlayingRef.current = false;
+                    }}
+                    className="min-h-[28px] px-2.5 rounded-full gold-gradient-bg text-[#181307] text-[10px] sm:text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 shadow-[0_0_12px_rgba(251,191,36,0.4)] cursor-pointer"
+                  >
+                    <Lock className="w-3 h-3 shrink-0" />
+                    <span>Unlock Full ({FULL_EPISODE_UNLOCK_COINS})</span>
+                  </button>
+                ) : feedEpisodes.length > 1 ? (
+                  <button
+                    type="button"
+                    onClick={handleNext}
+                    className="min-h-[28px] px-2.5 rounded-full gold-gradient-bg text-[#181307] text-[10px] sm:text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 shadow-[0_0_12px_rgba(251,191,36,0.4)] cursor-pointer"
+                  >
+                    <span>Next Ep</span>
+                    <SkipForward className="w-3 h-3 fill-current shrink-0" />
+                  </button>
+                ) : currentArchiveId ? (
+                  <span className="min-h-[26px] px-2 rounded-full bg-emerald-950/85 border border-emerald-400/45 text-emerald-200 text-[10px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+                    <Unlock className="w-3 h-3 shrink-0" />
+                    <span>Unlocked</span>
+                  </span>
+                ) : null}
               </div>
-              <input
-                type="range"
-                aria-label="Seek episode playback"
-                min={episodeSliceStartSec}
-                max={effectiveDurationSec}
-                step={1}
-                value={Math.min(
-                  effectiveDurationSec,
-                  Math.max(episodeSliceStartSec, Math.floor(currentTimeSec))
-                )}
-                onChange={(e) => handleScrubSeek(Number(e.target.value))}
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-              />
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-[#FCE7A2] border border-[#181307] shadow-[0_0_10px_rgba(251,191,36,0.95)]"
-                style={{ left: `${scrubFillPct}%` }}
-              />
+            )}
+
+            <div className="w-full flex flex-col items-center justify-center">
+              <BottomAdBanner />
+              <p className="text-[9px] text-zinc-400 text-center mt-0.5 leading-tight px-2">
+                18+ Only • Winners know when to stop • National Responsible Gambling: 0800 006 008
+              </p>
             </div>
-
-            <span className="font-mono-num text-[10px] sm:text-[11px] font-semibold text-zinc-400 tabular-nums shrink-0">
-              {formatPlaybackClock(sliceSpanSec)}
-            </span>
-
-            {currentArchiveId && isCurrentArchiveLocked ? (
-              <button
-                type="button"
-                onClick={() => {
-                  previewLockOpenRef.current = true;
-                  setPreviewLockOpen(true);
-                  setIsPlaying(false);
-                  isPlayingRef.current = false;
-                }}
-                className="min-h-[28px] px-2.5 rounded-full gold-gradient-bg text-[#181307] text-[10px] sm:text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 shadow-[0_0_12px_rgba(251,191,36,0.4)] cursor-pointer"
-              >
-                <Lock className="w-3 h-3 shrink-0" />
-                <span>Unlock Full ({FULL_EPISODE_UNLOCK_COINS})</span>
-              </button>
-            ) : feedEpisodes.length > 1 ? (
-              <button
-                type="button"
-                onClick={handleNext}
-                className="min-h-[28px] px-2.5 rounded-full gold-gradient-bg text-[#181307] text-[10px] sm:text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 shadow-[0_0_12px_rgba(251,191,36,0.4)] cursor-pointer"
-              >
-                <span>Next Ep</span>
-                <SkipForward className="w-3 h-3 fill-current shrink-0" />
-              </button>
-            ) : currentArchiveId ? (
-              <span className="min-h-[26px] px-2 rounded-full bg-emerald-950/85 border border-emerald-400/45 text-emerald-200 text-[10px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0">
-                <Unlock className="w-3 h-3 shrink-0" />
-                <span>Unlocked</span>
-              </span>
-            ) : null}
           </div>
-        )}
-
-        {/* 5. Pinned Bottom 320x50px Adsterra/Monetag Banner & 18+ Disclaimer Flush Above Bottom Nav Bar */}
-        <footer className="shrink-0 relative z-20 bg-[#09090b] border-t border-[#D4AF37]/30 px-3 py-1 flex flex-col items-center justify-center">
-          <BottomAdBanner />
-          <p className="text-[9px] text-zinc-400 text-center mt-0.5 leading-tight px-2">
-            18+ Only • Winners know when to stop • National Responsible Gambling: 0800 006 008
-          </p>
-        </footer>
+        </div>
       </section>
 
       {/* Congratulations! Double-Reward Modal */}

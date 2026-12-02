@@ -21,6 +21,7 @@ import {
   WATCH_PARTY_PUBLIC_CAPACITY,
   extractYouTubeId,
   getCleanDailymotionId,
+  isDirectVideoStreamUrl,
   isValidDailymotionId,
   sanitizeMediaUrl,
   sanitizePosterUrl,
@@ -260,19 +261,22 @@ function buildEpisodeFields(episode: DramaEpisode) {
   const rawVideoUrl = sanitizeMediaUrl((episode.videoUrl || episode.youtubeUrl || '').trim());
   const extractedYt = extractYouTubeId(rawVideoUrl);
   const extractedDm = extractedYt ? null : getCleanDailymotionId(rawVideoUrl);
+  const isDirectStream = !extractedYt && !extractedDm && isDirectVideoStreamUrl(rawVideoUrl);
 
   const youtubeId = extractedYt ? extractedYt.slice(0, 32) : '';
   const dmId =
     !youtubeId && extractedDm && isValidDailymotionId(extractedDm)
       ? extractedDm.slice(0, 32)
       : '';
-  if (!youtubeId && !dmId) {
+  if (!youtubeId && !dmId && !isDirectStream) {
     throw new Error('This episode does not have a valid playable video stream.');
   }
   const safeVideoUrl = (
     youtubeId
       ? buildYouTubeNoCookieEmbedUrl(youtubeId)
-      : buildCleanDailymotionPlayerUrl(dmId)
+      : dmId
+        ? buildCleanDailymotionPlayerUrl(dmId)
+        : rawVideoUrl
   ).slice(0, 500);
 
   const coverImage = sanitizePosterUrl(
@@ -312,11 +316,13 @@ export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
   const dmId = !ytId
     ? getCleanDailymotionId(room.dailymotionId || room.dmId || room.videoUrl) || ''
     : '';
+  const directUrl =
+    !ytId && !dmId && isDirectVideoStreamUrl(room.videoUrl) ? sanitizeMediaUrl(room.videoUrl) : '';
   const playerUrl = ytId
     ? buildYouTubeNoCookieEmbedUrl(ytId)
     : dmId
       ? buildCleanDailymotionPlayerUrl(dmId)
-      : '';
+      : directUrl;
   const rawRoomTitle = room.title || room.episodeTitle || '';
   const safeTitle = isEnglishCatalogTitle(rawRoomTitle)
     ? rawRoomTitle

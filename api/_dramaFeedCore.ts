@@ -816,13 +816,87 @@ export async function validateYouTubeVideoIdsViaApi(
   };
 }
 
+export const R2_SOVEREIGN_BASE_URL = 'https://pub-60fced167479412e94ffeaff88da3c47.r2.dev/';
+export const R2_SOVEREIGN_SERIES_ID = 'series-blindfolded-sovereign';
+export const R2_SOVEREIGN_EP1_THUMB =
+  'https://pub-60fced167479412e94ffeaff88da3c47.r2.dev/VEGA_1796138522496.jpg';
+export const R2_SOVEREIGN_EP2_THUMB =
+  'https://pub-60fced167479412e94ffeaff88da3c47.r2.dev/VEGA_1796138538544.jpg';
+
+export function createBlindfoldedSovereignSeries(
+  extraEpisodes: DramaFeedItem[] = []
+): DramaFeedSeries {
+  const baseEpisodes: DramaFeedItem[] = [
+    {
+      id: 'r2-sovereign-ep-1',
+      videoId: 'r2-sovereign-ep-1',
+      title: 'Blindfolded Sovereign — Episode 1',
+      seriesTitle: 'Blindfolded Sovereign',
+      seriesId: R2_SOVEREIGN_SERIES_ID,
+      episodeLabel: 'EP 01',
+      episodeNumber: 1,
+      startTime: 0,
+      endTime: 0,
+      totalSeconds: 0,
+      channelId: R2_SOVEREIGN_SERIES_ID,
+      studio: 'Anime Series',
+      genre: 'Anime',
+      publishedAt: '2026-01-01T00:00:00Z',
+      thumbnailUrl: R2_SOVEREIGN_EP1_THUMB,
+      embedUrl: `${R2_SOVEREIGN_BASE_URL}Sovereign-ep1.mp4`,
+      description: 'Blindfolded Sovereign — Episode 1 streaming in HD on DramaWin.',
+    },
+    {
+      id: 'r2-sovereign-ep-2',
+      videoId: 'r2-sovereign-ep-2',
+      title: 'Blindfolded Sovereign — Episode 2',
+      seriesTitle: 'Blindfolded Sovereign',
+      seriesId: R2_SOVEREIGN_SERIES_ID,
+      episodeLabel: 'EP 02',
+      episodeNumber: 2,
+      startTime: 0,
+      endTime: 0,
+      totalSeconds: 0,
+      channelId: R2_SOVEREIGN_SERIES_ID,
+      studio: 'Anime Series',
+      genre: 'Anime',
+      publishedAt: '2026-01-02T00:00:00Z',
+      thumbnailUrl: R2_SOVEREIGN_EP2_THUMB,
+      embedUrl: `${R2_SOVEREIGN_BASE_URL}Sovereign-ep2.mp4`,
+      description: 'Blindfolded Sovereign — Episode 2 streaming in HD on DramaWin.',
+    },
+  ];
+
+  const merged = [...baseEpisodes];
+  const seenNums = new Set(merged.map((ep) => ep.episodeNumber));
+  for (const extra of extraEpisodes) {
+    if (!seenNums.has(extra.episodeNumber)) {
+      seenNums.add(extra.episodeNumber);
+      merged.push(extra);
+    }
+  }
+  merged.sort((a, b) => a.episodeNumber - b.episodeNumber);
+
+  return {
+    seriesId: R2_SOVEREIGN_SERIES_ID,
+    title: 'Blindfolded Sovereign',
+    studio: 'Anime Series',
+    genre: 'Anime',
+    coverUrl: R2_SOVEREIGN_EP1_THUMB,
+    totalDurationSeconds: 0,
+    episodeCount: merged.length,
+    episodes: merged,
+  };
+}
+
 export async function fetchOfficialDramaFeed(_limitPerChannel = 15): Promise<DramaFeedPayload> {
   // Read YOUTUBE_API_KEY from Vite client (import.meta.env.VITE_YOUTUBE_API_KEY) or Node/Vercel (process.env.YOUTUBE_API_KEY)
   const apiKey = getResolvedYouTubeApiKey();
 
-  const collectedSeries: DramaFeedSeries[] = [];
-  const seenVideoIds = new Set<string>();
-  const seenSeriesIds = new Set<string>();
+  const sovereignSeries = createBlindfoldedSovereignSeries();
+  const collectedSeries: DramaFeedSeries[] = [sovereignSeries];
+  const seenVideoIds = new Set<string>(sovereignSeries.episodes.map((e) => e.videoId));
+  const seenSeriesIds = new Set<string>([sovereignSeries.seriesId]);
   let apiError: string | null = null;
 
   if (apiKey) {
@@ -839,10 +913,13 @@ export async function fetchOfficialDramaFeed(_limitPerChannel = 15): Promise<Dra
     apiError = 'Missing YOUTUBE_API_KEY or VITE_YOUTUBE_API_KEY in environment variables.';
   }
 
-  if (collectedSeries.length === 0) {
+  if (collectedSeries.length <= 1) {
     const fallbacks = getFallbackDramaSeries();
     for (const s of fallbacks) {
-      collectedSeries.push(s);
+      if (!seenSeriesIds.has(s.seriesId)) {
+        seenSeriesIds.add(s.seriesId);
+        collectedSeries.push(s);
+      }
     }
   }
 
@@ -947,7 +1024,7 @@ export const VERIFIED_FALLBACK_DRAMAS: readonly FallbackDramaItemSpec[] = [
 ] as const;
 
 export function getFallbackDramaSeries(): DramaFeedSeries[] {
-  return VERIFIED_FALLBACK_DRAMAS.map((spec) => {
+  const youtubeFallbacks = VERIFIED_FALLBACK_DRAMAS.map((spec) => {
     const channel: OfficialDramaChannel = {
       channelId: OFFICIAL_DRAMA_CHANNELS[1].channelId,
       studio: spec.studio,
@@ -963,4 +1040,6 @@ export function getFallbackDramaSeries(): DramaFeedSeries[] {
       genreOverride: spec.genre,
     })!;
   }).filter(Boolean);
+
+  return [createBlindfoldedSovereignSeries(), ...youtubeFallbacks];
 }

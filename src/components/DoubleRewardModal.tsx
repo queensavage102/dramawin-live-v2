@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { Sparkles, Zap } from 'lucide-react';
-import { COIN_POT_BASE_REWARD } from '../constants';
-import { FeaturedPartnerOfferModal } from './FeaturedPartnerOfferModal';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AlertCircle, CheckCircle2, ExternalLink, Sparkles, Timer, Zap } from 'lucide-react';
+import { COIN_POT_BASE_REWARD, MONETAG_LINK } from '../constants';
+
+const SPONSOR_VERIFICATION_SECONDS = 10;
 
 interface DoubleRewardModalProps {
   open: boolean;
@@ -124,46 +125,178 @@ const GoldCoinStackIllustration: React.FC = () => (
 export const DoubleRewardModal: React.FC<DoubleRewardModalProps> = ({
   open,
   baseCoins = COIN_POT_BASE_REWARD,
-  sponsorUrl,
   episodeTitle,
   onClaimDouble,
   onContinueAfterAd,
   onClaimBase,
 }) => {
-  const [showingPartnerOffer, setShowingPartnerOffer] = useState(false);
-  const [submitting, setSubmitting] = useState<'base' | null>(null);
+  const [hasStartedAd, setHasStartedAd] = useState(false);
+  const [adSecondsLeft, setAdSecondsLeft] = useState(SPONSOR_VERIFICATION_SECONDS);
+  const [adUnlocked, setAdUnlocked] = useState(false);
+  const [shortReturnWarning, setShortReturnWarning] = useState(false);
+  const [submitting, setSubmitting] = useState<'base' | 'double' | null>(null);
+
+  const hasStartedAdRef = useRef(false);
+  const adUnlockedRef = useRef(false);
+  const clickedAtRef = useRef<number>(0);
+  const awayStartedAtRef = useRef<number | null>(null);
+  const claimLockRef = useRef(false);
+
+  const resetAdVerification = useCallback((showShortWarning: boolean) => {
+    hasStartedAdRef.current = false;
+    awayStartedAtRef.current = null;
+    setHasStartedAd(false);
+    setAdSecondsLeft(SPONSOR_VERIFICATION_SECONDS);
+    setShortReturnWarning(showShortWarning);
+  }, []);
 
   useEffect(() => {
     if (open) {
-      setShowingPartnerOffer(false);
+      hasStartedAdRef.current = false;
+      adUnlockedRef.current = false;
+      clickedAtRef.current = 0;
+      awayStartedAtRef.current = null;
+      claimLockRef.current = false;
+      setHasStartedAd(false);
+      setAdSecondsLeft(SPONSOR_VERIFICATION_SECONDS);
+      setAdUnlocked(false);
+      setShortReturnWarning(false);
       setSubmitting(null);
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!open || adUnlocked) return;
+
+    const requiredMs = SPONSOR_VERIFICATION_SECONDS * 1000;
+
+    const evaluateReturn = () => {
+      if (!hasStartedAdRef.current || adUnlockedRef.current) return;
+      const now = Date.now();
+      if (now - clickedAtRef.current < 450) return;
+
+      const isCurrentlyAway =
+        document.visibilityState === 'hidden' ||
+        (typeof document.hasFocus === 'function' && !document.hasFocus());
+      if (isCurrentlyAway) {
+        if (awayStartedAtRef.current === null) {
+          awayStartedAtRef.current = now;
+        }
+        return;
+      }
+
+      const elapsedMs =
+        awayStartedAtRef.current !== null
+          ? now - awayStartedAtRef.current
+          : now - clickedAtRef.current;
+
+      if (elapsedMs >= requiredMs) {
+        adUnlockedRef.current = true;
+        setAdUnlocked(true);
+        setAdSecondsLeft(0);
+        setShortReturnWarning(false);
+      } else {
+        resetAdVerification(true);
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (!hasStartedAdRef.current || adUnlockedRef.current) return;
+      const now = Date.now();
+      if (document.visibilityState === 'hidden') {
+        if (awayStartedAtRef.current === null) {
+          awayStartedAtRef.current = now;
+        }
+      } else {
+        evaluateReturn();
+      }
+    };
+
+    const handleWindowBlur = () => {
+      if (!hasStartedAdRef.current || adUnlockedRef.current) return;
+      if (awayStartedAtRef.current === null) {
+        awayStartedAtRef.current = Date.now();
+      }
+    };
+
+    const handleWindowFocus = () => {
+      evaluateReturn();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('blur', handleWindowBlur);
+    window.addEventListener('focus', handleWindowFocus);
+
+    const interval = window.setInterval(() => {
+      if (!hasStartedAdRef.current || adUnlockedRef.current) return;
+      const now = Date.now();
+      const isAway =
+        document.visibilityState === 'hidden' ||
+        (typeof document.hasFocus === 'function' && !document.hasFocus());
+
+      if (isAway) {
+        if (awayStartedAtRef.current === null) {
+          awayStartedAtRef.current = now;
+        }
+        const elapsedMs = now - awayStartedAtRef.current;
+        const remainingSec = Math.max(0, Math.ceil((requiredMs - elapsedMs) / 1000));
+        setAdSecondsLeft(remainingSec);
+        if (elapsedMs >= requiredMs) {
+          adUnlockedRef.current = true;
+          setAdUnlocked(true);
+          setAdSecondsLeft(0);
+          setShortReturnWarning(false);
+        }
+      } else if (now - clickedAtRef.current >= 1200) {
+        evaluateReturn();
+      }
+    }, 250);
+
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('blur', handleWindowBlur);
+      window.removeEventListener('focus', handleWindowFocus);
+    };
+  }, [open, adUnlocked, resetAdVerification]);
 
   if (!open) return null;
 
   const doubledCoins = baseCoins * 2;
 
-  if (showingPartnerOffer) {
-    return (
-      <FeaturedPartnerOfferModal
-        open={open}
-        sponsorUrl={sponsorUrl}
-        claimLabel={`Claim +${doubledCoins}`}
-        readyHeadline={`Sponsor Ad • Ready! +${doubledCoins} Coins Unlocked`}
-        onClaim={async () => {
-          await onClaimDouble();
-          onContinueAfterAd?.();
-        }}
-      />
-    );
-  }
+  const handleStartDoubleAdClick = () => {
+    if (submitting || adUnlockedRef.current) return;
+    const now = Date.now();
+    clickedAtRef.current = now;
+    awayStartedAtRef.current = document.visibilityState === 'hidden' ? now : null;
+    hasStartedAdRef.current = true;
+    setHasStartedAd(true);
+    setShortReturnWarning(false);
+    setAdSecondsLeft(SPONSOR_VERIFICATION_SECONDS);
+  };
+
+  const handleDoubleClaimClick = async () => {
+    if (!adUnlockedRef.current || claimLockRef.current || submitting) return;
+    claimLockRef.current = true;
+    setSubmitting('double');
+    try {
+      await onClaimDouble();
+      onContinueAfterAd?.();
+    } catch {
+      claimLockRef.current = false;
+    } finally {
+      setSubmitting(null);
+    }
+  };
 
   const handleBaseClaimClick = async () => {
-    if (submitting) return;
+    if (claimLockRef.current || submitting) return;
+    claimLockRef.current = true;
     setSubmitting('base');
     try {
       await onClaimBase();
+    } catch {
+      claimLockRef.current = false;
     } finally {
       setSubmitting(null);
     }
@@ -199,26 +332,66 @@ export const DoubleRewardModal: React.FC<DoubleRewardModalProps> = ({
 
         <div className="relative space-y-1">
           <p className="font-mono-num text-4xl font-black tracking-tight text-amber-300 drop-shadow-[0_0_16px_rgba(251,191,36,0.55)]">
-            +{baseCoins.toLocaleString()}
+            {adUnlocked ? `+${doubledCoins.toLocaleString()}` : `+${baseCoins.toLocaleString()}`}
           </p>
           <p className="text-xs font-medium text-zinc-400">
-            Coins ready for your tournament wallet
+            {adUnlocked
+              ? '2x Sponsor verification complete — claim your bonus!'
+              : 'Coins ready for your tournament wallet'}
           </p>
         </div>
 
-        <div className="relative space-y-3 pt-1">
-          <button
-            type="button"
-            disabled={Boolean(submitting)}
-            onClick={() => setShowingPartnerOffer(true)}
-            className="w-full min-h-[52px] px-4 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-400 to-fuchsia-500 text-zinc-950 font-extrabold text-sm shadow-[0_0_28px_rgba(251,191,36,0.55)] hover:brightness-110 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+        {shortReturnWarning && !adUnlocked && (
+          <div
+            role="status"
+            className="relative rounded-xl bg-amber-950/75 border border-amber-400/60 px-3 py-2 text-xs font-bold text-amber-200 flex items-center justify-center gap-2"
           >
-            <span className="px-1.5 py-0.5 rounded bg-zinc-950/90 text-amber-300 font-mono-num text-[10px] font-black tracking-wider">
-              AD
+            <AlertCircle className="w-4 h-4 text-amber-300 shrink-0" />
+            <span>Watch the full sponsor ad (10s) to unlock 2x rewards</span>
+          </div>
+        )}
+
+        {hasStartedAd && !adUnlocked && (
+          <div className="relative rounded-xl bg-white/[0.06] border border-amber-400/35 px-3 py-2 text-xs font-semibold text-amber-200 flex items-center justify-center gap-2">
+            <Timer className="w-4 h-4 text-amber-300 shrink-0" />
+            <span className="font-mono-num">
+              Verifying sponsor view ({adSecondsLeft}s remaining)...
             </span>
-            <Zap className="w-4 h-4 fill-current" />
-            <span>{`AD Double Rewards (x2) +${doubledCoins}`}</span>
-          </button>
+          </div>
+        )}
+
+        <div className="relative space-y-3 pt-1">
+          {adUnlocked ? (
+            <button
+              type="button"
+              disabled={Boolean(submitting)}
+              onClick={() => void handleDoubleClaimClick()}
+              className="w-full min-h-[52px] px-4 rounded-2xl bg-gradient-to-r from-emerald-400 via-green-400 to-emerald-500 text-zinc-950 font-extrabold text-sm shadow-[0_0_28px_rgba(16,185,129,0.55)] hover:brightness-110 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>
+                {submitting === 'double'
+                  ? 'Crediting...'
+                  : `Claim +${doubledCoins.toLocaleString()}`}
+              </span>
+            </button>
+          ) : (
+            <a
+              href={MONETAG_LINK}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={handleStartDoubleAdClick}
+              aria-disabled={Boolean(submitting)}
+              className="w-full min-h-[52px] px-4 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-400 to-fuchsia-500 text-zinc-950 font-extrabold text-sm shadow-[0_0_28px_rgba(251,191,36,0.55)] hover:brightness-110 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span className="px-1.5 py-0.5 rounded bg-zinc-950/90 text-amber-300 font-mono-num text-[10px] font-black tracking-wider">
+                AD
+              </span>
+              <Zap className="w-4 h-4 fill-current" />
+              <span>{`AD Double Rewards (x2) +${doubledCoins}`}</span>
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+            </a>
+          )}
 
           <button
             type="button"

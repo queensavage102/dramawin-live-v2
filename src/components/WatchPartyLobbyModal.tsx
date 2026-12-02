@@ -12,7 +12,6 @@ import {
   Lock,
   Play,
   Radio,
-  Search,
   Sparkles,
   Users,
   X,
@@ -49,8 +48,6 @@ import {
   sanitizeVideoTitle,
   subscribeInvalidYouTubeVideos,
 } from '../utils/modernCatalog';
-import { buildYouTubeNoCookieEmbedUrl } from '../../api/_dramaFeedCore';
-import { DEFAULT_SPONSOR_URL } from '../constants';
 
 interface WatchPartyLobbyModalProps {
   open: boolean;
@@ -83,13 +80,11 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
   const [publicRooms, setPublicRooms] = useState<WatchPartyRoom[]>([]);
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [isPublicRoom, setIsPublicRoom] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
   const [selectedEpisodeId, setSelectedEpisodeId] = useState<string>('');
   const [officialEpisodes, setOfficialEpisodes] = useState<DramaEpisode[]>(() =>
     getAllOfficialDramaEpisodes(getCachedOfficialDramaShows() || getOfficialFallbackShows())
   );
   const [lobbyGenre, setLobbyGenre] = useState<ModernGenre | 'All'>('All');
-  const [extraEpisodes, setExtraEpisodes] = useState<DramaEpisode[]>([]);
   const [creatingRoom, setCreatingRoom] = useState(false);
   const [createdRoom, setCreatedRoom] = useState<WatchPartyRoom | null>(null);
   const [joining, setJoining] = useState(false);
@@ -102,7 +97,6 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       setCreatingRoom(false);
       setCopiedType(null);
       setErrorMsg(null);
-      setSearchQuery('');
       setLobbyGenre('All');
       return;
     }
@@ -133,7 +127,6 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     const cached = getCachedOfficialDramaShows();
     if (cached && cached.length > 0) {
       setOfficialEpisodes(getAllOfficialDramaEpisodes(cached));
-      return;
     }
     const controller = new AbortController();
     fetchOfficialYouTubeDramaFeed(controller.signal)
@@ -159,7 +152,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     const map = new Map<string, DramaEpisode>();
     const tryAdd = (ep: DramaEpisode | null | undefined) => {
       if (!ep?.id || map.has(ep.id)) return;
-      if (!isEnglishCatalogTitle(ep.title)) return;
+      if (!isEnglishCatalogTitle(ep.title, ep.category)) return;
       const rawUrl = (ep.videoUrl || ep.youtubeUrl || '').trim();
       if (!rawUrl || resolveVideoSource(rawUrl).kind === 'empty') return;
       const ytId = extractYouTubeId(rawUrl);
@@ -167,13 +160,12 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       map.set(ep.id, ep);
     };
 
-    extraEpisodes.forEach(tryAdd);
     tryAdd(initialEpisode);
-    episodes.forEach(tryAdd);
     officialEpisodes.forEach(tryAdd);
+    episodes.forEach(tryAdd);
 
     return Array.from(map.values());
-  }, [initialEpisode, episodes, officialEpisodes, extraEpisodes]);
+  }, [initialEpisode, episodes, officialEpisodes]);
 
   const { filteredEpisodes, seriesCountMap } = useMemo(() => {
     const genreFiltered =
@@ -189,54 +181,11 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       counts.set(sId, (counts.get(sId) || 0) + 1);
     }
 
-    const cleanQ = searchQuery.trim().toLowerCase();
-    if (!cleanQ) {
-      return {
-        filteredEpisodes: genreFiltered.slice(0, 100),
-        seriesCountMap: counts,
-      };
-    }
-
-    const tokens = cleanQ.split(/\s+/).filter(Boolean);
     return {
-      filteredEpisodes: genreFiltered
-        .filter((ep) => {
-          const hay = `${ep.title} ${ep.series} ${ep.category || ''} ${ep.episodeLabel} ${ep.synopsis || ''}`.toLowerCase();
-          return tokens.every((token) => hay.includes(token));
-        })
-        .slice(0, 100),
+      filteredEpisodes: genreFiltered.slice(0, 120),
       seriesCountMap: counts,
     };
-  }, [allPlayableEpisodes, lobbyGenre, searchQuery]);
-
-  // If user pastes a direct YouTube URL or video ID into the search input, load it locally
-  useEffect(() => {
-    const trimmed = searchQuery.trim();
-    if (!trimmed) return;
-    const ytId = extractYouTubeId(trimmed);
-    if (ytId && !allPlayableEpisodes.some((ep) => ep.id === `yt-${ytId}`)) {
-      const newEp: DramaEpisode = {
-        id: `yt-${ytId}`,
-        title: `Custom YouTube Video (${ytId})`,
-        series: 'Custom Stream',
-        category: lobbyGenre === 'All' ? 'Romance' : lobbyGenre,
-        episodeLabel: 'Full Ep',
-        duration: 'Full Video',
-        rewardCoins: 500,
-        coverImage: `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`,
-        thumbnailUrl: `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`,
-        synopsis: 'Custom added YouTube video for Watch Party.',
-        sponsorUrl: DEFAULT_SPONSOR_URL,
-        youtubeUrl: buildYouTubeNoCookieEmbedUrl(ytId),
-        videoUrl: buildYouTubeNoCookieEmbedUrl(ytId),
-        sortOrder: 1,
-        isPublic: true,
-      };
-      setExtraEpisodes((prev) => (prev.some((e) => e.id === newEp.id) ? prev : [newEp, ...prev]));
-      setSelectedEpisodeId(newEp.id);
-      onNotify?.('YouTube video loaded for Watch Party!', 'gold');
-    }
-  }, [searchQuery, allPlayableEpisodes, lobbyGenre, onNotify]);
+  }, [allPlayableEpisodes, lobbyGenre]);
 
   useEffect(() => {
     if (!open) return;
@@ -623,29 +572,26 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   </div>
                 </div>
 
-                {/* Search Movie / Episode Input + Picker */}
+                {/* Episode Picker */}
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="watch-party-movie-search"
-                      className="block text-[11px] font-semibold text-zinc-400"
-                    >
+                    <span className="block text-[11px] font-semibold text-zinc-400">
                       Pick Movie / Episode ({isPublicRoom ? 'Visible in Public Lobbies' : 'Hidden · Join by Code Only'})
-                    </label>
+                    </span>
                     <span className="text-[11px] font-mono-num text-amber-300 font-bold">
                       {filteredEpisodes.length} Available
                     </span>
                   </div>
 
-                  {/* Category Filter Pills (All, Romance, Horror, Thriller, Anime) */}
+                  {/* Category Filter Pills (All, Romance, Horror, Thriller, Drama, Anime) */}
                   <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-                    {['All', ...MODERN_GENRES.filter((g) => g !== 'All')].map((genre) => {
+                    {MODERN_GENRES.map((genre) => {
                       const active = lobbyGenre === genre;
                       return (
                         <button
                           key={`lobby-genre-${genre}`}
                           type="button"
-                          onClick={() => setLobbyGenre(genre as any)}
+                          onClick={() => setLobbyGenre(genre)}
                           className={`min-h-[34px] px-3 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer transition border ${
                             active
                               ? 'gold-gradient-bg border-amber-200 text-[#181307]'
@@ -658,32 +604,10 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                     })}
                   </div>
 
-                  <div className="relative flex items-center">
-                    <Search className="w-4 h-4 text-amber-400/80 absolute left-3 pointer-events-none" />
-                    <input
-                      id="watch-party-movie-search"
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search title or paste YouTube URL..."
-                      className="w-full min-h-[42px] pl-9 pr-9 rounded-xl bg-black/65 border border-white/15 text-xs sm:text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#D4AF37]"
-                    />
-                    {searchQuery && (
-                      <button
-                        type="button"
-                        onClick={() => setSearchQuery('')}
-                        aria-label="Clear search"
-                        className="absolute right-2.5 w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-zinc-300 flex items-center justify-center cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-
                   <div className="max-h-60 overflow-y-auto space-y-1.5 pr-1">
                     {filteredEpisodes.length === 0 ? (
                       <div className="rounded-xl bg-black/40 border border-white/10 p-4 text-center text-xs text-zinc-400">
-                        No matching English movies found for &ldquo;{searchQuery}&rdquo;.
+                        No playable episodes found in {lobbyGenre}. Try selecting All above.
                       </div>
                     ) : (
                       filteredEpisodes.map((ep) => {

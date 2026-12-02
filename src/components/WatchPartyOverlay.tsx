@@ -217,7 +217,6 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
     const cached = getCachedOfficialDramaShows();
     if (cached && cached.length > 0) {
       setOfficialShows(cached);
-      return;
     }
     const controller = new AbortController();
     fetchOfficialYouTubeDramaFeed(controller.signal)
@@ -250,7 +249,7 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
     }
 
     const genreShows = getOfficialDramaShowsByGenre(switcherGenre, officialShows).filter(
-      (show) => (show.episodes?.length || 0) >= 2
+      (show) => (show.episodes?.length || 0) >= 1
     );
     getAllOfficialDramaEpisodes(genreShows).forEach(tryAdd);
 
@@ -273,7 +272,7 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
     const counts = new Map<string, number>();
     const all: DramaEpisode[] = [];
     for (const [sId, list] of bySeries.entries()) {
-      if (list.length < 2 && sId !== currentSeriesId) continue;
+      if (list.length < 1 && sId !== currentSeriesId) continue;
       const sorted = [...list].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
       counts.set(sId, sorted.length);
       all.push(...sorted);
