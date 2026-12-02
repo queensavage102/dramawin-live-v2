@@ -2903,7 +2903,7 @@ function DramaWinApp() {
       )}
 
       {/* Main Content — Clean 4-Tab Architecture */}
-      <main className="max-w-6xl mx-auto px-3 sm:px-6 pt-0 space-y-2.5">
+      <main className="max-w-6xl mx-auto px-3 sm:px-6 pt-0 pb-36 space-y-2.5">
         {activeTab === 'watch' && (
           <WatchTab
             sections={sections}

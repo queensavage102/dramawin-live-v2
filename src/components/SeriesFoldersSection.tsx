@@ -437,8 +437,69 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
     () => getCachedOfficialDramaShows() || getOfficialFallbackShows()
   );
   const [feedError, setFeedError] = useState<string | null>(() => getLastDramaFeedError());
+  const sovereignShow = useMemo(
+    () =>
+      officialShows.find(
+        (s) => s.id === R2_SOVEREIGN_SERIES_ID || s.seriesId === R2_SOVEREIGN_SERIES_ID
+      ) || getSynchronousBlindfoldedSovereignShow(),
+    [officialShows]
+  );
+
+  const rivalsShow = useMemo(
+    () =>
+      officialShows.find(
+        (s) => s.id === R2_RIVALS_BROTHER_SERIES_ID || s.seriesId === R2_RIVALS_BROTHER_SERIES_ID
+      ) || getSynchronousRivalsBrotherShow(),
+    [officialShows]
+  );
+
+  const heroSlides = useMemo(() => {
+    const originals = [rivalsShow, sovereignShow].filter(Boolean);
+    const selected: ModernShowItem[] = [...originals];
+    const seenIds = new Set<string>(selected.map((s) => s.id));
+
+    for (const show of officialShows) {
+      if (!seenIds.has(show.id)) {
+        seenIds.add(show.id);
+        selected.push(show);
+      }
+    }
+
+    return selected.map((show) => ({
+      key: show.id,
+      label: show.title,
+      show,
+    }));
+  }, [officialShows, sovereignShow, rivalsShow]);
+
+  const [activePlayerProviderShow, setActivePlayerProviderShow] = useState<ModernShowItem>(sovereignShow);
+
+  useEffect(() => {
+    if (heroIndex >= heroSlides.length && heroSlides.length > 0) {
+      setHeroIndex(0);
+    }
+  }, [heroIndex, heroSlides.length]);
+
   const heroTouchStartX = useRef<number | null>(null);
   const heroScrollRef = useRef<HTMLDivElement | null>(null);
+  const [isHeroHovered, setIsHeroHovered] = useState(false);
+
+  useEffect(() => {
+    if (heroSlides.length <= 1 || isHeroHovered) return;
+    const timer = window.setInterval(() => {
+      setHeroIndex((prev) => {
+        const next = (prev + 1) % heroSlides.length;
+        if (heroScrollRef.current) {
+          heroScrollRef.current.scrollTo({
+            left: next * heroScrollRef.current.clientWidth,
+            behavior: 'smooth',
+          });
+        }
+        return next;
+      });
+    }, 4500);
+    return () => window.clearInterval(timer);
+  }, [heroSlides.length, isHeroHovered]);
 
   const unlockedSet = useMemo(() => new Set(unlockedMovieIds), [unlockedMovieIds]);
 
@@ -530,42 +591,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
     return Array.from(map.values());
   }, [episodes, officialShows]);
 
-  const sovereignShow = useMemo(
-    () =>
-      officialShows.find(
-        (s) => s.id === R2_SOVEREIGN_SERIES_ID || s.seriesId === R2_SOVEREIGN_SERIES_ID
-      ) || getSynchronousBlindfoldedSovereignShow(),
-    [officialShows]
-  );
 
-  const rivalsShow = useMemo(
-    () =>
-      officialShows.find(
-        (s) => s.id === R2_RIVALS_BROTHER_SERIES_ID || s.seriesId === R2_RIVALS_BROTHER_SERIES_ID
-      ) || getSynchronousRivalsBrotherShow(),
-    [officialShows]
-  );
-
-  const [activePlayerProviderShow, setActivePlayerProviderShow] = useState<ModernShowItem>(sovereignShow);
-
-  useEffect(() => {
-    if (externalWatchEpisode) {
-      if (
-        externalWatchEpisode.seriesId === R2_SOVEREIGN_SERIES_ID ||
-        externalWatchEpisode.seriesId === R2_RIVALS_BROTHER_SERIES_ID
-      ) {
-        setActivePlayerProviderShow(
-          externalWatchEpisode.seriesId === R2_RIVALS_BROTHER_SERIES_ID ? rivalsShow : sovereignShow
-        );
-        setActivePlayerEpisode(null);
-        setSovereignInitialIndex(Math.max(0, (externalWatchEpisode.sortOrder || 1) - 1));
-        setSovereignPlayerOpen(true);
-      } else {
-        setSovereignPlayerOpen(false);
-        setActivePlayerEpisode(externalWatchEpisode);
-      }
-    }
-  }, [externalWatchEpisode, sovereignShow, rivalsShow]);
 
   const sovereignEpisodes = useMemo(
     () =>
@@ -731,56 +757,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
     }).filter((group) => group.episodes.length >= 2);
   }, [sections, episodes, cloudSeries]);
 
-  // Hero Carousel slides: "Blindfolded Sovereign" permanently pinned #1 at index 0
-  const heroSlides = useMemo(() => {
-    const genresOrder: Array<ModernShowItem['genre']> = [
-      'Anime',
-      'Romance',
-      'Horror',
-      'Thriller',
-      'Drama',
-    ];
-    const buckets = new Map<string, ModernShowItem[]>();
-    for (const g of genresOrder) buckets.set(g, []);
-    for (const show of officialShows) {
-      if (show.id === R2_SOVEREIGN_SERIES_ID || show.seriesId === R2_SOVEREIGN_SERIES_ID) {
-        continue;
-      }
-      const g = show.genre || 'Drama';
-      if (!buckets.has(g)) buckets.set(g, []);
-      buckets.get(g)!.push(show);
-    }
 
-    const selected: ModernShowItem[] = [sovereignShow];
-    const seenIds = new Set<string>([sovereignShow.id]);
-    let added = true;
-    let round = 0;
-    while (selected.length < 8 && added) {
-      added = false;
-      for (const g of genresOrder) {
-        const item = buckets.get(g)?.[round];
-        if (item && !seenIds.has(item.id)) {
-          seenIds.add(item.id);
-          selected.push(item);
-          added = true;
-          if (selected.length >= 8) break;
-        }
-      }
-      round += 1;
-    }
-
-    return selected.map((show) => ({
-      key: show.id,
-      label: show.title,
-      show,
-    }));
-  }, [officialShows, sovereignShow]);
-
-  useEffect(() => {
-    if (heroIndex >= heroSlides.length && heroSlides.length > 0) {
-      setHeroIndex(0);
-    }
-  }, [heroIndex, heroSlides.length]);
 
   const playableSeriesGroups = useMemo(
     () => seriesGroups.filter((g) => g.episodes.length > 0),
@@ -917,7 +894,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
 
   return (
     <>
-      <section className="space-y-1.5">
+      <section className="space-y-1.5 pb-36 sm:pb-40">
         <style>{`
           @keyframes kenBurnsZoom {
             0% { transform: scale(1.0); }
@@ -927,7 +904,13 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
         {/* 1. Full-Bleed Priority Featured Hero Banner (#1 Pinned: Blindfolded Sovereign) */}
         {heroSlides.length > 0 ? (
           <div className="mt-0 space-y-1">
-            <div className="relative w-full h-[275px] sm:h-[315px] rounded-2xl overflow-hidden border border-white/[0.1] bg-[#111116] shadow-[0_16px_48px_rgba(0,0,0,0.7)] group">
+            <div
+              onMouseEnter={() => setIsHeroHovered(true)}
+              onMouseLeave={() => setIsHeroHovered(false)}
+              onTouchStart={() => setIsHeroHovered(true)}
+              onTouchEnd={() => setIsHeroHovered(false)}
+              className="relative w-full h-[275px] sm:h-[315px] rounded-2xl overflow-hidden border border-white/[0.1] bg-[#111116] shadow-[0_16px_48px_rgba(0,0,0,0.7)] group"
+            >
               <div
                 ref={heroScrollRef}
                 onScroll={(e) => {

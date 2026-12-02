@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Check,
   Coins,
+  Copy,
   Crown,
   ExternalLink,
   Film,
@@ -3533,15 +3534,31 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                     </div>
                     <button
                       type="button"
-                      onClick={handleShareInviteLink}
+                      onClick={() => {
+                        const codeToCopy = watchPartyRoom.roomCode || watchPartyRoom.roomId;
+                        if (navigator.clipboard?.writeText) {
+                          void navigator.clipboard.writeText(codeToCopy);
+                        } else {
+                          const el = document.createElement('textarea');
+                          el.value = codeToCopy;
+                          el.className = 'sr-only';
+                          document.body.appendChild(el);
+                          el.select();
+                          document.execCommand('copy');
+                          document.body.removeChild(el);
+                        }
+                        setInviteCopied(true);
+                        onNotifyWatchParty?.(`Room code copied: ${codeToCopy}`, 'gold');
+                        window.setTimeout(() => setInviteCopied(false), 2000);
+                      }}
                       className="min-h-[40px] px-3.5 rounded-xl gold-gradient-bg text-[#181307] text-xs font-black inline-flex items-center gap-1.5 shrink-0 cursor-pointer hover:brightness-105 active:scale-95 transition"
                     >
                       {inviteCopied ? (
                         <Check className="w-3.5 h-3.5 text-emerald-900" />
                       ) : (
-                        <Share2 className="w-3.5 h-3.5" />
+                        <Copy className="w-3.5 h-3.5" />
                       )}
-                      <span>{inviteCopied ? 'Copied!' : 'Share'}</span>
+                      <span>{inviteCopied ? 'Copied!' : 'Copy Code'}</span>
                     </button>
                   </div>
 
@@ -3884,20 +3901,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                         </button>
                       )}
 
-                      <button
-                        type="button"
-                        onClick={handleShareInviteLink}
-                        aria-label="Share Watch Party invite"
-                        title="Share invite link"
-                        className="h-9 px-3 rounded-full gold-gradient-bg text-[#181307] text-[11px] font-black inline-flex items-center gap-1 cursor-pointer shrink-0 shadow-md"
-                      >
-                        {inviteCopied ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-900" />
-                        ) : (
-                          <Share2 className="w-3.5 h-3.5" />
-                        )}
-                        <span>{inviteCopied ? 'Copied!' : 'Share'}</span>
-                      </button>
+
 
                       <button
                         type="button"
