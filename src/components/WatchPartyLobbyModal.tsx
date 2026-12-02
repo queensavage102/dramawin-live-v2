@@ -625,13 +625,16 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                             }`}
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
-                              <div className="w-10 h-14 rounded-lg overflow-hidden bg-[#14141d] border border-white/10 shrink-0">
+                              <div className="w-10 h-14 rounded-lg overflow-hidden bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c] border border-white/10 shrink-0">
                                 {poster ? (
                                   <img
                                     src={poster}
-                                    alt={ep.title}
+                                    alt=""
                                     loading="lazy"
                                     referrerPolicy="no-referrer"
+                                    onError={(e) => {
+                                      e.currentTarget.style.display = 'none';
+                                    }}
                                     className="w-full h-full object-cover"
                                   />
                                 ) : (
@@ -783,12 +786,15 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                           className="rounded-xl bg-[#13131b] border border-white/10 hover:border-[#D4AF37]/45 p-3 flex items-center justify-between gap-3 transition"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-10 h-14 rounded-lg overflow-hidden bg-black border border-white/10 shrink-0">
+                            <div className="w-10 h-14 rounded-lg overflow-hidden bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c] border border-white/10 shrink-0">
                               {room.coverImage ? (
                                 <img
                                   src={room.coverImage}
-                                  alt={room.title || room.episodeTitle}
+                                  alt=""
                                   referrerPolicy="no-referrer"
+                                  onError={(e) => {
+                                    e.currentTarget.style.display = 'none';
+                                  }}
                                   className="w-full h-full object-cover"
                                 />
                               ) : (

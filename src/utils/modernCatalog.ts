@@ -422,6 +422,7 @@ export async function fetchAutoDiscoveredR2Series(
         try {
           epRes = await fetch(mp4Url, {
             method: 'HEAD',
+            referrerPolicy: 'no-referrer',
             signal: controller.signal,
           });
         } finally {
@@ -441,6 +442,7 @@ export async function fetchAutoDiscoveredR2Series(
           try {
             const thumbRes = await fetch(candidateThumb, {
               method: 'HEAD',
+              referrerPolicy: 'no-referrer',
               signal: tController.signal,
             });
             if (thumbRes.ok) {

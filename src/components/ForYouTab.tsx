@@ -1903,12 +1903,15 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
               />
             </div>
           ) : (
-            <div className="relative w-full h-full flex flex-col items-center justify-center p-6 text-center gap-3 bg-[#060608]">
+            <div className="relative w-full h-full flex flex-col items-center justify-center p-6 text-center gap-3 bg-gradient-to-br from-[#261b08] via-[#131118] to-[#060608]">
               {currentEpisode.coverImage && currentEpisode.coverImage !== 'none' && (
                 <img
                   src={currentEpisode.coverImage}
-                  alt={currentEpisode.title}
+                  alt=""
                   referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
                   className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-35 blur-sm"
                 />
               )}

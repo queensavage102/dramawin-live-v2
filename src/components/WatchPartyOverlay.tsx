@@ -622,12 +622,15 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-12 h-16 rounded-lg overflow-hidden bg-black shrink-0 border border-white/10">
+                        <div className="w-12 h-16 rounded-lg overflow-hidden bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c] shrink-0 border border-white/10">
                           {ep.coverImage ? (
                             <img
                               src={ep.coverImage}
-                              alt={ep.title}
+                              alt=""
                               referrerPolicy="no-referrer"
+                              onError={(e) => {
+                                e.currentTarget.style.display = 'none';
+                              }}
                               className="w-full h-full object-cover"
                             />
                           ) : (

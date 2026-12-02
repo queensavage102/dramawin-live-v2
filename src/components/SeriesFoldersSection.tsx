@@ -177,11 +177,7 @@ const EpisodeCover: React.FC<{
 
   if (failed || !activeSrc) {
     return (
-      <div className="w-full h-full bg-gradient-to-br from-[#1b1526] via-[#121218] to-[#08080b] flex items-center justify-center p-4 text-center">
-        <span className="text-xs font-display font-semibold text-zinc-400 line-clamp-3">
-          {alt}
-        </span>
-      </div>
+      <div className="w-full h-full bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c]" />
     );
   }
 
@@ -189,7 +185,7 @@ const EpisodeCover: React.FC<{
     <img
       key={activeSrc}
       src={activeSrc}
-      alt={alt}
+      alt=""
       referrerPolicy="no-referrer"
       onLoad={(e) => {
         // YouTube returns a 120x90 grey stub with HTTP 200 when maxresdefault.jpg is absent
@@ -205,10 +201,11 @@ const EpisodeCover: React.FC<{
           }
         }
       }}
-      onError={() => {
+      onError={(e) => {
         if (!useFallback && cleanFallback && activeSrc !== cleanFallback) {
           setUseFallback(true);
         } else {
+          e.currentTarget.style.display = 'none';
           setFailed(true);
         }
       }}
@@ -267,13 +264,8 @@ const ModernShowPosterCard: React.FC<{
   onWatch: (show: ModernShowItem) => void;
   scrollable?: boolean;
 }> = ({ show, isUnlocked, onWatch, scrollable = false }) => {
-  const [imgFailed, setImgFailed] = useState(false);
   const isSovereign =
     show.id === R2_SOVEREIGN_SERIES_ID || show.seriesId === R2_SOVEREIGN_SERIES_ID;
-
-  useEffect(() => {
-    setImgFailed(false);
-  }, [show.coverUrl]);
 
   return (
     <div
@@ -286,27 +278,24 @@ const ModernShowPosterCard: React.FC<{
           onWatch(show);
         }
       }}
-      className={`group relative aspect-[2/3] rounded-2xl bg-[#111116] border border-white/[0.12] hover:border-amber-400/70 overflow-hidden transition-all shadow-[0_12px_32px_rgba(0,0,0,0.62)] flex flex-col justify-between cursor-pointer ${
+      className={`group relative aspect-[2/3] rounded-2xl bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c] border border-white/[0.12] hover:border-amber-400/70 overflow-hidden transition-all shadow-[0_12px_32px_rgba(0,0,0,0.62)] flex flex-col justify-between cursor-pointer ${
         scrollable ? 'w-[155px] sm:w-[185px] shrink-0 snap-start' : 'w-full'
       }`}
     >
-      {!imgFailed && show.coverUrl ? (
+      {show.coverUrl ? (
         <img
           src={show.coverUrl}
-          alt={show.title}
+          alt=""
+          referrerPolicy="no-referrer"
           loading={isSovereign ? 'eager' : 'lazy'}
-          onError={() => setImgFailed(true)}
+          onError={(e) => {
+            e.currentTarget.style.display = 'none';
+          }}
           className={`absolute inset-0 w-full h-full object-cover ${
             isSovereign ? 'object-top' : 'object-center'
           } brightness-105 saturate-115 transition-transform duration-500 group-hover:scale-[1.05]`}
         />
-      ) : (
-        <div className="absolute inset-0 w-full h-full bg-gradient-to-br from-[#231932] via-[#13131b] to-[#08080c] flex items-center justify-center p-4 text-center">
-          <span className="text-sm font-display font-bold text-amber-200/80 line-clamp-3">
-            {sanitizeVideoTitle(show.title)}
-          </span>
-        </div>
-      )}
+      ) : null}
 
       {/* Measured Dark Gradient Scrim for Poster Readability */}
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/95 via-black/30 to-black/25" />
@@ -918,13 +907,17 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
             >
               {/* High-Resolution Artwork (object-cover object-top) */}
               <div
-                className="absolute inset-0 w-full h-full overflow-hidden bg-[#111116]"
+                className="absolute inset-0 w-full h-full overflow-hidden bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c]"
                 style={{ animation: 'kenBurnsZoom 7s ease-in-out infinite alternate' }}
               >
                 {activeHeroIsSovereign ? (
                   <img
                     src={activeHero.show.coverUrl || R2_SOVEREIGN_EP1_THUMB}
-                    alt={activeHero.show.title}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
                     className="w-full h-full object-cover object-top opacity-100 brightness-105 contrast-105 saturate-115"
                   />
                 ) : (
@@ -932,7 +925,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                     key={`hero-show-${heroIndex}-${activeHero.show.id}`}
                     src={activeHero.show.coverUrl}
                     fallbackSrc={getYouTubeFallbackThumbnailUrl(activeHero.show.coverUrl) || ''}
-                    alt={activeHero.show.title}
+                    alt=""
                     className="w-full h-full object-cover object-top opacity-100 brightness-105 contrast-105 saturate-115"
                   />
                 )}

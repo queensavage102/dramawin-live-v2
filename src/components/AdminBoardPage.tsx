@@ -165,7 +165,7 @@ const ResolvedThumb: React.FC<{ src: string; alt: string; className?: string }> 
     <img
       key={activeSrc}
       src={activeSrc}
-      alt={alt}
+      alt=""
       referrerPolicy="no-referrer"
       onLoad={(e) => {
         if (
@@ -245,7 +245,8 @@ const AdminVideoPreview: React.FC<{ videoUrl: string; title: string }> = ({
         src={resolvedDirect}
         controls
         playsInline
-        preload="metadata"
+        preload="auto"
+        {...({ referrerpolicy: 'no-referrer' } as React.VideoHTMLAttributes<HTMLVideoElement>)}
         onError={() => setHasError(true)}
         className="w-full h-full object-contain bg-[#060608] transform-gpu"
       />

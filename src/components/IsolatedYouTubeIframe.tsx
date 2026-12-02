@@ -104,10 +104,11 @@ export const IsolatedHtml5Video = React.memo<IsolatedHtml5VideoProps>(
         poster={poster || undefined}
         controls={controls}
         playsInline
-        preload="metadata"
+        preload="auto"
         autoPlay={autoPlay}
         loop={loop}
         muted={muted}
+        {...({ referrerpolicy: 'no-referrer' } as React.VideoHTMLAttributes<HTMLVideoElement>)}
         onLoadedMetadata={onLoadedMetadata}
         onCanPlay={onCanPlay}
         onPlaying={onPlaying}

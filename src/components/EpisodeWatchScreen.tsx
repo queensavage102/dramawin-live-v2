@@ -1888,12 +1888,15 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     }
 
     return (
-      <div className="relative w-full h-full flex flex-col items-center justify-center p-6 text-center gap-3 bg-[#060608]">
+      <div className="relative w-full h-full flex flex-col items-center justify-center p-6 text-center gap-3 bg-gradient-to-br from-[#261b08] via-[#131118] to-[#060608]">
         {hasPoster && (
           <img
             src={episode.coverImage}
-            alt={episode.title}
+            alt=""
             referrerPolicy="no-referrer"
+            onError={(e) => {
+              e.currentTarget.style.display = 'none';
+            }}
             className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-30 blur-sm"
           />
         )}

@@ -203,7 +203,8 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
           controls
           autoPlay
           playsInline
-          preload="metadata"
+          preload="auto"
+          {...({ referrerpolicy: 'no-referrer' } as React.VideoHTMLAttributes<HTMLVideoElement>)}
           onPlay={() => setIsVideoPlaying(true)}
           onPause={() => setIsVideoPlaying(false)}
           onEnded={handleVideoEnded}
@@ -299,11 +300,15 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
                         : 'bg-white/[0.04] border-white/10 hover:border-white/25 hover:bg-white/[0.08]'
                     }`}
                   >
-                    <div className="relative w-20 h-14 rounded-xl overflow-hidden bg-black shrink-0 border border-white/10">
+                    <div className="relative w-20 h-14 rounded-xl overflow-hidden bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c] shrink-0 border border-white/10">
                       {thumb ? (
                         <img
                           src={thumb}
-                          alt={ep.title}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                          }}
                           className="w-full h-full object-cover object-top"
                         />
                       ) : null}
