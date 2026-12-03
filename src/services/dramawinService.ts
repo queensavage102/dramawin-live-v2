@@ -23,6 +23,7 @@ import {
 import {
   ADMIN_NOTIFICATION_EMAIL,
   ADMIN_PASSCODE,
+  CATALOG_VERSION,
   CURATED_DEFAULT_EPISODES,
   DEFAULT_LIVE_TICKER_NAMES,
   DEFAULT_POOL_PRIZE_ZAR,
@@ -39,6 +40,7 @@ import {
   getCanonicalVideoKey,
   getCurrentWeekKey,
   getEpisodeSeriesId,
+  getHardcodedCatalogData,
   getMondayStartTimestampSAST,
   getTodayDateKey,
   getYouTubeThumbnailUrl,
@@ -349,6 +351,8 @@ export function subscribeEpisodes(
             posterUrl,
             coverImage: posterUrl,
             thumbnailUrl: posterUrl,
+            youtubeUrl: mediaLink,
+            videoUrl: mediaLink,
           };
         })
       );
@@ -1300,7 +1304,7 @@ function buildFirestoreEpisodeFields(ep: Omit<DramaEpisode, 'id' | 'createdAt' |
     coverImage: (posterUrl || 'none').slice(0, 2000),
     synopsis: (ep.synopsis.trim() || 'Featured drama series.').slice(0, 240),
     sponsorUrl: ep.sponsorUrl ? ep.sponsorUrl.slice(0, 500) : '',
-    youtubeUrl: (ep.youtubeUrl || '').slice(0, 500),
+    youtubeUrl: (ep.videoUrl || ep.youtubeUrl || '').trim().slice(0, 500),
     startTime: normalizeEpisodeStartSeconds(ep.startTime ?? DEFAULT_VIDEO_START_SECONDS),
     sortOrder: Math.max(0, Math.min(10000, Math.round(ep.sortOrder || 1))),
     isPublic: true,
@@ -1344,18 +1348,7 @@ export async function purgeLegacyAndStrayEpisodesFromFirestore(): Promise<number
       survivingBySeries.set(sId, list);
     }
 
-    // Purge any old 1-episode items so only multi-episode series remain in Firestore
-    for (const [, list] of survivingBySeries.entries()) {
-      if (list.length <= 1) {
-        for (const d of list) {
-          if (!toDeleteIds.has(d.id)) {
-            toDeleteIds.add(d.id);
-            toDeleteRefs.push(d);
-          }
-        }
-      }
-    }
-
+    const { officialSeriesIds } = getHardcodedCatalogData();
     const seriesSnap = await getDocs(
       query(collection(db, 'series'), where('isPublic', '==', true))
     );
@@ -1364,10 +1357,13 @@ export async function purgeLegacyAndStrayEpisodesFromFirestore(): Promise<number
       if (/gojo|jjk-gojo|satoru|candy\s*man/i.test(`${d.id} ${s.title || ''}`)) {
         return true;
       }
+      if (officialSeriesIds.has(d.id)) {
+        return false;
+      }
       const survivingCount = (survivingBySeries.get(d.id) || []).filter(
         (epDoc) => !toDeleteIds.has(epDoc.id)
       ).length;
-      return survivingCount <= 1;
+      return survivingCount === 0;
     });
     const straySeriesIds = new Set(straySeries.map((d) => d.id));
 
@@ -1404,9 +1400,143 @@ export async function purgeLegacyAndStrayEpisodesFromFirestore(): Promise<number
   }
 }
 
-export async function ensureAdminSeededData(): Promise<void> {
-  // Automatic catalog placeholder seeding removed — official dramas sync dynamically via /api/drama-feed
-  return Promise.resolve();
+const FIRESTORE_CATALOG_VERSION_KEY = 'dramawin_firestore_catalog_version';
+
+export async function ensureAdminSeededData(
+  catalogVersion = CATALOG_VERSION
+): Promise<void> {
+  const {
+    series: hardcodedSeries,
+    episodes: hardcodedEpisodes,
+    officialSeriesIds,
+    officialEpisodeIds,
+  } = getHardcodedCatalogData();
+
+  if (hardcodedEpisodes.length === 0 && hardcodedSeries.length === 0) {
+    return;
+  }
+
+  const savedVersion =
+    typeof window !== 'undefined' && window.localStorage
+      ? Number.parseInt(window.localStorage.getItem(FIRESTORE_CATALOG_VERSION_KEY) || '0', 10)
+      : 0;
+
+  const [epSnap, seriesSnap] = await Promise.all([
+    getDocs(query(collection(db, 'episodes'), where('isPublic', '==', true))),
+    getDocs(query(collection(db, 'series'), where('isPublic', '==', true))),
+  ]);
+
+  const existingEpById = new Map<string, Partial<DramaEpisode> & { createdAt?: unknown }>();
+  const staleOfficialEpRefs: typeof epSnap.docs = [];
+
+  for (const d of epSnap.docs) {
+    const data = d.data() as Partial<DramaEpisode> & { createdAt?: unknown };
+    existingEpById.set(d.id, data);
+    const sId = getEpisodeSeriesId({ series: data.series, seriesId: data.seriesId });
+    if (officialSeriesIds.has(sId) && !officialEpisodeIds.has(d.id)) {
+      staleOfficialEpRefs.push(d);
+    }
+  }
+
+  const existingSeriesById = new Map<string, Partial<DramaSeries> & { createdAt?: unknown }>();
+  for (const d of seriesSnap.docs) {
+    existingSeriesById.set(d.id, d.data() as Partial<DramaSeries> & { createdAt?: unknown });
+  }
+
+  if (savedVersion === catalogVersion && staleOfficialEpRefs.length === 0) {
+    const allEpsSynced = hardcodedEpisodes.every((ep) => {
+      const existing = existingEpById.get(ep.id);
+      if (!existing) return false;
+      const existingVid = (existing.youtubeUrl || existing.videoUrl || '').trim();
+      const targetVid = (ep.videoUrl || ep.youtubeUrl || '').trim();
+      const existingPoster = (existing.posterUrl || existing.coverImage || '').trim();
+      const targetPoster = (ep.posterUrl || ep.coverImage || '').trim();
+      return (
+        existingVid === targetVid &&
+        existingPoster === targetPoster &&
+        existing.title === ep.title &&
+        existing.category === ep.category
+      );
+    });
+    const allSeriesSynced = hardcodedSeries.every((s) => {
+      const existing = existingSeriesById.get(s.seriesId);
+      if (!existing) return false;
+      const existingIds = Array.isArray(existing.episodeIds) ? existing.episodeIds : [];
+      return (
+        existing.title === s.title &&
+        existing.category === s.category &&
+        existing.coverImage === s.coverImage &&
+        existingIds.length === s.episodeIds.length &&
+        s.episodeIds.every((id) => existingIds.includes(id))
+      );
+    });
+    if (allEpsSynced && allSeriesSynced) {
+      return;
+    }
+  }
+
+  try {
+    const batch = writeBatch(db);
+
+    for (const staleDoc of staleOfficialEpRefs) {
+      batch.delete(staleDoc.ref);
+    }
+
+    for (const ep of hardcodedEpisodes) {
+      const epRef = doc(db, 'episodes', ep.id);
+      const existing = existingEpById.get(ep.id);
+      const fields = buildFirestoreEpisodeFields(ep);
+      batch.set(epRef, {
+        ...fields,
+        createdAt: existing?.createdAt || serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    for (const s of hardcodedSeries) {
+      const seriesRef = doc(db, 'series', s.seriesId);
+      const existing = existingSeriesById.get(s.seriesId);
+      const seriesFields = {
+        title: s.title.slice(0, 60),
+        category: s.category.slice(0, 32),
+        posterUrl: (s.posterUrl || '').slice(0, 2000),
+        coverImage: (s.coverImage || 'none').slice(0, 2000),
+        synopsis: s.synopsis.slice(0, 240),
+        episodeIds: s.episodeIds.slice(0, 100),
+        sortOrder: Math.max(0, Math.min(10000, Math.round(s.sortOrder || 1))),
+      };
+      if (
+        existing &&
+        existing.createdAt &&
+        existing.seriesId === s.seriesId &&
+        existing.isPublic === true
+      ) {
+        batch.update(seriesRef, {
+          ...seriesFields,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.set(seriesRef, {
+          seriesId: s.seriesId,
+          ...seriesFields,
+          isPublic: true,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+
+    await batch.commit();
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        window.localStorage.setItem(FIRESTORE_CATALOG_VERSION_KEY, String(catalogVersion));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'episodes');
+  }
 }
 
 export async function restoreDefaultEpisodes(): Promise<void> {
@@ -1437,6 +1567,14 @@ export async function restoreDefaultEpisodes(): Promise<void> {
     if (hasWrites) {
       await batch.commit();
     }
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        window.localStorage.removeItem(FIRESTORE_CATALOG_VERSION_KEY);
+      } catch {
+        // Ignore
+      }
+    }
+    await ensureAdminSeededData(CATALOG_VERSION);
     forceSaveDefaultEpisodesToLocalStorage();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);

@@ -27,6 +27,9 @@ import {
   R2_RIVALS_BROTHER_COVER,
   createBlindfoldedSovereignSeries,
   createRivalsBrotherSeries,
+  createN2GhostSeries,
+  R2_N2_GHOST_SERIES_ID,
+  R2_N2_GHOST_COVER,
   fetchOfficialDramaFeed,
   formatEpisodeDisplayTitle,
   sanitizeVideoTitle,
@@ -351,16 +354,22 @@ export function getSynchronousRivalsBrotherShow(): ModernShowItem {
   return cachedRivalsShow || mapFeedSeriesToModernShow(createRivalsBrotherSeries());
 }
 
+export function getSynchronousN2GhostShow(): ModernShowItem {
+  return mapFeedSeriesToModernShow(createN2GhostSeries());
+}
+
 export function getOfficialFallbackShows(): ModernShowItem[] {
   const sovereign = getSynchronousBlindfoldedSovereignShow();
   const rivals = getSynchronousRivalsBrotherShow();
-  return [rivals, sovereign];
+  const n2Ghost = getSynchronousN2GhostShow();
+  return [rivals, n2Ghost, sovereign];
 }
 
 export function getCachedOfficialDramaShows(): ModernShowItem[] | null {
   const sovereign = getSynchronousBlindfoldedSovereignShow();
   const rivals = getSynchronousRivalsBrotherShow();
-  const list = [rivals, sovereign];
+  const n2Ghost = getSynchronousN2GhostShow();
+  const list = [rivals, n2Ghost, sovereign];
   cachedOfficialShows = list;
   return list;
 }
@@ -378,8 +387,9 @@ export async function fetchOfficialYouTubeDramaFeed(
     fetchAutoDiscoveredSovereignSeries(signal).catch(() => getSynchronousBlindfoldedSovereignShow()),
     fetchAutoDiscoveredRivalsBrotherSeries(signal).catch(() => getSynchronousRivalsBrotherShow()),
   ]);
+  const n2Ghost = getSynchronousN2GhostShow();
 
-  const list = [rivals, sovereign];
+  const list = [rivals, n2Ghost, sovereign];
   cachedOfficialShows = list;
   return list;
 }

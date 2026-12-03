@@ -723,6 +723,38 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     }
   };
 
+  const uploadFileToR2OrFallback = async (file: File, folder: 'video' | 'image'): Promise<string> => {
+    try {
+      const res = await fetch('/api/r2-upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          filename: file.name,
+          contentType: file.type || 'application/octet-stream',
+          folder,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to initialize R2 upload');
+      const { uploadUrl, publicUrl } = data;
+      if (uploadUrl) {
+        const putRes = await fetch(uploadUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': file.type || 'application/octet-stream' },
+          body: file,
+        });
+        if (!putRes.ok) throw new Error('Failed to upload file directly to Cloudflare R2 storage');
+      }
+      return publicUrl;
+    } catch (err) {
+      if (folder === 'image') {
+        return await uploadPosterImageToFirebaseStorage(file, 'fallback-poster');
+      } else {
+        return await saveMediaFile(file);
+      }
+    }
+  };
+
   const handleThumbUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -730,12 +762,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     const localPreview = URL.createObjectURL(file);
     setEpCoverUrl(localPreview);
     try {
-      const storageUrl = await uploadPosterImageToFirebaseStorage(
-        file,
-        resolvedSeriesName || epTitle || 'poster'
-      );
-      setEpCoverUrl(storageUrl);
-      setStatusMessage(`Uploaded 2:3 poster "${file.name}" to Firebase Storage.`);
+      const r2Url = await uploadFileToR2OrFallback(file, 'image');
+      setEpCoverUrl(r2Url);
+      setStatusMessage(`Uploaded 2:3 poster "${file.name}" to Cloudflare R2.`);
     } catch (err) {
       setEpCoverUrl('');
       setStatusMessage(
@@ -753,9 +782,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     if (!file) return;
     setUploadingVideo(true);
     try {
-      const refUrl = await saveMediaFile(file);
-      setEpVideoUrl(refUrl);
-      setStatusMessage(`Uploaded custom video "${file.name}".`);
+      const r2Url = await uploadFileToR2OrFallback(file, 'video');
+      setEpVideoUrl(r2Url);
+      setStatusMessage(`Uploaded custom video "${file.name}" to Cloudflare R2.`);
     } catch (err) {
       setStatusMessage(
         err instanceof Error ? err.message : 'Failed to upload video file.'
@@ -1191,12 +1220,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     const localPreview = URL.createObjectURL(file);
     setWsThumbUrl(localPreview);
     try {
-      const storageUrl = await uploadPosterImageToFirebaseStorage(
-        file,
-        wsTitle.trim() || 'quick-add-poster'
-      );
-      setWsThumbUrl(storageUrl);
-      setStatusMessage(`Uploaded 2:3 poster "${file.name}" to Firebase Storage.`);
+      const r2Url = await uploadFileToR2OrFallback(file, 'image');
+      setWsThumbUrl(r2Url);
+      setStatusMessage(`Uploaded 2:3 poster "${file.name}" to Cloudflare R2.`);
     } catch (err) {
       setWsThumbUrl('');
       setStatusMessage(err instanceof Error ? err.message : 'Failed to upload 2:3 poster image.');
@@ -1227,12 +1253,12 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       [seriesKey]: { ...baseDraft, posterUrl: localPreview },
     }));
     try {
-      const storageUrl = await uploadPosterImageToFirebaseStorage(file, seriesKey);
+      const r2Url = await uploadFileToR2OrFallback(file, 'image');
       setWsDrafts((prev) => ({
         ...prev,
-        [seriesKey]: { ...baseDraft, posterUrl: storageUrl },
+        [seriesKey]: { ...baseDraft, posterUrl: r2Url },
       }));
-      setStatusMessage(`Uploaded 2:3 poster for "${seriesKey}" to Firebase Storage. Click Save to apply.`);
+      setStatusMessage(`Uploaded 2:3 poster for "${seriesKey}" to Cloudflare R2. Click Save to apply.`);
     } catch (err) {
       setWsDrafts((prev) => ({
         ...prev,

@@ -391,7 +391,10 @@ interface RoomPoller {
   messageCbs: Set<(messages: WatchPartyMessage[]) => void>;
   reactionCbs: Set<(reactions: WatchPartyReaction[]) => void>;
   timer: number | null;
+  initialDelayTimer?: number | null;
   isFetching: boolean;
+  seededAtMs?: number;
+  consecutive404s: number;
   lastRoom?: WatchPartyRoom | null;
   lastParticipants?: WatchPartyParticipant[];
   lastMessages?: WatchPartyMessage[];
@@ -399,16 +402,50 @@ interface RoomPoller {
 }
 
 const activeRoomPollers = new Map<string, RoomPoller>();
+const seededRooms = new Map<string, { room: WatchPartyRoom; seededAtMs: number }>();
+
+export function seedWatchPartyRoomCache(room: WatchPartyRoom | null | undefined): void {
+  if (!room) return;
+  const cleanCode = normalizeRoomCode(room.roomId || room.roomCode || '');
+  if (cleanCode.length < 4) return;
+  const nowMs = Date.now();
+  const existing = seededRooms.get(cleanCode);
+  const seededAtMs = existing && nowMs - existing.seededAtMs < 30_000 ? existing.seededAtMs : nowMs;
+  seededRooms.set(cleanCode, { room, seededAtMs });
+
+  const poller = activeRoomPollers.get(cleanCode);
+  if (poller) {
+    poller.lastRoom = room;
+    poller.seededAtMs = seededAtMs;
+    poller.consecutive404s = 0;
+  }
+}
 
 async function executeRoomPoll(cleanCode: string, poller: RoomPoller) {
   if (poller.isFetching) return;
   poller.isFetching = true;
   try {
     const res = await fetch(`/api/watchparty?code=${encodeURIComponent(cleanCode)}`, {
+      cache: 'no-store',
       headers: { Accept: 'application/json' },
     });
     if (!res.ok) {
+      if (res.status === 410) {
+        seededRooms.delete(cleanCode);
+        poller.lastRoom = null;
+        poller.roomCbs.forEach((cb) => cb(null));
+        return;
+      }
       if (res.status === 404) {
+        poller.consecutive404s += 1;
+        const seeded = seededRooms.get(cleanCode);
+        const anchorMs = poller.seededAtMs || seeded?.seededAtMs || 0;
+        const withinCreationGrace = anchorMs > 0 && Date.now() - anchorMs < 15_000;
+        // Wait out Cloudflare KV 1-5s propagation delay before ever declaring an active lobby missing
+        if (withinCreationGrace || (poller.lastRoom && poller.consecutive404s < 6)) {
+          return;
+        }
+        seededRooms.delete(cleanCode);
         poller.lastRoom = null;
         poller.roomCbs.forEach((cb) => cb(null));
       }
@@ -416,13 +453,25 @@ async function executeRoomPoll(cleanCode: string, poller: RoomPoller) {
     }
     const data = (await res.json()) as {
       ok: boolean;
+      ended?: boolean;
       room?: WatchPartyRoom;
       participants?: WatchPartyParticipant[];
       messages?: WatchPartyMessage[];
       reactions?: WatchPartyReaction[];
     };
+    if (data.ended || data.room?.status === 'ended') {
+      seededRooms.delete(cleanCode);
+      poller.lastRoom = null;
+      poller.roomCbs.forEach((cb) => cb(null));
+      return;
+    }
     if (data.ok && data.room) {
+      poller.consecutive404s = 0;
       poller.lastRoom = data.room;
+      seededRooms.set(cleanCode, {
+        room: data.room,
+        seededAtMs: poller.seededAtMs || seededRooms.get(cleanCode)?.seededAtMs || Date.now(),
+      });
       poller.roomCbs.forEach((cb) => cb(data.room!));
       if (Array.isArray(data.participants)) {
         poller.lastParticipants = data.participants;
@@ -451,20 +500,35 @@ function getOrCreatePoller(roomId: string): { cleanCode: string; poller: RoomPol
   const cleanCode = normalizeRoomCode(roomId);
   let poller = activeRoomPollers.get(cleanCode);
   if (!poller) {
-    poller = {
+    const seeded = seededRooms.get(cleanCode);
+    const isFreshSeed = Boolean(seeded && Date.now() - seeded.seededAtMs < 15_000);
+    const createdPoller: RoomPoller = {
       roomCbs: new Set(),
       participantCbs: new Set(),
       messageCbs: new Set(),
       reactionCbs: new Set(),
       timer: null,
+      initialDelayTimer: null,
       isFetching: false,
+      seededAtMs: seeded?.seededAtMs,
+      consecutive404s: 0,
+      lastRoom: seeded?.room,
     };
-    activeRoomPollers.set(cleanCode, poller);
+    poller = createdPoller;
+    activeRoomPollers.set(cleanCode, createdPoller);
     // Poll every 1.5s
-    poller.timer = window.setInterval(() => {
-      void executeRoomPoll(cleanCode, poller!);
+    createdPoller.timer = window.setInterval(() => {
+      void executeRoomPoll(cleanCode, createdPoller);
     }, 1500);
-    void executeRoomPoll(cleanCode, poller);
+    if (isFreshSeed) {
+      createdPoller.initialDelayTimer = window.setTimeout(() => {
+        if (activeRoomPollers.get(cleanCode) === createdPoller) {
+          void executeRoomPoll(cleanCode, createdPoller);
+        }
+      }, 1200);
+    } else {
+      void executeRoomPoll(cleanCode, createdPoller);
+    }
   }
   return { cleanCode, poller };
 }
@@ -480,6 +544,9 @@ function checkCleanupPoller(cleanCode: string) {
   ) {
     if (poller.timer) {
       window.clearInterval(poller.timer);
+    }
+    if (poller.initialDelayTimer) {
+      window.clearTimeout(poller.initialDelayTimer);
     }
     activeRoomPollers.delete(cleanCode);
   }
@@ -548,6 +615,7 @@ export async function createWatchPartyRoom(params: {
   const data = (await res.json()) as { ok: boolean; room: WatchPartyRoom };
   const createdRoom = data.room || (roomPayload as WatchPartyRoom);
 
+  seedWatchPartyRoomCache(createdRoom);
   saveLocalActiveSession(roomId, 'host');
 
   return createdRoom;
@@ -557,21 +625,45 @@ export async function fetchWatchPartyRoom(rawRoomId: string): Promise<WatchParty
   const roomId = normalizeRoomCode(rawRoomId);
   if (roomId.length < 4) return null;
 
-  try {
-    const res = await fetch(`/api/watchparty?code=${encodeURIComponent(roomId)}`, {
-      headers: { Accept: 'application/json' },
-    });
-    if (!res.ok) {
-      return null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const res = await fetch(`/api/watchparty?code=${encodeURIComponent(roomId)}`, {
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      });
+      if (res.status === 410) {
+        seededRooms.delete(roomId);
+        return null;
+      }
+      if (res.status === 404) {
+        if (attempt === 0) {
+          await new Promise((resolve) => window.setTimeout(resolve, 750));
+          continue;
+        }
+        const seeded = seededRooms.get(roomId);
+        if (seeded && Date.now() - seeded.seededAtMs < 15_000) {
+          return seeded.room;
+        }
+        return null;
+      }
+      if (!res.ok) {
+        return null;
+      }
+      const data = (await res.json()) as { ok: boolean; ended?: boolean; room?: WatchPartyRoom };
+      if (data.ended || !data.ok || !data.room || data.room.status === 'ended') {
+        return null;
+      }
+      seedWatchPartyRoomCache(data.room);
+      return data.room;
+    } catch {
+      if (attempt === 0) {
+        await new Promise((resolve) => window.setTimeout(resolve, 500));
+        continue;
+      }
+      return seededRooms.get(roomId)?.room || null;
     }
-    const data = (await res.json()) as { ok: boolean; room?: WatchPartyRoom };
-    if (!data.ok || !data.room || data.room.status === 'ended') {
-      return null;
-    }
-    return data.room;
-  } catch {
-    return null;
   }
+  return null;
 }
 
 export function subscribeWatchPartyRoom(
@@ -676,21 +768,32 @@ export async function joinWatchPartyRoom(
   const cleanId = normalizeRoomCode(roomId);
   const safeName = sanitizeUsername(username);
 
-  const res = await fetch('/api/watchparty', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      action: 'join',
-      code: cleanId,
-      user: {
-        uid: user.uid,
-        username: safeName,
-        role,
-      },
-    }),
-  });
+  const retryDelays = [900, 1400];
+  let res: Response | null = null;
 
-  if (!res.ok) {
+  for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
+    res = await fetch('/api/watchparty', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'join',
+        code: cleanId,
+        user: {
+          uid: user.uid,
+          username: safeName,
+          role,
+        },
+      }),
+    });
+
+    if (res.status === 404 && attempt < retryDelays.length) {
+      await new Promise((resolve) => window.setTimeout(resolve, retryDelays[attempt]));
+      continue;
+    }
+    break;
+  }
+
+  if (res && !res.ok) {
     const data = await res.json().catch(() => ({}));
     throw new Error(data.error || `Unable to join Watch Party (${res.status})`);
   }
@@ -860,6 +963,7 @@ export async function switchWatchPartyEpisode(
 export async function endWatchPartyRoom(roomId: string): Promise<void> {
   const uid = getWatchPartyClientUid();
   const cleanId = normalizeRoomCode(roomId);
+  seededRooms.delete(cleanId);
 
   void fetch('/api/watchparty', {
     method: 'POST',

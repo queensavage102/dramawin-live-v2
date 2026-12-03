@@ -22,6 +22,11 @@ export const OFFICIAL_DRAMA_CHANNELS: readonly OfficialDramaChannel[] = [
     studio: 'DramaBox Official' as any,
     defaultGenre: 'Romance',
   },
+  {
+    channelId: 'horror-studio',
+    studio: 'Kings of Horror',
+    defaultGenre: 'Horror',
+  },
 ] as const;
 
 export const CHAPTER_DURATION_SECONDS = 300;
@@ -178,6 +183,10 @@ export const R2_RIVALS_BROTHER_SERIES_ID = 'series-rivals-brother';
 export const R2_RIVALS_BROTHER_COVER =
   'https://pub-60fced167479412e94ffeaff88da3c47.r2.dev/Screenshot_20261202-202601~2.jpg';
 
+export const R2_N2_GHOST_SERIES_ID = 'series-n2-ghost';
+export const R2_N2_GHOST_COVER =
+  'https://pub-60fced167479412e94ffeaff88da3c47.r2.dev/VEGA_1796138538544.jpg';
+
 export function createBlindfoldedSovereignSeries(
   extraEpisodes: DramaFeedItem[] = []
 ): DramaFeedSeries {
@@ -219,6 +228,25 @@ export function createBlindfoldedSovereignSeries(
       thumbnailUrl: R2_SOVEREIGN_EP2_THUMB,
       embedUrl: `${R2_BASE_URL}Sovereign-ep2.mp4`,
       description: 'Blindfolded Sovereign — Episode 2 streaming in HD on DramaWin.',
+    },
+    {
+      id: 'r2-sovereign-ep-3',
+      videoId: 'r2-sovereign-ep-3',
+      title: 'Blindfolded Sovereign — Episode 3',
+      seriesTitle: 'Blindfolded Sovereign',
+      seriesId: R2_SOVEREIGN_SERIES_ID,
+      episodeLabel: 'EP 03',
+      episodeNumber: 3,
+      startTime: 0,
+      endTime: 0,
+      totalSeconds: 0,
+      channelId: R2_SOVEREIGN_SERIES_ID,
+      studio: 'Anime Series',
+      genre: 'Anime',
+      publishedAt: '2026-01-03T00:00:00Z',
+      thumbnailUrl: R2_SOVEREIGN_EP1_THUMB,
+      embedUrl: `${R2_BASE_URL}Sovereign-ep3.mp4`,
+      description: 'Blindfolded Sovereign — Episode 3 streaming in HD on DramaWin.',
     },
   ];
 
@@ -274,6 +302,25 @@ export function createRivalsBrotherSeries(
         { start: 18, end: 24, text: "Try me. Every secret you buried will soon come to light." },
       ],
     },
+    {
+      id: 'r2-rivals-brother-ep-2',
+      videoId: 'r2-rivals-brother-ep-2',
+      title: 'Married to My Rival\'s Brother — Episode 2',
+      seriesTitle: "Married to My Rival's Brother",
+      seriesId: R2_RIVALS_BROTHER_SERIES_ID,
+      episodeLabel: 'EP 02',
+      episodeNumber: 2,
+      startTime: 0,
+      endTime: 0,
+      totalSeconds: 0,
+      channelId: R2_RIVALS_BROTHER_SERIES_ID,
+      studio: 'DramaBox Official' as any,
+      genre: 'Romance',
+      publishedAt: '2026-01-02T00:00:00Z',
+      thumbnailUrl: R2_RIVALS_BROTHER_COVER,
+      embedUrl: `${R2_BASE_URL}RivalsBrother-ep2.mp4`,
+      description: 'Married to My Rival\'s Brother — Episode 2 streaming in HD on DramaWin.',
+    },
   ];
 
   const merged = [...baseEpisodes];
@@ -298,10 +345,58 @@ export function createRivalsBrotherSeries(
   };
 }
 
+export function createN2GhostSeries(
+  extraEpisodes: DramaFeedItem[] = []
+): DramaFeedSeries {
+  const baseEpisodes: DramaFeedItem[] = [
+    {
+      id: 'r2-n2-ghost-ep-1',
+      videoId: 'r2-n2-ghost-ep-1',
+      title: 'N2 Ghost — Episode 1',
+      seriesTitle: 'N2 Ghost',
+      seriesId: R2_N2_GHOST_SERIES_ID,
+      episodeLabel: 'EP 01',
+      episodeNumber: 1,
+      startTime: 0,
+      endTime: 0,
+      totalSeconds: 0,
+      channelId: R2_N2_GHOST_SERIES_ID,
+      studio: 'Kings of Horror',
+      genre: 'Horror',
+      publishedAt: '2026-01-01T00:00:00Z',
+      thumbnailUrl: R2_N2_GHOST_COVER,
+      embedUrl: `${R2_BASE_URL}N2Ghost-ep1.mp4`,
+      description: 'N2 Ghost — Episode 1 streaming in chilling HD on DramaWin.',
+    },
+  ];
+
+  const merged = [...baseEpisodes];
+  const seenNums = new Set(merged.map((ep) => ep.episodeNumber));
+  for (const extra of extraEpisodes) {
+    if (!seenNums.has(extra.episodeNumber)) {
+      seenNums.add(extra.episodeNumber);
+      merged.push(extra);
+    }
+  }
+  merged.sort((a, b) => a.episodeNumber - b.episodeNumber);
+
+  return {
+    seriesId: R2_N2_GHOST_SERIES_ID,
+    title: 'N2 Ghost',
+    studio: 'Kings of Horror',
+    genre: 'Horror',
+    coverUrl: R2_N2_GHOST_COVER,
+    totalDurationSeconds: 0,
+    episodeCount: merged.length,
+    episodes: merged,
+  };
+}
+
 export async function fetchOfficialDramaFeed(_limitPerChannel = 15): Promise<DramaFeedPayload> {
   const sovereignSeries = createBlindfoldedSovereignSeries();
   const rivalsBrotherSeries = createRivalsBrotherSeries();
-  const collectedSeries: DramaFeedSeries[] = [rivalsBrotherSeries, sovereignSeries];
+  const n2GhostSeries = createN2GhostSeries();
+  const collectedSeries: DramaFeedSeries[] = [rivalsBrotherSeries, n2GhostSeries, sovereignSeries];
 
   const allItems: DramaFeedItem[] = [];
   for (const series of collectedSeries) {
@@ -319,7 +414,7 @@ export async function fetchOfficialDramaFeed(_limitPerChannel = 15): Promise<Dra
 }
 
 export function getFallbackDramaSeries(): DramaFeedSeries[] {
-  return [createRivalsBrotherSeries(), createBlindfoldedSovereignSeries()];
+  return [createRivalsBrotherSeries(), createN2GhostSeries(), createBlindfoldedSovereignSeries()];
 }
 
 export function getResolvedYouTubeApiKey(_explicitKey?: string): string {
@@ -347,4 +442,3 @@ export async function validateYouTubeVideoIdsViaApi(
 export function buildYouTubeNoCookieEmbedUrl(_videoId: string, _startTime = 0, _options: any = {}): string {
   return '';
 }
-

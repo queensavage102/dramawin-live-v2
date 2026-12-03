@@ -23,6 +23,7 @@ import { WatchTab } from './components/WatchTab';
 import {
   ADMIN_PASSCODE,
   BRAND_NAME,
+  CATALOG_VERSION,
   DEFAULT_POOL_PRIZE_ZAR,
   DEFAULT_QUALIFICATION_THRESHOLD,
   DEFAULT_SPONSOR_URL,
@@ -52,6 +53,7 @@ import {
   claimStreakDay,
   cleanupInvalidFirestoreVideos,
   deleteInvalidYouTubeVideoFromFirestore,
+  ensureAdminSeededData,
   evaluateSundayPoolRollover,
   fetchPlayerProfile,
   markEpisodeAsWatched,
@@ -90,6 +92,7 @@ import {
   markWatchPartyRoomUnlocked,
   normalizeRoomCode,
   saveWatchPartySessionState,
+  seedWatchPartyRoomCache,
   setWatchPartyParticipantReady,
   startWatchPartyPlayback,
   subscribeWatchPartyParticipants,
@@ -330,6 +333,7 @@ function DramaWinApp() {
 
   const streakReminderShownRef = useRef<string | null>(null);
   const purgedStrayFirestoreRef = useRef<boolean>(false);
+  const syncedFirestoreCatalogVersionRef = useRef<number>(0);
   const triedAnonAuthRef = useRef<boolean>(false);
   const cloudOpenedBoxesRef = useRef<number[]>(cloudOpenedBoxes);
   const toastTimerRef = useRef<number | null>(null);
@@ -656,14 +660,29 @@ function DramaWinApp() {
 
   const cleanedFirestoreVideosRef = useRef<string | null>(null);
 
-  // Automatically purge stray Gojo/anime or legacy broken episode docs from Firestore once an admin is signed in
+  // Automatically purge stray Gojo/anime or legacy broken episode docs AND upsert latest CATALOG_VERSION to Firestore once an admin is signed in
   useEffect(() => {
-    if (!firebaseUser || purgedStrayFirestoreRef.current) return;
+    if (!firebaseUser || firebaseUser.isAnonymous) return;
     const isOwnerOrAdmin =
-      firebaseUser.email === 'gerinaicker04@gmail.com' || adminUnlocked;
+      firebaseUser.email === 'gerinaicker04@gmail.com' ||
+      (adminUnlocked && firebaseUser.emailVerified);
     if (!isOwnerOrAdmin) return;
-    purgedStrayFirestoreRef.current = true;
-    void purgeLegacyAndStrayEpisodesFromFirestore().catch(() => {});
+
+    const needsPurge = !purgedStrayFirestoreRef.current;
+    const needsCatalogUpsert = syncedFirestoreCatalogVersionRef.current !== CATALOG_VERSION;
+    if (!needsPurge && !needsCatalogUpsert) return;
+
+    if (needsPurge) purgedStrayFirestoreRef.current = true;
+    if (needsCatalogUpsert) syncedFirestoreCatalogVersionRef.current = CATALOG_VERSION;
+
+    void (async () => {
+      if (needsPurge) {
+        await purgeLegacyAndStrayEpisodesFromFirestore().catch(() => {});
+      }
+      if (needsCatalogUpsert) {
+        await ensureAdminSeededData(CATALOG_VERSION).catch(() => {});
+      }
+    })();
   }, [firebaseUser, adminUnlocked]);
 
   // Run YouTube Data API v3 embeddability/region cleanup against Firestore docs & sync client invalid cache
@@ -1894,6 +1913,7 @@ function DramaWinApp() {
 
   const handleEnterWatchPartyRoom = useCallback(
     (room: WatchPartyRoom, role: 'host' | 'guest') => {
+      seedWatchPartyRoomCache(room);
       setActiveTab('watch');
       setActiveWatchPartyRole(role);
       setActiveWatchPartyRoom(room);
@@ -1951,6 +1971,8 @@ function DramaWinApp() {
 
   const handleUnlockWatchPartyWithAd = useCallback(async (room: WatchPartyRoom) => {
     const cleanId = normalizeRoomCode(room.roomId);
+    seedWatchPartyRoomCache(room);
+    setActiveWatchPartyRoom((prev) => prev || room);
     setUnlockedWatchPartyRoomIds((prev) => Array.from(new Set([...prev, cleanId])));
     const updated = await markWatchPartyRoomUnlocked(cleanId);
     if (updated.length > 0) {
@@ -2499,6 +2521,9 @@ function DramaWinApp() {
     if (activeUser) {
       try {
         await unlockAdminAccess(activeUser.uid, passcode);
+        if (!activeUser.isAnonymous && activeUser.emailVerified) {
+          void ensureAdminSeededData(CATALOG_VERSION).catch(() => {});
+        }
       } catch {
         // Ignore cloud sync error in local guest mode
       }
@@ -2509,6 +2534,9 @@ function DramaWinApp() {
     const cred = await signInWithPopup(auth, googleProvider);
     setFirebaseUser(cred.user);
     await unlockAdminAccess(cred.user.uid, ADMIN_PASSCODE);
+    if (cred.user.emailVerified) {
+      void ensureAdminSeededData(CATALOG_VERSION).catch(() => {});
+    }
   };
 
   const handleLockAdmin = () => {
@@ -2682,7 +2710,7 @@ function DramaWinApp() {
 
   const handleRestoreDefaultEpisodes = async () => {
     await restoreCatalogDefaults();
-    showToast('Catalog reset to clean empty state.');
+    showToast('Catalog restored to latest official defaults.');
   };
 
   const handleAdjustPlayerCoins = async (

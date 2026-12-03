@@ -14,11 +14,14 @@ import {
   forceSaveDefaultEpisodesToLocalStorage,
   getCanonicalVideoKey,
   getEpisodeSeriesId,
+  getHardcodedCatalogData,
   inferEpisodeCategory,
   isLegacyBrokenEpisode,
   sanitizePosterUrl,
   syncLocalStorageCatalogMigration,
   toSeriesId,
+  upsertHardcodedCatalogIntoEpisodes,
+  upsertHardcodedCatalogIntoSeries,
 } from '../constants';
 import { auth } from '../firebase';
 import {
@@ -138,9 +141,7 @@ export function mergeCatalogEpisodes(
     }
   }
 
-  return deduplicateEpisodeList(Array.from(byId.values())).sort(
-    (a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)
-  );
+  return upsertHardcodedCatalogIntoEpisodes(Array.from(byId.values()));
 }
 
 interface CatalogContextValue {
@@ -175,7 +176,9 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
     loadLocalSections(loadLocalEpisodes())
   );
   const [cloudEpisodes, setCloudEpisodes] = useState<DramaEpisode[]>([]);
-  const [cloudSeries, setCloudSeries] = useState<DramaSeries[]>([]);
+  const [cloudSeries, setCloudSeries] = useState<DramaSeries[]>(() =>
+    upsertHardcodedCatalogIntoSeries([])
+  );
   const [cloudEpisodesLoaded, setCloudEpisodesLoaded] = useState(false);
   const [cloudSeriesLoaded, setCloudSeriesLoaded] = useState(false);
   const [deletedIds, setDeletedIds] = useState<string[]>(() => loadDeletedIds());
@@ -187,15 +190,16 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
   useEffect(() => {
     const unsubSeries = subscribeSeries(
       (seriesList) => {
+        const { officialSeriesIds } = getHardcodedCatalogData();
         const currentDeleted = new Set(loadDeletedIds());
         const cleanSeries = seriesList.filter(
           (s) =>
-            !currentDeleted.has(s.seriesId) &&
-            !currentDeleted.has(s.id) &&
+            (officialSeriesIds.has(s.seriesId) ||
+              (!currentDeleted.has(s.seriesId) && !currentDeleted.has(s.id))) &&
             !/gojo|jjk-gojo|satoru|candy\s*man/i.test(`${s.seriesId} ${s.title}`)
         );
         setCloudSeriesLoaded(true);
-        setCloudSeries(cleanSeries);
+        setCloudSeries(upsertHardcodedCatalogIntoSeries(cleanSeries));
       },
       () => {
         // Keep local catalog active if Firestore is unavailable
@@ -204,14 +208,16 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     const unsubEpisodes = subscribeEpisodes(
       (items) => {
+        const { officialEpisodeIds } = getHardcodedCatalogData();
         const currentDeletedList = loadDeletedIds();
         const prevKnownCloud = readKnownCloudIds();
         const incomingCloudIds = new Set(items.map((ep) => ep.id).filter(Boolean));
 
         // Any item previously known to be in cloud and now absent was genuinely deleted in Firestore
+        // (never mark official hardcoded episodes as deleted)
         const remotelyDeletedIds: string[] = [];
         prevKnownCloud.forEach((knownId) => {
-          if (!incomingCloudIds.has(knownId)) {
+          if (!incomingCloudIds.has(knownId) && !officialEpisodeIds.has(knownId)) {
             remotelyDeletedIds.push(knownId);
           }
         });
@@ -314,7 +320,7 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
 
     const baseList = !cloudEpisodesLoaded
-      ? deduplicateEpisodeList(
+      ? upsertHardcodedCatalogIntoEpisodes(
           filterValidYt(
             localEpisodes.filter(
               (ep) => !isLegacyBrokenEpisode(ep) && !isEpisodeDeleted(ep, deletedIdSet)
@@ -323,9 +329,7 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
         )
       : filterValidYt(mergeCatalogEpisodes(cloudEpisodes, localEpisodes, deletedIdSet));
 
-    return deduplicateEpisodeList(baseList).sort(
-      (a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)
-    );
+    return upsertHardcodedCatalogIntoEpisodes(baseList);
   }, [cloudEpisodesLoaded, cloudEpisodes, localEpisodes, deletedIdSet]);
 
   const sections: string[] = useMemo(() => {
@@ -833,9 +837,9 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setSessionCreatedSeriesIds(new Set());
     setLocalEpisodes(restored);
     setLocalSections(loadLocalSections(restored));
-    setCloudEpisodes([]);
-    setCloudSeries([]);
-    writeKnownCloudIds([]);
+    setCloudEpisodes(restored);
+    setCloudSeries(upsertHardcodedCatalogIntoSeries([]));
+    writeKnownCloudIds(restored.map((ep) => ep.id));
 
     const activeUser = await ensureFirebaseAdminGrant();
     if (activeUser) {

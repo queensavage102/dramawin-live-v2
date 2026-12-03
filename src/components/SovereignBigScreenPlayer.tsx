@@ -99,6 +99,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [tapToUnmute, setTapToUnmute] = useState(false);
+  const [videoError, setVideoError] = useState<string | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const watchSecondsBufferRef = useRef(0);
@@ -169,6 +170,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
     setCurrentTime(0);
     setDuration(0);
     setTapToUnmute(false);
+    setVideoError(null);
     nextEpUnlockOpenRef.current = false;
     episodeEndedOpenRef.current = false;
   }, [activeIndex]);
@@ -446,12 +448,14 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
       <video
         key={currentEpisode.id}
         ref={videoRef}
-        src={streamUrl}
-        poster={posterUrl}
+        src={currentEpisode.videoUrl || currentEpisode.youtubeUrl || ''}
+        poster={currentEpisode.thumbnailUrl || currentEpisode.coverImage || currentEpisode.posterUrl || undefined}
         autoPlay
         playsInline
-        preload="auto"
+        preload="metadata"
+        controls={false}
         onClick={handleTogglePlayPause}
+        onError={() => setVideoError(currentEpisode.videoUrl || currentEpisode.youtubeUrl || 'Unknown source')}
         onLoadedMetadata={(e) => {
           const d = e.currentTarget.duration;
           if (Number.isFinite(d) && d > 0) setDuration(d);
@@ -480,6 +484,28 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         onEnded={handleVideoEnded}
         className="absolute inset-0 w-full h-full object-cover cursor-pointer"
       />
+
+      {videoError && (
+        <div className="absolute inset-x-4 top-24 z-50 p-4 rounded-xl bg-red-950/95 border border-red-500 text-white text-xs sm:text-sm font-semibold shadow-2xl flex flex-col gap-2.5">
+          <p className="font-bold text-red-300">⚠️ MP4 Load Error: Failed to load video</p>
+          <p className="font-mono text-[11px] text-red-200 break-all bg-black/60 p-2.5 rounded border border-red-900/50">
+            {videoError}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setVideoError(null);
+              if (videoRef.current) {
+                videoRef.current.load();
+                void videoRef.current.play().catch(() => {});
+              }
+            }}
+            className="self-start px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition cursor-pointer"
+          >
+            Retry Video Load
+          </button>
+        </div>
+      )}
 
       {/* Centered Pause Indicator or Muted Autoplay Pill */}
       {!isVideoPlaying && !rewardModalOpen && !nextEpUnlockOpen && !episodeEndedOpen && !drawerOpen && (

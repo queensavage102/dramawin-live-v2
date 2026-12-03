@@ -1,4 +1,6 @@
 import {
+  CATALOG_VERSION,
+  CATALOG_VERSION_STORAGE_KEY,
   CURATED_DEFAULT_EPISODES,
   DEFAULT_LIVE_TICKER_NAMES,
   DEFAULT_POOL_PRIZE_ZAR,
@@ -23,7 +25,9 @@ import {
   sanitizeExternalUrl,
   sanitizeMediaUrl,
   sanitizePosterUrl,
+  syncLocalStorageCatalogMigration,
   toSeriesId,
+  upsertHardcodedCatalogIntoEpisodes,
 } from '../constants';
 import {
   AppConfig,
@@ -479,8 +483,11 @@ export function deleteLocalSection(
 }
 
 export function loadLocalEpisodes(): DramaEpisode[] {
-  const deletedSet = new Set(loadDeletedIds());
   if (typeof window !== 'undefined' && window.localStorage) {
+    if (window.localStorage.getItem(CATALOG_VERSION_STORAGE_KEY) !== String(CATALOG_VERSION)) {
+      syncLocalStorageCatalogMigration();
+    }
+    const deletedSet = new Set(loadDeletedIds());
     const rawStr = window.localStorage.getItem(LOCAL_EPISODES_KEY);
     if (rawStr !== null) {
       try {
@@ -506,21 +513,23 @@ export function loadLocalEpisodes(): DramaEpisode[] {
               thumbnailUrl: resolvedPoster,
             };
           });
-          const cleaned = deduplicateEpisodeList(sanitizedParsed).filter(
+          const filtered = deduplicateEpisodeList(sanitizedParsed).filter(
             (ep) => !isEpisodeDeleted(ep, deletedSet)
           );
+          const cleaned = upsertHardcodedCatalogIntoEpisodes(filtered);
           if (cleaned.length !== parsed.length || mutated) {
             safeWriteJson(LOCAL_EPISODES_KEY, cleaned);
           }
           return cleaned;
         }
       } catch {
-        // Fall through to empty initial list if corrupted
+        // Fall through to seeded catalog list if corrupted
       }
     }
   }
-  safeWriteJson(LOCAL_EPISODES_KEY, []);
-  return [];
+  const seeded = upsertHardcodedCatalogIntoEpisodes(CURATED_DEFAULT_EPISODES);
+  safeWriteJson(LOCAL_EPISODES_KEY, seeded);
+  return seeded;
 }
 
 export function saveLocalEpisodes(episodes: DramaEpisode[]): DramaEpisode[] {

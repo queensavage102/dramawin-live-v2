@@ -3,7 +3,7 @@ import {
   listPublicRooms,
   normalizeRoomCode,
   pruneStaleParticipants,
-  readRoom,
+  readRoomWithEndedState,
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
   WatchPartyMessage,
@@ -81,10 +81,14 @@ export async function handleWatchPartyRequest(
       }
 
       const cleanCode = normalizeRoomCode(rawCode);
-      const room = await readRoom(cleanCode, cfEnv);
+      const { room, ended } = await readRoomWithEndedState(cleanCode, cfEnv);
 
-      if (!room || room.status === 'ended') {
-        res.status(404).json({ ok: false, error: `Room "${cleanCode}" not found or has ended` });
+      if (ended) {
+        res.status(410).json({ ok: false, ended: true, error: `Room "${cleanCode}" has ended` });
+        return;
+      }
+      if (!room) {
+        res.status(404).json({ ok: false, ended: false, error: `Room "${cleanCode}" not found or has ended` });
         return;
       }
 
@@ -185,9 +189,13 @@ export async function handleWatchPartyRequest(
         return;
       }
 
-      const room = await readRoom(cleanCode, cfEnv);
-      if (!room || room.status === 'ended') {
-        res.status(404).json({ ok: false, error: `Room "${cleanCode}" not found or has ended` });
+      const { room, ended } = await readRoomWithEndedState(cleanCode, cfEnv);
+      if (ended) {
+        res.status(410).json({ ok: false, ended: true, error: `Room "${cleanCode}" has ended` });
+        return;
+      }
+      if (!room) {
+        res.status(404).json({ ok: false, ended: false, error: `Room "${cleanCode}" not found or has ended` });
         return;
       }
 

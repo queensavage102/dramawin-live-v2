@@ -122,22 +122,50 @@ function getPublicIndex(): Set<string> {
   return globalThis.__watchPartiesPublicIndex;
 }
 
-function getEnvVar(name: string, cfEnv?: unknown): string | undefined {
-  if (cfEnv && typeof cfEnv === 'object' && name in cfEnv) {
-    const val = (cfEnv as Record<string, unknown>)[name];
-    if (typeof val === 'string' && val.trim()) {
-      return val.trim();
-    }
-  }
+function readCloudflareConfig(cfEnv?: unknown): {
+  accountId: string;
+  apiToken: string;
+  namespaceId: string;
+} {
+  const cfObj = cfEnv && typeof cfEnv === 'object' ? (cfEnv as Record<string, unknown>) : null;
+  let envAccountId = '';
+  let envApiToken = '';
+  let envNamespaceId = '';
+
   try {
-    if (typeof process !== 'undefined' && process.env && typeof process.env[name] === 'string') {
-      const val = process.env[name]!.trim();
-      return val || undefined;
+    if (typeof process !== 'undefined' && process.env) {
+      envAccountId = typeof process.env.CLOUDFLARE_ACCOUNT_ID === 'string'
+        ? process.env.CLOUDFLARE_ACCOUNT_ID.trim()
+        : '';
+      envApiToken = typeof process.env.CLOUDFLARE_API_TOKEN === 'string'
+        ? process.env.CLOUDFLARE_API_TOKEN.trim()
+        : '';
+      envNamespaceId = typeof process.env.CLOUDFLARE_KV_NAMESPACE_ID === 'string'
+        ? process.env.CLOUDFLARE_KV_NAMESPACE_ID.trim()
+        : '';
     }
   } catch {
     // process may be unavailable in strict Workers isolates
   }
-  return undefined;
+
+  const cfAccountId =
+    cfObj && typeof cfObj.CLOUDFLARE_ACCOUNT_ID === 'string'
+      ? cfObj.CLOUDFLARE_ACCOUNT_ID.trim()
+      : '';
+  const cfApiToken =
+    cfObj && typeof cfObj.CLOUDFLARE_API_TOKEN === 'string'
+      ? cfObj.CLOUDFLARE_API_TOKEN.trim()
+      : '';
+  const cfNamespaceId =
+    cfObj && typeof cfObj.CLOUDFLARE_KV_NAMESPACE_ID === 'string'
+      ? cfObj.CLOUDFLARE_KV_NAMESPACE_ID.trim()
+      : '';
+
+  return {
+    accountId: cfAccountId || envAccountId,
+    apiToken: cfApiToken || envApiToken,
+    namespaceId: cfNamespaceId || envNamespaceId || WATCH_PARTY_KV_NAMESPACE_ID,
+  };
 }
 
 function getRequestTimeoutSignal(ms: number): AbortSignal | undefined {
@@ -163,6 +191,31 @@ function safeJsonParseArray(raw: string): string[] {
   }
 }
 
+function extractCloudflareErrorMessage(status: number, rawText: string): string {
+  try {
+    const parsed = JSON.parse(rawText) as {
+      errors?: Array<{ code?: number; message?: string }>;
+      message?: string;
+    };
+    if (Array.isArray(parsed.errors) && parsed.errors.length > 0) {
+      const msg = parsed.errors
+        .map((e) => (e?.code ? `[${e.code}] ${e.message || ''}` : e?.message || ''))
+        .filter(Boolean)
+        .join('; ');
+      if (msg) return `Cloudflare KV error (${status}): ${msg}`;
+    }
+    if (parsed.message) {
+      return `Cloudflare KV error (${status}): ${parsed.message}`;
+    }
+  } catch {
+    // Raw text fallback
+  }
+  const clean = (rawText || '').trim().slice(0, 240);
+  return clean
+    ? `Cloudflare KV error (${status}): ${clean}`
+    : `Cloudflare KV request failed (HTTP ${status})`;
+}
+
 interface CloudflareKVBinding {
   get: (key: string, type?: 'text' | 'json') => Promise<unknown>;
   put: (key: string, value: string, options?: { expirationTtl?: number }) => Promise<void>;
@@ -180,30 +233,31 @@ function getCloudflareEnvBinding(cfEnv?: unknown): CloudflareKVBinding | null {
   return null;
 }
 
+function getRoomKvKey(cleanCode: string): string {
+  return `wp:${cleanCode}`;
+}
+
 async function fetchKvRest(
   method: 'GET' | 'PUT' | 'DELETE',
   subPath: string,
   body?: string,
   cfEnv?: unknown
 ): Promise<{ ok: boolean; status: number; text: string }> {
-  const accountId = getEnvVar('CLOUDFLARE_ACCOUNT_ID', cfEnv);
-  const apiToken = getEnvVar('CLOUDFLARE_API_TOKEN', cfEnv);
-  const namespaceId =
-    getEnvVar('CLOUDFLARE_KV_NAMESPACE_ID', cfEnv) || WATCH_PARTY_KV_NAMESPACE_ID;
+  const { accountId, apiToken, namespaceId } = readCloudflareConfig(cfEnv);
 
-  if (!accountId || !apiToken) {
-    return { ok: false, status: 0, text: 'No Cloudflare credentials configured' };
+  if (!accountId || !apiToken || !namespaceId) {
+    return { ok: false, status: 0, text: 'No Cloudflare KV REST credentials configured' };
   }
 
-  const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/storage/kv/namespaces/${namespaceId}${subPath}`;
+  const url = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/storage/kv/namespaces/${encodeURIComponent(namespaceId)}${subPath}`;
 
   try {
-    const signal = getRequestTimeoutSignal(4000);
+    const signal = getRequestTimeoutSignal(5000);
     const res = await fetch(url, {
       method,
       headers: {
         Authorization: `Bearer ${apiToken}`,
-        ...(body ? { 'Content-Type': 'text/plain' } : {}),
+        ...(body ? { 'Content-Type': 'text/plain; charset=utf-8' } : {}),
       },
       body: body || undefined,
       ...(signal ? { signal } : {}),
@@ -211,35 +265,45 @@ async function fetchKvRest(
     const text = await res.text();
     return { ok: res.ok, status: res.status, text };
   } catch (err) {
-    return { ok: false, status: 500, text: err instanceof Error ? err.message : String(err) };
+    return { ok: false, status: 502, text: err instanceof Error ? err.message : String(err) };
   }
 }
 
 function hasKvRestCredentials(cfEnv?: unknown): boolean {
-  return Boolean(
-    getEnvVar('CLOUDFLARE_ACCOUNT_ID', cfEnv) && getEnvVar('CLOUDFLARE_API_TOKEN', cfEnv)
-  );
+  const { accountId, apiToken, namespaceId } = readCloudflareConfig(cfEnv);
+  return Boolean(accountId && apiToken && namespaceId);
 }
 
-export async function readRoom(code: string, cfEnv?: unknown): Promise<WatchPartyRoomState | null> {
+export async function readRoomWithEndedState(
+  code: string,
+  cfEnv?: unknown
+): Promise<{ room: WatchPartyRoomState | null; ended: boolean }> {
   const clean = normalizeRoomCode(code);
-  if (!clean) return null;
+  if (!clean) return { room: null, ended: false };
 
   const memory = getMemoryStore();
+  const cached = memory.get(clean);
+  const kvKey = getRoomKvKey(clean);
 
   // 1. Try native Cloudflare KV binding first if present
   const binding = getCloudflareEnvBinding(cfEnv);
   if (binding) {
     try {
-      const data = (await binding.get(`wp:${clean}`, 'json')) as WatchPartyRoomState | null;
+      const data = (await binding.get(kvKey, 'json')) as WatchPartyRoomState | null;
       if (data && typeof data === 'object' && data.roomId) {
-        memory.set(clean, data);
-        if (data.isPublic && data.status !== 'ended') {
+        const chosen =
+          cached && (cached.status === 'ended' || (cached.updatedAtMs || 0) > (data.updatedAtMs || 0))
+            ? cached
+            : data;
+        memory.set(clean, chosen);
+        if (chosen.isPublic && chosen.status !== 'ended') {
           getPublicIndex().add(clean);
         } else {
           getPublicIndex().delete(clean);
         }
-        return data.status === 'ended' ? null : data;
+        return chosen.status === 'ended'
+          ? { room: null, ended: true }
+          : { room: chosen, ended: false };
       }
     } catch {
       // Fall through to REST / memory
@@ -250,7 +314,7 @@ export async function readRoom(code: string, cfEnv?: unknown): Promise<WatchPart
   if (hasKvRestCredentials(cfEnv)) {
     const rest = await fetchKvRest(
       'GET',
-      `/values/${encodeURIComponent(`wp:${clean}`)}`,
+      `/values/${encodeURIComponent(kvKey)}`,
       undefined,
       cfEnv
     );
@@ -258,13 +322,19 @@ export async function readRoom(code: string, cfEnv?: unknown): Promise<WatchPart
       try {
         const parsed = JSON.parse(rest.text) as WatchPartyRoomState;
         if (parsed && typeof parsed === 'object' && parsed.roomId) {
-          memory.set(clean, parsed);
-          if (parsed.isPublic && parsed.status !== 'ended') {
+          const chosen =
+            cached && (cached.status === 'ended' || (cached.updatedAtMs || 0) > (parsed.updatedAtMs || 0))
+              ? cached
+              : parsed;
+          memory.set(clean, chosen);
+          if (chosen.isPublic && chosen.status !== 'ended') {
             getPublicIndex().add(clean);
           } else {
             getPublicIndex().delete(clean);
           }
-          return parsed.status === 'ended' ? null : parsed;
+          return chosen.status === 'ended'
+            ? { room: null, ended: true }
+            : { room: chosen, ended: false };
         }
       } catch {
         // Failed to parse JSON from KV
@@ -273,11 +343,18 @@ export async function readRoom(code: string, cfEnv?: unknown): Promise<WatchPart
   }
 
   // 3. Fallback to server-side memory store (instant out-of-the-box support)
-  const cached = memory.get(clean);
-  if (!cached || cached.status === 'ended') {
-    return null;
+  if (!cached) {
+    return { room: null, ended: false };
   }
-  return cached;
+  if (cached.status === 'ended') {
+    return { room: null, ended: true };
+  }
+  return { room: cached, ended: false };
+}
+
+export async function readRoom(code: string, cfEnv?: unknown): Promise<WatchPartyRoomState | null> {
+  const { room } = await readRoomWithEndedState(code, cfEnv);
+  return room;
 }
 
 export async function writeRoom(room: WatchPartyRoomState, cfEnv?: unknown): Promise<void> {
@@ -299,60 +376,69 @@ export async function writeRoom(room: WatchPartyRoomState, cfEnv?: unknown): Pro
   }
 
   const jsonString = JSON.stringify(room);
+  const kvKey = getRoomKvKey(clean);
 
-  // Write to native Cloudflare KV if present
+  // 1. Write to native Cloudflare KV binding if present
   const binding = getCloudflareEnvBinding(cfEnv);
   if (binding) {
-    try {
-      await binding.put(`wp:${clean}`, jsonString, { expirationTtl: 86400 });
-      const rawExisting = (await binding.get('wp_public_index', 'json').catch(() => null)) as string[] | null;
-      const mergedIndex = new Set<string>(Array.isArray(rawExisting) ? rawExisting : []);
-      Array.from(pubIndex).forEach((c) => mergedIndex.add(c));
-      if (room.isPublic && room.status !== 'ended') {
-        mergedIndex.add(clean);
-      } else {
-        mergedIndex.delete(clean);
+    await binding.put(kvKey, jsonString, { expirationTtl: 86400 });
+    if (room.isPublic || room.status === 'ended') {
+      try {
+        const rawExisting = (await binding.get('wp_public_index', 'json').catch(() => null)) as string[] | null;
+        const mergedIndex = new Set<string>(Array.isArray(rawExisting) ? rawExisting : []);
+        Array.from(pubIndex).forEach((c) => mergedIndex.add(c));
+        if (room.isPublic && room.status !== 'ended') {
+          mergedIndex.add(clean);
+        } else {
+          mergedIndex.delete(clean);
+        }
+        await binding.put('wp_public_index', JSON.stringify(Array.from(mergedIndex)), {
+          expirationTtl: 86400,
+        });
+      } catch (err) {
+        console.warn('Native Cloudflare KV public index update failed:', err);
       }
-      await binding.put('wp_public_index', JSON.stringify(Array.from(mergedIndex)), {
-        expirationTtl: 86400,
-      });
-    } catch (err) {
-      console.warn('Native Cloudflare KV write failed:', err);
     }
   }
 
-  // Write via Cloudflare KV REST API if credentials present (await so serverless runtimes flush before returning)
+  // 2. Write via Cloudflare KV REST API if credentials present (await & surface exact Cloudflare API error)
   if (hasKvRestCredentials(cfEnv)) {
-    try {
-      const putRes = await fetchKvRest(
-        'PUT',
-        `/values/${encodeURIComponent(`wp:${clean}`)}?expiration_ttl=86400`,
-        jsonString,
-        cfEnv
-      );
-      if (!putRes.ok) {
-        console.warn('Cloudflare KV REST room write failed:', putRes.status, putRes.text);
+    const putRes = await fetchKvRest(
+      'PUT',
+      `/values/${encodeURIComponent(kvKey)}?expiration_ttl=86400`,
+      jsonString,
+      cfEnv
+    );
+    if (!putRes.ok) {
+      throw new Error(extractCloudflareErrorMessage(putRes.status, putRes.text));
+    }
+
+    if (room.isPublic || room.status === 'ended') {
+      try {
+        const restIdx = await fetchKvRest('GET', '/values/wp_public_index', undefined, cfEnv);
+        const existingArr = restIdx.ok ? safeJsonParseArray(restIdx.text) : [];
+        const mergedIndex = new Set<string>(existingArr);
+        Array.from(pubIndex).forEach((c) => mergedIndex.add(c));
+        if (room.isPublic && room.status !== 'ended') {
+          mergedIndex.add(clean);
+        } else {
+          mergedIndex.delete(clean);
+        }
+        const idxRes = await fetchKvRest(
+          'PUT',
+          '/values/wp_public_index?expiration_ttl=86400',
+          JSON.stringify(Array.from(mergedIndex)),
+          cfEnv
+        );
+        if (!idxRes.ok) {
+          console.warn(
+            'Cloudflare KV REST public index write failed:',
+            extractCloudflareErrorMessage(idxRes.status, idxRes.text)
+          );
+        }
+      } catch (err) {
+        console.warn('Cloudflare KV REST public index update error:', err);
       }
-      const restIdx = await fetchKvRest('GET', '/values/wp_public_index', undefined, cfEnv);
-      const existingArr = restIdx.ok ? safeJsonParseArray(restIdx.text) : [];
-      const mergedIndex = new Set<string>(existingArr);
-      Array.from(pubIndex).forEach((c) => mergedIndex.add(c));
-      if (room.isPublic && room.status !== 'ended') {
-        mergedIndex.add(clean);
-      } else {
-        mergedIndex.delete(clean);
-      }
-      const idxRes = await fetchKvRest(
-        'PUT',
-        '/values/wp_public_index?expiration_ttl=86400',
-        JSON.stringify(Array.from(mergedIndex)),
-        cfEnv
-      );
-      if (!idxRes.ok) {
-        console.warn('Cloudflare KV REST public index write failed:', idxRes.status, idxRes.text);
-      }
-    } catch (err) {
-      console.warn('Cloudflare KV REST write error (using memory fallback):', err);
     }
   }
 }

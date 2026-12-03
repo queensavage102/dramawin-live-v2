@@ -9,6 +9,7 @@ import {
   validateYouTubeVideoIdsViaApi,
 } from './api/_dramaFeedCore';
 import watchPartyHandler from './api/watchparty';
+import r2UploadHandler from './api/r2-upload';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -29,6 +30,16 @@ async function startServer() {
       {
         method: req.method,
         query: req.query as Record<string, string | string[] | undefined>,
+        body: req.body,
+      },
+      res
+    );
+  });
+
+  app.all('/api/r2-upload', async (req, res) => {
+    await r2UploadHandler(
+      {
+        method: req.method,
         body: req.body,
       },
       res
