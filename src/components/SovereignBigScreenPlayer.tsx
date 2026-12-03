@@ -5,9 +5,11 @@ import {
   Film,
   Heart,
   LayoutGrid,
+  Pause,
   Play,
   RotateCcw,
   SkipForward,
+  Volume2,
   X,
 } from 'lucide-react';
 import { COIN_POT_BASE_REWARD, DEFAULT_SPONSOR_URL } from '../constants';
@@ -56,6 +58,17 @@ const DEFAULT_SOVEREIGN_SYNOPSIS =
 
 const COIN_RING_CYCLE_MS = 120_000;
 
+function formatWatchScrubClock(rawSeconds: number): string {
+  const safe = Math.max(0, Math.floor(Number.isFinite(rawSeconds) ? rawSeconds : 0));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
 export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> = ({
   open,
   episodes,
@@ -84,6 +97,8 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   const [episodeEndedOpen, setEpisodeEndedOpen] = useState(false);
   const [flyingBurst, setFlyingBurst] = useState<{ id: number; amount: number } | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [tapToUnmute, setTapToUnmute] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const watchSecondsBufferRef = useRef(0);
@@ -151,6 +166,9 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
     setSynopsisExpanded(false);
     setNextEpUnlockOpen(false);
     setEpisodeEndedOpen(false);
+    setCurrentTime(0);
+    setDuration(0);
+    setTapToUnmute(false);
     nextEpUnlockOpenRef.current = false;
     episodeEndedOpenRef.current = false;
   }, [activeIndex]);
@@ -338,9 +356,45 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
     setRewardModalOpen(false);
     rewardModalOpenRef.current = false;
     if (!nextEpUnlockOpenRef.current && !episodeEndedOpenRef.current && videoRef.current) {
-      void videoRef.current.play().catch(() => {});
+      void videoRef.current.play().catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === 'NotAllowedError' && videoRef.current) {
+          videoRef.current.muted = true;
+          setTapToUnmute(true);
+          void videoRef.current.play().catch(() => {});
+        }
+      });
     }
   }, []);
+
+  const handleTogglePlayPause = useCallback(() => {
+    const vid = videoRef.current;
+    if (!vid) return;
+    if (vid.paused) {
+      void vid.play().catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === 'NotAllowedError' && videoRef.current) {
+          videoRef.current.muted = true;
+          setTapToUnmute(true);
+          void videoRef.current.play().catch(() => {});
+        }
+      });
+    } else {
+      vid.pause();
+    }
+  }, []);
+
+  const handleScrubSeek = useCallback((nextTime: number) => {
+    const vid = videoRef.current;
+    const safeMax = Number.isFinite(vid?.duration) && (vid?.duration || 0) > 0 ? vid!.duration : duration;
+    const clamped = Math.max(0, Math.min(safeMax > 0 ? safeMax : nextTime, nextTime));
+    setCurrentTime(clamped);
+    if (vid) {
+      try {
+        vid.currentTime = clamped;
+      } catch {
+        // Ignore seek errors before metadata is loaded
+      }
+    }
+  }, [duration]);
 
   if (!open || !currentEpisode) return null;
 
@@ -385,21 +439,73 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         ref={videoRef}
         src={streamUrl}
         poster={posterUrl}
-        controls
         autoPlay
         playsInline
         preload="auto"
-        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+        onClick={handleTogglePlayPause}
+        onLoadedMetadata={(e) => {
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d) && d > 0) setDuration(d);
+          if (e.currentTarget.paused) {
+            void e.currentTarget.play().catch((err: unknown) => {
+              if (err instanceof DOMException && err.name === 'NotAllowedError' && videoRef.current) {
+                videoRef.current.muted = true;
+                setTapToUnmute(true);
+                void videoRef.current.play().catch(() => {});
+              }
+            });
+          }
+        }}
+        onDurationChange={(e) => {
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d) && d > 0) setDuration(d);
+        }}
+        onTimeUpdate={(e) => {
+          setCurrentTime(e.currentTarget.currentTime);
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d) && d > 0) setDuration(d);
+        }}
         {...({ referrerPolicy: 'no-referrer' } as React.VideoHTMLAttributes<HTMLVideoElement>)}
         onPlay={() => setIsVideoPlaying(true)}
         onPause={() => setIsVideoPlaying(false)}
         onEnded={handleVideoEnded}
-        className="absolute inset-0 w-full h-full object-cover"
+        className="absolute inset-0 w-full h-full object-cover cursor-pointer"
       />
+
+      {/* Centered Pause Indicator or Muted Autoplay Pill */}
+      {!isVideoPlaying && !rewardModalOpen && !nextEpUnlockOpen && !episodeEndedOpen && !drawerOpen && (
+        <button
+          type="button"
+          onClick={handleTogglePlayPause}
+          aria-label="Play episode"
+          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 w-16 h-16 rounded-full bg-black/65 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-[0_0_28px_rgba(0,0,0,0.65)] hover:scale-105 active:scale-95 transition cursor-pointer"
+        >
+          <Play className="w-7 h-7 fill-current ml-1" />
+        </button>
+      )}
+
+      {tapToUnmute && isVideoPlaying && !rewardModalOpen && !nextEpUnlockOpen && !episodeEndedOpen && (
+        <div className="pointer-events-none absolute inset-0 z-[26] flex items-center justify-center px-4">
+          <button
+            type="button"
+            onClick={() => {
+              if (videoRef.current) {
+                videoRef.current.muted = false;
+                videoRef.current.volume = 1;
+              }
+              setTapToUnmute(false);
+            }}
+            className="pointer-events-auto px-5 py-2.5 rounded-full bg-black/80 backdrop-blur-md border border-[#D4AF37]/75 text-[#FCE7A2] text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 shadow-[0_8px_28px_rgba(0,0,0,0.75)] hover:brightness-110 active:scale-95 transition cursor-pointer"
+          >
+            <Volume2 className="w-4 h-4 text-[#FBBF24]" />
+            <span>🔇 Tap to Unmute</span>
+          </button>
+        </div>
+      )}
 
       {/* Synced English Subtitles Overlay (Clean Cinema Style) */}
       {activeSubtitle && (
-        <div className="absolute inset-x-0 bottom-36 z-30 px-4 text-center pointer-events-none">
+        <div className="absolute inset-x-0 bottom-44 sm:bottom-48 z-30 px-4 text-center pointer-events-none">
           <p className="text-white text-sm sm:text-base font-semibold text-center leading-snug drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] max-w-lg mx-auto">
             {activeSubtitle}
           </p>
@@ -430,7 +536,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         progress={ringProgress}
         rewardAmount={COIN_POT_BASE_REWARD}
         isActive={isVideoPlaying && !rewardModalOpen && !nextEpUnlockOpen && !episodeEndedOpen}
-        className="absolute right-3.5 bottom-44 z-20"
+        className="absolute right-3.5 bottom-52 z-20"
       />
 
       {/* Flying Coin Burst Feedback */}
@@ -446,8 +552,58 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         </div>
       )}
 
-      {/* Floating Bottom Gradient Overlay (Compact & Subtitles-Safe) */}
-      <div className="absolute inset-x-0 bottom-0 z-20 pointer-events-none bg-gradient-to-t from-black/95 via-black/70 to-transparent px-4 sm:px-6 pt-10 pb-[max(0.9rem,env(safe-area-inset-bottom))] space-y-2">
+      {/* Floating Bottom Gradient Overlay (Interactive Scrubber + Title/Details + CTA Row) */}
+      <div className="absolute inset-x-0 bottom-0 z-20 pointer-events-none bg-gradient-to-t from-black/95 via-black/75 to-transparent px-4 sm:px-6 pt-10 pb-[max(0.9rem,env(safe-area-inset-bottom))] space-y-2">
+        {/* Sleek Interactive Video Timeline Scrubber */}
+        {(() => {
+          const safeDur = duration > 0 ? duration : Math.max(1, Math.ceil(currentTime));
+          const scrubPct = Math.min(100, Math.max(0, (currentTime / safeDur) * 100));
+          return (
+            <div className="pointer-events-auto max-w-xl flex items-center gap-2.5 pb-0.5">
+              <button
+                type="button"
+                onClick={handleTogglePlayPause}
+                aria-label={isVideoPlaying ? 'Pause episode' : 'Play episode'}
+                className="w-7 h-7 rounded-full bg-black/60 hover:bg-black/80 border border-white/20 text-white flex items-center justify-center shrink-0 transition cursor-pointer"
+              >
+                {isVideoPlaying ? (
+                  <Pause className="w-3.5 h-3.5" />
+                ) : (
+                  <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
+                )}
+              </button>
+
+              <div className="group/scrub relative flex-1 flex items-center h-6 touch-none">
+                <div className="pointer-events-none relative w-full h-1 group-hover/scrub:h-2 group-active/scrub:h-2 rounded-full bg-white/20 overflow-hidden transition-all duration-150">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#FF5E00] via-[#FF2A6D] to-[#FBBF24] shadow-[0_0_10px_rgba(255,42,109,0.7)] transition-[width] duration-75 ease-linear"
+                    style={{ width: `${scrubPct}%` }}
+                  />
+                </div>
+                <input
+                  type="range"
+                  aria-label="Seek episode playback"
+                  min={0}
+                  max={safeDur}
+                  step={0.1}
+                  value={Math.min(safeDur, Math.max(0, currentTime))}
+                  onChange={(e) => handleScrubSeek(Number(e.target.value))}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 group-hover/scrub:w-3.5 group-hover/scrub:h-3.5 group-active/scrub:w-3.5 group-active/scrub:h-3.5 rounded-full bg-white shadow-[0_0_8px_rgba(255,42,109,0.9)] transition-all duration-150"
+                  style={{ left: `${scrubPct}%` }}
+                />
+              </div>
+
+              <span className="font-mono-num text-[11px] font-semibold text-white/90 tabular-nums shrink-0 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                {formatWatchScrubClock(currentTime)} / {formatWatchScrubClock(duration)}
+              </span>
+            </div>
+          );
+        })()}
+
         <div className="max-w-xl space-y-1.5">
           <h1 className="text-lg sm:text-xl font-display font-black uppercase tracking-wide text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
             {sanitizeVideoTitle(currentEpisode.series || currentEpisode.title || 'DRAMAWIN ORIGINAL')}
