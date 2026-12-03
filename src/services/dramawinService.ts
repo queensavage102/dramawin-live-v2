@@ -2007,6 +2007,7 @@ export async function deleteDramaSeriesFromFirestore(
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `series/${seriesId}`);
+    throw error;
   }
 }
 
