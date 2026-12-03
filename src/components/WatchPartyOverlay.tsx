@@ -255,18 +255,9 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
     const cleanQ = switcherSearch.trim().toLowerCase();
     if (!cleanQ) {
       const currentSeriesEps = all.filter((ep) => getEpisodeSeriesId(ep) === currentSeriesId);
-      const seenOtherSeries = new Set<string>();
-      const otherSeriesLeads: DramaEpisode[] = [];
-      for (const ep of all) {
-        const sId = getEpisodeSeriesId(ep);
-        if (sId === currentSeriesId) continue;
-        if (!seenOtherSeries.has(sId)) {
-          seenOtherSeries.add(sId);
-          otherSeriesLeads.push(ep);
-        }
-      }
+      const otherSeriesEps = all.filter((ep) => getEpisodeSeriesId(ep) !== currentSeriesId);
       return {
-        switcherCatalog: [...currentSeriesEps, ...otherSeriesLeads].slice(0, 80),
+        switcherCatalog: [...currentSeriesEps, ...otherSeriesEps].slice(0, 120),
         switcherSeriesCountMap: counts,
       };
     }

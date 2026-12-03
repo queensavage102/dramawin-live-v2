@@ -324,12 +324,15 @@ export async function writeRoom(room: WatchPartyRoomState, cfEnv?: unknown): Pro
   // Write via Cloudflare KV REST API if credentials present (await so serverless runtimes flush before returning)
   if (hasKvRestCredentials(cfEnv)) {
     try {
-      await fetchKvRest(
+      const putRes = await fetchKvRest(
         'PUT',
         `/values/${encodeURIComponent(`wp:${clean}`)}?expiration_ttl=86400`,
         jsonString,
         cfEnv
       );
+      if (!putRes.ok) {
+        console.warn('Cloudflare KV REST room write failed:', putRes.status, putRes.text);
+      }
       const restIdx = await fetchKvRest('GET', '/values/wp_public_index', undefined, cfEnv);
       const existingArr = restIdx.ok ? safeJsonParseArray(restIdx.text) : [];
       const mergedIndex = new Set<string>(existingArr);
@@ -339,14 +342,17 @@ export async function writeRoom(room: WatchPartyRoomState, cfEnv?: unknown): Pro
       } else {
         mergedIndex.delete(clean);
       }
-      await fetchKvRest(
+      const idxRes = await fetchKvRest(
         'PUT',
         '/values/wp_public_index?expiration_ttl=86400',
         JSON.stringify(Array.from(mergedIndex)),
         cfEnv
       );
-    } catch {
-      // Memory store already updated as fallback
+      if (!idxRes.ok) {
+        console.warn('Cloudflare KV REST public index write failed:', idxRes.status, idxRes.text);
+      }
+    } catch (err) {
+      console.warn('Cloudflare KV REST write error (using memory fallback):', err);
     }
   }
 }
