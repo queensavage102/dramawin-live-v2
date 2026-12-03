@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dramawin",
+  "compatibility_date": "2024-09-23",
+  "pages_build_output_dir": "dist",
+  "kv_namespaces": [
+    {
+      "binding": "WATCH_PARTIES",
+      "id": "3c44d79227784dfdb242f1105f388c20"
+    }
+  ]
+}

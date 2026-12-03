@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   CheckCircle2,
-  Coins,
   Copy,
   Crown,
   Film,
@@ -17,7 +16,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  WATCH_PARTY_ENTRY_COIN_COST,
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
   buildWatchPartyInviteLink,
@@ -26,7 +24,6 @@ import {
   resolveVideoSource,
 } from '../constants';
 import {
-  ensureWatchPartyAuth,
   fetchWatchPartyRoom,
   getWatchPartyCapacity,
   isWatchPartyRoomFull,
@@ -99,24 +96,13 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       return;
     }
     setErrorMsg(null);
-    let active = true;
-    let unsub: (() => void) | null = null;
-
-    void ensureWatchPartyAuth()
-      .then(() => {
-        if (!active) return;
-        unsub = subscribePublicWatchParties(
-          (rooms) => setPublicRooms(rooms),
-          () => setPublicRooms([])
-        );
-      })
-      .catch(() => {
-        if (active) setPublicRooms([]);
-      });
+    const unsub = subscribePublicWatchParties(
+      (rooms) => setPublicRooms(rooms),
+      () => setPublicRooms([])
+    );
 
     return () => {
-      active = false;
-      unsub?.();
+      unsub();
     };
   }, [open]);
 
@@ -281,7 +267,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     setErrorMsg(null);
     try {
       const room = await fetchWatchPartyRoom(cleanCode);
-      if (!room) {
+      if (!room || room.status === 'ended') {
         setErrorMsg(`Lobby "${cleanCode}" was not found or has already ended.`);
         return;
       }
@@ -292,7 +278,9 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
         );
         return;
       }
+      onClose();
       onRequestJoinRoom(room);
+      setJoinCodeInput('');
     } catch {
       setErrorMsg('Unable to look up that Watch Lobby right now.');
     } finally {
@@ -601,32 +589,6 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
             )
           ) : (
             <div className="space-y-5">
-              {/* Watch Party Entry Options Banner */}
-              <div className="rounded-2xl bg-gradient-to-r from-[#211807] via-[#15131b] to-[#111118] border border-[#D4AF37]/45 px-3.5 py-2.5 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="w-8 h-8 rounded-xl bg-amber-400/15 border border-amber-400/50 text-[#FBBF24] flex items-center justify-center shrink-0">
-                    <Coins className="w-4 h-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-xs font-extrabold text-[#FCE7A2] truncate">
-                      Entry: 10s Sponsor Ad or {WATCH_PARTY_ENTRY_COIN_COST.toLocaleString()} Coins
-                    </p>
-                    <p className="text-[10px] text-zinc-400 truncate">
-                      Choose 10s Sponsor Ad (Free) or Spend {WATCH_PARTY_ENTRY_COIN_COST.toLocaleString()} Coins to enter
-                    </p>
-                  </div>
-                </div>
-                <span
-                  className={`px-2.5 py-1 rounded-full border font-mono-num text-[10px] font-bold shrink-0 ${
-                    playerCoins >= WATCH_PARTY_ENTRY_COIN_COST
-                      ? 'bg-emerald-950/70 border-emerald-400/45 text-emerald-200'
-                      : 'bg-amber-950/70 border-amber-400/45 text-amber-200'
-                  }`}
-                >
-                  {playerCoins.toLocaleString()} Coins
-                </span>
-              </div>
-
               <div className="rounded-2xl bg-[#13131b] border border-[#D4AF37]/35 p-4 sm:p-5 text-center space-y-3">
                 <label
                   htmlFor="watch-party-code-input"
@@ -744,6 +706,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                             disabled={joining || isFull}
                             onClick={() => {
                               setErrorMsg(null);
+                              onClose();
                               onRequestJoinRoom(room);
                             }}
                             className={`min-h-[40px] px-4 rounded-xl text-xs font-black inline-flex items-center gap-1 shrink-0 transition ${

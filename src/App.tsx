@@ -1956,6 +1956,7 @@ function DramaWinApp() {
     if (updated.length > 0) {
       setUnlockedWatchPartyRoomIds((prev) => Array.from(new Set([...prev, ...updated])));
     }
+    void setWatchPartyParticipantReady(cleanId, true).catch(() => {});
   }, []);
 
   const handleSyncHostPlayback = useCallback(
@@ -2070,6 +2071,7 @@ function DramaWinApp() {
       if (updated.length > 0) {
         setUnlockedWatchPartyRoomIds((prev) => Array.from(new Set([...prev, ...updated])));
       }
+      void setWatchPartyParticipantReady(cleanId, true).catch(() => {});
       return true;
     },
     [handleSpendWatchPartyCoins]

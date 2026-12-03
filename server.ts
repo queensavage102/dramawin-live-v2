@@ -8,6 +8,7 @@ import {
   OFFICIAL_DRAMA_CHANNELS,
   validateYouTubeVideoIdsViaApi,
 } from './api/_dramaFeedCore';
+import watchPartyHandler from './api/watchparty';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -21,6 +22,17 @@ async function startServer() {
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, service: 'dramawin-server' });
+  });
+
+  app.all('/api/watchparty', async (req, res) => {
+    await watchPartyHandler(
+      {
+        method: req.method,
+        query: req.query as Record<string, string | string[] | undefined>,
+        body: req.body,
+      },
+      res
+    );
   });
 
   app.get('/api/drama-feed', async (req, res) => {

@@ -42,10 +42,10 @@ import {
   resolveVideoSource,
   sanitizeMediaUrl,
 } from '../constants';
-import { auth } from '../firebase';
 import {
   computeWatchPartyLiveTime,
   fetchWatchPartyRoom,
+  getWatchPartyClientUid,
   isWatchPartyRoomOpen,
 } from '../services/watchPartyService';
 import { DramaEpisode, WatchPartyParticipant, WatchPartyRoom } from '../types';
@@ -3455,7 +3455,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
           {/* Single Unified Watch Party Lobby Screen (Room Code, Share, Live Viewers + Entry Gate OR Host Start CTA) */}
           {showUnifiedLobbyCard && watchPartyRoom && (() => {
-            const currentUid = auth.currentUser?.uid || '';
+            const currentUid = getWatchPartyClientUid();
             const displayedParticipants: WatchPartyParticipant[] =
               watchPartyParticipants.length > 0
                 ? watchPartyParticipants
