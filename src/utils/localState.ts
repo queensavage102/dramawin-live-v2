@@ -516,18 +516,17 @@ export function loadLocalEpisodes(): DramaEpisode[] {
           const filtered = deduplicateEpisodeList(sanitizedParsed).filter(
             (ep) => !isEpisodeDeleted(ep, deletedSet)
           );
-          const cleaned = upsertHardcodedCatalogIntoEpisodes(filtered);
-          if (cleaned.length !== parsed.length || mutated) {
-            safeWriteJson(LOCAL_EPISODES_KEY, cleaned);
+          if (filtered.length !== parsed.length || mutated) {
+            safeWriteJson(LOCAL_EPISODES_KEY, filtered);
           }
-          return cleaned;
+          return filtered;
         }
       } catch {
         // Fall through to seeded catalog list if corrupted
       }
     }
   }
-  const seeded = upsertHardcodedCatalogIntoEpisodes(CURATED_DEFAULT_EPISODES);
+  const seeded = CURATED_DEFAULT_EPISODES;
   safeWriteJson(LOCAL_EPISODES_KEY, seeded);
   return seeded;
 }

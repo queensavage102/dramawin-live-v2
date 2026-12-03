@@ -141,7 +141,7 @@ export function mergeCatalogEpisodes(
     }
   }
 
-  return upsertHardcodedCatalogIntoEpisodes(Array.from(byId.values()));
+  return Array.from(byId.values());
 }
 
 interface CatalogContextValue {
@@ -320,16 +320,14 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
 
     const baseList = !cloudEpisodesLoaded
-      ? upsertHardcodedCatalogIntoEpisodes(
-          filterValidYt(
-            localEpisodes.filter(
-              (ep) => !isLegacyBrokenEpisode(ep) && !isEpisodeDeleted(ep, deletedIdSet)
-            )
+      ? filterValidYt(
+          localEpisodes.filter(
+            (ep) => !isLegacyBrokenEpisode(ep) && !isEpisodeDeleted(ep, deletedIdSet)
           )
         )
       : filterValidYt(mergeCatalogEpisodes(cloudEpisodes, localEpisodes, deletedIdSet));
 
-    return upsertHardcodedCatalogIntoEpisodes(baseList);
+    return baseList;
   }, [cloudEpisodesLoaded, cloudEpisodes, localEpisodes, deletedIdSet]);
 
   const sections: string[] = useMemo(() => {

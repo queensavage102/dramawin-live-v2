@@ -724,52 +724,50 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
   };
 
   const uploadFileToR2OrFallback = async (file: File, folder: 'video' | 'image'): Promise<string> => {
-    try {
-      const res = await fetch('/api/r2-upload', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          filename: file.name,
-          contentType: file.type || 'application/octet-stream',
-          folder,
-        }),
+    const res = await fetch('/api/r2-upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        filename: file.name,
+        contentType: file.type || 'application/octet-stream',
+        folder,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || `R2 upload failed with status ${res.status}`);
+    }
+    const { uploadUrl, publicUrl } = data;
+    if (uploadUrl) {
+      const putRes = await fetch(uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': file.type || 'application/octet-stream' },
+        body: file,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to initialize R2 upload');
-      const { uploadUrl, publicUrl } = data;
-      if (uploadUrl) {
-        const putRes = await fetch(uploadUrl, {
-          method: 'PUT',
-          headers: { 'Content-Type': file.type || 'application/octet-stream' },
-          body: file,
-        });
-        if (!putRes.ok) throw new Error('Failed to upload file directly to Cloudflare R2 storage');
-      }
-      return publicUrl;
-    } catch (err) {
-      if (folder === 'image') {
-        return await uploadPosterImageToFirebaseStorage(file, 'fallback-poster');
-      } else {
-        return await saveMediaFile(file);
+      if (!putRes.ok) {
+        throw new Error(`PUT request to Cloudflare R2 storage failed with status ${putRes.status}`);
       }
     }
+    return publicUrl;
   };
 
   const handleThumbUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploadingThumb(true);
+    setStatusMessage(null);
     const localPreview = URL.createObjectURL(file);
     setEpCoverUrl(localPreview);
     try {
       const r2Url = await uploadFileToR2OrFallback(file, 'image');
       setEpCoverUrl(r2Url);
-      setStatusMessage(`Uploaded 2:3 poster "${file.name}" to Cloudflare R2.`);
+      const successMsg = `Successfully uploaded poster "${file.name}" to Cloudflare R2!`;
+      setStatusMessage(successMsg);
+      showAdminToast(successMsg);
     } catch (err) {
       setEpCoverUrl('');
-      setStatusMessage(
-        err instanceof Error ? err.message : 'Failed to upload 2:3 poster image.'
-      );
+      const errorMsg = err instanceof Error ? err.message : 'Failed to upload poster image.';
+      setStatusMessage(`R2 Upload Error: ${errorMsg}`);
     } finally {
       URL.revokeObjectURL(localPreview);
       setUploadingThumb(false);
@@ -781,14 +779,16 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     setUploadingVideo(true);
+    setStatusMessage(null);
     try {
       const r2Url = await uploadFileToR2OrFallback(file, 'video');
       setEpVideoUrl(r2Url);
-      setStatusMessage(`Uploaded custom video "${file.name}" to Cloudflare R2.`);
+      const successMsg = `Successfully uploaded video "${file.name}" to Cloudflare R2!`;
+      setStatusMessage(successMsg);
+      showAdminToast(successMsg);
     } catch (err) {
-      setStatusMessage(
-        err instanceof Error ? err.message : 'Failed to upload video file.'
-      );
+      const errorMsg = err instanceof Error ? err.message : 'Failed to upload video file.';
+      setStatusMessage(`R2 Upload Error: ${errorMsg}`);
     } finally {
       setUploadingVideo(false);
       e.target.value = '';
@@ -1083,11 +1083,11 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
 
       if (editingEpisodeId) {
         await onUpdateEpisode(editingEpisodeId, payload);
-        showAdminToast(
-          firebaseUserEmail
-            ? `Saved & synced! Updated "${finalTitle}" in "${resolvedSeriesName}".`
-            : `Updated "${finalTitle}" locally (connect Google above to sync across devices).`
-        );
+        const successMsg = firebaseUserEmail
+          ? `Success! Updated "${finalTitle}" in "${resolvedSeriesName}" & saved to Firestore.`
+          : `Success! Updated "${finalTitle}" in "${resolvedSeriesName}" locally.`;
+        setStatusMessage(successMsg);
+        showAdminToast(successMsg);
         resetEpisodeForm(resolvedSeriesName);
       } else {
         const existingSeriesEps = episodes.filter(
@@ -1105,15 +1105,16 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
           ...payload,
           sortOrder: currentMaxSort > 0 ? currentMaxSort + 1 : episodes.length + 1,
         });
-        showAdminToast(
-          firebaseUserEmail
-            ? `Published & synced! Added "${finalEpLabel}" to "${resolvedSeriesName}".`
-            : `Added "${finalEpLabel}" locally (connect Google above to sync across devices).`
-        );
+        const successMsg = firebaseUserEmail
+          ? `Success! Published "${finalEpLabel}" to "${resolvedSeriesName}" & saved to Firestore.`
+          : `Success! Published "${finalEpLabel}" to "${resolvedSeriesName}" locally.`;
+        setStatusMessage(successMsg);
+        showAdminToast(successMsg);
         resetEpisodeForm(resolvedSeriesName, nextNumAfterSave);
       }
     } catch (err) {
-      setStatusMessage(err instanceof Error ? err.message : 'Unable to save episode.');
+      const errorMsg = err instanceof Error ? err.message : 'Unable to save episode.';
+      setStatusMessage(`Error saving episode: ${errorMsg}`);
     } finally {
       setSavingEp(false);
     }
