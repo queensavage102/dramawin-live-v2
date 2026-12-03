@@ -3,7 +3,7 @@ if (typeof import.meta !== 'undefined' && !(import.meta as any).env) {
   (import.meta as any).env = typeof process !== 'undefined' && process.env ? process.env : {};
 }
 
-import { fetchOfficialDramaFeed, OFFICIAL_DRAMA_CHANNELS } from './_dramaFeedCore';
+import { fetchOfficialDramaFeed, OFFICIAL_DRAMA_CHANNELS } from './_dramaFeedCore.js';
 
 interface ServerlessReq {
   method?: string;

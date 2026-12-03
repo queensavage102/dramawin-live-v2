@@ -2088,14 +2088,10 @@ function DramaWinApp() {
         void saveWatchPartySessionState(created.roomId, 'host');
         return created;
       } catch (err) {
-        showToast(
-          err instanceof Error ? err.message : 'Unable to create Watch Party room right now.',
-          undefined,
-          'error',
-          undefined,
-          3200
-        );
-        return null;
+        const message =
+          err instanceof Error ? err.message : 'Unable to create Watch Party room right now.';
+        showToast(message, undefined, 'error', undefined, 3200);
+        throw err instanceof Error ? err : new Error(message);
       }
     },
     [showToast]

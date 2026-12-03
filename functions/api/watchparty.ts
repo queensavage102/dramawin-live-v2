@@ -49,10 +49,26 @@ export async function onRequest(context: CloudflarePagesContext): Promise<Respon
     body,
   };
 
-  await handleWatchPartyRequest(req, res, env);
+  try {
+    await handleWatchPartyRequest(req, res, env);
 
-  return new Response(responsePayload, {
-    status: statusCode,
-    headers,
-  });
+    return new Response(responsePayload, {
+      status: statusCode,
+      headers,
+    });
+  } catch (err) {
+    return new Response(
+      JSON.stringify({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Internal Watch Party server error',
+      }),
+      {
+        status: 500,
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-store',
+        },
+      }
+    );
+  }
 }

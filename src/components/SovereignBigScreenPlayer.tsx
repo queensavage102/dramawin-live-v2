@@ -404,8 +404,17 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   const currentEpLabel =
     currentEpisode.episodeLabel || `EP ${String(activeIndex + 1).padStart(2, '0')}`;
   const rawSynopsis = (currentEpisode.synopsis || '').trim();
-  const synopsisText =
-    rawSynopsis.length > 70 ? rawSynopsis : DEFAULT_SOVEREIGN_SYNOPSIS;
+  const normalizedCategory = (currentEpisode.category || '').trim().toLowerCase();
+  const fallbackSynopsis =
+    normalizedCategory === 'horror'
+      ? 'Step into the chilling world of this DramaWin Horror original — watch every tense moment in full-screen.'
+      : normalizedCategory === 'romance'
+        ? 'Secrets, rivalry, and unexpected passion collide in this DramaWin Romance original.'
+        : DEFAULT_SOVEREIGN_SYNOPSIS;
+  const synopsisText = rawSynopsis.length > 0 ? rawSynopsis : fallbackSynopsis;
+  const playerSeriesTitle = sanitizeVideoTitle(
+    currentEpisode.series || currentEpisode.title || 'DRAMAWIN ORIGINAL'
+  );
   const isLiked = Boolean(likedEpisodes[currentEpisode.id]);
   const viewsCount = `${(142.8 - activeIndex * 11.4).toFixed(1)}K`;
   const baseLikes = 24800 - activeIndex * 1900;
@@ -415,7 +424,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Blindfolded Sovereign Player"
+      aria-label={`${playerSeriesTitle} Player`}
       className="fixed inset-0 z-50 w-screen h-[100dvh] bg-black overflow-hidden"
     >
       {/* Top Coin Pot Progress Bar */}

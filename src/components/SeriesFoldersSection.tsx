@@ -418,15 +418,37 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   const [activePlayerEpisode, setActivePlayerEpisode] = useState<DramaEpisode | null>(null);
   const [sovereignPlayerOpen, setSovereignPlayerOpen] = useState(false);
   const [sovereignInitialIndex, setSovereignInitialIndex] = useState(0);
+  const [bigScreenEpisodes, setBigScreenEpisodes] = useState<DramaEpisode[] | null>(null);
+
+  const isVerticalBigScreenSeries = (seriesId?: string, category?: string) => {
+    const cat = (category || '').trim().toLowerCase();
+    return (
+      seriesId === R2_SOVEREIGN_SERIES_ID ||
+      seriesId === R2_RIVALS_BROTHER_SERIES_ID ||
+      cat === 'horror'
+    );
+  };
+
+  const combinedEpisodesForPlayerRef = useRef<DramaEpisode[]>([]);
 
   useEffect(() => {
     if (externalWatchEpisode) {
-      if (externalWatchEpisode.seriesId === R2_SOVEREIGN_SERIES_ID) {
+      const targetSeriesId = getEpisodeSeriesId(externalWatchEpisode);
+      if (isVerticalBigScreenSeries(targetSeriesId, externalWatchEpisode.category)) {
         setActivePlayerEpisode(null);
-        setSovereignInitialIndex(Math.max(0, (externalWatchEpisode.sortOrder || 1) - 1));
+        const seriesEps = combinedEpisodesForPlayerRef.current
+          .filter((ep) => getEpisodeSeriesId(ep) === targetSeriesId)
+          .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+        const list = seriesEps.length > 0 ? seriesEps : [externalWatchEpisode];
+        const idx = list.findIndex((ep) => ep.id === externalWatchEpisode.id);
+        setBigScreenEpisodes(list);
+        setSovereignInitialIndex(
+          idx >= 0 ? idx : Math.max(0, (externalWatchEpisode.sortOrder || 1) - 1)
+        );
         setSovereignPlayerOpen(true);
       } else {
         setSovereignPlayerOpen(false);
+        setBigScreenEpisodes(null);
         setActivePlayerEpisode(externalWatchEpisode);
       }
     }
@@ -593,6 +615,10 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
 
 
 
+  useEffect(() => {
+    combinedEpisodesForPlayerRef.current = combinedEpisodesForPlayer;
+  }, [combinedEpisodesForPlayer]);
+
   const sovereignEpisodes = useMemo(
     () =>
       sovereignShow.episodes && sovereignShow.episodes.length > 0
@@ -603,10 +629,13 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
 
   const handleWatchModernShow = (show: ModernShowItem) => {
     const targetSeriesId = show.seriesId || show.id;
-    if (targetSeriesId === R2_SOVEREIGN_SERIES_ID || targetSeriesId === R2_RIVALS_BROTHER_SERIES_ID) {
+    if (isVerticalBigScreenSeries(targetSeriesId, show.genre)) {
       setSelectedSeriesId(null);
       setActivePlayerEpisode(null);
       setActivePlayerProviderShow(show);
+      setBigScreenEpisodes(
+        show.episodes && show.episodes.length > 0 ? show.episodes : [buildModernPlayerEpisode(show)]
+      );
       setSovereignInitialIndex(0);
       setSovereignPlayerOpen(true);
       return;
@@ -754,7 +783,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
         displayEpisodeCount,
         isNew: idx < 4,
       };
-    }).filter((group) => group.episodes.length >= 2);
+    }).filter((group) => group.episodes.length >= 1);
   }, [sections, episodes, cloudSeries]);
 
 
@@ -1144,7 +1173,17 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                         key={group.seriesId}
                         group={group}
                         scrollable
-                        onOpen={setSelectedSeriesId}
+                        onOpen={(sid) => {
+                          if (isVerticalBigScreenSeries(group.seriesId, group.category)) {
+                            setSelectedSeriesId(null);
+                            setActivePlayerEpisode(null);
+                            setBigScreenEpisodes(group.episodes);
+                            setSovereignInitialIndex(0);
+                            setSovereignPlayerOpen(true);
+                          } else {
+                            setSelectedSeriesId(sid);
+                          }
+                        }}
                       />
                     ))}
                 </div>
@@ -1153,24 +1192,20 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
 
           {/* Modern Curated Streaming Catalog */}
           <div className="space-y-6 sm:space-y-8">
-            {modernShows.length === 0 && playableSeriesGroups.length === 0 ? (
-              <div className="py-14 px-4 text-center rounded-2xl bg-[#0D0D13] border border-amber-400/25 max-w-xl mx-auto space-y-3.5 shadow-2xl">
-                <Film className="w-10 h-10 text-amber-400/70 mx-auto animate-pulse" />
+            {modernShows.length === 0 &&
+            !playableSeriesGroups.some(
+              (g) =>
+                selectedCategory === 'All' ||
+                g.category.toLowerCase() === selectedCategory.toLowerCase()
+            ) ? (
+              <div className="py-12 px-4 text-center rounded-2xl bg-[#0D0D13] border border-white/[0.08] max-w-xl mx-auto space-y-2.5 shadow-2xl">
+                <Film className="w-9 h-9 text-amber-400/70 mx-auto" />
                 <p className="text-base font-semibold text-white font-display">
-                  No streams loaded — check YOUTUBE_API_KEY
+                  No {selectedCategory === 'All' ? '' : `${selectedCategory} `}series available yet
                 </p>
-                {feedError ? (
-                  <div className="p-3.5 rounded-xl bg-red-950/40 border border-red-500/35 text-left text-xs font-mono text-red-200 break-words space-y-1.5">
-                    <p className="font-sans font-bold text-red-400 text-[11px] uppercase tracking-wider">
-                      YouTube API Response Error:
-                    </p>
-                    <p className="text-red-300 leading-relaxed">{feedError}</p>
-                  </div>
-                ) : (
-                  <p className="text-xs text-zinc-400 max-w-md mx-auto leading-relaxed">
-                    Configure a valid YouTube Data API key (<code className="text-amber-300 font-mono">YOUTUBE_API_KEY</code> or <code className="text-amber-300 font-mono">VITE_YOUTUBE_API_KEY</code>) in your Vercel environment variables to load verified full-length feature films and drama series.
-                  </p>
-                )}
+                <p className="text-xs text-zinc-400 max-w-md mx-auto leading-relaxed">
+                  Add episodes in Admin or switch genre tabs above to keep watching DramaWin Originals.
+                </p>
               </div>
             ) : selectedCategory === 'All' ? (
               <div className="space-y-6 sm:space-y-8">
@@ -1214,13 +1249,13 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                   );
                 })}
               </div>
-            ) : (
+            ) : modernShows.length > 0 ? (
               <div className="space-y-2.5 sm:space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                   <div className="flex items-center gap-2">
                     <span className="w-1.5 h-5 rounded-full bg-gradient-to-b from-amber-300 to-yellow-500 shrink-0" />
                     <h2 className="text-base sm:text-lg font-display font-bold text-white">
-                      {selectedCategory} Series & Movies
+                      {selectedCategory} Series &amp; Movies
                     </h2>
                     <span className="font-mono-num text-xs text-amber-300/90 font-semibold">
                       ({modernShows.length})
@@ -1242,7 +1277,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                   ))}
                 </div>
               </div>
-            )}
+            ) : null}
           </div>
         </div>
       </section>
@@ -1317,6 +1352,22 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                       key={episode.id}
                       type="button"
                       onClick={() => {
+                        const clickedCategory = (
+                          episode.category ||
+                          activeSeriesGroup.category ||
+                          ''
+                        )
+                          .trim()
+                          .toLowerCase();
+                        if (isVerticalBigScreenSeries(activeSeriesGroup.seriesId, clickedCategory)) {
+                          const epIdx = activeSeriesGroup.episodes.findIndex((e) => e.id === episode.id);
+                          setSelectedSeriesId(null);
+                          setActivePlayerEpisode(null);
+                          setBigScreenEpisodes(activeSeriesGroup.episodes);
+                          setSovereignInitialIndex(Math.max(0, epIdx));
+                          setSovereignPlayerOpen(true);
+                          return;
+                        }
                         setSelectedSeriesId(null);
                         setActivePlayerEpisode(episode);
                       }}
@@ -1505,13 +1556,15 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
         />
       )}
 
-      {/* Clean Full-Viewport 100dvh Native HTML5 Big-Screen Player for Blindfolded Sovereign */}
+      {/* Clean Full-Viewport 100dvh Native HTML5 Big-Screen Player (Anime, Romance, Horror) */}
       <SovereignBigScreenPlayer
         open={sovereignPlayerOpen}
         episodes={
-          activePlayerProviderShow.episodes && activePlayerProviderShow.episodes.length > 0
-            ? activePlayerProviderShow.episodes
-            : sovereignEpisodes
+          bigScreenEpisodes && bigScreenEpisodes.length > 0
+            ? bigScreenEpisodes
+            : activePlayerProviderShow.episodes && activePlayerProviderShow.episodes.length > 0
+              ? activePlayerProviderShow.episodes
+              : sovereignEpisodes
         }
         initialEpisodeIndex={sovereignInitialIndex}
         unlockedMovieIds={unlockedMovieIds}
@@ -1525,7 +1578,10 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
         onRecordWatchSeconds={onRecordWatchSeconds}
         onMarkEpisodeWatched={onMarkEpisodeWatched}
         onRecordEpisodeCompleted={onRecordEpisodeCompleted}
-        onClose={() => setSovereignPlayerOpen(false)}
+        onClose={() => {
+          setSovereignPlayerOpen(false);
+          setBigScreenEpisodes(null);
+        }}
       />
     </>
   );

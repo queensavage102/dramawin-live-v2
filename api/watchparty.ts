@@ -11,12 +11,13 @@ import {
   WatchPartyReaction,
   WatchPartyRoomState,
   writeRoom,
-} from './_watchPartyCore';
+} from './_watchPartyCore.js';
 
 interface ServerlessReq {
   method?: string;
   query?: Record<string, string | string[] | undefined>;
   body?: unknown;
+  url?: string;
 }
 
 interface ServerlessRes {
@@ -25,74 +26,102 @@ interface ServerlessRes {
   json: (body: unknown) => void;
 }
 
+async function parseRequestBody(req: ServerlessReq): Promise<Record<string, any>> {
+  if (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) {
+    return req.body as Record<string, any>;
+  }
+  if (typeof req.body === 'string') {
+    try {
+      const parsed = JSON.parse(req.body);
+      return parsed && typeof parsed === 'object' ? (parsed as Record<string, any>) : {};
+    } catch {
+      return {};
+    }
+  }
+  if (typeof (req as any)?.[Symbol.asyncIterator] === 'function') {
+    try {
+      const chunks: string[] = [];
+      for await (const chunk of req as unknown as AsyncIterable<unknown>) {
+        chunks.push(typeof chunk === 'string' ? chunk : String(chunk ?? ''));
+      }
+      const raw = chunks.join('').trim();
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? (parsed as Record<string, any>) : {};
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
 export async function handleWatchPartyRequest(
   req: ServerlessReq,
   res: ServerlessRes,
   cfEnv?: unknown
 ) {
-  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  try {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
 
-  const method = (req.method || 'GET').toUpperCase();
+    const method = (req.method || 'GET').toUpperCase();
 
-  if (method === 'GET') {
-    const rawCode = Array.isArray(req.query?.code) ? req.query?.code[0] : req.query?.code;
-    const isPublicQuery = Boolean(req.query?.public || req.query?.list);
+    if (method === 'GET') {
+      const rawCode = Array.isArray(req.query?.code) ? req.query?.code[0] : req.query?.code;
+      const isPublicQuery = Boolean(req.query?.public || req.query?.list);
 
-    if (isPublicQuery) {
-      try {
+      if (isPublicQuery) {
         const publicRooms = await listPublicRooms(cfEnv);
         res.status(200).json({ ok: true, rooms: publicRooms });
-      } catch (err) {
-        res.status(500).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
+        return;
       }
+
+      if (!rawCode) {
+        res.status(400).json({ ok: false, error: 'Room code required (e.g. ?code=DW-XXXXXX)' });
+        return;
+      }
+
+      const cleanCode = normalizeRoomCode(rawCode);
+      const room = await readRoom(cleanCode, cfEnv);
+
+      if (!room || room.status === 'ended') {
+        res.status(404).json({ ok: false, error: `Room "${cleanCode}" not found or has ended` });
+        return;
+      }
+
+      pruneStaleParticipants(room);
+
+      res.status(200).json({
+        ok: true,
+        room,
+        participants: room.participants || [],
+        messages: room.messages || [],
+        reactions: room.reactions || [],
+      });
       return;
     }
 
-    if (!rawCode) {
-      res.status(400).json({ ok: false, error: 'Room code required (e.g. ?code=DW-XXXXXX)' });
-      return;
-    }
+    if (method === 'POST') {
+      const body = await parseRequestBody(req);
+      const action = String(body.action || '').trim().toLowerCase();
+      const rawCode = body.code ? String(body.code) : '';
+      const cleanCode = normalizeRoomCode(rawCode);
 
-    const cleanCode = normalizeRoomCode(rawCode);
-    const room = await readRoom(cleanCode, cfEnv);
-
-    if (!room || room.status === 'ended') {
-      res.status(404).json({ ok: false, error: `Room "${cleanCode}" not found or has ended` });
-      return;
-    }
-
-    pruneStaleParticipants(room);
-
-    res.status(200).json({
-      ok: true,
-      room,
-      participants: room.participants || [],
-      messages: room.messages || [],
-      reactions: room.reactions || [],
-    });
-    return;
-  }
-
-  if (method === 'POST') {
-    const body = (typeof req.body === 'object' && req.body !== null ? req.body : {}) as Record<
-      string,
-      any
-    >;
-    const action = String(body.action || '').trim().toLowerCase();
-    const rawCode = body.code ? String(body.code) : '';
-    const cleanCode = normalizeRoomCode(rawCode);
-
-    try {
       if (action === 'create') {
-        const payload = (body.room || {}) as Partial<WatchPartyRoomState>;
-        const roomCode = cleanCode || normalizeRoomCode(payload.roomId || payload.roomCode || generateRoomCode());
+        const payload = (body.room && typeof body.room === 'object'
+          ? body.room
+          : {}) as Partial<WatchPartyRoomState>;
+        const roomCode =
+          cleanCode ||
+          normalizeRoomCode(payload.roomId || payload.roomCode || generateRoomCode()) ||
+          generateRoomCode();
         const isPublic = payload.isPublic === true;
         const isPrivate = !isPublic;
         const maxCapacity = isPublic ? WATCH_PARTY_PUBLIC_CAPACITY : WATCH_PARTY_PRIVATE_CAPACITY;
         const nowMs = Date.now();
 
-        const hostUid = String(payload.hostUid || body.hostUid || 'host_user').trim();
-        const hostName = String(payload.hostName || body.hostName || 'Host').trim().slice(0, 32);
+        const hostUid = String(payload.hostUid || body.hostUid || 'host_user').trim() || 'host_user';
+        const hostName =
+          String(payload.hostName || body.hostName || 'Host').trim().slice(0, 32) || 'Host';
 
         const hostParticipant: WatchPartyParticipant = {
           roomId: roomCode,
@@ -140,6 +169,11 @@ export async function handleWatchPartyRequest(
           createdAtMs: nowMs,
           updatedAtMs: nowMs,
         };
+
+        if (!newRoom.videoUrl) {
+          res.status(400).json({ ok: false, error: 'Selected episode does not have a playable video stream URL.' });
+          return;
+        }
 
         await writeRoom(newRoom, cfEnv);
         res.status(200).json({ ok: true, room: newRoom });
@@ -402,16 +436,53 @@ export async function handleWatchPartyRequest(
       }
 
       res.status(400).json({ ok: false, error: `Unknown action: "${action}"` });
-    } catch (err) {
-      res.status(500).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
+      return;
     }
-    return;
-  }
 
-  res.setHeader('Allow', 'GET, POST');
-  res.status(405).json({ ok: false, error: 'Method not allowed' });
+    res.setHeader('Allow', 'GET, POST');
+    res.status(405).json({ ok: false, error: 'Method not allowed' });
+  } catch (err) {
+    res.status(500).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Internal Watch Party server error',
+    });
+  }
 }
 
-export default async function handler(req: ServerlessReq, res: ServerlessRes) {
-  return handleWatchPartyRequest(req, res);
+export default async function handler(req: ServerlessReq | Request, res?: ServerlessRes) {
+  if (!res && typeof Request !== 'undefined' && req instanceof Request) {
+    const url = new URL(req.url);
+    const query: Record<string, string> = {};
+    url.searchParams.forEach((val, key) => {
+      query[key] = val;
+    });
+    let body: unknown = undefined;
+    if (req.method === 'POST') {
+      try {
+        body = await req.json();
+      } catch {
+        body = {};
+      }
+    }
+    let statusCode = 200;
+    const headers = new Headers();
+    let payload = '{}';
+    const adapterRes: ServerlessRes = {
+      setHeader: (name, value) => {
+        headers.set(name, value);
+      },
+      status: (code) => {
+        statusCode = code;
+        return adapterRes;
+      },
+      json: (data) => {
+        payload = JSON.stringify(data);
+        headers.set('Content-Type', 'application/json');
+      },
+    };
+    await handleWatchPartyRequest({ method: req.method, query, body }, adapterRes);
+    return new Response(payload, { status: statusCode, headers });
+  }
+
+  return handleWatchPartyRequest(req as ServerlessReq, res!);
 }

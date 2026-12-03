@@ -102,8 +102,12 @@ export async function ensureWatchPartyAuth(): Promise<{ uid: string }> {
     return { uid: auth.currentUser.uid };
   }
   try {
-    const cred = await signInAnonymously(auth);
-    if (cred?.user?.uid) {
+    const authPromise = signInAnonymously(auth);
+    const timeoutPromise = new Promise<null>((resolve) => {
+      window.setTimeout(() => resolve(null), 1500);
+    });
+    const cred = await Promise.race([authPromise, timeoutPromise]);
+    if (cred && 'user' in cred && cred.user?.uid) {
       return { uid: cred.user.uid };
     }
   } catch {
@@ -528,8 +532,17 @@ export async function createWatchPartyRoom(params: {
   });
 
   if (!res.ok) {
-    const errData = await res.json().catch(() => ({}));
-    throw new Error(errData.error || `Failed to create Watch Party room (${res.status})`);
+    const rawText = await res.text().catch(() => '');
+    let parsedError = '';
+    if (rawText) {
+      try {
+        const errData = JSON.parse(rawText) as { error?: string };
+        parsedError = typeof errData.error === 'string' ? errData.error : '';
+      } catch {
+        parsedError = rawText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+      }
+    }
+    throw new Error(parsedError || `Failed to create Watch Party room (${res.status})`);
   }
 
   const data = (await res.json()) as { ok: boolean; room: WatchPartyRoom };

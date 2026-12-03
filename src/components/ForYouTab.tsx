@@ -1754,14 +1754,6 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
           <p className="text-xs text-zinc-400">
             Tap another genre pill above or return Home.
           </p>
-          {getLastDramaFeedError() && (
-            <div className="p-3 rounded-xl bg-red-950/40 border border-red-500/30 text-left text-xs font-mono text-red-300 break-words space-y-1 max-w-sm mx-auto mt-2">
-              <p className="font-sans font-bold text-red-400 text-[10px] uppercase tracking-wider">
-                YouTube API Response:
-              </p>
-              <p>{getLastDramaFeedError()}</p>
-            </div>
-          )}
         </div>
         <button
           type="button"
@@ -2116,7 +2108,9 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                 <ArrowLeft className="w-4 h-4" />
               </button>
 
-              {currentEpisode.seriesId === R2_SOVEREIGN_SERIES_ID ? (
+              {currentEpisode.seriesId === R2_SOVEREIGN_SERIES_ID ||
+              (currentEpisode.category || '').trim().toLowerCase() === 'horror' ||
+              (currentEpisode.category || '').trim().toLowerCase() === 'romance' ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -2709,10 +2703,17 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         onClaimBase={() => handleClaimReward(COIN_POT_BASE_REWARD)}
       />
 
-      {/* Full-Viewport 100dvh Native HTML5 Big-Screen Player for Blindfolded Sovereign */}
+      {/* Full-Viewport 100dvh Native HTML5 Big-Screen Player */}
       <SovereignBigScreenPlayer
         open={sovereignBigScreenOpen}
-        episodes={sovereignEpisodes}
+        episodes={(() => {
+          const sameSeries = feedEpisodes.filter(
+            (ep) =>
+              (ep.seriesId && currentEpisode.seriesId && ep.seriesId === currentEpisode.seriesId) ||
+              ep.series === currentEpisode.series
+          );
+          return sameSeries.length > 0 ? sameSeries : sovereignEpisodes;
+        })()}
         initialEpisodeIndex={Math.max(0, (currentEpisode.sortOrder || 1) - 1)}
         unlockedMovieIds={unlockedMovieIds}
         playerTotalCoins={playerTotalCoins}

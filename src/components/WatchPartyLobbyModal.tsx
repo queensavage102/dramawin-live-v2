@@ -631,7 +631,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                       Live Public Lobbies ({publicRooms.length})
                     </h3>
                   </div>
-                  <span className="text-[11px] text-zinc-400">Real-time Firebase Sync</span>
+                  <span className="text-[11px] text-zinc-400">Cloudflare KV · Live Sync</span>
                 </div>
 
                 {publicRooms.length === 0 ? (
