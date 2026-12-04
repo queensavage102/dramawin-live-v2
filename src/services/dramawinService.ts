@@ -23,8 +23,6 @@ import {
 import {
   ADMIN_NOTIFICATION_EMAIL,
   ADMIN_PASSCODE,
-  CATALOG_VERSION,
-  CURATED_DEFAULT_EPISODES,
   DEFAULT_LIVE_TICKER_NAMES,
   DEFAULT_POOL_PRIZE_ZAR,
   DEFAULT_POOL_TARGET_COINS,
@@ -36,11 +34,9 @@ import {
   R3_BOOST_ZAR,
   deduplicateEpisodeList,
   extractYouTubeId,
-  forceSaveDefaultEpisodesToLocalStorage,
   getCanonicalVideoKey,
   getCurrentWeekKey,
   getEpisodeSeriesId,
-  getHardcodedCatalogData,
   getMondayStartTimestampSAST,
   getTodayDateKey,
   getYouTubeThumbnailUrl,
@@ -327,6 +323,15 @@ export function subscribeSeries(
   );
 }
 
+function parseEpisodeNumberValue(label?: string, fallback?: number): number {
+  const match = (label || '').match(/(\d+)/);
+  if (match) {
+    const parsed = Number.parseInt(match[1], 10);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return Math.max(1, Math.round(fallback || 1));
+}
+
 export function subscribeEpisodes(
   onData: (episodes: DramaEpisode[]) => void,
   onError?: (err: Error) => void
@@ -343,11 +348,16 @@ export function subscribeEpisodes(
           const posterUrl =
             sanitizePosterUrl(data.posterUrl || data.thumbnailUrl || data.coverImage || '') ||
             (mediaLink ? getYouTubeThumbnailUrl(mediaLink) || '' : '');
+          const episodeNumber =
+            typeof data.episodeNumber === 'number' && Number.isFinite(data.episodeNumber)
+              ? Math.max(1, Math.round(data.episodeNumber))
+              : parseEpisodeNumberValue(data.episodeLabel, data.sortOrder);
           return {
             id: d.id,
             ...data,
             seriesId: getEpisodeSeriesId(data),
             category: inferEpisodeCategory(data.series, data.title, data.category),
+            episodeNumber,
             posterUrl,
             coverImage: posterUrl,
             thumbnailUrl: posterUrl,
@@ -1287,10 +1297,15 @@ function buildFirestoreEpisodeFields(ep: Omit<DramaEpisode, 'id' | 'createdAt' |
   const cleanTitle = (ep.title.trim() || 'Untitled Episode').slice(0, 100);
   const seriesId = getEpisodeSeriesId({ series: cleanSeries, seriesId: ep.seriesId }).slice(0, 80);
   const category = inferEpisodeCategory(cleanSeries, cleanTitle, ep.category).slice(0, 32);
-  const rawVid = (ep.youtubeUrl || ep.videoUrl || '').trim();
+  const rawVid = (ep.videoUrl || ep.youtubeUrl || '').trim();
+  const cleanVid = rawVid ? sanitizeExternalUrl(rawVid).slice(0, 2000) : '';
   const explicitPoster = sanitizePosterUrl(ep.posterUrl || ep.thumbnailUrl || ep.coverImage || '');
-  const autoThumb = rawVid ? getYouTubeThumbnailUrl(rawVid) || '' : '';
+  const autoThumb = cleanVid ? getYouTubeThumbnailUrl(cleanVid) || '' : '';
   const posterUrl = (explicitPoster || autoThumb).slice(0, 2000);
+  const episodeNumber =
+    typeof ep.episodeNumber === 'number' && Number.isFinite(ep.episodeNumber)
+      ? Math.max(1, Math.round(ep.episodeNumber))
+      : parseEpisodeNumberValue(ep.episodeLabel, ep.sortOrder);
 
   return {
     title: cleanTitle,
@@ -1298,13 +1313,16 @@ function buildFirestoreEpisodeFields(ep: Omit<DramaEpisode, 'id' | 'createdAt' |
     seriesId,
     category,
     episodeLabel: (ep.episodeLabel.trim() || 'Series').slice(0, 24),
+    episodeNumber,
     duration: (ep.duration.trim() || 'Watch & Earn').slice(0, 16),
     rewardCoins: Math.max(1, Math.min(5000, Math.round(ep.rewardCoins || 100))),
     posterUrl,
     coverImage: (posterUrl || 'none').slice(0, 2000),
+    thumbnailUrl: posterUrl,
     synopsis: (ep.synopsis.trim() || 'Featured drama series.').slice(0, 240),
     sponsorUrl: ep.sponsorUrl ? ep.sponsorUrl.slice(0, 500) : '',
-    youtubeUrl: (ep.videoUrl || ep.youtubeUrl || '').trim().slice(0, 500),
+    youtubeUrl: cleanVid,
+    videoUrl: cleanVid,
     startTime: normalizeEpisodeStartSeconds(ep.startTime ?? DEFAULT_VIDEO_START_SECONDS),
     sortOrder: Math.max(0, Math.min(10000, Math.round(ep.sortOrder || 1))),
     isPublic: true,
@@ -1323,11 +1341,10 @@ export async function purgeLegacyAndStrayEpisodesFromFirestore(): Promise<number
     const toDeleteIds = new Set<string>();
     const toDeleteRefs: typeof snap.docs = [];
     const seenSeriesVideo = new Set<string>();
-    const survivingBySeries = new Map<string, typeof snap.docs>();
 
     for (const d of docsSorted) {
       const ep = { id: d.id, ...(d.data() as Omit<DramaEpisode, 'id'>) };
-      if (isLegacyBrokenEpisode(ep)) {
+      if (isLegacyBrokenEpisode(ep) || /^r2-n2-ghost/i.test(d.id)) {
         toDeleteIds.add(d.id);
         toDeleteRefs.push(d);
         continue;
@@ -1343,27 +1360,16 @@ export async function purgeLegacyAndStrayEpisodesFromFirestore(): Promise<number
         }
         seenSeriesVideo.add(sig);
       }
-      const list = survivingBySeries.get(sId) || [];
-      list.push(d);
-      survivingBySeries.set(sId, list);
     }
 
-    const { officialSeriesIds } = getHardcodedCatalogData();
     const seriesSnap = await getDocs(
       query(collection(db, 'series'), where('isPublic', '==', true))
     );
     const straySeries = seriesSnap.docs.filter((d) => {
       const s = d.data() as Partial<DramaSeries>;
-      if (/gojo|jjk-gojo|satoru|candy\s*man/i.test(`${d.id} ${s.title || ''}`)) {
-        return true;
-      }
-      if (officialSeriesIds.has(d.id)) {
-        return false;
-      }
-      const survivingCount = (survivingBySeries.get(d.id) || []).filter(
-        (epDoc) => !toDeleteIds.has(epDoc.id)
-      ).length;
-      return survivingCount === 0;
+      return /gojo|jjk-gojo|satoru|candy\s*man|n2\s*ghost|series-n2-ghost/i.test(
+        `${d.id} ${s.title || ''}`
+      );
     });
     const straySeriesIds = new Set(straySeries.map((d) => d.id));
 
@@ -1400,143 +1406,8 @@ export async function purgeLegacyAndStrayEpisodesFromFirestore(): Promise<number
   }
 }
 
-const FIRESTORE_CATALOG_VERSION_KEY = 'dramawin_firestore_catalog_version';
-
-export async function ensureAdminSeededData(
-  catalogVersion = CATALOG_VERSION
-): Promise<void> {
-  const {
-    series: hardcodedSeries,
-    episodes: hardcodedEpisodes,
-    officialSeriesIds,
-    officialEpisodeIds,
-  } = getHardcodedCatalogData();
-
-  if (hardcodedEpisodes.length === 0 && hardcodedSeries.length === 0) {
-    return;
-  }
-
-  const savedVersion =
-    typeof window !== 'undefined' && window.localStorage
-      ? Number.parseInt(window.localStorage.getItem(FIRESTORE_CATALOG_VERSION_KEY) || '0', 10)
-      : 0;
-
-  const [epSnap, seriesSnap] = await Promise.all([
-    getDocs(query(collection(db, 'episodes'), where('isPublic', '==', true))),
-    getDocs(query(collection(db, 'series'), where('isPublic', '==', true))),
-  ]);
-
-  const existingEpById = new Map<string, Partial<DramaEpisode> & { createdAt?: unknown }>();
-  const staleOfficialEpRefs: typeof epSnap.docs = [];
-
-  for (const d of epSnap.docs) {
-    const data = d.data() as Partial<DramaEpisode> & { createdAt?: unknown };
-    existingEpById.set(d.id, data);
-    const sId = getEpisodeSeriesId({ series: data.series, seriesId: data.seriesId });
-    if (officialSeriesIds.has(sId) && !officialEpisodeIds.has(d.id)) {
-      staleOfficialEpRefs.push(d);
-    }
-  }
-
-  const existingSeriesById = new Map<string, Partial<DramaSeries> & { createdAt?: unknown }>();
-  for (const d of seriesSnap.docs) {
-    existingSeriesById.set(d.id, d.data() as Partial<DramaSeries> & { createdAt?: unknown });
-  }
-
-  if (savedVersion === catalogVersion && staleOfficialEpRefs.length === 0) {
-    const allEpsSynced = hardcodedEpisodes.every((ep) => {
-      const existing = existingEpById.get(ep.id);
-      if (!existing) return false;
-      const existingVid = (existing.youtubeUrl || existing.videoUrl || '').trim();
-      const targetVid = (ep.videoUrl || ep.youtubeUrl || '').trim();
-      const existingPoster = (existing.posterUrl || existing.coverImage || '').trim();
-      const targetPoster = (ep.posterUrl || ep.coverImage || '').trim();
-      return (
-        existingVid === targetVid &&
-        existingPoster === targetPoster &&
-        existing.title === ep.title &&
-        existing.category === ep.category
-      );
-    });
-    const allSeriesSynced = hardcodedSeries.every((s) => {
-      const existing = existingSeriesById.get(s.seriesId);
-      if (!existing) return false;
-      const existingIds = Array.isArray(existing.episodeIds) ? existing.episodeIds : [];
-      return (
-        existing.title === s.title &&
-        existing.category === s.category &&
-        existing.coverImage === s.coverImage &&
-        existingIds.length === s.episodeIds.length &&
-        s.episodeIds.every((id) => existingIds.includes(id))
-      );
-    });
-    if (allEpsSynced && allSeriesSynced) {
-      return;
-    }
-  }
-
-  try {
-    const batch = writeBatch(db);
-
-    for (const staleDoc of staleOfficialEpRefs) {
-      batch.delete(staleDoc.ref);
-    }
-
-    for (const ep of hardcodedEpisodes) {
-      const epRef = doc(db, 'episodes', ep.id);
-      const existing = existingEpById.get(ep.id);
-      const fields = buildFirestoreEpisodeFields(ep);
-      batch.set(epRef, {
-        ...fields,
-        createdAt: existing?.createdAt || serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    for (const s of hardcodedSeries) {
-      const seriesRef = doc(db, 'series', s.seriesId);
-      const existing = existingSeriesById.get(s.seriesId);
-      const seriesFields = {
-        title: s.title.slice(0, 60),
-        category: s.category.slice(0, 32),
-        posterUrl: (s.posterUrl || '').slice(0, 2000),
-        coverImage: (s.coverImage || 'none').slice(0, 2000),
-        synopsis: s.synopsis.slice(0, 240),
-        episodeIds: s.episodeIds.slice(0, 100),
-        sortOrder: Math.max(0, Math.min(10000, Math.round(s.sortOrder || 1))),
-      };
-      if (
-        existing &&
-        existing.createdAt &&
-        existing.seriesId === s.seriesId &&
-        existing.isPublic === true
-      ) {
-        batch.update(seriesRef, {
-          ...seriesFields,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        batch.set(seriesRef, {
-          seriesId: s.seriesId,
-          ...seriesFields,
-          isPublic: true,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-    }
-
-    await batch.commit();
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        window.localStorage.setItem(FIRESTORE_CATALOG_VERSION_KEY, String(catalogVersion));
-      } catch {
-        // Ignore storage quota errors
-      }
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, 'episodes');
-  }
+export async function ensureAdminSeededData(_catalogVersion?: number): Promise<void> {
+  // Firestore is the single source of truth; never overwrite or seed hardcoded mock series.
 }
 
 export async function restoreDefaultEpisodes(): Promise<void> {
@@ -1556,26 +1427,28 @@ export async function restoreDefaultEpisodes(): Promise<void> {
       }
     }
 
+    currentEpisodes.docs.forEach((d) => {
+      const data = d.data() as Partial<DramaEpisode>;
+      if (/^r2-n2-ghost/i.test(d.id) || /n2\s*ghost/i.test(`${data.series || ''} ${data.title || ''}`)) {
+        batch.delete(d.ref);
+        hasWrites = true;
+      }
+    });
+
     const currentSeries = await getDocs(
       query(collection(db, 'series'), where('isPublic', '==', true))
     );
     currentSeries.docs.forEach((d) => {
-      batch.delete(d.ref);
-      hasWrites = true;
+      const data = d.data() as Partial<DramaSeries>;
+      if (/series-n2-ghost|n2\s*ghost/i.test(`${d.id} ${data.title || ''}`)) {
+        batch.delete(d.ref);
+        hasWrites = true;
+      }
     });
 
     if (hasWrites) {
       await batch.commit();
     }
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        window.localStorage.removeItem(FIRESTORE_CATALOG_VERSION_KEY);
-      } catch {
-        // Ignore
-      }
-    }
-    await ensureAdminSeededData(CATALOG_VERSION);
-    forceSaveDefaultEpisodesToLocalStorage();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -1971,6 +1844,7 @@ export async function upsertDramaSeries(input: {
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+    throw error;
   }
 }
 
@@ -1988,22 +1862,23 @@ export async function deleteDramaSeriesFromFirestore(
     );
     epSnap.docs.forEach((d) => {
       const data = d.data() as Partial<DramaEpisode>;
-      if (getEpisodeSeriesId(data) === seriesId) {
+      if (
+        getEpisodeSeriesId(data) === seriesId ||
+        data.series === seriesNameOrId ||
+        data.seriesId === seriesId
+      ) {
         idsToDelete.add(d.id);
       }
     });
 
     for (const epId of idsToDelete) {
       const epRef = doc(db, 'episodes', epId);
-      const epSnapDoc = await getDoc(epRef);
-      if (epSnapDoc.exists()) {
-        await deleteDoc(epRef);
-      }
+      await deleteDoc(epRef);
     }
     const seriesRef = doc(db, 'series', seriesId);
-    const seriesSnap = await getDoc(seriesRef);
-    if (seriesSnap.exists()) {
-      await deleteDoc(seriesRef);
+    await deleteDoc(seriesRef);
+    if (seriesNameOrId !== seriesId) {
+      await deleteDoc(doc(db, 'series', seriesNameOrId));
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `series/${seriesId}`);
@@ -2018,6 +1893,7 @@ export async function addDramaEpisode(input: {
   seriesId?: string;
   category?: string;
   episodeLabel: string;
+  episodeNumber?: number;
   duration: string;
   rewardCoins: number;
   posterUrl?: string;
@@ -2038,7 +1914,7 @@ export async function addDramaEpisode(input: {
         ? rawVideo
         : rawVideo.startsWith('data:') || rawVideo.startsWith('blob:')
           ? rawVideo.slice(0, 500)
-          : sanitizeExternalUrl(rawVideo).slice(0, 500))
+          : sanitizeExternalUrl(rawVideo).slice(0, 2000))
     : '';
   const explicitCover = sanitizePosterUrl(input.posterUrl || input.thumbnailUrl || input.coverImage || '');
   const autoThumb = cleanVideo ? getYouTubeThumbnailUrl(cleanVideo) : null;
@@ -2050,6 +1926,10 @@ export async function addDramaEpisode(input: {
   const category = inferEpisodeCategory(cleanSeries, cleanTitle, input.category).slice(0, 32);
   const cleanSynopsis = (input.synopsis.trim() || `${cleanSeries} series.`).slice(0, 240);
   const safeStartTime = normalizeEpisodeStartSeconds(input.startTime);
+  const episodeNumber =
+    typeof input.episodeNumber === 'number' && Number.isFinite(input.episodeNumber)
+      ? Math.max(1, Math.round(input.episodeNumber))
+      : parseEpisodeNumberValue(input.episodeLabel, input.sortOrder);
 
   try {
     await setDoc(doc(db, 'episodes', id), {
@@ -2058,13 +1938,16 @@ export async function addDramaEpisode(input: {
       seriesId,
       category,
       episodeLabel: (input.episodeLabel.trim() || 'Series').slice(0, 24),
+      episodeNumber,
       duration: (input.duration.trim() || 'Watch & Earn').slice(0, 16),
       rewardCoins: Math.max(1, Math.min(5000, Math.round(input.rewardCoins || 100))),
       posterUrl: finalPoster,
       coverImage: finalCover,
+      thumbnailUrl: finalPoster,
       synopsis: cleanSynopsis,
       sponsorUrl: input.sponsorUrl.trim() ? sanitizeExternalUrl(input.sponsorUrl).slice(0, 500) : '',
       youtubeUrl: cleanVideo,
+      videoUrl: cleanVideo,
       startTime: safeStartTime,
       sortOrder: Math.max(0, Math.min(10000, Math.round(input.sortOrder))),
       isPublic: true,
@@ -2073,6 +1956,7 @@ export async function addDramaEpisode(input: {
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+    throw error;
   }
 
   await upsertDramaSeries({
@@ -2095,6 +1979,7 @@ export async function updateDramaEpisode(
     seriesId?: string;
     category?: string;
     episodeLabel: string;
+    episodeNumber?: number;
     duration: string;
     rewardCoins: number;
     posterUrl?: string;
@@ -2115,7 +2000,7 @@ export async function updateDramaEpisode(
         ? rawVideo
         : rawVideo.startsWith('data:') || rawVideo.startsWith('blob:')
           ? rawVideo.slice(0, 500)
-          : sanitizeExternalUrl(rawVideo).slice(0, 500))
+          : sanitizeExternalUrl(rawVideo).slice(0, 2000))
     : '';
   const explicitCover = sanitizePosterUrl(input.posterUrl || input.thumbnailUrl || input.coverImage || '');
   const autoThumb = cleanVideo ? getYouTubeThumbnailUrl(cleanVideo) : null;
@@ -2125,6 +2010,10 @@ export async function updateDramaEpisode(
   const cleanSeries = (input.series.trim() || 'Featured Series').slice(0, 60);
   const seriesId = getEpisodeSeriesId({ series: cleanSeries, seriesId: input.seriesId }).slice(0, 80);
   const category = inferEpisodeCategory(cleanSeries, cleanTitle, input.category).slice(0, 32);
+  const episodeNumber =
+    typeof input.episodeNumber === 'number' && Number.isFinite(input.episodeNumber)
+      ? Math.max(1, Math.round(input.episodeNumber))
+      : parseEpisodeNumberValue(input.episodeLabel, input.sortOrder ?? 1);
 
   const fields = {
     title: cleanTitle,
@@ -2132,13 +2021,16 @@ export async function updateDramaEpisode(
     seriesId,
     category,
     episodeLabel: (input.episodeLabel.trim() || 'Series').slice(0, 24),
+    episodeNumber,
     duration: (input.duration.trim() || 'Watch & Earn').slice(0, 16),
     rewardCoins: Math.max(1, Math.min(5000, Math.round(input.rewardCoins || 100))),
     posterUrl: finalPoster,
     coverImage: finalCover,
+    thumbnailUrl: finalPoster,
     synopsis: (input.synopsis.trim() || `${cleanSeries} series.`).slice(0, 240),
     sponsorUrl: input.sponsorUrl.trim() ? sanitizeExternalUrl(input.sponsorUrl).slice(0, 500) : '',
     youtubeUrl: cleanVideo,
+    videoUrl: cleanVideo,
     startTime: normalizeEpisodeStartSeconds(input.startTime),
   };
 
@@ -2155,12 +2047,15 @@ export async function updateDramaEpisode(
       });
     } else {
       const existingData = snap.data() as Partial<DramaEpisode>;
+      const resolvedSortOrder =
+        typeof input.sortOrder === 'number' && Number.isFinite(input.sortOrder)
+          ? Math.max(0, Math.min(10000, Math.round(input.sortOrder)))
+          : typeof existingData.sortOrder === 'number'
+            ? Math.max(0, Math.min(10000, Math.round(existingData.sortOrder)))
+            : 1;
       await setDoc(docRef, {
         ...fields,
-        sortOrder:
-          typeof existingData.sortOrder === 'number'
-            ? Math.max(0, Math.min(10000, Math.round(existingData.sortOrder)))
-            : 1,
+        sortOrder: resolvedSortOrder,
         isPublic: true,
         createdAt: existingData.createdAt || serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -2168,6 +2063,7 @@ export async function updateDramaEpisode(
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+    throw error;
   }
 
   await upsertDramaSeries({
@@ -2237,6 +2133,7 @@ export async function deleteDramaEpisode(
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+    throw error;
   }
 }
 

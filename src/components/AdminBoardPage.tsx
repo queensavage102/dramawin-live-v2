@@ -21,8 +21,8 @@ import {
   ArrowUp,
   ArrowDown,
   Table2,
-  CheckCircle2,
   Mail,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   ADMIN_NOTIFICATION_EMAIL,
@@ -59,11 +59,7 @@ import {
   PrizeWinRecord,
 } from '../types';
 import { resolveEpisodeCover } from '../utils/localState';
-import {
-  saveMediaFile,
-  uploadPosterImageToFirebaseStorage,
-  useResolvedMediaUrl,
-} from '../utils/mediaStore';
+import { useResolvedMediaUrl } from '../utils/mediaStore';
 
 export interface AdminEpisodeFormInput {
   title: string;
@@ -247,7 +243,10 @@ const AdminVideoPreview: React.FC<{ videoUrl: string; title: string }> = ({
         playsInline
         preload="auto"
         {...({ referrerPolicy: 'no-referrer' } as React.VideoHTMLAttributes<HTMLVideoElement>)}
-        onError={() => setHasError(true)}
+        onError={(e) => {
+          if (e.currentTarget.error?.code === 1) return;
+          setHasError(true);
+        }}
         className="w-full h-full object-contain bg-[#060608] transform-gpu"
       />
     );
@@ -430,6 +429,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
   >({});
   const [savingPlayerId, setSavingPlayerId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [adminError, setAdminError] = useState<string | null>(null);
   const [floatingToast, setFloatingToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -756,6 +756,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     if (!file) return;
     setUploadingThumb(true);
     setStatusMessage(null);
+    setAdminError(null);
     const localPreview = URL.createObjectURL(file);
     setEpCoverUrl(localPreview);
     try {
@@ -764,10 +765,13 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       const successMsg = `Successfully uploaded poster "${file.name}" to Cloudflare R2!`;
       setStatusMessage(successMsg);
       showAdminToast(successMsg);
+      setAdminError(null);
     } catch (err) {
       setEpCoverUrl('');
       const errorMsg = err instanceof Error ? err.message : 'Failed to upload poster image.';
-      setStatusMessage(`R2 Upload Error: ${errorMsg}`);
+      const fullError = `Cloudflare R2 Poster Upload Error: ${errorMsg}`;
+      setStatusMessage(fullError);
+      setAdminError(fullError);
     } finally {
       URL.revokeObjectURL(localPreview);
       setUploadingThumb(false);
@@ -780,15 +784,19 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     if (!file) return;
     setUploadingVideo(true);
     setStatusMessage(null);
+    setAdminError(null);
     try {
       const r2Url = await uploadFileToR2OrFallback(file, 'video');
       setEpVideoUrl(r2Url);
       const successMsg = `Successfully uploaded video "${file.name}" to Cloudflare R2!`;
       setStatusMessage(successMsg);
       showAdminToast(successMsg);
+      setAdminError(null);
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : 'Failed to upload video file.';
-      setStatusMessage(`R2 Upload Error: ${errorMsg}`);
+      const fullError = `Cloudflare R2 Video Upload Error: ${errorMsg}`;
+      setStatusMessage(fullError);
+      setAdminError(fullError);
     } finally {
       setUploadingVideo(false);
       e.target.value = '';
@@ -800,6 +808,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     const trimmed = newSectionInput.trim().slice(0, 60);
     if (!trimmed) return;
     setOptimisticSections((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]));
+    setAdminError(null);
     try {
       await onCreateSection(trimmed);
       setSeriesSelect(trimmed);
@@ -808,15 +817,19 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       setEpCategoryManual(false);
       setEpLabel('EP 01');
       setNewSectionInput('');
-      showAdminToast(
-        firebaseUserEmail
-          ? `Series "${trimmed}" created & synced to Firebase Firestore!`
-          : `Series "${trimmed}" created locally (connect Google above to sync across devices).`
-      );
+      const successMsg = `Series "${trimmed}" created & saved to Firebase Firestore!`;
+      setStatusMessage(successMsg);
+      showAdminToast(successMsg);
+      setAdminError(null);
     } catch (err) {
-      setStatusMessage(
-        err instanceof Error ? err.message : `Failed to create "${trimmed}".`
-      );
+      setOptimisticSections((prev) => prev.filter((s) => s !== trimmed));
+      const errorMsg = err instanceof Error ? err.message : `Failed to create "${trimmed}".`;
+      const fullError = `Firestore create series failed: ${errorMsg}`;
+      setStatusMessage(fullError);
+      setAdminError(fullError);
+      try {
+        window.alert(fullError);
+      } catch {}
     }
   };
 
@@ -826,17 +839,29 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       setRenamingSection(null);
       return;
     }
-    await onRenameSection(oldName, cleanNew);
-    if (seriesSelect === oldName) {
-      setSeriesSelect(cleanNew);
+    setAdminError(null);
+    try {
+      await onRenameSection(oldName, cleanNew);
+      if (seriesSelect === oldName) {
+        setSeriesSelect(cleanNew);
+      }
+      setRenamingSection(null);
+      setStatusMessage(`Renamed section "${oldName}" to "${cleanNew}".`);
+    } catch (err) {
+      const errorMsg = err instanceof Error ? err.message : `Failed to rename "${oldName}".`;
+      const fullError = `Firestore rename failed: ${errorMsg}`;
+      setStatusMessage(fullError);
+      setAdminError(fullError);
+      try {
+        window.alert(fullError);
+      } catch {}
     }
-    setRenamingSection(null);
-    setStatusMessage(`Renamed section "${oldName}" to "${cleanNew}".`);
   };
 
   const handleConfirmDeleteSection = async (name: string) => {
     setDeletingSectionName(name);
     setStatusMessage(null);
+    setAdminError(null);
     try {
       await onDeleteSection(name, true);
       setOptimisticSections((prev) => prev.filter((s) => s !== name && toSeriesId(s) !== toSeriesId(name)));
@@ -845,13 +870,18 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
         setSeriesSelect(nextFallback);
       }
       setConfirmDeleteSection(null);
-      showAdminToast(
-        firebaseUserEmail
-          ? `Deleted "${name}" & removed from Firebase Firestore.`
-          : `Deleted "${name}" locally (connect Google above to sync across devices).`
-      );
+      const successMsg = `Deleted series "${name}" & removed all episodes from Firebase Firestore.`;
+      setStatusMessage(successMsg);
+      showAdminToast(successMsg);
+      setAdminError(null);
     } catch (err) {
-      setStatusMessage(err instanceof Error ? err.message : `Failed to delete "${name}".`);
+      const errorMsg = err instanceof Error ? err.message : `Failed to delete "${name}".`;
+      const fullError = `Firestore delete blocked: ${errorMsg}`;
+      setStatusMessage(fullError);
+      setAdminError(fullError);
+      try {
+        window.alert(fullError);
+      } catch {}
     } finally {
       setDeletingSectionName(null);
     }
@@ -860,6 +890,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
   const handleDeleteEpisodeClick = async (ep: DramaEpisode) => {
     setDeletingEpisodeId(ep.id);
     setStatusMessage(null);
+    setAdminError(null);
     try {
       if (editingEpisodeId === ep.id) {
         resetEpisodeForm();
@@ -868,13 +899,18 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
         setPreviewPublishedId(null);
       }
       await onDeleteEpisode(ep.id);
-      showAdminToast(
-        firebaseUserEmail
-          ? `Deleted "${ep.title}" from Firebase Firestore.`
-          : `Deleted "${ep.title}" locally (connect Google above to sync across devices).`
-      );
+      const successMsg = `Deleted "${ep.title}" from Firebase Firestore.`;
+      setStatusMessage(successMsg);
+      showAdminToast(successMsg);
+      setAdminError(null);
     } catch (err) {
-      setStatusMessage(err instanceof Error ? err.message : `Failed to delete "${ep.title}".`);
+      const errorMsg = err instanceof Error ? err.message : `Failed to delete "${ep.title}".`;
+      const fullError = `Firestore delete blocked: ${errorMsg}`;
+      setStatusMessage(fullError);
+      setAdminError(fullError);
+      try {
+        window.alert(fullError);
+      } catch {}
     } finally {
       setDeletingEpisodeId(null);
     }
@@ -1025,6 +1061,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     if (!resolvedSeriesName) return;
     setSavingEp(true);
     setStatusMessage(null);
+    setAdminError(null);
 
     const finalEpLabel = epLabel.trim() || 'EP 01';
     const finalTitle = epTitle.trim() || `${resolvedSeriesName} — ${finalEpLabel}`;
@@ -1065,6 +1102,13 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     };
 
     try {
+      if (!cleanVideo) {
+        const missingMsg = 'Please upload a video or paste a valid video URL before publishing.';
+        setStatusMessage(missingMsg);
+        setAdminError(missingMsg);
+        return;
+      }
+
       const incomingVideoKey = getCanonicalVideoKey(cleanVideo);
       if (incomingVideoKey) {
         const duplicateInSeries = episodes.find(
@@ -1074,20 +1118,19 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
             getCanonicalVideoKey(ep.videoUrl || ep.youtubeUrl) === incomingVideoKey
         );
         if (duplicateInSeries) {
-          setStatusMessage(
-            `Duplicate blocked: "${duplicateInSeries.episodeLabel}" ("${duplicateInSeries.title}") already uses this video URL in "${resolvedSeriesName}".`
-          );
+          const dupMsg = `Duplicate blocked: "${duplicateInSeries.episodeLabel}" ("${duplicateInSeries.title}") already uses this video URL in "${resolvedSeriesName}".`;
+          setStatusMessage(dupMsg);
+          setAdminError(dupMsg);
           return;
         }
       }
 
       if (editingEpisodeId) {
         await onUpdateEpisode(editingEpisodeId, payload);
-        const successMsg = firebaseUserEmail
-          ? `Success! Updated "${finalTitle}" in "${resolvedSeriesName}" & saved to Firestore.`
-          : `Success! Updated "${finalTitle}" in "${resolvedSeriesName}" locally.`;
+        const successMsg = `Success! Updated "${finalTitle}" in "${resolvedSeriesName}" & saved to Firestore.`;
         setStatusMessage(successMsg);
         showAdminToast(successMsg);
+        setAdminError(null);
         resetEpisodeForm(resolvedSeriesName);
       } else {
         const existingSeriesEps = episodes.filter(
@@ -1105,16 +1148,20 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
           ...payload,
           sortOrder: currentMaxSort > 0 ? currentMaxSort + 1 : episodes.length + 1,
         });
-        const successMsg = firebaseUserEmail
-          ? `Success! Published "${finalEpLabel}" to "${resolvedSeriesName}" & saved to Firestore.`
-          : `Success! Published "${finalEpLabel}" to "${resolvedSeriesName}" locally.`;
+        const successMsg = `Success! Published "${finalEpLabel}" to "${resolvedSeriesName}" & saved to Firestore.`;
         setStatusMessage(successMsg);
         showAdminToast(successMsg);
+        setAdminError(null);
         resetEpisodeForm(resolvedSeriesName, nextNumAfterSave);
       }
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : 'Unable to save episode.';
-      setStatusMessage(`Error saving episode: ${errorMsg}`);
+      const fullError = `Firestore save failed: ${errorMsg}`;
+      setStatusMessage(fullError);
+      setAdminError(fullError);
+      try {
+        window.alert(fullError);
+      } catch {}
     } finally {
       setSavingEp(false);
     }
@@ -1123,14 +1170,15 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
   const handleRestoreDefaults = async () => {
     setRestoringDefaults(true);
     setStatusMessage(null);
+    setAdminError(null);
     try {
       await onRestoreDefaultEpisodes();
       resetEpisodeForm();
-      showAdminToast('Restored curated playable series & episodes.');
+      showAdminToast('Synced live catalog directly from Firebase Firestore.');
     } catch (err) {
-      setStatusMessage(
-        err instanceof Error ? err.message : 'Unable to clear catalog.'
-      );
+      const msg = err instanceof Error ? err.message : 'Unable to sync catalog.';
+      setStatusMessage(msg);
+      setAdminError(msg);
     } finally {
       setRestoringDefaults(false);
     }
@@ -1279,8 +1327,15 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     if (!cleanTitle) return;
     setWsAdding(true);
     setStatusMessage(null);
+    setAdminError(null);
     try {
       const cleanVideo = sanitizeMediaUrl(wsVideoUrl.trim());
+      if (!cleanVideo) {
+        const missingMsg = 'Please enter or upload an EP 01 Video URL for the new series.';
+        setStatusMessage(missingMsg);
+        setAdminError(missingMsg);
+        return;
+      }
       let finalThumb = sanitizePosterUrl(wsThumbUrl);
       if (!finalThumb && cleanVideo) {
         finalThumb =
@@ -1329,9 +1384,17 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       setWsThumbUrl('');
       setWsVideoUrl('');
       setWsDescription('');
-      showAdminToast(`Added "${cleanTitle}" (${targetCategory}) to Series Watch Sheet!`);
+      setAdminError(null);
+      showAdminToast(`Added "${cleanTitle}" (${targetCategory}) to Firebase Firestore!`);
     } catch (err) {
-      setStatusMessage(err instanceof Error ? err.message : 'Failed to add Watch Sheet row.');
+      setOptimisticSections((prev) => prev.filter((s) => s !== cleanTitle));
+      const errorMsg = err instanceof Error ? err.message : 'Failed to add Watch Sheet row.';
+      const fullError = `Firestore save failed: ${errorMsg}`;
+      setStatusMessage(fullError);
+      setAdminError(fullError);
+      try {
+        window.alert(fullError);
+      } catch {}
     } finally {
       setWsAdding(false);
     }
@@ -1360,6 +1423,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     if (!cleanSeriesTitle) return;
     setWsSavingSeries(row.seriesName);
     setStatusMessage(null);
+    setAdminError(null);
     try {
       let targetSeries = row.seriesName;
       if (cleanSeriesTitle !== row.seriesName) {
@@ -1389,9 +1453,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
             getCanonicalVideoKey(ep.videoUrl || ep.youtubeUrl) === incomingWsVideoKey
         );
         if (duplicateSibling) {
-          setStatusMessage(
-            `Duplicate blocked: "${duplicateSibling.episodeLabel}" in "${targetSeries}" already uses this video URL.`
-          );
+          const dupMsg = `Duplicate blocked: "${duplicateSibling.episodeLabel}" in "${targetSeries}" already uses this video URL.`;
+          setStatusMessage(dupMsg);
+          setAdminError(dupMsg);
           return;
         }
       }
@@ -1465,9 +1529,16 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
         delete next[row.seriesName];
         return next;
       });
-      showAdminToast(`Saved "${targetSeries}" (${targetCategory}) posterUrl!`);
+      setAdminError(null);
+      showAdminToast(`Saved "${targetSeries}" (${targetCategory}) to Firestore!`);
     } catch (err) {
-      setStatusMessage(err instanceof Error ? err.message : 'Unable to save Watch Sheet row.');
+      const errorMsg = err instanceof Error ? err.message : 'Unable to save Watch Sheet row.';
+      const fullError = `Firestore save failed: ${errorMsg}`;
+      setStatusMessage(fullError);
+      setAdminError(fullError);
+      try {
+        window.alert(fullError);
+      } catch {}
     } finally {
       setWsSavingSeries(null);
     }
@@ -1479,8 +1550,19 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     const reordered = [...existingSeriesList];
     const [moved] = reordered.splice(index, 1);
     reordered.splice(targetIdx, 0, moved);
-    await onReorderSeries(reordered);
-    setStatusMessage(`Moved "${moved}" ${direction < 0 ? 'up' : 'down'} in Series Watch Sheet.`);
+    setAdminError(null);
+    try {
+      await onReorderSeries(reordered);
+      setStatusMessage(`Moved "${moved}" ${direction < 0 ? 'up' : 'down'} in Series Watch Sheet.`);
+    } catch (err) {
+      const errorMsg = err instanceof Error ? err.message : 'Failed to reorder series.';
+      const fullError = `Firestore reorder failed: ${errorMsg}`;
+      setStatusMessage(fullError);
+      setAdminError(fullError);
+      try {
+        window.alert(fullError);
+      } catch {}
+    }
   };
 
   const filteredPlayers = players.filter((p) =>
@@ -1626,6 +1708,28 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                 </button>
               )}
             </div>
+
+            {adminError && (
+              <div
+                role="alert"
+                className="rounded-xl bg-red-950/90 border border-red-500/80 px-4 py-3.5 text-xs sm:text-sm text-red-100 flex items-start gap-3 shadow-lg shadow-red-950/40"
+              >
+                <div className="p-1 rounded-full bg-red-500/20 text-red-400 shrink-0 mt-0.5">
+                  <AlertTriangle className="w-4 h-4" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <span className="font-bold text-red-200 block mb-0.5">Action Blocked / Error:</span>
+                  <span className="break-words text-red-100 leading-relaxed">{adminError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAdminError(null)}
+                  className="text-red-400 hover:text-red-200 text-xs px-2 py-1 rounded bg-red-900/60 hover:bg-red-800/80 transition-colors shrink-0"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
 
             {statusMessage && (
               <div
@@ -2127,7 +2231,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>
-                      {restoringDefaults ? 'Clearing...' : 'Reset Catalog'}
+                      {restoringDefaults ? 'Syncing...' : 'Sync Firestore Catalog'}
                     </span>
                   </button>
                   {editingEpisodeId && (
@@ -2143,6 +2247,27 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
               </div>
 
               <form onSubmit={handleSubmitEpisode} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {adminError && (
+                  <div
+                    role="alert"
+                    className="col-span-full rounded-xl bg-red-950/90 border border-red-500/80 p-4 text-xs sm:text-sm text-red-100 flex items-start gap-3 shadow-lg shadow-red-950/40"
+                  >
+                    <div className="p-1 rounded-full bg-red-500/20 text-red-400 shrink-0 mt-0.5">
+                      <AlertTriangle className="w-4 h-4" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <span className="font-bold text-red-200 block mb-0.5">Upload / Save Error:</span>
+                      <span className="break-words text-red-100 leading-relaxed">{adminError}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setAdminError(null)}
+                      className="text-red-400 hover:text-red-200 text-xs px-2 py-1 rounded bg-red-900/60 hover:bg-red-800/80 transition-colors shrink-0"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                )}
                 {/* Step 1: Choose Target Series & Category First */}
                 <div className="sm:col-span-2 rounded-xl bg-[#0D0B07] border border-[#D4AF37]/35 p-4 space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

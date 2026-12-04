@@ -12,7 +12,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { COIN_POT_BASE_REWARD, DEFAULT_SPONSOR_URL } from '../constants';
+import { COIN_POT_BASE_REWARD, DEFAULT_SPONSOR_URL, sanitizeMediaUrl, sanitizePosterUrl } from '../constants';
 import { DramaEpisode } from '../types';
 import {
   FULL_EPISODE_UNLOCK_COINS,
@@ -400,9 +400,12 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
 
   if (!open || !currentEpisode) return null;
 
-  const streamUrl = currentEpisode.videoUrl || currentEpisode.youtubeUrl || '';
-  const posterUrl =
-    currentEpisode.thumbnailUrl || currentEpisode.coverImage || currentEpisode.posterUrl || undefined;
+  const rawStreamUrl = (currentEpisode.videoUrl || currentEpisode.youtubeUrl || '').trim();
+  const sanitizedStreamUrl = rawStreamUrl ? sanitizeMediaUrl(rawStreamUrl) : '';
+  const sanitizedPoster = sanitizePosterUrl(
+    currentEpisode.thumbnailUrl || currentEpisode.coverImage || currentEpisode.posterUrl || ''
+  );
+  const posterUrl = sanitizedPoster && sanitizedPoster !== 'none' ? sanitizedPoster : undefined;
   const currentEpLabel =
     currentEpisode.episodeLabel || `EP ${String(activeIndex + 1).padStart(2, '0')}`;
   const rawSynopsis = (currentEpisode.synopsis || '').trim();
@@ -445,45 +448,66 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
       </div>
 
       {/* Edge-to-Edge Full-Screen Native HTML5 Video */}
-      <video
-        key={currentEpisode.id}
-        ref={videoRef}
-        src={currentEpisode.videoUrl || currentEpisode.youtubeUrl || ''}
-        poster={currentEpisode.thumbnailUrl || currentEpisode.coverImage || currentEpisode.posterUrl || undefined}
-        autoPlay
-        playsInline
-        preload="metadata"
-        controls={false}
-        onClick={handleTogglePlayPause}
-        onError={() => setVideoError(currentEpisode.videoUrl || currentEpisode.youtubeUrl || 'Unknown source')}
-        onLoadedMetadata={(e) => {
-          const d = e.currentTarget.duration;
-          if (Number.isFinite(d) && d > 0) setDuration(d);
-          if (e.currentTarget.paused) {
-            void e.currentTarget.play().catch((err: unknown) => {
-              if (err instanceof DOMException && err.name === 'NotAllowedError' && videoRef.current) {
-                videoRef.current.muted = true;
-                setTapToUnmute(true);
-                void videoRef.current.play().catch(() => {});
-              }
-            });
-          }
-        }}
-        onDurationChange={(e) => {
-          const d = e.currentTarget.duration;
-          if (Number.isFinite(d) && d > 0) setDuration(d);
-        }}
-        onTimeUpdate={(e) => {
-          setCurrentTime(e.currentTarget.currentTime);
-          const d = e.currentTarget.duration;
-          if (Number.isFinite(d) && d > 0) setDuration(d);
-        }}
-        {...({ referrerPolicy: 'no-referrer' } as React.VideoHTMLAttributes<HTMLVideoElement>)}
-        onPlay={() => setIsVideoPlaying(true)}
-        onPause={() => setIsVideoPlaying(false)}
-        onEnded={handleVideoEnded}
-        className="absolute inset-0 w-full h-full object-cover cursor-pointer"
-      />
+      {sanitizedStreamUrl ? (
+        <video
+          key={`${currentEpisode.id}-${sanitizedStreamUrl}`}
+          ref={videoRef}
+          src={sanitizedStreamUrl}
+          poster={posterUrl}
+          autoPlay
+          playsInline
+          preload="metadata"
+          controls={false}
+          onClick={handleTogglePlayPause}
+          onLoadStart={() => setVideoError(null)}
+          onLoadedData={() => setVideoError(null)}
+          onCanPlay={() => setVideoError(null)}
+          onError={(e) => {
+            const err = e.currentTarget.error;
+            if (err?.code === 1) return;
+            setVideoError(
+              err?.code
+                ? `${sanitizedStreamUrl} (MediaError code ${err.code})`
+                : sanitizedStreamUrl
+            );
+          }}
+          onLoadedMetadata={(e) => {
+            const d = e.currentTarget.duration;
+            if (Number.isFinite(d) && d > 0) setDuration(d);
+            if (e.currentTarget.paused) {
+              void e.currentTarget.play().catch((err: unknown) => {
+                if (err instanceof DOMException && err.name === 'NotAllowedError' && videoRef.current) {
+                  videoRef.current.muted = true;
+                  setTapToUnmute(true);
+                  void videoRef.current.play().catch(() => {});
+                }
+              });
+            }
+          }}
+          onDurationChange={(e) => {
+            const d = e.currentTarget.duration;
+            if (Number.isFinite(d) && d > 0) setDuration(d);
+          }}
+          onTimeUpdate={(e) => {
+            setCurrentTime(e.currentTarget.currentTime);
+            const d = e.currentTarget.duration;
+            if (Number.isFinite(d) && d > 0) setDuration(d);
+          }}
+          {...({ referrerPolicy: 'no-referrer' } as React.VideoHTMLAttributes<HTMLVideoElement>)}
+          onPlay={() => setIsVideoPlaying(true)}
+          onPause={() => setIsVideoPlaying(false)}
+          onEnded={handleVideoEnded}
+          className="absolute inset-0 w-full h-full object-cover cursor-pointer"
+        />
+      ) : (
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#09090d] text-zinc-400 p-6 text-center gap-2">
+          <Film className="w-8 h-8 text-zinc-500" />
+          <p className="text-sm font-semibold text-white">No video URL provided</p>
+          <p className="text-xs text-zinc-400">
+            Upload or attach a valid video URL in Admin to play this episode.
+          </p>
+        </div>
+      )}
 
       {videoError && (
         <div className="absolute inset-x-4 top-24 z-50 p-4 rounded-xl bg-red-950/95 border border-red-500 text-white text-xs sm:text-sm font-semibold shadow-2xl flex flex-col gap-2.5">

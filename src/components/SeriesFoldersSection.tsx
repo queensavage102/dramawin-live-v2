@@ -28,26 +28,13 @@ import {
 import { episodeFromWatchPartyRoom, isWatchPartyRoomOpen } from '../services/watchPartyService';
 import { DramaEpisode, DramaSeries, PlayerPrivate, WatchPartyParticipant, WatchPartyRoom } from '../types';
 import {
-  R2_SOVEREIGN_EP1_THUMB,
-  R2_SOVEREIGN_SERIES_ID,
-  R2_RIVALS_BROTHER_SERIES_ID,
-  R2_RIVALS_BROTHER_COVER,
-} from '../../api/_dramaFeedCore';
-import {
   MODERN_GENRES,
   ModernGenre,
   ModernShowItem,
+  buildLiveShowsFromCatalog,
   buildModernPlayerEpisode,
-  fetchOfficialYouTubeDramaFeed,
-  getAllOfficialDramaEpisodes,
-  getCachedOfficialDramaShows,
-  getLastDramaFeedError,
   getOfficialDramaShowsByGenre,
-  getOfficialFallbackShows,
-  getSynchronousBlindfoldedSovereignShow,
-  getSynchronousRivalsBrotherShow,
   sanitizeVideoTitle,
-  subscribeInvalidYouTubeVideos,
 } from '../utils/modernCatalog';
 import { resolveEpisodeCover } from '../utils/localState';
 import { useResolvedMediaUrl } from '../utils/mediaStore';
@@ -270,8 +257,7 @@ const ModernShowPosterCard: React.FC<{
   onWatch: (show: ModernShowItem) => void;
   scrollable?: boolean;
 }> = ({ show, isUnlocked, onWatch, scrollable = false }) => {
-  const isSovereign =
-    show.id === R2_SOVEREIGN_SERIES_ID || show.seriesId === R2_SOVEREIGN_SERIES_ID;
+  const hasArchiveLock = Boolean(show.episodes?.[0]?.archiveIdentifier);
 
   return (
     <div
@@ -293,13 +279,11 @@ const ModernShowPosterCard: React.FC<{
           src={show.coverUrl}
           alt=""
           referrerPolicy="no-referrer"
-          loading={isSovereign ? 'eager' : 'lazy'}
+          loading="lazy"
           onError={(e) => {
             e.currentTarget.style.display = 'none';
           }}
-          className={`absolute inset-0 w-full h-full object-cover ${
-            isSovereign ? 'object-top' : 'object-center'
-          } brightness-105 saturate-115 transition-transform duration-500 group-hover:scale-[1.05]`}
+          className="absolute inset-0 w-full h-full object-cover object-top brightness-105 saturate-115 transition-transform duration-500 group-hover:scale-[1.05]"
         />
       ) : null}
 
@@ -312,7 +296,7 @@ const ModernShowPosterCard: React.FC<{
           {show.genre}
         </span>
 
-        {isSovereign ? (
+        {!hasArchiveLock ? (
           <span className="px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-md border border-[#D4AF37]/45 font-mono-num text-[10px] font-bold text-[#FCE7A2] shadow-sm">
             HD
           </span>
@@ -420,13 +404,9 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   const [sovereignInitialIndex, setSovereignInitialIndex] = useState(0);
   const [bigScreenEpisodes, setBigScreenEpisodes] = useState<DramaEpisode[] | null>(null);
 
-  const isVerticalBigScreenSeries = (seriesId?: string, category?: string) => {
+  const isVerticalBigScreenSeries = (_seriesId?: string, category?: string) => {
     const cat = (category || '').trim().toLowerCase();
-    return (
-      seriesId === R2_SOVEREIGN_SERIES_ID ||
-      seriesId === R2_RIVALS_BROTHER_SERIES_ID ||
-      cat === 'horror'
-    );
+    return cat === 'anime' || cat === 'romance' || cat === 'horror';
   };
 
   const combinedEpisodesForPlayerRef = useRef<DramaEpisode[]>([]);
@@ -455,46 +435,22 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   }, [externalWatchEpisode]);
 
   const [heroIndex, setHeroIndex] = useState(0);
-  const [officialShows, setOfficialShows] = useState<ModernShowItem[]>(
-    () => getCachedOfficialDramaShows() || getOfficialFallbackShows()
+  const liveShows = useMemo(
+    () => buildLiveShowsFromCatalog(episodes, cloudSeries, sections),
+    [episodes, cloudSeries, sections]
   );
-  const [feedError, setFeedError] = useState<string | null>(() => getLastDramaFeedError());
-  const sovereignShow = useMemo(
+
+  const heroSlides = useMemo(
     () =>
-      officialShows.find(
-        (s) => s.id === R2_SOVEREIGN_SERIES_ID || s.seriesId === R2_SOVEREIGN_SERIES_ID
-      ) || getSynchronousBlindfoldedSovereignShow(),
-    [officialShows]
+      liveShows.map((show) => ({
+        key: show.id,
+        label: show.title,
+        show,
+      })),
+    [liveShows]
   );
 
-  const rivalsShow = useMemo(
-    () =>
-      officialShows.find(
-        (s) => s.id === R2_RIVALS_BROTHER_SERIES_ID || s.seriesId === R2_RIVALS_BROTHER_SERIES_ID
-      ) || getSynchronousRivalsBrotherShow(),
-    [officialShows]
-  );
-
-  const heroSlides = useMemo(() => {
-    const originals = [rivalsShow, sovereignShow].filter(Boolean);
-    const selected: ModernShowItem[] = [...originals];
-    const seenIds = new Set<string>(selected.map((s) => s.id));
-
-    for (const show of officialShows) {
-      if (!seenIds.has(show.id)) {
-        seenIds.add(show.id);
-        selected.push(show);
-      }
-    }
-
-    return selected.map((show) => ({
-      key: show.id,
-      label: show.title,
-      show,
-    }));
-  }, [officialShows, sovereignShow, rivalsShow]);
-
-  const [activePlayerProviderShow, setActivePlayerProviderShow] = useState<ModernShowItem>(sovereignShow);
+  const [activePlayerProviderShow, setActivePlayerProviderShow] = useState<ModernShowItem | null>(null);
 
   useEffect(() => {
     if (heroIndex >= heroSlides.length && heroSlides.length > 0) {
@@ -557,75 +513,27 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
     }
   }, [closePlayerSignal, onLeaveWatchParty]);
 
-  useEffect(() => {
-    const cached = getCachedOfficialDramaShows();
-    if (cached && cached.length > 0) {
-      setOfficialShows(cached);
-      setFeedError(null);
-    }
-    const controller = new AbortController();
-    fetchOfficialYouTubeDramaFeed(controller.signal)
-      .then((items) => {
-        if (!controller.signal.aborted) {
-          if (items.length > 0) {
-            setOfficialShows(items);
-            setFeedError(null);
-          } else if (!cached || cached.length === 0) {
-            setFeedError(getLastDramaFeedError());
-          }
-        }
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted && (!cached || cached.length === 0)) {
-          setFeedError(err instanceof Error ? err.message : String(err));
-        }
-      });
-    return () => controller.abort();
-  }, []);
-
-  useEffect(() => {
-    return subscribeInvalidYouTubeVideos((badYtId) => {
-      setOfficialShows((prev) =>
-        prev.filter(
-          (show) =>
-            show.youtubeId !== badYtId && extractYouTubeId(show.videoUrl || '') !== badYtId
-        )
-      );
-    });
-  }, []);
-
   const modernShows = useMemo(
     () =>
-      getOfficialDramaShowsByGenre(selectedCategory, officialShows).filter(
+      getOfficialDramaShowsByGenre(selectedCategory, liveShows).filter(
         (show) => (show.episodes?.length || 0) >= 1
       ),
-    [selectedCategory, officialShows]
+    [selectedCategory, liveShows]
   );
 
   const combinedEpisodesForPlayer = useMemo(() => {
     const map = new Map<string, DramaEpisode>();
     episodes.forEach((ep) => {
-      if (ep?.id && !map.has(ep.id)) map.set(ep.id, ep);
-    });
-    getAllOfficialDramaEpisodes(officialShows).forEach((ep) => {
-      if (ep?.id && !map.has(ep.id)) map.set(ep.id, ep);
+      if (ep?.id && !map.has(ep.id) && !isStrayJjkGojoEpisodeForSeries(ep)) {
+        map.set(ep.id, ep);
+      }
     });
     return Array.from(map.values());
-  }, [episodes, officialShows]);
-
-
+  }, [episodes]);
 
   useEffect(() => {
     combinedEpisodesForPlayerRef.current = combinedEpisodesForPlayer;
   }, [combinedEpisodesForPlayer]);
-
-  const sovereignEpisodes = useMemo(
-    () =>
-      sovereignShow.episodes && sovereignShow.episodes.length > 0
-        ? sovereignShow.episodes
-        : [buildModernPlayerEpisode(sovereignShow)],
-    [sovereignShow]
-  );
 
   const handleWatchModernShow = (show: ModernShowItem) => {
     const targetSeriesId = show.seriesId || show.id;
@@ -825,7 +733,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
       };
     }
 
-    const modernMatch = officialShows.find(
+    const modernMatch = liveShows.find(
       (show) => (show.seriesId || show.id) === selectedSeriesId
     );
     if (!modernMatch) return null;
@@ -844,7 +752,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
       displayEpisodeCount: modernEps.length,
       isNew: false,
     };
-  }, [seriesGroups, officialShows, selectedSeriesId, episodes]);
+  }, [seriesGroups, liveShows, selectedSeriesId, episodes]);
 
   const isModalOpen = Boolean(activeSeriesGroup || effectivePlayerEpisode || sovereignPlayerOpen);
   useEffect(() => {
@@ -914,13 +822,6 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
     return null;
   }, [activePlayerEpisode, combinedEpisodesForPlayer]);
 
-  const activeHero = heroSlides[heroIndex] || heroSlides[0] || null;
-  const activeHeroIsSovereign = Boolean(
-    activeHero &&
-      (activeHero.show.id === R2_SOVEREIGN_SERIES_ID ||
-        activeHero.show.seriesId === R2_SOVEREIGN_SERIES_ID)
-  );
-
   return (
     <>
       <section className="space-y-1.5 pb-36 sm:pb-40">
@@ -930,7 +831,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
             100% { transform: scale(1.08); }
           }
         `}</style>
-        {/* 1. Full-Bleed Priority Featured Hero Banner (#1 Pinned: Blindfolded Sovereign) */}
+        {/* 1. Full-Bleed Featured Hero Banner */}
         {heroSlides.length > 0 ? (
           <div className="mt-0 space-y-1">
             <div
@@ -951,10 +852,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                 }}
                 className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar w-full h-full scroll-smooth"
               >
-                {heroSlides.map((slide, idx) => {
-                  const isSovereign = slide.show.id === R2_SOVEREIGN_SERIES_ID || slide.show.seriesId === R2_SOVEREIGN_SERIES_ID;
-                  const isRivals = slide.show.id === R2_RIVALS_BROTHER_SERIES_ID || slide.show.seriesId === R2_RIVALS_BROTHER_SERIES_ID;
-                  return (
+                {heroSlides.map((slide, idx) => (
                     <div
                       key={slide.key}
                       className="relative w-full h-full shrink-0 snap-start overflow-hidden"
@@ -963,29 +861,13 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                         className="absolute inset-0 w-full h-full overflow-hidden bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c]"
                         style={{ animation: 'kenBurnsZoom 7s ease-in-out infinite alternate' }}
                       >
-                        {isSovereign ? (
-                          <img
-                            src={slide.show.coverUrl || R2_SOVEREIGN_EP1_THUMB}
-                            alt=""
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover object-top opacity-100 brightness-105 contrast-105 saturate-115"
-                          />
-                        ) : isRivals ? (
-                          <img
-                            src={slide.show.coverUrl || R2_RIVALS_BROTHER_COVER}
-                            alt=""
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover object-top opacity-100 brightness-105 contrast-105 saturate-115"
-                          />
-                        ) : (
-                          <EpisodeCover
-                            key={`hero-show-${idx}-${slide.show.id}`}
-                            src={slide.show.coverUrl}
-                            fallbackSrc={getYouTubeFallbackThumbnailUrl(slide.show.coverUrl) || ''}
-                            alt=""
-                            className="w-full h-full object-cover object-top opacity-100 brightness-105 contrast-105 saturate-115"
-                          />
-                        )}
+                        <EpisodeCover
+                          key={`hero-show-${idx}-${slide.show.id}`}
+                          src={slide.show.coverUrl}
+                          fallbackSrc={getYouTubeFallbackThumbnailUrl(slide.show.coverUrl) || ''}
+                          alt=""
+                          className="w-full h-full object-cover object-top opacity-100 brightness-105 contrast-105 saturate-115"
+                        />
                       </div>
 
                       <button
@@ -1021,8 +903,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                         </div>
                       </button>
                     </div>
-                  );
-                })}
+                ))}
               </div>
 
               {heroSlides.length > 1 && (
@@ -1210,7 +1091,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
             ) : selectedCategory === 'All' ? (
               <div className="space-y-6 sm:space-y-8">
                 {HOME_CATEGORY_ROWS.map((row) => {
-                  const catShows = officialShows.filter(
+                  const catShows = liveShows.filter(
                     (show) =>
                       show.genre.toLowerCase() === row.genre.toLowerCase() &&
                       (show.episodes?.length || 0) >= 1
@@ -1562,9 +1443,9 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
         episodes={
           bigScreenEpisodes && bigScreenEpisodes.length > 0
             ? bigScreenEpisodes
-            : activePlayerProviderShow.episodes && activePlayerProviderShow.episodes.length > 0
+            : activePlayerProviderShow?.episodes && activePlayerProviderShow.episodes.length > 0
               ? activePlayerProviderShow.episodes
-              : sovereignEpisodes
+              : combinedEpisodesForPlayer
         }
         initialEpisodeIndex={sovereignInitialIndex}
         unlockedMovieIds={unlockedMovieIds}

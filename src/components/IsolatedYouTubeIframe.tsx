@@ -58,7 +58,9 @@ export interface IsolatedHtml5VideoProps {
   muted?: boolean;
   controls?: boolean;
   videoRef?: React.RefObject<HTMLVideoElement | null>;
+  onLoadStart?: () => void;
   onLoadedMetadata?: (e: React.SyntheticEvent<HTMLVideoElement>) => void;
+  onLoadedData?: (e: React.SyntheticEvent<HTMLVideoElement>) => void;
   onCanPlay?: () => void;
   onPlaying?: () => void;
   onPlay?: (e: React.SyntheticEvent<HTMLVideoElement>) => void;
@@ -67,7 +69,7 @@ export interface IsolatedHtml5VideoProps {
   onSeeked?: (e: React.SyntheticEvent<HTMLVideoElement>) => void;
   onWaiting?: () => void;
   onStalled?: () => void;
-  onError?: () => void;
+  onError?: (e: React.SyntheticEvent<HTMLVideoElement>) => void;
   onPause?: (e: React.SyntheticEvent<HTMLVideoElement>) => void;
   onEnded?: () => void;
 }
@@ -83,7 +85,9 @@ export const IsolatedHtml5Video = React.memo<IsolatedHtml5VideoProps>(
     muted = false,
     controls = true,
     videoRef,
+    onLoadStart,
     onLoadedMetadata,
+    onLoadedData,
     onCanPlay,
     onPlaying,
     onPlay,
@@ -109,7 +113,9 @@ export const IsolatedHtml5Video = React.memo<IsolatedHtml5VideoProps>(
         loop={loop}
         muted={muted}
         {...({ referrerPolicy: 'no-referrer' } as React.VideoHTMLAttributes<HTMLVideoElement>)}
+        onLoadStart={onLoadStart}
         onLoadedMetadata={onLoadedMetadata}
+        onLoadedData={onLoadedData}
         onCanPlay={onCanPlay}
         onPlaying={onPlaying}
         onPlay={onPlay}

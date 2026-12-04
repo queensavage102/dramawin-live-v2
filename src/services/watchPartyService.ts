@@ -336,13 +336,7 @@ export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
     )
   );
 
-  const resolvedCover =
-    sanitizePosterUrl(room.coverImage || '') ||
-    (room.seriesId === 'series-blindfolded-sovereign'
-      ? 'https://pub-60fced167479412e94ffeaff88da3c47.r2.dev/VEGA_1796138522496.jpg'
-      : room.seriesId === 'series-rivals-brother'
-        ? 'https://pub-60fced167479412e94ffeaff88da3c47.r2.dev/Screenshot_20261202-202601~2.jpg'
-        : '');
+  const resolvedCover = sanitizePosterUrl(room.coverImage || '');
 
   return {
     id: room.episodeId,

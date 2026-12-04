@@ -1,4 +1,3 @@
-import { getFallbackDramaSeries } from '../api/_dramaFeedCore';
 import { DramaEpisode, DramaSeries, StreakDaySpec, WeekDayKey } from './types';
 
 export const BRAND_NAME = 'DRAMA WIN TOURNAMENT';
@@ -347,7 +346,7 @@ export const STREAK_DAYS: StreakDaySpec[] = [
   { key: 'Sun', label: 'Sunday', reward: 300 },
 ];
 
-export const CATALOG_VERSION = 3;
+export const CATALOG_VERSION = 4;
 export const CATALOG_VERSION_STORAGE_KEY = 'dramawin_catalog_version';
 
 export interface HardcodedCatalogData {
@@ -358,218 +357,82 @@ export interface HardcodedCatalogData {
 }
 
 export function getHardcodedCatalogData(): HardcodedCatalogData {
-  const feedSeriesList = getFallbackDramaSeries();
-  const series: Omit<DramaSeries, 'createdAt' | 'updatedAt'>[] = [];
-  const episodes: DramaEpisode[] = [];
-  const officialSeriesIds = new Set<string>();
-  const officialEpisodeIds = new Set<string>();
-  let globalSortOrder = 1;
-
-  feedSeriesList.forEach((feedSeries, seriesIdx) => {
-    const cleanSeriesTitle = (feedSeries.title || 'Featured Series').trim().slice(0, 60);
-    const cleanSeriesId = (feedSeries.seriesId || toSeriesId(cleanSeriesTitle)).trim().slice(0, 80);
-    const seriesCategory = (
-      feedSeries.genre || inferEpisodeCategory(cleanSeriesTitle)
-    )
-      .trim()
-      .slice(0, 32);
-    const seriesCover = sanitizePosterUrl(feedSeries.coverUrl || '') || '';
-    const epIds: string[] = [];
-    let firstSynopsis = '';
-
-    const sortedFeedEps = [...(feedSeries.episodes || [])].sort(
-      (a, b) => (a.episodeNumber || 0) - (b.episodeNumber || 0)
-    );
-
-    sortedFeedEps.forEach((ep, epIdx) => {
-      const sortOrder = globalSortOrder++;
-      const cleanEpId = ep.id.trim();
-      const streamUrl = sanitizeMediaUrl(ep.embedUrl || '').slice(0, 500);
-      const poster = sanitizePosterUrl(ep.thumbnailUrl || seriesCover || '') || '';
-      const epLabel = (
-        ep.episodeLabel || `EP ${String(ep.episodeNumber || epIdx + 1).padStart(2, '0')}`
-      )
-        .trim()
-        .slice(0, 24);
-      const cleanTitle = (ep.title || `${cleanSeriesTitle} — ${epLabel}`).trim().slice(0, 100);
-      const synopsis = (
-        ep.description || `${cleanSeriesTitle} — ${epLabel} streaming in HD on DramaWin.`
-      )
-        .trim()
-        .slice(0, 240);
-      if (!firstSynopsis) firstSynopsis = synopsis;
-
-      const mappedEp: DramaEpisode = {
-        id: cleanEpId,
-        title: cleanTitle,
-        series: cleanSeriesTitle,
-        seriesId: cleanSeriesId,
-        category: seriesCategory,
-        episodeLabel: epLabel,
-        duration: 'Full HD',
-        rewardCoins: COIN_POT_BASE_REWARD,
-        posterUrl: poster,
-        coverImage: poster || 'none',
-        thumbnailUrl: poster,
-        synopsis,
-        sponsorUrl: DEFAULT_SPONSOR_URL,
-        youtubeUrl: streamUrl,
-        videoUrl: streamUrl,
-        startTime:
-          typeof ep.startTime === 'number' && Number.isFinite(ep.startTime)
-            ? Math.max(0, Math.floor(ep.startTime))
-            : 0,
-        endTime:
-          typeof ep.endTime === 'number' && Number.isFinite(ep.endTime) && ep.endTime > 0
-            ? Math.floor(ep.endTime)
-            : 600,
-        totalDurationSeconds:
-          typeof ep.totalSeconds === 'number' &&
-          Number.isFinite(ep.totalSeconds) &&
-          ep.totalSeconds > 0
-            ? Math.floor(ep.totalSeconds)
-            : undefined,
-        sortOrder,
-        isPublic: true,
-        updatedAtMs: CATALOG_VERSION * 1_000_000_000_000 + sortOrder,
-        subtitles: ep.subtitles,
-      };
-
-      episodes.push(mappedEp);
-      epIds.push(cleanEpId);
-      officialEpisodeIds.add(cleanEpId);
-    });
-
-    officialSeriesIds.add(cleanSeriesId);
-    series.push({
-      id: cleanSeriesId,
-      seriesId: cleanSeriesId,
-      title: cleanSeriesTitle,
-      category: seriesCategory,
-      posterUrl: seriesCover,
-      coverImage: seriesCover || 'none',
-      synopsis: (firstSynopsis || `${cleanSeriesTitle} streaming in HD on DramaWin.`).slice(0, 240),
-      episodeIds: epIds,
-      sortOrder: seriesIdx + 1,
-      isPublic: true,
-    });
-  });
-
   return {
-    series,
-    episodes,
-    officialSeriesIds,
-    officialEpisodeIds,
+    series: [],
+    episodes: [],
+    officialSeriesIds: new Set<string>(),
+    officialEpisodeIds: new Set<string>(),
   };
 }
 
-export const CURATED_DEFAULT_EPISODES: DramaEpisode[] = getHardcodedCatalogData().episodes;
+export const CURATED_DEFAULT_EPISODES: DramaEpisode[] = [];
 
 export function upsertHardcodedCatalogIntoEpisodes(
   currentEpisodes: DramaEpisode[],
-  options?: { replaceAllInOfficialSeries?: boolean }
+  _options?: { replaceAllInOfficialSeries?: boolean }
 ): DramaEpisode[] {
-  const { episodes: hardcodedEpisodes, officialSeriesIds, officialEpisodeIds } =
-    getHardcodedCatalogData();
-
-  const hardcodedLabelsBySeries = new Set(
-    hardcodedEpisodes.map(
-      (ep) => `${getEpisodeSeriesId(ep)}::${(ep.episodeLabel || '').trim().toLowerCase()}`
-    )
-  );
-  const hardcodedVideoKeysBySeries = new Set(
-    hardcodedEpisodes
-      .map((ep) => {
-        const key = getCanonicalVideoKey(ep.videoUrl || ep.youtubeUrl);
-        return key ? `${getEpisodeSeriesId(ep)}::${key}` : '';
-      })
-      .filter(Boolean)
-  );
-
-  const byId = new Map<string, DramaEpisode>();
-  for (const ep of hardcodedEpisodes) {
-    byId.set(ep.id, { ...ep });
-  }
-
-  for (const existingEp of currentEpisodes) {
-    if (!existingEp?.id || isLegacyBrokenEpisode(existingEp)) continue;
-    if (officialEpisodeIds.has(existingEp.id)) {
-      continue;
-    }
-    const existingSeriesId = getEpisodeSeriesId(existingEp);
-    if (options?.replaceAllInOfficialSeries && officialSeriesIds.has(existingSeriesId)) {
-      continue;
-    }
-    const labelKey = `${existingSeriesId}::${(existingEp.episodeLabel || '').trim().toLowerCase()}`;
-    if (officialSeriesIds.has(existingSeriesId) && hardcodedLabelsBySeries.has(labelKey)) {
-      continue;
-    }
-    const videoKey = getCanonicalVideoKey(existingEp.videoUrl || existingEp.youtubeUrl);
-    if (videoKey && hardcodedVideoKeysBySeries.has(`${existingSeriesId}::${videoKey}`)) {
-      continue;
-    }
-    byId.set(existingEp.id, existingEp);
-  }
-
-  return deduplicateEpisodeList(Array.from(byId.values())).sort(
+  return deduplicateEpisodeList(currentEpisodes).sort(
     (a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)
   );
 }
 
 export function upsertHardcodedCatalogIntoSeries(cloudSeriesList: DramaSeries[]): DramaSeries[] {
-  const { series: hardcodedSeries, officialSeriesIds } = getHardcodedCatalogData();
-  const bySeriesId = new Map<string, DramaSeries>();
-
-  for (const s of hardcodedSeries) {
-    bySeriesId.set(s.seriesId, { ...s });
-  }
-
-  for (const existing of cloudSeriesList) {
-    if (!existing) continue;
-    const sId = (existing.seriesId || existing.id || '').trim();
-    if (!sId || officialSeriesIds.has(sId)) continue;
-    bySeriesId.set(sId, existing);
-  }
-
-  return Array.from(bySeriesId.values()).sort(
-    (a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)
-  );
+  return [...cloudSeriesList].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
 }
 
-const LOCAL_STORAGE_MIGRATION_KEY = 'dramawin_catalog_v18_validated_api';
+const LOCAL_STORAGE_MIGRATION_KEY = 'dramawin_catalog_v19_live_firestore_only';
+
+function isLegacyHardcodedMockEpisode(ep: Partial<DramaEpisode> | null | undefined): boolean {
+  if (!ep) return false;
+  const id = (ep.id || '').trim().toLowerCase();
+  const sId = (ep.seriesId || '').trim().toLowerCase();
+  const seriesName = (ep.series || '').trim().toLowerCase();
+  const title = (ep.title || '').trim().toLowerCase();
+  if (
+    id.startsWith('r2-n2-ghost') ||
+    id.startsWith('r2-sovereign-') ||
+    id.startsWith('r2-rivals-brother-') ||
+    sId === 'series-n2-ghost' ||
+    /n2\s*ghost/i.test(seriesName) ||
+    /n2\s*ghost/i.test(title)
+  ) {
+    return true;
+  }
+  return false;
+}
 
 export function forceSaveDefaultEpisodesToLocalStorage(): DramaEpisode[] {
-  const { series, episodes } = getHardcodedCatalogData();
-  const defaultSections = series.map((s) => s.title);
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
-      window.localStorage.setItem('dramawin_episodes', JSON.stringify(episodes));
-      window.localStorage.setItem('dramawin_sections_v1', JSON.stringify(defaultSections));
+      window.localStorage.setItem('dramawin_episodes', JSON.stringify([]));
+      window.localStorage.setItem('dramawin_sections_v1', JSON.stringify([]));
       window.localStorage.setItem(CATALOG_VERSION_STORAGE_KEY, String(CATALOG_VERSION));
       window.localStorage.setItem(LOCAL_STORAGE_MIGRATION_KEY, 'true');
     } catch {
       // Ignore storage quota errors in restricted webviews
     }
   }
-  return episodes.map((ep) => ({ ...ep }));
+  return [];
 }
 
 export function getLocalFallbackEpisodes(): DramaEpisode[] {
-  const { episodes: defaultEpisodes } = getHardcodedCatalogData();
   if (typeof window === 'undefined' || !window.localStorage) {
-    return defaultEpisodes.map((ep) => ({ ...ep }));
+    return [];
   }
   try {
     const raw = window.localStorage.getItem('dramawin_episodes');
     const parsed = raw ? (JSON.parse(raw) as unknown) : null;
     if (Array.isArray(parsed)) {
-      const cleaned = (parsed as DramaEpisode[]).filter((ep) => !isLegacyBrokenEpisode(ep));
-      return upsertHardcodedCatalogIntoEpisodes(cleaned);
+      return deduplicateEpisodeList(
+        (parsed as DramaEpisode[]).filter(
+          (ep) => !isLegacyBrokenEpisode(ep) && !isLegacyHardcodedMockEpisode(ep)
+        )
+      );
     }
   } catch {
-    // Fall through to hardcoded catalog
+    // Ignore parse errors
   }
-  return defaultEpisodes.map((ep) => ({ ...ep }));
+  return [];
 }
 
 export function syncLocalStorageCatalogMigration(): void {
@@ -596,104 +459,28 @@ export function syncLocalStorageCatalogMigration(): void {
           // Ignore
         }
       }
-    }
 
-    const {
-      series: hardcodedSeries,
-      officialSeriesIds,
-      officialEpisodeIds,
-    } = getHardcodedCatalogData();
-
-    let deletedSet = new Set<string>();
-    try {
-      const rawDeleted = window.localStorage.getItem('dramawin_deleted_ids_v1');
-      const parsedDeleted = rawDeleted ? (JSON.parse(rawDeleted) as unknown) : [];
-      if (Array.isArray(parsedDeleted)) {
-        deletedSet = new Set(
-          parsedDeleted.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
-        );
-      }
-    } catch {
-      deletedSet = new Set<string>();
-    }
-
-    // Never allow old deleted markers to block official hardcoded series/episodes
-    let deletedMutated = false;
-    for (const id of Array.from(deletedSet)) {
-      if (officialEpisodeIds.has(id) || officialSeriesIds.has(id)) {
-        deletedSet.delete(id);
-        deletedMutated = true;
-      }
-    }
-    if (deletedMutated) {
-      window.localStorage.setItem(
-        'dramawin_deleted_ids_v1',
-        JSON.stringify(Array.from(deletedSet))
-      );
-    }
-
-    const rawEpisodes = window.localStorage.getItem('dramawin_episodes');
-    let customEpisodes: DramaEpisode[] = [];
-    if (rawEpisodes) {
-      try {
-        const parsed = JSON.parse(rawEpisodes) as unknown;
-        if (Array.isArray(parsed)) {
-          customEpisodes = (parsed as DramaEpisode[]).filter(
-            (ep) => !isLegacyBrokenEpisode(ep) && !deletedSet.has(ep.id) && !deletedSet.has(getEpisodeSeriesId(ep))
-          );
+      const rawEpisodes = window.localStorage.getItem('dramawin_episodes');
+      if (rawEpisodes) {
+        try {
+          const parsed = JSON.parse(rawEpisodes) as unknown;
+          if (Array.isArray(parsed)) {
+            const cleaned = deduplicateEpisodeList(
+              (parsed as DramaEpisode[]).filter(
+                (ep) => !isLegacyBrokenEpisode(ep) && !isLegacyHardcodedMockEpisode(ep)
+              )
+            );
+            window.localStorage.setItem('dramawin_episodes', JSON.stringify(cleaned));
+            const remainingSeries = Array.from(
+              new Set(cleaned.map((ep) => (ep.series || '').trim()).filter(Boolean))
+            );
+            window.localStorage.setItem('dramawin_sections_v1', JSON.stringify(remainingSeries));
+          }
+        } catch {
+          window.localStorage.setItem('dramawin_episodes', JSON.stringify([]));
         }
-      } catch {
-        customEpisodes = [];
       }
     }
-
-    const upsertedEpisodes = upsertHardcodedCatalogIntoEpisodes(customEpisodes, {
-      replaceAllInOfficialSeries: versionMismatch,
-    });
-    window.localStorage.setItem('dramawin_episodes', JSON.stringify(upsertedEpisodes));
-
-    const existingSectionsRaw = window.localStorage.getItem('dramawin_sections_v1');
-    let existingSections: string[] = [];
-    if (existingSectionsRaw) {
-      try {
-        const parsedSec = JSON.parse(existingSectionsRaw) as unknown;
-        if (Array.isArray(parsedSec)) {
-          existingSections = parsedSec.filter((s): s is string => typeof s === 'string');
-        }
-      } catch {
-        existingSections = [];
-      }
-    }
-
-    const activeEpisodeSeries = new Set(
-      upsertedEpisodes.map((ep) => ep.series?.trim()).filter((s): s is string => Boolean(s))
-    );
-    const activeEpisodeSeriesIds = new Set(
-      upsertedEpisodes.map((ep) => getEpisodeSeriesId(ep))
-    );
-
-    const filteredExistingSections = existingSections.filter((s) => {
-      const clean = s.trim();
-      if (!clean || clean === 'Rang Ngao (แรงเงา) [ENG SUB]') return false;
-      const sId = toSeriesId(clean);
-      return activeEpisodeSeries.has(clean) || activeEpisodeSeriesIds.has(sId);
-    });
-
-    const hardcodedSectionTitles = hardcodedSeries.map((s) => s.title);
-    const sectionBySeriesId = new Map<string, string>();
-    for (const title of [...hardcodedSectionTitles, ...filteredExistingSections, ...Array.from(activeEpisodeSeries)]) {
-      const clean = title.trim();
-      if (!clean) continue;
-      const sId = toSeriesId(clean);
-      if (!sectionBySeriesId.has(sId)) {
-        sectionBySeriesId.set(sId, clean);
-      }
-    }
-
-    window.localStorage.setItem(
-      'dramawin_sections_v1',
-      JSON.stringify(Array.from(sectionBySeriesId.values()))
-    );
 
     const savedSponsorUrl = window.localStorage.getItem('dramawin_sponsor_ad_url');
     if (!savedSponsorUrl || isLegacyOrBareSponsorUrl(savedSponsorUrl)) {
@@ -801,9 +588,14 @@ export function sanitizeExternalUrl(raw: string): string {
 export function sanitizeMediaUrl(raw?: string): string {
   const trimmed = (raw || '').trim();
   if (!trimmed || trimmed === 'none') return '';
+  const encodeSpaces = (url: string) => url.replace(/ /g, '%20');
   if (
     trimmed.startsWith('https://') ||
-    trimmed.startsWith('http://') ||
+    trimmed.startsWith('http://')
+  ) {
+    return encodeSpaces(trimmed);
+  }
+  if (
     trimmed.startsWith('idb://') ||
     trimmed.startsWith('data:') ||
     trimmed.startsWith('blob:') ||
@@ -811,7 +603,7 @@ export function sanitizeMediaUrl(raw?: string): string {
   ) {
     return trimmed;
   }
-  return `https://${trimmed}`;
+  return encodeSpaces(`https://${trimmed}`);
 }
 
 export function isPlaceholderStockOrNonImageUrl(raw?: string): boolean {

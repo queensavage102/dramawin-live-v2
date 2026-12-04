@@ -7,23 +7,21 @@ import React, {
   useState,
 } from 'react';
 import { User } from 'firebase/auth';
+import { collection, getDocs, query, where } from 'firebase/firestore';
 import {
   ADMIN_PASSCODE,
   deduplicateEpisodeList,
   extractYouTubeId,
-  forceSaveDefaultEpisodesToLocalStorage,
   getCanonicalVideoKey,
   getEpisodeSeriesId,
-  getHardcodedCatalogData,
+  getYouTubeThumbnailUrl,
   inferEpisodeCategory,
   isLegacyBrokenEpisode,
   sanitizePosterUrl,
   syncLocalStorageCatalogMigration,
   toSeriesId,
-  upsertHardcodedCatalogIntoEpisodes,
-  upsertHardcodedCatalogIntoSeries,
 } from '../constants';
-import { auth } from '../firebase';
+import { auth, db } from '../firebase';
 import {
   loadInvalidYouTubeIds,
   subscribeInvalidYouTubeVideos,
@@ -33,6 +31,7 @@ import {
   deleteDramaEpisode,
   deleteDramaSeriesFromFirestore,
   reorderDramaEpisodes,
+  restoreDefaultEpisodes,
   subscribeEpisodes,
   subscribeSeries,
   unlockAdminAccess,
@@ -176,9 +175,7 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
     loadLocalSections(loadLocalEpisodes())
   );
   const [cloudEpisodes, setCloudEpisodes] = useState<DramaEpisode[]>([]);
-  const [cloudSeries, setCloudSeries] = useState<DramaSeries[]>(() =>
-    upsertHardcodedCatalogIntoSeries([])
-  );
+  const [cloudSeries, setCloudSeries] = useState<DramaSeries[]>([]);
   const [cloudEpisodesLoaded, setCloudEpisodesLoaded] = useState(false);
   const [cloudSeriesLoaded, setCloudSeriesLoaded] = useState(false);
   const [deletedIds, setDeletedIds] = useState<string[]>(() => loadDeletedIds());
@@ -190,34 +187,31 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
   useEffect(() => {
     const unsubSeries = subscribeSeries(
       (seriesList) => {
-        const { officialSeriesIds } = getHardcodedCatalogData();
         const currentDeleted = new Set(loadDeletedIds());
         const cleanSeries = seriesList.filter(
           (s) =>
-            (officialSeriesIds.has(s.seriesId) ||
-              (!currentDeleted.has(s.seriesId) && !currentDeleted.has(s.id))) &&
+            !currentDeleted.has(s.seriesId) &&
+            !currentDeleted.has(s.id) &&
             !/gojo|jjk-gojo|satoru|candy\s*man/i.test(`${s.seriesId} ${s.title}`)
         );
         setCloudSeriesLoaded(true);
-        setCloudSeries(upsertHardcodedCatalogIntoSeries(cleanSeries));
+        setCloudSeries(cleanSeries);
       },
-      () => {
-        // Keep local catalog active if Firestore is unavailable
+      (err) => {
+        console.warn('Firestore series subscription error:', err);
       }
     );
 
     const unsubEpisodes = subscribeEpisodes(
       (items) => {
-        const { officialEpisodeIds } = getHardcodedCatalogData();
         const currentDeletedList = loadDeletedIds();
         const prevKnownCloud = readKnownCloudIds();
         const incomingCloudIds = new Set(items.map((ep) => ep.id).filter(Boolean));
 
         // Any item previously known to be in cloud and now absent was genuinely deleted in Firestore
-        // (never mark official hardcoded episodes as deleted)
         const remotelyDeletedIds: string[] = [];
         prevKnownCloud.forEach((knownId) => {
-          if (!incomingCloudIds.has(knownId) && !officialEpisodeIds.has(knownId)) {
+          if (!incomingCloudIds.has(knownId)) {
             remotelyDeletedIds.push(knownId);
           }
         });
@@ -240,14 +234,13 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setCloudEpisodesLoaded(true);
         setCloudEpisodes(cleanCloud);
 
-        const currentLocal = loadLocalEpisodes();
-        const merged = mergeCatalogEpisodes(cleanCloud, currentLocal, updatedDeletedSet);
-        const saved = saveLocalEpisodes(merged);
+        // Firestore is single source of truth: update local storage cache directly
+        const saved = saveLocalEpisodes(cleanCloud);
         setLocalEpisodes(saved);
         setLocalSections(loadLocalSections(saved));
       },
-      () => {
-        // Keep local catalog active if Firestore is unavailable
+      (err) => {
+        console.warn('Firestore episodes subscription error:', err);
       }
     );
 
@@ -319,15 +312,19 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return !ytId || !invalidYtSet.has(ytId);
       });
 
-    const baseList = !cloudEpisodesLoaded
-      ? filterValidYt(
-          localEpisodes.filter(
-            (ep) => !isLegacyBrokenEpisode(ep) && !isEpisodeDeleted(ep, deletedIdSet)
-          )
+    if (cloudEpisodesLoaded) {
+      return filterValidYt(
+        cloudEpisodes.filter(
+          (ep) => !isLegacyBrokenEpisode(ep) && !isEpisodeDeleted(ep, deletedIdSet)
         )
-      : filterValidYt(mergeCatalogEpisodes(cloudEpisodes, localEpisodes, deletedIdSet));
+      );
+    }
 
-    return baseList;
+    return filterValidYt(
+      localEpisodes.filter(
+        (ep) => !isLegacyBrokenEpisode(ep) && !isEpisodeDeleted(ep, deletedIdSet)
+      )
+    );
   }, [cloudEpisodesLoaded, cloudEpisodes, localEpisodes, deletedIdSet]);
 
   const sections: string[] = useMemo(() => {
@@ -348,9 +345,10 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (!map.has(sId)) map.set(sId, clean);
     };
 
-    localSections.forEach((s) => register(s, true));
     if (cloudSeriesLoaded) {
-      cloudSeries.forEach((s) => register(s.title, true));
+      cloudSeries.forEach((s) => register(s.title, false));
+    } else {
+      localSections.forEach((s) => register(s, true));
     }
     episodes.forEach((ep) => register(ep.series, false));
     return Array.from(map.values());
@@ -365,7 +363,7 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const ensureFirebaseAdminGrant = useCallback(async (): Promise<User | null> => {
     const activeUser = auth.currentUser;
-    if (!activeUser) return null;
+    if (!activeUser || activeUser.isAnonymous || !activeUser.emailVerified) return null;
     try {
       await unlockAdminAccess(activeUser.uid, ADMIN_PASSCODE);
     } catch {
@@ -379,6 +377,21 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const cleanName = name.trim().slice(0, 60);
       if (!cleanName) return;
       const seriesId = toSeriesId(cleanName);
+
+      const activeUser = await ensureFirebaseAdminGrant();
+      if (!activeUser) {
+        throw new Error(
+          'Firestore write blocked: Admin Google account (gerinaicker04@gmail.com) is not connected. Sign in at the top of the Admin page to save series to Firestore.'
+        );
+      }
+
+      await upsertDramaSeries({
+        title: cleanName,
+        seriesId,
+        category: inferEpisodeCategory(cleanName),
+        sortOrder: cloudSeries.length + 1,
+      });
+
       setSessionCreatedSeriesIds((prev) => {
         const next = new Set(prev);
         next.add(seriesId);
@@ -404,16 +417,6 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
           },
         ];
       });
-
-      const activeUser = await ensureFirebaseAdminGrant();
-      if (activeUser) {
-        await upsertDramaSeries({
-          title: cleanName,
-          seriesId,
-          category: inferEpisodeCategory(cleanName),
-          sortOrder: cloudSeries.length + 1,
-        });
-      }
     },
     [cloudSeries.length, ensureFirebaseAdminGrant]
   );
@@ -424,6 +427,53 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (!cleanNew || cleanNew === oldName) return;
       const oldSeriesId = toSeriesId(oldName);
       const targetSeriesId = toSeriesId(cleanNew);
+
+      const activeUser = await ensureFirebaseAdminGrant();
+      if (!activeUser) {
+        throw new Error(
+          'Firestore write blocked: Admin Google account (gerinaicker04@gmail.com) is not connected. Sign in at the top of the Admin page.'
+        );
+      }
+
+      const matching = (cloudEpisodes.length > 0 ? cloudEpisodes : episodes).filter(
+        (ep) => ep.series === oldName || getEpisodeSeriesId(ep) === oldSeriesId
+      );
+      for (const ep of matching) {
+        await updateDramaEpisode(ep.id, {
+          title: ep.title,
+          series: cleanNew,
+          seriesId: targetSeriesId,
+          category: inferEpisodeCategory(cleanNew, ep.title, ep.category),
+          episodeLabel: ep.episodeLabel,
+          episodeNumber: ep.episodeNumber,
+          duration: ep.duration,
+          rewardCoins: ep.rewardCoins,
+          posterUrl: ep.posterUrl || ep.thumbnailUrl || ep.coverImage || '',
+          coverImage: ep.coverImage,
+          thumbnailUrl: ep.thumbnailUrl,
+          synopsis: ep.synopsis,
+          sponsorUrl: ep.sponsorUrl,
+          youtubeUrl: ep.youtubeUrl,
+          videoUrl: ep.videoUrl,
+          startTime: ep.startTime,
+          sortOrder: ep.sortOrder,
+        });
+      }
+      if (matching.length === 0) {
+        const prevSeries = cloudSeries.find(
+          (s) => s.seriesId === oldSeriesId || s.title === oldName
+        );
+        await upsertDramaSeries({
+          title: cleanNew,
+          seriesId: targetSeriesId,
+          category: prevSeries?.category || inferEpisodeCategory(cleanNew),
+          posterUrl: prevSeries?.posterUrl || prevSeries?.coverImage || '',
+          coverImage: prevSeries?.coverImage || 'none',
+          synopsis: prevSeries?.synopsis || `${cleanNew} drama series.`,
+          sortOrder: prevSeries?.sortOrder ?? 1,
+        });
+      }
+      await deleteDramaSeriesFromFirestore(oldSeriesId, []);
 
       setDeletedIds(removeDeletedSeriesMarker(cleanNew));
       const result = renameLocalSection(oldName, cleanNew);
@@ -451,36 +501,8 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
             : s
         )
       );
-
-      const activeUser = await ensureFirebaseAdminGrant();
-      if (activeUser) {
-        const matching = (cloudEpisodes.length > 0 ? cloudEpisodes : episodes).filter(
-          (ep) => ep.series === oldName || getEpisodeSeriesId(ep) === oldSeriesId
-        );
-        for (const ep of matching) {
-          await updateDramaEpisode(ep.id, {
-            title: ep.title,
-            series: cleanNew,
-            seriesId: targetSeriesId,
-            category: inferEpisodeCategory(cleanNew, ep.title, ep.category),
-            episodeLabel: ep.episodeLabel,
-            duration: ep.duration,
-            rewardCoins: ep.rewardCoins,
-            posterUrl: ep.posterUrl || ep.thumbnailUrl || ep.coverImage || '',
-            coverImage: ep.coverImage,
-            thumbnailUrl: ep.thumbnailUrl,
-            synopsis: ep.synopsis,
-            sponsorUrl: ep.sponsorUrl,
-            youtubeUrl: ep.youtubeUrl,
-            videoUrl: ep.videoUrl,
-            startTime: ep.startTime,
-            sortOrder: ep.sortOrder,
-          });
-        }
-        await deleteDramaSeriesFromFirestore(oldSeriesId, []);
-      }
     },
-    [cloudEpisodes, ensureFirebaseAdminGrant, episodes]
+    [cloudEpisodes, cloudSeries, ensureFirebaseAdminGrant, episodes]
   );
 
   const updateSeriesPoster = useCallback(
@@ -496,6 +518,23 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const cleanPoster = sanitizePosterUrl(rawPosterUrl);
       const resolvedCategory = inferEpisodeCategory(cleanName, undefined, category);
       const resolvedSynopsis = (synopsis?.trim() || `${cleanName} drama series.`).slice(0, 240);
+
+      const activeUser = await ensureFirebaseAdminGrant();
+      if (!activeUser) {
+        throw new Error(
+          'Firestore write blocked: Admin Google account (gerinaicker04@gmail.com) is not connected. Sign in at the top of the Admin page.'
+        );
+      }
+
+      await upsertDramaSeries({
+        title: cleanName,
+        seriesId: resolvedSeriesId,
+        category: resolvedCategory,
+        posterUrl: cleanPoster,
+        coverImage: cleanPoster || 'none',
+        synopsis: resolvedSynopsis,
+        forcePosterUpdate: true,
+      });
 
       setDeletedIds(removeDeletedSeriesMarker(cleanName));
       setLocalSections(saveLocalSection(cleanName));
@@ -533,19 +572,6 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
             : s
         );
       });
-
-      const activeUser = await ensureFirebaseAdminGrant();
-      if (activeUser) {
-        await upsertDramaSeries({
-          title: cleanName,
-          seriesId: resolvedSeriesId,
-          category: resolvedCategory,
-          posterUrl: cleanPoster,
-          coverImage: cleanPoster || 'none',
-          synopsis: resolvedSynopsis,
-          forcePosterUpdate: true,
-        });
-      }
     },
     [ensureFirebaseAdminGrant]
   );
@@ -553,15 +579,30 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const deleteSection = useCallback(
     async (name: string, removeEpisodes = true) => {
       const targetSeriesId = toSeriesId(name);
+      const matching = episodes.filter(
+        (ep) => ep.series === name || getEpisodeSeriesId(ep) === targetSeriesId
+      );
+
+      const activeUser = await ensureFirebaseAdminGrant();
+      if (!activeUser) {
+        throw new Error(
+          'Firestore write blocked: Admin Google account (gerinaicker04@gmail.com) is not connected. Sign in at the top of the Admin page to delete from Firestore.'
+        );
+      }
+
+      // Persist delete to Firestore (deleteDoc) and await completion
+      await deleteDramaSeriesFromFirestore(
+        targetSeriesId,
+        removeEpisodes ? matching.map((m) => m.id) : []
+      );
+
+      // Once Firestore delete succeeds, update local tracking and cache
       setSessionCreatedSeriesIds((prev) => {
         if (!prev.has(targetSeriesId)) return prev;
         const next = new Set(prev);
         next.delete(targetSeriesId);
         return next;
       });
-      const matching = episodes.filter(
-        (ep) => ep.series === name || getEpisodeSeriesId(ep) === targetSeriesId
-      );
       const result = deleteLocalSection(name, removeEpisodes);
       const nextDeleted = recordDeletedIds([
         targetSeriesId,
@@ -585,14 +626,6 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
               ep.series !== name &&
               getEpisodeSeriesId(ep) !== targetSeriesId
           )
-        );
-      }
-
-      const activeUser = await ensureFirebaseAdminGrant();
-      if (activeUser) {
-        await deleteDramaSeriesFromFirestore(
-          targetSeriesId,
-          removeEpisodes ? matching.map((m) => m.id) : []
         );
       }
     },
@@ -619,7 +652,12 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }
       }
 
-      setDeletedIds(removeDeletedSeriesMarker(resolvedSeriesId));
+      const activeUser = await ensureFirebaseAdminGrant();
+      if (!activeUser) {
+        throw new Error(
+          'Firestore write blocked: Admin Google account (gerinaicker04@gmail.com) is not connected. Sign in at the top of the Admin page to save episodes to Firestore.'
+        );
+      }
 
       const normalizedInput: CatalogEpisodeInput & { sortOrder: number; id: string } = {
         ...input,
@@ -628,6 +666,22 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
         category: resolvedCategory,
       };
 
+      // Persist to Firestore and await completion
+      await addDramaEpisode(normalizedInput);
+      const createdPoster = sanitizePosterUrl(
+        normalizedInput.posterUrl || normalizedInput.thumbnailUrl || normalizedInput.coverImage || ''
+      );
+      await upsertDramaSeries({
+        title: input.series,
+        seriesId: resolvedSeriesId,
+        category: resolvedCategory,
+        posterUrl: createdPoster,
+        coverImage: createdPoster || 'none',
+        synopsis: input.synopsis,
+        forcePosterUpdate: !!createdPoster,
+      });
+
+      setDeletedIds(removeDeletedSeriesMarker(resolvedSeriesId));
       const nextList = addLocalEpisode(normalizedInput);
       const createdEp = nextList.find((ep) => ep.id === episodeId);
       setLocalEpisodes(nextList);
@@ -635,9 +689,6 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       if (createdEp) {
         setCloudEpisodes((prev) => deduplicateEpisodeList([...prev, createdEp]));
-        const createdPoster = sanitizePosterUrl(
-          createdEp.posterUrl || createdEp.thumbnailUrl || createdEp.coverImage || ''
-        );
         setCloudSeries((prev) => {
           const exists = prev.some((s) => s.seriesId === resolvedSeriesId);
           if (!exists) {
@@ -669,11 +720,6 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
           );
         });
       }
-
-      const activeUser = await ensureFirebaseAdminGrant();
-      if (activeUser) {
-        await addDramaEpisode(normalizedInput);
-      }
     },
     [ensureFirebaseAdminGrant, episodes]
   );
@@ -698,13 +744,29 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }
       }
 
-      setDeletedIds(removeDeletedSeriesMarker(resolvedSeriesId));
+      const activeUser = await ensureFirebaseAdminGrant();
+      if (!activeUser) {
+        throw new Error(
+          'Firestore write blocked: Admin Google account (gerinaicker04@gmail.com) is not connected. Sign in at the top of the Admin page to update episodes in Firestore.'
+        );
+      }
+
+      const matchedSortOrder =
+        episodes.find((ep) => ep.id === episodeId)?.sortOrder ?? 1;
 
       const normalizedInput: CatalogEpisodeInput = {
         ...input,
         seriesId: resolvedSeriesId,
         category: resolvedCategory,
       };
+
+      // Persist to Firestore and await completion
+      await updateDramaEpisode(episodeId, {
+        ...normalizedInput,
+        sortOrder: matchedSortOrder,
+      });
+
+      setDeletedIds(removeDeletedSeriesMarker(resolvedSeriesId));
       const nextList = updateLocalEpisode(episodeId, normalizedInput);
       const updatedEp = nextList.find((ep) => ep.id === episodeId);
       setLocalEpisodes(nextList);
@@ -736,19 +798,6 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
           );
         }
       }
-
-      const matchedSortOrder =
-        updatedEp?.sortOrder ??
-        episodes.find((ep) => ep.id === episodeId)?.sortOrder ??
-        1;
-
-      const activeUser = await ensureFirebaseAdminGrant();
-      if (activeUser) {
-        await updateDramaEpisode(episodeId, {
-          ...normalizedInput,
-          sortOrder: matchedSortOrder,
-        });
-      }
     },
     [ensureFirebaseAdminGrant, episodes]
   );
@@ -757,6 +806,17 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
     async (episodeId: string) => {
       const targetEp = episodes.find((ep) => ep.id === episodeId);
       const seriesIdHint = targetEp ? getEpisodeSeriesId(targetEp) : undefined;
+
+      const activeUser = await ensureFirebaseAdminGrant();
+      if (!activeUser) {
+        throw new Error(
+          'Firestore write blocked: Admin Google account (gerinaicker04@gmail.com) is not connected. Sign in at the top of the Admin page to delete from Firestore.'
+        );
+      }
+
+      // Persist delete to Firestore (deleteDoc) and await completion
+      await deleteDramaEpisode(episodeId, seriesIdHint);
+
       setDeletedIds(recordDeletedIds([episodeId]));
       const nextList = deleteLocalEpisode(episodeId);
       setLocalEpisodes(nextList);
@@ -771,36 +831,23 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
           )
         );
       }
-
-      const activeUser = await ensureFirebaseAdminGrant();
-      if (activeUser) {
-        await deleteDramaEpisode(episodeId, seriesIdHint);
-      }
     },
     [ensureFirebaseAdminGrant, episodes]
   );
 
   const reorderSeries = useCallback(
     async (orderedSeriesNames: string[]) => {
-      const result = reorderLocalSeries(orderedSeriesNames);
-      setLocalSections(result.sections);
-      setLocalEpisodes(result.episodes);
+      const activeUser = await ensureFirebaseAdminGrant();
+      if (!activeUser) {
+        throw new Error(
+          'Firestore write blocked: Admin Google account (gerinaicker04@gmail.com) is not connected. Sign in at the top of the Admin page to reorder series.'
+        );
+      }
 
       const orderMap = new Map<string, number>();
-      result.sections.forEach((name, idx) => orderMap.set(name, idx));
-      setCloudEpisodes((prev) =>
-        [...prev]
-          .sort((a, b) => {
-            const idxA = orderMap.get(a.series?.trim() || '') ?? 9999;
-            const idxB = orderMap.get(b.series?.trim() || '') ?? 9999;
-            if (idxA !== idxB) return idxA - idxB;
-            return (a.sortOrder || 0) - (b.sortOrder || 0);
-          })
-          .map((ep, idx) => ({ ...ep, sortOrder: idx + 1 }))
-      );
+      orderedSeriesNames.forEach((name, idx) => orderMap.set(name.trim(), idx));
 
-      const activeUser = await ensureFirebaseAdminGrant();
-      if (activeUser && cloudEpisodes.length > 0) {
+      if (cloudEpisodes.length > 0) {
         const sortedCloud = [...cloudEpisodes]
           .sort((a, b) => {
             const idxA = orderMap.get(a.series?.trim() || '') ?? 9999;
@@ -811,43 +858,92 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
           .map((ep, idx) => ({ id: ep.id, sortOrder: idx + 1 }));
         await reorderDramaEpisodes(sortedCloud);
       }
+
+      const result = reorderLocalSeries(orderedSeriesNames);
+      setLocalSections(result.sections);
+      setLocalEpisodes(result.episodes);
+      setCloudEpisodes((prev) =>
+        [...prev]
+          .sort((a, b) => {
+            const idxA = orderMap.get(a.series?.trim() || '') ?? 9999;
+            const idxB = orderMap.get(b.series?.trim() || '') ?? 9999;
+            if (idxA !== idxB) return idxA - idxB;
+            return (a.sortOrder || 0) - (b.sortOrder || 0);
+          })
+          .map((ep, idx) => ({ ...ep, sortOrder: idx + 1 }))
+      );
     },
     [cloudEpisodes, ensureFirebaseAdminGrant]
   );
 
   const restoreCatalogDefaults = useCallback(async () => {
-    const restored = forceSaveDefaultEpisodesToLocalStorage();
-    const curatedIdSet = new Set(
-      restored.flatMap((ep) => [ep.id, getEpisodeSeriesId(ep)]).filter(Boolean)
-    );
-    restored.forEach((ep) => {
-      removeDeletedSeriesMarker(ep.series);
-      removeDeletedSeriesMarker(ep.id);
-    });
-    const nonCuratedIds = episodes
-      .map((ep) => ep.id)
-      .filter((id) => id && !curatedIdSet.has(id));
-    if (nonCuratedIds.length > 0) {
-      setDeletedIds(recordDeletedIds(nonCuratedIds));
-    } else {
-      setDeletedIds(loadDeletedIds().filter((id) => !curatedIdSet.has(id)));
-    }
-    setSessionCreatedSeriesIds(new Set());
-    setLocalEpisodes(restored);
-    setLocalSections(loadLocalSections(restored));
-    setCloudEpisodes(restored);
-    setCloudSeries(upsertHardcodedCatalogIntoSeries([]));
-    writeKnownCloudIds(restored.map((ep) => ep.id));
-
     const activeUser = await ensureFirebaseAdminGrant();
     if (activeUser) {
-      for (const ep of cloudEpisodes) {
-        if (!curatedIdSet.has(ep.id)) {
-          await deleteDramaEpisode(ep.id);
-        }
+      await restoreDefaultEpisodes();
+    }
+
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        window.localStorage.removeItem('dramawin_deleted_ids_v1');
+        window.localStorage.removeItem(KNOWN_CLOUD_EP_IDS_KEY);
+      } catch {
+        // Ignore storage errors
       }
     }
-  }, [cloudEpisodes, ensureFirebaseAdminGrant, episodes]);
+    setDeletedIds([]);
+    setSessionCreatedSeriesIds(new Set());
+
+    const [epSnap, seriesSnap] = await Promise.all([
+      getDocs(query(collection(db, 'episodes'), where('isPublic', '==', true))),
+      getDocs(query(collection(db, 'series'), where('isPublic', '==', true))),
+    ]);
+
+    const freshSeries: DramaSeries[] = seriesSnap.docs
+      .map((d) => {
+        const data = d.data() as Omit<DramaSeries, 'id'>;
+        const posterUrl = sanitizePosterUrl(data.posterUrl || data.coverImage || '');
+        return {
+          id: d.id,
+          ...data,
+          seriesId: data.seriesId || d.id,
+          posterUrl,
+          coverImage: posterUrl || 'none',
+        };
+      })
+      .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+
+    const freshEpisodes: DramaEpisode[] = deduplicateEpisodeList(
+      epSnap.docs
+        .map((d) => {
+          const data = d.data() as Omit<DramaEpisode, 'id'>;
+          const mediaLink = (data.videoUrl || data.youtubeUrl || '').trim();
+          const posterUrl =
+            sanitizePosterUrl(data.posterUrl || data.thumbnailUrl || data.coverImage || '') ||
+            (mediaLink ? getYouTubeThumbnailUrl(mediaLink) || '' : '');
+          return {
+            id: d.id,
+            ...data,
+            seriesId: getEpisodeSeriesId(data),
+            category: inferEpisodeCategory(data.series, data.title, data.category),
+            posterUrl,
+            coverImage: posterUrl,
+            thumbnailUrl: posterUrl,
+            youtubeUrl: mediaLink,
+            videoUrl: mediaLink,
+          };
+        })
+        .filter((ep) => !isLegacyBrokenEpisode(ep))
+    );
+
+    const saved = saveLocalEpisodes(freshEpisodes);
+    setLocalEpisodes(saved);
+    setLocalSections(loadLocalSections(saved));
+    setCloudSeriesLoaded(true);
+    setCloudSeries(freshSeries);
+    setCloudEpisodesLoaded(true);
+    setCloudEpisodes(freshEpisodes);
+    writeKnownCloudIds(freshEpisodes.map((ep) => ep.id));
+  }, [ensureFirebaseAdminGrant]);
 
   const value = useMemo<CatalogContextValue>(
     () => ({

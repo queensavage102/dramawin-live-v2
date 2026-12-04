@@ -23,7 +23,6 @@ import { WatchTab } from './components/WatchTab';
 import {
   ADMIN_PASSCODE,
   BRAND_NAME,
-  CATALOG_VERSION,
   DEFAULT_POOL_PRIZE_ZAR,
   DEFAULT_QUALIFICATION_THRESHOLD,
   DEFAULT_SPONSOR_URL,
@@ -53,7 +52,6 @@ import {
   claimStreakDay,
   cleanupInvalidFirestoreVideos,
   deleteInvalidYouTubeVideoFromFirestore,
-  ensureAdminSeededData,
   evaluateSundayPoolRollover,
   fetchPlayerProfile,
   markEpisodeAsWatched,
@@ -660,7 +658,7 @@ function DramaWinApp() {
 
   const cleanedFirestoreVideosRef = useRef<string | null>(null);
 
-  // Automatically purge stray Gojo/anime or legacy broken episode docs AND upsert latest CATALOG_VERSION to Firestore once an admin is signed in
+  // Automatically purge stray Gojo/anime or legacy broken episode docs once an admin is signed in
   useEffect(() => {
     if (!firebaseUser || firebaseUser.isAnonymous) return;
     const isOwnerOrAdmin =
@@ -669,19 +667,11 @@ function DramaWinApp() {
     if (!isOwnerOrAdmin) return;
 
     const needsPurge = !purgedStrayFirestoreRef.current;
-    const needsCatalogUpsert = syncedFirestoreCatalogVersionRef.current !== CATALOG_VERSION;
-    if (!needsPurge && !needsCatalogUpsert) return;
-
-    if (needsPurge) purgedStrayFirestoreRef.current = true;
-    if (needsCatalogUpsert) syncedFirestoreCatalogVersionRef.current = CATALOG_VERSION;
+    if (!needsPurge) return;
+    purgedStrayFirestoreRef.current = true;
 
     void (async () => {
-      if (needsPurge) {
-        await purgeLegacyAndStrayEpisodesFromFirestore().catch(() => {});
-      }
-      if (needsCatalogUpsert) {
-        await ensureAdminSeededData(CATALOG_VERSION).catch(() => {});
-      }
+      await purgeLegacyAndStrayEpisodesFromFirestore().catch(() => {});
     })();
   }, [firebaseUser, adminUnlocked]);
 
@@ -2521,9 +2511,6 @@ function DramaWinApp() {
     if (activeUser) {
       try {
         await unlockAdminAccess(activeUser.uid, passcode);
-        if (!activeUser.isAnonymous && activeUser.emailVerified) {
-          void ensureAdminSeededData(CATALOG_VERSION).catch(() => {});
-        }
       } catch {
         // Ignore cloud sync error in local guest mode
       }
@@ -2534,9 +2521,6 @@ function DramaWinApp() {
     const cred = await signInWithPopup(auth, googleProvider);
     setFirebaseUser(cred.user);
     await unlockAdminAccess(cred.user.uid, ADMIN_PASSCODE);
-    if (cred.user.emailVerified) {
-      void ensureAdminSeededData(CATALOG_VERSION).catch(() => {});
-    }
   };
 
   const handleLockAdmin = () => {

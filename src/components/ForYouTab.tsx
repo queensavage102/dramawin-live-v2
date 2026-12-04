@@ -31,24 +31,14 @@ import {
   sanitizeMediaUrl,
 } from '../constants';
 import { DramaEpisode, PlayerPrivate } from '../types';
-import { R2_SOVEREIGN_SERIES_ID } from '../../api/_dramaFeedCore';
 import {
   FULL_EPISODE_UNLOCK_COINS,
   MODERN_GENRES,
   ModernGenre,
-  ModernShowItem,
   PREVIEW_FREE_SECONDS,
-  buildModernPlayerEpisode,
-  fetchOfficialYouTubeDramaFeed,
   formatEpisodeDisplayTitle,
-  getCachedOfficialDramaShows,
-  getLastDramaFeedError,
-  getOfficialDramaShowsByGenre,
-  getOfficialFallbackShows,
-  getSynchronousBlindfoldedSovereignShow,
   markYouTubeVideoInvalid,
   sanitizeVideoTitle,
-  subscribeInvalidYouTubeVideos,
 } from '../utils/modernCatalog';
 import {
   attachYouTubeIframeApiPlayer,
@@ -175,11 +165,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   onOpenSpinWheel,
   onSwitchToHome,
 }) => {
-  const [selectedGenre, setSelectedGenre] = useState<ModernGenre>('Anime');
+  const [selectedGenre, setSelectedGenre] = useState<ModernGenre>('All');
   const [sovereignBigScreenOpen, setSovereignBigScreenOpen] = useState(false);
-  const [officialShows, setOfficialShows] = useState<ModernShowItem[]>(
-    () => getCachedOfficialDramaShows() || getOfficialFallbackShows()
-  );
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
   const [isFitMode, setIsFitMode] = useState(true);
@@ -359,91 +346,24 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     [scheduleStallPill]
   );
 
-  useEffect(() => {
-    const cached = getCachedOfficialDramaShows();
-    if (cached && cached.length > 0) {
-      setOfficialShows(cached);
-    }
-    const controller = new AbortController();
-    fetchOfficialYouTubeDramaFeed(controller.signal)
-      .then((items) => {
-        if (!controller.signal.aborted && items.length > 0) {
-          setOfficialShows(items);
-        }
-      })
-      .catch(() => {
-        // Keep verified official fallback shows playing if offline
-      });
-    return () => {
-      controller.abort();
-    };
-  }, []);
-
-  useEffect(() => {
-    return subscribeInvalidYouTubeVideos((badYtId) => {
-      setOfficialShows((prev) =>
-        prev.filter(
-          (show) =>
-            show.youtubeId !== badYtId && extractYouTubeId(show.videoUrl || '') !== badYtId
-        )
-      );
-    });
-  }, []);
-
-  const sovereignShow = useMemo(
-    () =>
-      officialShows.find(
-        (s) => s.id === R2_SOVEREIGN_SERIES_ID || s.seriesId === R2_SOVEREIGN_SERIES_ID
-      ) || getSynchronousBlindfoldedSovereignShow(),
-    [officialShows]
-  );
-
-  const sovereignEpisodes = useMemo(
-    () =>
-      sovereignShow.episodes && sovereignShow.episodes.length > 0
-        ? sovereignShow.episodes
-        : [buildModernPlayerEpisode(sovereignShow)],
-    [sovereignShow]
-  );
-
-  const modernShows = useMemo(
-    () =>
-      getOfficialDramaShowsByGenre(selectedGenre, officialShows).filter(
-        (show) => (show.episodes?.length || 0) >= 1
-      ),
-    [selectedGenre, officialShows]
-  );
-
   const playableAdminEpisodes = useMemo(() => {
-    return episodes.filter((ep) => {
-      const raw = (ep.videoUrl || ep.youtubeUrl || '').trim();
-      if (!raw) return false;
-      return resolveVideoSource(raw).kind !== 'empty';
-    });
+    return episodes
+      .filter((ep) => {
+        const raw = (ep.videoUrl || ep.youtubeUrl || '').trim();
+        if (!raw) return false;
+        return resolveVideoSource(raw).kind !== 'empty';
+      })
+      .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
   }, [episodes]);
 
   const feedEpisodes: ForYouFeedItem[] = useMemo(() => {
-    const modernItems: ForYouFeedItem[] = [];
-    for (const show of modernShows) {
-      const eps = [...(show.episodes || [])].sort(
-        (a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)
-      );
-      for (const ep of eps) {
-        modernItems.push({
-          ...ep,
-          sortOrder: modernItems.length + 1,
-        });
-      }
+    if (selectedGenre === 'All') {
+      return playableAdminEpisodes;
     }
-
-    const matchingAdmin = playableAdminEpisodes.filter(
+    return playableAdminEpisodes.filter(
       (ep) => (ep.category || 'Drama').toLowerCase() === selectedGenre.toLowerCase()
     );
-    if (matchingAdmin.length > 0) {
-      return [...matchingAdmin, ...modernItems];
-    }
-    return modernItems;
-  }, [modernShows, selectedGenre, playableAdminEpisodes]);
+  }, [selectedGenre, playableAdminEpisodes]);
 
   useEffect(() => {
     if (activeIndex >= feedEpisodes.length && feedEpisodes.length > 0) {
@@ -1079,9 +999,24 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     skipBrokenYouTubeVideoRef.current = skipBrokenYouTubeVideo;
   }, [skipBrokenYouTubeVideo]);
 
-  const handleVideoError = useCallback(() => {
-    skipBrokenYouTubeVideoRef.current(currentYouTubeId);
-  }, [currentYouTubeId]);
+  const handleVideoError = useCallback(
+    (e?: React.SyntheticEvent<HTMLVideoElement>) => {
+      if (e?.currentTarget?.error?.code === 1) {
+        return;
+      }
+      if (sourceKindRef.current === 'direct') {
+        clearRecoveryTimers();
+        clearStallPill();
+        setIsRecovering(false);
+        setRecoveryFailed(true);
+        setIsPlaying(false);
+        isPlayingRef.current = false;
+        return;
+      }
+      skipBrokenYouTubeVideoRef.current(currentYouTubeId);
+    },
+    [clearRecoveryTimers, clearStallPill, currentYouTubeId]
+  );
 
   const handleVideoPause = useCallback(
     (e: React.SyntheticEvent<HTMLVideoElement>) => {
@@ -1725,7 +1660,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     return (
       <section className="max-w-lg mx-auto my-8 rounded-3xl bg-[#111116] border border-white/[0.08] p-6 sm:p-8 text-center space-y-4">
         <div className="flex items-center justify-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-          {MODERN_GENRES.filter((genre) => genre !== 'All').map((genre) => {
+          {MODERN_GENRES.map((genre) => {
             const active = selectedGenre === genre;
             return (
               <button
@@ -1884,7 +1819,9 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                 loop={false}
                 muted={muted}
                 controls
+                onLoadStart={() => setRecoveryFailed(false)}
                 onLoadedMetadata={handleVideoLoadedMetadata}
+                onLoadedData={handleVideoCanPlay}
                 onCanPlay={handleVideoCanPlay}
                 onPlaying={handleVideoPlaying}
                 onPlay={handleVideoPlay}
@@ -2108,7 +2045,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                 <ArrowLeft className="w-4 h-4" />
               </button>
 
-              {currentEpisode.seriesId === R2_SOVEREIGN_SERIES_ID ||
+              {(currentEpisode.category || '').trim().toLowerCase() === 'anime' ||
               (currentEpisode.category || '').trim().toLowerCase() === 'horror' ||
               (currentEpisode.category || '').trim().toLowerCase() === 'romance' ? (
                 <button
@@ -2184,7 +2121,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                 topOverlayVisible ? 'pointer-events-auto' : 'pointer-events-none'
               }`}
             >
-              {MODERN_GENRES.filter((genre) => genre !== 'All').map((genre) => {
+              {MODERN_GENRES.map((genre) => {
                 const isSelected = selectedGenre === genre;
                 return (
                   <button
@@ -2712,7 +2649,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
               (ep.seriesId && currentEpisode.seriesId && ep.seriesId === currentEpisode.seriesId) ||
               ep.series === currentEpisode.series
           );
-          return sameSeries.length > 0 ? sameSeries : sovereignEpisodes;
+          return sameSeries.length > 0 ? sameSeries : [currentEpisode];
         })()}
         initialEpisodeIndex={Math.max(0, (currentEpisode.sortOrder || 1) - 1)}
         unlockedMovieIds={unlockedMovieIds}

@@ -1,7 +1,6 @@
 import {
   CATALOG_VERSION,
   CATALOG_VERSION_STORAGE_KEY,
-  CURATED_DEFAULT_EPISODES,
   DEFAULT_LIVE_TICKER_NAMES,
   DEFAULT_POOL_PRIZE_ZAR,
   DEFAULT_POOL_TARGET_COINS,
@@ -27,7 +26,6 @@ import {
   sanitizePosterUrl,
   syncLocalStorageCatalogMigration,
   toSeriesId,
-  upsertHardcodedCatalogIntoEpisodes,
 } from '../constants';
 import {
   AppConfig,
@@ -526,9 +524,8 @@ export function loadLocalEpisodes(): DramaEpisode[] {
       }
     }
   }
-  const seeded = CURATED_DEFAULT_EPISODES;
-  safeWriteJson(LOCAL_EPISODES_KEY, seeded);
-  return seeded;
+  safeWriteJson(LOCAL_EPISODES_KEY, []);
+  return [];
 }
 
 export function saveLocalEpisodes(episodes: DramaEpisode[]): DramaEpisode[] {
@@ -607,7 +604,7 @@ export function addLocalEpisode(input: {
   const id = input.id?.trim() || `ep-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const rawVideo = (input.videoUrl || input.youtubeUrl || '').trim();
   const cleanVideo = rawVideo
-    ? sanitizeMediaUrl(rawVideo).slice(0, rawVideo.startsWith('data:') ? 2000000 : 500)
+    ? sanitizeMediaUrl(rawVideo).slice(0, rawVideo.startsWith('data:') ? 2000000 : 2000)
     : '';
   const explicitCover = sanitizePosterUrl(input.posterUrl || input.thumbnailUrl || input.coverImage || '');
   const autoThumb = cleanVideo ? getYouTubeThumbnailUrl(cleanVideo) : null;
@@ -616,6 +613,9 @@ export function addLocalEpisode(input: {
   const cleanTitle = input.title.trim().slice(0, 100);
   const seriesId = toSeriesId(cleanSeries);
   const category = inferEpisodeCategory(cleanSeries, cleanTitle, input.category);
+  const cleanEpLabel = input.episodeLabel.trim().slice(0, 24) || 'EP 01';
+  const epNumMatch = cleanEpLabel.match(/(\d+)/);
+  const parsedEpNum = epNumMatch ? Number.parseInt(epNumMatch[1], 10) : Math.max(1, Math.round(input.sortOrder || 1));
 
   const created: DramaEpisode = {
     id,
@@ -623,7 +623,8 @@ export function addLocalEpisode(input: {
     series: cleanSeries,
     seriesId,
     category,
-    episodeLabel: input.episodeLabel.trim().slice(0, 24) || 'EP 01',
+    episodeLabel: cleanEpLabel,
+    episodeNumber: Number.isFinite(parsedEpNum) && parsedEpNum >= 1 ? parsedEpNum : 1,
     duration: input.duration.trim().slice(0, 20) || 'Watch 30s+',
     rewardCoins: Math.max(1, Math.min(5000, Math.round(input.rewardCoins || 100))),
     posterUrl: finalCover,
@@ -666,7 +667,7 @@ export function updateLocalEpisode(
   const current = loadLocalEpisodes();
   const rawVideo = (input.videoUrl || input.youtubeUrl || '').trim();
   const cleanVideo = rawVideo
-    ? sanitizeMediaUrl(rawVideo).slice(0, rawVideo.startsWith('data:') ? 2000000 : 500)
+    ? sanitizeMediaUrl(rawVideo).slice(0, rawVideo.startsWith('data:') ? 2000000 : 2000)
     : '';
   const explicitCover = sanitizePosterUrl(input.posterUrl || input.thumbnailUrl || input.coverImage || '');
   const autoThumb = cleanVideo ? getYouTubeThumbnailUrl(cleanVideo) : null;
@@ -678,13 +679,17 @@ export function updateLocalEpisode(
 
   const next = current.map((ep) => {
     if (ep.id !== episodeId) return ep;
+    const cleanEpLabel = input.episodeLabel.trim().slice(0, 24) || ep.episodeLabel;
+    const epNumMatch = cleanEpLabel.match(/(\d+)/);
+    const parsedEpNum = epNumMatch ? Number.parseInt(epNumMatch[1], 10) : (ep.episodeNumber || ep.sortOrder || 1);
     return {
       ...ep,
       title: cleanTitle,
       series: cleanSeries,
       seriesId,
       category,
-      episodeLabel: input.episodeLabel.trim().slice(0, 24) || ep.episodeLabel,
+      episodeLabel: cleanEpLabel,
+      episodeNumber: Number.isFinite(parsedEpNum) && parsedEpNum >= 1 ? parsedEpNum : 1,
       duration: input.duration.trim().slice(0, 20) || ep.duration,
       rewardCoins: Math.max(1, Math.min(5000, Math.round(input.rewardCoins || ep.rewardCoins))),
       posterUrl: finalCover,

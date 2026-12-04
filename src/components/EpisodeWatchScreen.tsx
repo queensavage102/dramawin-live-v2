@@ -1603,6 +1603,16 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       }
     }, [clearRecoveryTimers, clearStallPill, attemptDirectVideoPlay]);
 
+    const handleVideoLoadedData = useCallback(() => {
+      clearRecoveryTimers();
+      clearStallPill();
+      setIsRecovering(false);
+      setRecoveryFailed(false);
+      if (videoRef.current && !pausedRef.current && videoRef.current.paused) {
+        attemptDirectVideoPlay(videoRef.current);
+      }
+    }, [clearRecoveryTimers, clearStallPill, attemptDirectVideoPlay]);
+
     const handleVideoPlaying = useCallback(() => {
       clearRecoveryTimers();
       clearStallPill();
@@ -1739,10 +1749,18 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       }
     }, [triggerAutoRecover, scheduleStallPill]);
 
-    const handleVideoError = useCallback(() => {
+    const handleVideoError = useCallback((e?: React.SyntheticEvent<HTMLVideoElement>) => {
+      if (e?.currentTarget?.error?.code === 1) {
+        return;
+      }
       clearRecoveryTimers();
       clearStallPill();
       onPlayingChangeRef.current?.(false);
+      if (sourceKindRef.current === 'direct') {
+        setIsRecovering(false);
+        setRecoveryFailed(true);
+        return;
+      }
       if (currentYouTubeId) {
         markYouTubeVideoInvalid(currentYouTubeId);
       }
@@ -1916,7 +1934,9 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
             autoPlay={!paused}
             controls={!inWatchParty}
             muted={muted}
+            onLoadStart={() => setRecoveryFailed(false)}
             onLoadedMetadata={handleVideoLoadedMetadata}
+            onLoadedData={handleVideoLoadedData}
             onCanPlay={handleVideoCanPlay}
             onPlaying={handleVideoPlaying}
             onPlay={handleVideoPlay}

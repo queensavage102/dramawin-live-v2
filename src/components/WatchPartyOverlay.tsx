@@ -26,12 +26,6 @@ import {
 import {
   MODERN_GENRES,
   ModernGenre,
-  ModernShowItem,
-  fetchOfficialYouTubeDramaFeed,
-  getAllOfficialDramaEpisodes,
-  getCachedOfficialDramaShows,
-  getOfficialDramaShowsByGenre,
-  getOfficialFallbackShows,
   isEnglishCatalogTitle,
   sanitizeVideoTitle,
 } from '../utils/modernCatalog';
@@ -83,9 +77,6 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
 
   const [switcherGenre, setSwitcherGenre] = useState<ModernGenre>('All');
   const [switcherSearch, setSwitcherSearch] = useState('');
-  const [officialShows, setOfficialShows] = useState<ModernShowItem[]>(
-    () => getCachedOfficialDramaShows() || getOfficialFallbackShows()
-  );
 
   const seenReactionIdsRef = useRef<Set<string>>(new Set());
   const initialReactionSnapDoneRef = useRef(false);
@@ -186,23 +177,6 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
     };
   }, [room.roomId]);
 
-  useEffect(() => {
-    if (!episodeSwitcherOpen) return;
-    const cached = getCachedOfficialDramaShows();
-    if (cached && cached.length > 0) {
-      setOfficialShows(cached);
-    }
-    const controller = new AbortController();
-    fetchOfficialYouTubeDramaFeed(controller.signal)
-      .then((items) => {
-        if (!controller.signal.aborted && items.length > 0) {
-          setOfficialShows(items);
-        }
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, [episodeSwitcherOpen]);
-
   const { switcherCatalog, switcherSeriesCountMap } = useMemo(() => {
     const map = new Map<string, DramaEpisode>();
     const tryAdd = (ep: DramaEpisode) => {
@@ -221,11 +195,6 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
         .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
         .forEach(tryAdd);
     }
-
-    const genreShows = getOfficialDramaShowsByGenre(switcherGenre, officialShows).filter(
-      (show) => (show.episodes?.length || 0) >= 1
-    );
-    getAllOfficialDramaEpisodes(genreShows).forEach(tryAdd);
 
     if (switcherGenre === 'All') {
       episodes.forEach(tryAdd);
@@ -271,7 +240,7 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
         .slice(0, 80),
       switcherSeriesCountMap: counts,
     };
-  }, [officialShows, episodes, switcherGenre, switcherSearch, room.seriesId, room.seriesTitle]);
+  }, [episodes, switcherGenre, switcherSearch, room.seriesId, room.seriesTitle]);
 
   const handleSendChat = async (e?: React.FormEvent) => {
     e?.preventDefault();

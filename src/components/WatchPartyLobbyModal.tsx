@@ -19,7 +19,6 @@ import {
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
   buildWatchPartyInviteLink,
-  extractYouTubeId,
   getEpisodeSeriesId,
   resolveVideoSource,
 } from '../constants';
@@ -27,7 +26,6 @@ import {
   fetchWatchPartyRoom,
   getWatchPartyCapacity,
   isWatchPartyRoomFull,
-  isWatchPartyRoomHost,
   isWatchPartyRoomOpen,
   normalizeRoomCode,
   subscribePublicWatchParties,
@@ -36,14 +34,8 @@ import { DramaEpisode, WatchPartyRoom } from '../types';
 import {
   MODERN_GENRES,
   ModernGenre,
-  fetchOfficialYouTubeDramaFeed,
-  getAllOfficialDramaEpisodes,
-  getCachedOfficialDramaShows,
-  getOfficialFallbackShows,
   isEnglishCatalogTitle,
-  loadInvalidYouTubeIds,
   sanitizeVideoTitle,
-  subscribeInvalidYouTubeVideos,
 } from '../utils/modernCatalog';
 
 interface WatchPartyLobbyModalProps {
@@ -78,9 +70,6 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [isPublicRoom, setIsPublicRoom] = useState(true);
   const [selectedEpisodeId, setSelectedEpisodeId] = useState<string>('');
-  const [officialEpisodes, setOfficialEpisodes] = useState<DramaEpisode[]>(() =>
-    getAllOfficialDramaEpisodes(getCachedOfficialDramaShows() || getOfficialFallbackShows())
-  );
   const [lobbyGenre, setLobbyGenre] = useState<ModernGenre | 'All'>('All');
   const [creatingRoom, setCreatingRoom] = useState(false);
   const [joining, setJoining] = useState(false);
@@ -106,50 +95,23 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     };
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const cached = getCachedOfficialDramaShows();
-    if (cached && cached.length > 0) {
-      setOfficialEpisodes(getAllOfficialDramaEpisodes(cached));
-    }
-    const controller = new AbortController();
-    fetchOfficialYouTubeDramaFeed(controller.signal)
-      .then((shows) => {
-        if (!controller.signal.aborted && shows.length > 0) {
-          setOfficialEpisodes(getAllOfficialDramaEpisodes(shows));
-        }
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, [open]);
-
-  useEffect(() => {
-    return subscribeInvalidYouTubeVideos((badYtId) => {
-      setOfficialEpisodes((prev) =>
-        prev.filter((ep) => extractYouTubeId(ep.videoUrl || ep.youtubeUrl || '') !== badYtId)
-      );
-    });
-  }, []);
-
   const allPlayableEpisodes = useMemo(() => {
-    const invalidIds = loadInvalidYouTubeIds();
     const map = new Map<string, DramaEpisode>();
     const tryAdd = (ep: DramaEpisode | null | undefined) => {
       if (!ep?.id || map.has(ep.id)) return;
       if (!isEnglishCatalogTitle(ep.title, ep.category)) return;
       const rawUrl = (ep.videoUrl || ep.youtubeUrl || '').trim();
       if (!rawUrl || resolveVideoSource(rawUrl).kind === 'empty') return;
-      const ytId = extractYouTubeId(rawUrl);
-      if (ytId && invalidIds.has(ytId)) return;
       map.set(ep.id, ep);
     };
 
     tryAdd(initialEpisode);
-    officialEpisodes.forEach(tryAdd);
-    episodes.forEach(tryAdd);
+    [...episodes]
+      .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
+      .forEach(tryAdd);
 
     return Array.from(map.values());
-  }, [initialEpisode, episodes, officialEpisodes]);
+  }, [initialEpisode, episodes]);
 
   const { filteredEpisodes, seriesCountMap } = useMemo(() => {
     const genreFiltered =

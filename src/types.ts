@@ -66,6 +66,7 @@ export interface DramaEpisode {
   seriesId?: string;
   category?: string;
   episodeLabel: string;
+  episodeNumber?: number;
   duration: string;
   rewardCoins: number;
   posterUrl?: string;
