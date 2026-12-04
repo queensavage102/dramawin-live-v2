@@ -1948,6 +1948,10 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
             poster={hasPoster ? resolvedPosterUrl : undefined}
             autoPlay={!paused}
             controls={false}
+            loop={false}
+            playsInline
+            preload="auto"
+            crossOrigin="anonymous"
             muted={muted}
             onLoadStart={() => setRecoveryFailed(false)}
             onLoadedMetadata={handleVideoLoadedMetadata}
@@ -2268,7 +2272,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
           : currentTimeSecRef.current;
       const drift = Math.abs(localTime - targetTime);
 
-      if (forceSeek || episodeChanged || (hostPlaying && drift > 1.75) || (!hostPlaying && drift > 1.0)) {
+      if (forceSeek || episodeChanged || (hostPlaying && drift > 3.0) || (!hostPlaying && drift > 3.0)) {
         currentTimeSecRef.current = targetTime;
         setCurrentTimeSec(targetTime);
         setSeekRequest({

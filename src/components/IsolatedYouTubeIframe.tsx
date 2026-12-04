@@ -57,6 +57,9 @@ export interface IsolatedHtml5VideoProps {
   loop?: boolean;
   muted?: boolean;
   controls?: boolean;
+  playsInline?: boolean;
+  preload?: string;
+  crossOrigin?: "" | "anonymous" | "use-credentials";
   videoRef?: React.RefObject<HTMLVideoElement | null>;
   onLoadStart?: () => void;
   onLoadedMetadata?: (e: React.SyntheticEvent<HTMLVideoElement>) => void;
@@ -84,6 +87,9 @@ export const IsolatedHtml5Video = React.memo<IsolatedHtml5VideoProps>(
     loop = false,
     muted = false,
     controls = true,
+    playsInline = true,
+    preload = 'auto',
+    crossOrigin = 'anonymous',
     videoRef,
     onLoadStart,
     onLoadedMetadata,
@@ -107,8 +113,9 @@ export const IsolatedHtml5Video = React.memo<IsolatedHtml5VideoProps>(
         src={src}
         poster={poster || undefined}
         controls={controls}
-        playsInline
-        preload="auto"
+        playsInline={playsInline}
+        preload={preload}
+        crossOrigin={crossOrigin}
         autoPlay={autoPlay}
         loop={loop}
         muted={muted}
