@@ -113,6 +113,10 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     return Array.from(map.values());
   }, [initialEpisode, episodes]);
 
+  const lobbyMovies = useMemo(() => {
+    return episodes.filter((ep) => ep.isLobbyMovie === true);
+  }, [episodes]);
+
   const { filteredEpisodes, seriesCountMap } = useMemo(() => {
     const genreFiltered =
       lobbyGenre === 'All'
@@ -436,11 +440,68 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   </div>
                 </div>
 
+                {/* Dedicated Feature Movies Shelf */}
+                {lobbyMovies.length > 0 && (
+                  <div className="space-y-2 pb-3 border-b border-white/[0.08]">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-[#FCE7A2] flex items-center gap-1.5">
+                        <span>🎬 Feature Movies</span>
+                        <span className="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-[10px] font-mono-num text-amber-300">
+                          {lobbyMovies.length}
+                        </span>
+                      </span>
+                      <span className="text-[10px] text-zinc-400">One-click Movie Night</span>
+                    </div>
+                    <div className="flex gap-2.5 overflow-x-auto pb-1 no-scrollbar">
+                      {lobbyMovies.map((movie) => {
+                        const isSelected = selectedEpisode?.id === movie.id;
+                        const poster = movie.coverImage || movie.posterUrl || movie.thumbnailUrl || '';
+                        return (
+                          <button
+                            key={`feature-movie-${movie.id}`}
+                            type="button"
+                            onClick={() => setSelectedEpisodeId(movie.id)}
+                            className={`w-[125px] shrink-0 text-left rounded-xl p-2 border transition cursor-pointer flex flex-col gap-1.5 ${
+                              isSelected
+                                ? 'bg-[#241a07]/95 border-[#FBBF24] ring-2 ring-[#FBBF24]/50 shadow-[0_0_16px_rgba(251,191,36,0.3)]'
+                                : 'bg-black/50 border-white/10 hover:border-[#D4AF37]/50'
+                            }`}
+                          >
+                            <div className="w-full aspect-[2/3] rounded-lg overflow-hidden bg-black/80 relative border border-white/10">
+                              {poster ? (
+                                <img
+                                  src={poster}
+                                  alt={movie.title}
+                                  className="w-full h-full object-cover"
+                                  referrerPolicy="no-referrer"
+                                />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center text-[10px] text-zinc-500">
+                                  Movie
+                                </div>
+                              )}
+                              {movie.category && (
+                                <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/75 backdrop-blur-sm text-[9px] font-extrabold text-[#FCE7A2]">
+                                  {movie.category}
+                                </span>
+                              )}
+                            </div>
+                            <div className="min-w-0 space-y-0.5">
+                              <p className="text-xs font-bold text-white truncate">{movie.title}</p>
+                              <p className="text-[10px] font-mono-num text-zinc-400">{movie.duration || '1h 45m'}</p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 {/* Episode Picker */}
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="block text-[11px] font-semibold text-zinc-400">
-                      Pick Movie / Episode ({isPublicRoom ? 'Visible in Public Lobbies' : 'Hidden · Join by Code Only'})
+                      Pick Episodic Series ({isPublicRoom ? 'Visible in Public Lobbies' : 'Hidden · Join by Code Only'})
                     </span>
                     <span className="text-[11px] font-mono-num text-amber-300 font-bold">
                       {filteredEpisodes.length} Available

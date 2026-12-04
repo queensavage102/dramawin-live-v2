@@ -86,6 +86,7 @@ export interface DramaEpisode {
   updatedAtMs?: number;
   archiveIdentifier?: string;
   subtitles?: { start: number; end: number; text: string }[];
+  isLobbyMovie?: boolean;
 }
 
 export interface AppConfig {

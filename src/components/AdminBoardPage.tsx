@@ -77,6 +77,7 @@ export interface AdminEpisodeFormInput {
   youtubeUrl?: string;
   videoUrl?: string;
   startTime?: number;
+  isLobbyMovie?: boolean;
 }
 
 interface AdminBoardPageProps {
@@ -397,6 +398,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
   );
 
   const [editingEpisodeId, setEditingEpisodeId] = useState<string | null>(null);
+  const [adminContentType, setAdminContentType] = useState<'series' | 'lobby_movie'>('series');
   const [epVideoUrl, setEpVideoUrl] = useState('');
   const [epCoverUrl, setEpCoverUrl] = useState('');
   const [epTitle, setEpTitle] = useState('');
@@ -659,6 +661,21 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
 
   const handleStartEditEpisode = (ep: DramaEpisode) => {
     setEditingEpisodeId(ep.id);
+    if (ep.isLobbyMovie) {
+      setAdminContentType('lobby_movie');
+      setEpTitle(ep.title);
+      setEpCategory(ep.category || 'Romance');
+      setEpDuration(ep.duration || '1h 45m');
+      setEpCoverUrl(sanitizePosterUrl(ep.posterUrl || ep.thumbnailUrl || ep.coverImage || ''));
+      setEpVideoUrl((ep.videoUrl || ep.youtubeUrl || '').trim());
+      setEpReward(String(ep.rewardCoins || 150));
+      setEpSynopsis(ep.synopsis || '');
+      setEpSponsorUrl(ep.sponsorUrl || '');
+      setStatusMessage(null);
+      episodeFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    setAdminContentType('series');
     setEpVideoUrl((ep.videoUrl || ep.youtubeUrl || '').trim());
     setEpCoverUrl(sanitizePosterUrl(ep.posterUrl || ep.thumbnailUrl || ep.coverImage || ''));
     setEpTitle(ep.title);
@@ -1058,16 +1075,20 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
 
   const handleSubmitEpisode = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!resolvedSeriesName) return;
+    const isLobbyMovieMode = adminContentType === 'lobby_movie';
+    if (!isLobbyMovieMode && !resolvedSeriesName) return;
     setSavingEp(true);
     setStatusMessage(null);
     setAdminError(null);
 
-    const finalEpLabel = epLabel.trim() || 'EP 01';
-    const finalTitle = epTitle.trim() || `${resolvedSeriesName} — ${finalEpLabel}`;
-    const targetSeriesId = toSeriesId(resolvedSeriesName);
-    const targetCategory =
-      epCategory.trim() || inferEpisodeCategory(resolvedSeriesName, finalTitle);
+    const finalSeriesName = isLobbyMovieMode ? 'Feature Lobby Movies' : resolvedSeriesName;
+    const finalSeriesId = isLobbyMovieMode ? 'feature-lobby-movies' : toSeriesId(resolvedSeriesName);
+    const finalCategory = isLobbyMovieMode
+      ? (epCategory.trim() || 'Romance')
+      : (epCategory.trim() || inferEpisodeCategory(resolvedSeriesName, epTitle));
+    const finalEpLabel = isLobbyMovieMode ? 'Full Movie' : (epLabel.trim() || 'EP 01');
+    const finalTitle = epTitle.trim() || (isLobbyMovieMode ? 'Untitled Lobby Movie' : `${resolvedSeriesName} — ${finalEpLabel}`);
+    const finalDuration = isLobbyMovieMode ? (epDuration.trim() || '1h 45m') : (epDuration.trim() || 'Watch 30s+');
 
     const cleanVideo = sanitizeMediaUrl(epVideoUrl.trim());
     const explicitThumb = sanitizePosterUrl(epCoverUrl);
@@ -1082,23 +1103,25 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
 
     const payload: AdminEpisodeFormInput = {
       title: finalTitle,
-      series: resolvedSeriesName,
-      seriesId: targetSeriesId,
-      category: targetCategory,
+      series: finalSeriesName,
+      seriesId: finalSeriesId,
+      category: finalCategory,
       episodeLabel: finalEpLabel,
-      duration: epDuration.trim() || 'Watch 30s+',
-      rewardCoins: Number(epReward) || 100,
+      duration: finalDuration,
+      rewardCoins: Number(epReward) || (isLobbyMovieMode ? 150 : 100),
       posterUrl: finalThumb,
       coverImage: finalThumb,
       thumbnailUrl: finalThumb,
       synopsis:
-        epSynopsis.trim() || `${resolvedSeriesName} exclusive short-drama episode.`,
+        epSynopsis.trim() ||
+        (isLobbyMovieMode ? 'Feature length lobby movie for watch parties.' : `${resolvedSeriesName} exclusive short-drama episode.`),
       sponsorUrl: epSponsorUrl.trim(),
       youtubeUrl: cleanVideo,
       videoUrl: cleanVideo,
       startTime: normalizeEpisodeStartSeconds(
         epStartTime.trim() === '' ? DEFAULT_VIDEO_START_SECONDS : Number(epStartTime)
       ),
+      isLobbyMovie: isLobbyMovieMode ? true : undefined,
     };
 
     try {
@@ -1114,11 +1137,11 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
         const duplicateInSeries = episodes.find(
           (ep) =>
             ep.id !== editingEpisodeId &&
-            getEpisodeSeriesId(ep) === targetSeriesId &&
+            getEpisodeSeriesId(ep) === finalSeriesId &&
             getCanonicalVideoKey(ep.videoUrl || ep.youtubeUrl) === incomingVideoKey
         );
         if (duplicateInSeries) {
-          const dupMsg = `Duplicate blocked: "${duplicateInSeries.episodeLabel}" ("${duplicateInSeries.title}") already uses this video URL in "${resolvedSeriesName}".`;
+          const dupMsg = `Duplicate blocked: "${duplicateInSeries.episodeLabel}" ("${duplicateInSeries.title}") already uses this video URL in "${finalSeriesName}".`;
           setStatusMessage(dupMsg);
           setAdminError(dupMsg);
           return;
@@ -1127,14 +1150,16 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
 
       if (editingEpisodeId) {
         await onUpdateEpisode(editingEpisodeId, payload);
-        const successMsg = `Success! Updated "${finalTitle}" in "${resolvedSeriesName}" & saved to Firestore.`;
+        const successMsg = isLobbyMovieMode
+          ? `Success! Updated Lobby Movie "${finalTitle}" & saved to Firestore.`
+          : `Success! Updated "${finalTitle}" in "${resolvedSeriesName}" & saved to Firestore.`;
         setStatusMessage(successMsg);
         showAdminToast(successMsg);
         setAdminError(null);
         resetEpisodeForm(resolvedSeriesName);
       } else {
         const existingSeriesEps = episodes.filter(
-          (ep) => getEpisodeSeriesId(ep) === targetSeriesId
+          (ep) => getEpisodeSeriesId(ep) === finalSeriesId
         );
         const currentMaxSort = existingSeriesEps.reduce(
           (acc, ep) => Math.max(acc, ep.sortOrder || 0),
@@ -1146,9 +1171,13 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
         );
         await onAddEpisode({
           ...payload,
-          sortOrder: currentMaxSort > 0 ? currentMaxSort + 1 : episodes.length + 1,
+          sortOrder: isLobbyMovieMode
+            ? episodes.filter((ep) => ep.isLobbyMovie).length + 1
+            : (currentMaxSort > 0 ? currentMaxSort + 1 : episodes.length + 1),
         });
-        const successMsg = `Success! Published "${finalEpLabel}" to "${resolvedSeriesName}" & saved to Firestore.`;
+        const successMsg = isLobbyMovieMode
+          ? `Success! Published Lobby Movie "${finalTitle}" & saved to Firestore.`
+          : `Success! Published "${finalEpLabel}" to "${resolvedSeriesName}" & saved to Firestore.`;
         setStatusMessage(successMsg);
         showAdminToast(successMsg);
         setAdminError(null);
@@ -2268,8 +2297,90 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                     </button>
                   </div>
                 )}
-                {/* Step 1: Choose Target Series & Category First */}
-                <div className="sm:col-span-2 rounded-xl bg-[#0D0B07] border border-[#D4AF37]/35 p-4 space-y-3">
+                {/* Content Type Toggle: Series Episode vs Lobby Movie */}
+                <div className="sm:col-span-2 rounded-xl bg-[#141209] border border-[#D4AF37]/40 p-3.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Film className="w-4 h-4 text-[#FCE7A2]" />
+                    <span className="text-xs font-bold text-white">Content Type:</span>
+                  </div>
+                  <div className="inline-flex rounded-xl bg-black/60 border border-white/10 p-1 gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setAdminContentType('series')}
+                      className={`min-h-[36px] px-3.5 rounded-lg text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                        adminContentType === 'series'
+                          ? 'gold-gradient-bg text-[#181307] shadow'
+                          : 'text-zinc-300 hover:text-white'
+                      }`}
+                    >
+                      <Video className="w-3.5 h-3.5" />
+                      <span>Series Episode</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAdminContentType('lobby_movie')}
+                      className={`min-h-[36px] px-3.5 rounded-lg text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                        adminContentType === 'lobby_movie'
+                          ? 'gold-gradient-bg text-[#181307] shadow'
+                          : 'text-zinc-300 hover:text-white'
+                      }`}
+                    >
+                      <Film className="w-3.5 h-3.5" />
+                      <span>🎬 Lobby Movie</span>
+                    </button>
+                  </div>
+                </div>
+
+                {adminContentType === 'lobby_movie' ? (
+                  <div className="sm:col-span-2 rounded-xl bg-[#0D0B07] border border-[#D4AF37]/35 p-4 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <label className="text-xs font-semibold text-[#FCE7A2]">
+                          Movie Title *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={epTitle}
+                          onChange={(e) => setEpTitle(e.target.value)}
+                          placeholder="e.g. Cyber Valhalla"
+                          className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-[#D4AF37]/40 text-sm font-medium text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs font-semibold text-[#FCE7A2]">
+                          Genre / Category *
+                        </label>
+                        <select
+                          value={epCategory}
+                          onChange={(e) => setEpCategory(e.target.value)}
+                          className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-[#D4AF37]/30 text-sm text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                        >
+                          {['Romance', 'Horror', 'Thriller', 'Sci-Fi', 'Drama', 'Action', 'Mystery'].map((cat) => (
+                            <option key={`movie-cat-${cat}`} value={cat}>
+                              {cat}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-[#FCE7A2]">
+                        Duration (e.g. 1h 45m) *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={epDuration}
+                        onChange={(e) => setEpDuration(e.target.value)}
+                        placeholder="1h 45m"
+                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-white/[0.1] text-sm text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  /* Step 1: Choose Target Series & Category First */
+                  <div className="sm:col-span-2 rounded-xl bg-[#0D0B07] border border-[#D4AF37]/35 p-4 space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <label
@@ -2424,6 +2535,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                     </div>
                   ) : null}
                 </div>
+                )}
 
                 {/* Video URL OR Local Video Upload */}
                 <div className="sm:col-span-2 rounded-xl bg-[#09090D] border border-white/[0.08] p-4 space-y-2.5">
@@ -2645,6 +2757,65 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
               </form>
 
               {/* Published Episodes List (with inline Thumbnail + Video verification preview) */}
+              {/* Published Lobby Movies Management Shelf */}
+              {episodes.filter((ep) => ep.isLobbyMovie).length > 0 && (
+                <div className="mb-6 rounded-2xl bg-[#110e08] border border-[#D4AF37]/40 p-4 sm:p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="w-8 h-8 rounded-lg gold-gradient-bg text-[#181307] flex items-center justify-center font-bold text-sm">
+                        🎬
+                      </span>
+                      <h3 className="text-sm font-bold text-[#FCE7A2]">Published Lobby Movies</h3>
+                    </div>
+                    <span className="text-xs font-mono-num text-amber-200">
+                      {episodes.filter((ep) => ep.isLobbyMovie).length} Movies
+                    </span>
+                  </div>
+                  <div className="divide-y divide-white/[0.06] border-t border-white/[0.08]">
+                    {episodes.filter((ep) => ep.isLobbyMovie).map((movie) => {
+                      const thumb = resolveEpisodeCover(movie);
+                      const rawVid = (movie.videoUrl || movie.youtubeUrl || '').trim();
+                      const isDeletingThis = deletingEpisodeId === movie.id;
+                      return (
+                        <div key={movie.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-14 h-20 rounded-lg overflow-hidden border border-white/10 shrink-0 bg-[#08080B]">
+                              <ResolvedThumb src={thumb} alt={movie.title} />
+                            </div>
+                            <div className="min-w-0 space-y-0.5">
+                              <p className="text-sm font-semibold text-[#F6F2E9] truncate">{movie.title}</p>
+                              <p className="text-xs text-[#8D867A] truncate">
+                                Genre: <span className="text-[#FCE7A2] font-medium">{movie.category || 'Romance'}</span> · Duration: {movie.duration || '1h 45m'} · +{movie.rewardCoins} Coins
+                              </p>
+                              <p className="text-[10px] font-mono-num text-zinc-500 truncate">{rawVid}</p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleStartEditEpisode(movie)}
+                              className="min-h-[34px] px-3 rounded-lg border border-[#D4AF37]/30 text-[#E8C96D] hover:bg-[#D4AF37]/10 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isDeletingThis}
+                              onClick={() => void handleDeleteEpisodeClick(movie)}
+                              className="min-h-[34px] px-3 rounded-lg bg-red-600/20 border border-red-500/50 text-red-200 hover:bg-red-600 hover:text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>{isDeletingThis ? 'Deleting...' : 'Delete'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <div className="divide-y divide-white/[0.06] border-t border-white/[0.08]">
                 {episodes.map((ep) => {
                   const thumb = resolveEpisodeCover(ep);

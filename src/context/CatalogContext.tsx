@@ -72,6 +72,7 @@ export interface CatalogEpisodeInput {
   youtubeUrl?: string;
   videoUrl?: string;
   startTime?: number;
+  isLobbyMovie?: boolean;
 }
 
 const KNOWN_CLOUD_EP_IDS_KEY = 'dramawin_known_cloud_ep_ids_v1';
