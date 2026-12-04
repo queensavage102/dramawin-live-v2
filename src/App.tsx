@@ -1912,9 +1912,14 @@ function DramaWinApp() {
         room.roomId,
         latestStateRef.current.currentPlayer.username,
         role
-      ).catch(() => {});
+      ).catch((err) => {
+        const msg = err instanceof Error ? err.message : '';
+        if (msg && !msg.startsWith('{')) {
+          showToast(msg, undefined, 'error', undefined, 3200);
+        }
+      });
     },
-    []
+    [showToast]
   );
 
   const handleLeaveWatchParty = useCallback(() => {

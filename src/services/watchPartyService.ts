@@ -1,6 +1,19 @@
 import { signInAnonymously } from 'firebase/auth';
-
-export type Unsubscribe = () => void;
+import {
+  Timestamp,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
 import { buildYouTubeNoCookieEmbedUrl } from '../../api/_dramaFeedCore';
 import {
   DAILYMOTION_PLAYER_ID,
@@ -14,7 +27,7 @@ import {
   sanitizePosterUrl,
   toSeriesId,
 } from '../constants';
-import { auth } from '../firebase';
+import { OperationType, auth, db, handleFirestoreError } from '../firebase';
 import {
   DramaEpisode,
   WatchPartyEmoji,
@@ -25,9 +38,15 @@ import {
 } from '../types';
 import { isEnglishCatalogTitle } from '../utils/modernCatalog';
 
+export type Unsubscribe = () => void;
+
+const WATCH_LOBBIES_COLLECTION = 'watch_lobbies';
 const PARTY_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ACTIVE_WATCH_PARTY_STORAGE_KEY = 'dramawin_active_watch_party_v2';
 const DRAMAWIN_USER_ID_STORAGE_KEY = 'dramawin_user_id';
+const UNLOCKED_WATCH_PARTY_STORAGE_KEY = 'dramawin_unlocked_watch_party_rooms_v1';
+const PARTICIPANT_STALE_MS = 180_000;
+const LOBBY_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 
 export function getOrCreateDramawinUserId(): string {
   const generated = `dw_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
@@ -52,15 +71,19 @@ export function getWatchPartyClientUid(): string {
 
 export function isWatchPartyRoomHost(room: Partial<WatchPartyRoom> | null | undefined): boolean {
   if (!room) return false;
-  const userId = getOrCreateDramawinUserId();
-  if (room.hostId && room.hostId.trim() === userId) {
-    return true;
-  }
+  const authUid = auth.currentUser?.uid?.trim();
+  const localUserId = getOrCreateDramawinUserId();
   const clientUid = getWatchPartyClientUid();
-  if (room.hostUid && room.hostUid.trim() === clientUid) {
+  const roomHostId = room.hostId?.trim();
+  const roomHostUid = room.hostUid?.trim();
+
+  if (authUid && (roomHostId === authUid || roomHostUid === authUid)) {
     return true;
   }
-  if (auth.currentUser?.uid && room.hostUid && room.hostUid === auth.currentUser.uid) {
+  if (roomHostId && (roomHostId === localUserId || roomHostId === clientUid)) {
+    return true;
+  }
+  if (roomHostUid && (roomHostUid === localUserId || roomHostUid === clientUid)) {
     return true;
   }
   return false;
@@ -97,23 +120,43 @@ export function generateWatchPartyRoomId(): string {
   return `DW-${suffix}`;
 }
 
+async function waitForAuthReady(timeoutMs = 2500): Promise<void> {
+  if (auth.currentUser?.uid) return;
+  try {
+    await Promise.race([
+      auth.authStateReady(),
+      new Promise<void>((resolve) => window.setTimeout(resolve, timeoutMs)),
+    ]);
+  } catch {
+    // Ignore authStateReady errors and attempt anonymous sign-in below
+  }
+}
+
 export async function ensureWatchPartyAuth(): Promise<{ uid: string }> {
+  await waitForAuthReady();
   if (auth.currentUser?.uid) {
     return { uid: auth.currentUser.uid };
   }
   try {
-    const authPromise = signInAnonymously(auth);
-    const timeoutPromise = new Promise<null>((resolve) => {
-      window.setTimeout(() => resolve(null), 1500);
-    });
-    const cred = await Promise.race([authPromise, timeoutPromise]);
+    const cred = await Promise.race([
+      signInAnonymously(auth),
+      new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 4000)),
+    ]);
     if (cred && 'user' in cred && cred.user?.uid) {
       return { uid: cred.user.uid };
     }
-  } catch {
-    // Fallback to persistent local DramaWin user ID when Firebase Auth is unavailable
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/operation-not-allowed|admin-restricted-operation/i.test(msg)) {
+      throw new Error('Please sign in with Google to host or join live Watch Party lobbies.');
+    }
+    throw new Error('Unable to authenticate your Watch Party session. Please try again.');
   }
-  return { uid: getOrCreateDramawinUserId() };
+
+  if (auth.currentUser?.uid) {
+    return { uid: auth.currentUser.uid };
+  }
+  throw new Error('Please sign in with Google to host or join live Watch Party lobbies.');
 }
 
 function saveLocalActiveSession(roomId: string, role: 'host' | 'guest'): void {
@@ -163,8 +206,6 @@ function clearLocalActiveSession(): void {
     // Ignore storage errors
   }
 }
-
-const UNLOCKED_WATCH_PARTY_STORAGE_KEY = 'dramawin_unlocked_watch_party_rooms_v1';
 
 export function loadLocalUnlockedWatchPartyRoomIds(): string[] {
   if (typeof window === 'undefined' || !window.localStorage) return [];
@@ -248,6 +289,31 @@ export function buildCleanDailymotionPlayerUrl(rawIdOrUrl?: string | null): stri
   return `https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(cleanId)}&loop=0&ui-start_screen_info=0&ui-start-screen-info=0`;
 }
 
+function deriveEpisodeNumber(episode: DramaEpisode): number {
+  if (
+    typeof episode.episodeNumber === 'number' &&
+    Number.isFinite(episode.episodeNumber) &&
+    episode.episodeNumber >= 1
+  ) {
+    return Math.min(10000, Math.floor(episode.episodeNumber));
+  }
+  if (
+    typeof episode.sortOrder === 'number' &&
+    Number.isFinite(episode.sortOrder) &&
+    episode.sortOrder >= 1
+  ) {
+    return Math.min(10000, Math.floor(episode.sortOrder));
+  }
+  const labelMatch = (episode.episodeLabel || episode.title || '').match(/\d+/);
+  if (labelMatch?.[0]) {
+    const parsed = parseInt(labelMatch[0], 10);
+    if (Number.isFinite(parsed) && parsed >= 1) {
+      return Math.min(10000, parsed);
+    }
+  }
+  return 1;
+}
+
 function buildEpisodeFields(episode: DramaEpisode) {
   const rawVideoUrl = sanitizeMediaUrl((episode.videoUrl || episode.youtubeUrl || '').trim());
   const extractedYt = extractYouTubeId(rawVideoUrl);
@@ -268,29 +334,33 @@ function buildEpisodeFields(episode: DramaEpisode) {
       : dmId
         ? buildCleanDailymotionPlayerUrl(dmId)
         : rawVideoUrl
-  ).slice(0, 500);
+  ).slice(0, 2000);
 
   const coverImage = sanitizePosterUrl(
     episode.coverImage || episode.posterUrl || episode.thumbnailUrl || ''
   ).slice(0, 2000);
   const archiveIdentifier = (episode.archiveIdentifier || '').trim().slice(0, 128);
-  const cleanTitle = (episode.title || 'Featured Episode').trim().slice(0, 120);
-  const seriesId = (
-    (episode.seriesId || '').trim() || toSeriesId(episode.series || episode.title)
-  ).slice(0, 128);
-  const episodeIndex =
-    typeof episode.sortOrder === 'number' && Number.isFinite(episode.sortOrder) && episode.sortOrder > 0
-      ? Math.min(500, Math.floor(episode.sortOrder - 1))
-      : 0;
+  const cleanTitle = (episode.title || 'Featured Episode').trim().slice(0, 120) || 'Featured Episode';
+  const seriesId =
+    ((episode.seriesId || '').trim() || toSeriesId(episode.series || episode.title) || 'featured-series').slice(
+      0,
+      128
+    );
+  const episodeNumber = deriveEpisodeNumber(episode);
+  const episodeIndex = Math.max(0, Math.min(10000, episodeNumber - 1));
 
   return {
-    episodeId: (episode.id || 'episode-1').trim().slice(0, 128),
+    episodeId: ((episode.id || 'episode-1').trim() || 'episode-1').slice(0, 128),
     title: cleanTitle,
     episodeTitle: cleanTitle,
-    seriesTitle: (episode.series || cleanTitle || 'DramaWin').trim().slice(0, 80),
-    episodeLabel: (episode.episodeLabel || 'EP 01').trim().slice(0, 32),
-    category: (episode.category || 'Drama').trim().slice(0, 32),
+    seriesTitle: ((episode.series || cleanTitle || 'DramaWin').trim() || 'DramaWin').slice(0, 80),
+    episodeLabel: ((episode.episodeLabel || `EP ${String(episodeNumber).padStart(2, '0')}`).trim() || 'EP 01').slice(
+      0,
+      32
+    ),
+    category: ((episode.category || 'Drama').trim() || 'Drama').slice(0, 32),
     seriesId,
+    episodeNumber,
     episodeIndex,
     youtubeVideoId: youtubeId,
     youtubeId,
@@ -321,10 +391,16 @@ export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
       ? room.seriesTitle
       : 'Featured HD Episode';
 
+  const epNum =
+    typeof room.episodeNumber === 'number' && Number.isFinite(room.episodeNumber) && room.episodeNumber >= 1
+      ? Math.floor(room.episodeNumber)
+      : typeof room.episodeIndex === 'number' && Number.isFinite(room.episodeIndex) && room.episodeIndex >= 0
+        ? Math.floor(room.episodeIndex) + 1
+        : 1;
   const epIdx =
     typeof room.episodeIndex === 'number' && Number.isFinite(room.episodeIndex) && room.episodeIndex >= 0
       ? Math.floor(room.episodeIndex)
-      : 0;
+      : Math.max(0, epNum - 1);
   const liveStart = Math.max(
     0,
     Math.floor(
@@ -339,18 +415,19 @@ export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
   const resolvedCover = sanitizePosterUrl(room.coverImage || '');
 
   return {
-    id: room.episodeId,
+    id: room.episodeId || `${room.seriesId || 'series'}-ep-${epNum}`,
     title: safeTitle,
     series: isEnglishCatalogTitle(room.seriesTitle) ? room.seriesTitle : safeTitle,
     seriesId: room.seriesId || toSeriesId(room.seriesTitle || safeTitle),
-    category: room.category,
-    episodeLabel: room.episodeLabel,
+    category: room.category || 'Drama',
+    episodeLabel: room.episodeLabel || `EP ${String(epNum).padStart(2, '0')}`,
+    episodeNumber: epNum,
     duration: 'Full · Watch Party',
     rewardCoins: 1000,
     coverImage: resolvedCover,
     posterUrl: resolvedCover,
     thumbnailUrl: resolvedCover,
-    synopsis: `Live Watch Party hosted by ${room.hostName}`,
+    synopsis: `Live Watch Party hosted by ${room.hostName || 'Host'}`,
     sponsorUrl: '',
     videoUrl: playerUrl,
     youtubeUrl: playerUrl,
@@ -379,171 +456,127 @@ export function getWatchPartyCapacity(room: WatchPartyRoom | null | undefined): 
   return WATCH_PARTY_PUBLIC_CAPACITY;
 }
 
-interface RoomPoller {
-  roomCbs: Set<(room: WatchPartyRoom | null) => void>;
-  participantCbs: Set<(participants: WatchPartyParticipant[]) => void>;
-  messageCbs: Set<(messages: WatchPartyMessage[]) => void>;
-  reactionCbs: Set<(reactions: WatchPartyReaction[]) => void>;
-  timer: number | null;
-  initialDelayTimer?: number | null;
-  isFetching: boolean;
-  seededAtMs?: number;
-  consecutive404s: number;
-  lastRoom?: WatchPartyRoom | null;
-  lastParticipants?: WatchPartyParticipant[];
-  lastMessages?: WatchPartyMessage[];
-  lastReactions?: WatchPartyReaction[];
-}
-
-const activeRoomPollers = new Map<string, RoomPoller>();
 const seededRooms = new Map<string, { room: WatchPartyRoom; seededAtMs: number }>();
 
 export function seedWatchPartyRoomCache(room: WatchPartyRoom | null | undefined): void {
   if (!room) return;
-  const cleanCode = normalizeRoomCode(room.roomId || room.roomCode || '');
+  const cleanCode = normalizeRoomCode(room.code || room.roomId || room.roomCode || '');
   if (cleanCode.length < 4) return;
   const nowMs = Date.now();
   const existing = seededRooms.get(cleanCode);
   const seededAtMs = existing && nowMs - existing.seededAtMs < 30_000 ? existing.seededAtMs : nowMs;
   seededRooms.set(cleanCode, { room, seededAtMs });
-
-  const poller = activeRoomPollers.get(cleanCode);
-  if (poller) {
-    poller.lastRoom = room;
-    poller.seededAtMs = seededAtMs;
-    poller.consecutive404s = 0;
-  }
 }
 
-async function executeRoomPoll(cleanCode: string, poller: RoomPoller) {
-  if (poller.isFetching) return;
-  poller.isFetching = true;
-  try {
-    const res = await fetch(`/api/watchparty?code=${encodeURIComponent(cleanCode)}`, {
-      cache: 'no-store',
-      headers: { Accept: 'application/json' },
-    });
-    if (!res.ok) {
-      if (res.status === 410) {
-        seededRooms.delete(cleanCode);
-        poller.lastRoom = null;
-        poller.roomCbs.forEach((cb) => cb(null));
-        return;
-      }
-      if (res.status === 404) {
-        poller.consecutive404s += 1;
-        const seeded = seededRooms.get(cleanCode);
-        const anchorMs = poller.seededAtMs || seeded?.seededAtMs || 0;
-        const withinCreationGrace = anchorMs > 0 && Date.now() - anchorMs < 15_000;
-        // Wait out Cloudflare KV 1-5s propagation delay before ever declaring an active lobby missing
-        if (withinCreationGrace || (poller.lastRoom && poller.consecutive404s < 6)) {
-          return;
-        }
-        seededRooms.delete(cleanCode);
-        poller.lastRoom = null;
-        poller.roomCbs.forEach((cb) => cb(null));
-      }
-      return;
-    }
-    const data = (await res.json()) as {
-      ok: boolean;
-      ended?: boolean;
-      room?: WatchPartyRoom;
-      participants?: WatchPartyParticipant[];
-      messages?: WatchPartyMessage[];
-      reactions?: WatchPartyReaction[];
-    };
-    if (data.ended || data.room?.status === 'ended') {
-      seededRooms.delete(cleanCode);
-      poller.lastRoom = null;
-      poller.roomCbs.forEach((cb) => cb(null));
-      return;
-    }
-    if (data.ok && data.room) {
-      poller.consecutive404s = 0;
-      poller.lastRoom = data.room;
-      seededRooms.set(cleanCode, {
-        room: data.room,
-        seededAtMs: poller.seededAtMs || seededRooms.get(cleanCode)?.seededAtMs || Date.now(),
-      });
-      poller.roomCbs.forEach((cb) => cb(data.room!));
-      if (Array.isArray(data.participants)) {
-        poller.lastParticipants = data.participants;
-        poller.participantCbs.forEach((cb) => cb(data.participants!));
-      }
-      if (Array.isArray(data.messages)) {
-        poller.lastMessages = data.messages;
-        poller.messageCbs.forEach((cb) => cb(data.messages!));
-      }
-      if (Array.isArray(data.reactions)) {
-        poller.lastReactions = data.reactions;
-        poller.reactionCbs.forEach((cb) => cb(data.reactions!));
-      }
-    } else {
-      poller.lastRoom = null;
-      poller.roomCbs.forEach((cb) => cb(null));
-    }
-  } catch {
-    // Preserve local state during transient network hiccups
-  } finally {
-    poller.isFetching = false;
+function getTimestampMillis(value: unknown, fallbackMs = 0): number {
+  if (value && typeof value === 'object' && 'toMillis' in value && typeof (value as Timestamp).toMillis === 'function') {
+    return (value as Timestamp).toMillis();
   }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+  return fallbackMs;
 }
 
-function getOrCreatePoller(roomId: string): { cleanCode: string; poller: RoomPoller } {
-  const cleanCode = normalizeRoomCode(roomId);
-  let poller = activeRoomPollers.get(cleanCode);
-  if (!poller) {
-    const seeded = seededRooms.get(cleanCode);
-    const isFreshSeed = Boolean(seeded && Date.now() - seeded.seededAtMs < 15_000);
-    const createdPoller: RoomPoller = {
-      roomCbs: new Set(),
-      participantCbs: new Set(),
-      messageCbs: new Set(),
-      reactionCbs: new Set(),
-      timer: null,
-      initialDelayTimer: null,
-      isFetching: false,
-      seededAtMs: seeded?.seededAtMs,
-      consecutive404s: 0,
-      lastRoom: seeded?.room,
-    };
-    poller = createdPoller;
-    activeRoomPollers.set(cleanCode, createdPoller);
-    // Poll every 1.5s
-    createdPoller.timer = window.setInterval(() => {
-      void executeRoomPoll(cleanCode, createdPoller);
-    }, 1500);
-    if (isFreshSeed) {
-      createdPoller.initialDelayTimer = window.setTimeout(() => {
-        if (activeRoomPollers.get(cleanCode) === createdPoller) {
-          void executeRoomPoll(cleanCode, createdPoller);
-        }
-      }, 1200);
-    } else {
-      void executeRoomPoll(cleanCode, createdPoller);
-    }
-  }
-  return { cleanCode, poller };
+function normalizeWatchLobbyDoc(docId: string, raw: Record<string, unknown>): WatchPartyRoom {
+  const code = normalizeRoomCode(String(raw.code || raw.roomId || raw.roomCode || docId)) || docId;
+  const hostId = String(raw.hostId || raw.hostUid || '');
+  const hostUid = String(raw.hostUid || raw.hostId || '');
+  const episodeNumber =
+    typeof raw.episodeNumber === 'number' && Number.isFinite(raw.episodeNumber) && raw.episodeNumber >= 1
+      ? Math.floor(raw.episodeNumber)
+      : typeof raw.episodeIndex === 'number' && Number.isFinite(raw.episodeIndex) && raw.episodeIndex >= 0
+        ? Math.floor(raw.episodeIndex) + 1
+        : 1;
+  const episodeIndex =
+    typeof raw.episodeIndex === 'number' && Number.isFinite(raw.episodeIndex) && raw.episodeIndex >= 0
+      ? Math.floor(raw.episodeIndex)
+      : Math.max(0, episodeNumber - 1);
+  const isPublic = raw.isPublic !== false;
+  const isPrivate = raw.isPrivate === true || !isPublic;
+  const rawStatus = String(raw.status || 'waiting');
+  const status: WatchPartyRoom['status'] =
+    rawStatus === 'ended' || rawStatus === 'playing' || rawStatus === 'active' || rawStatus === 'waiting'
+      ? rawStatus
+      : raw.isPlaying
+        ? 'playing'
+        : 'waiting';
+
+  const currentTime =
+    typeof raw.currentTime === 'number' && Number.isFinite(raw.currentTime)
+      ? Math.max(0, raw.currentTime)
+      : 0;
+  const basePosition =
+    typeof raw.basePosition === 'number' && Number.isFinite(raw.basePosition)
+      ? Math.max(0, raw.basePosition)
+      : currentTime;
+  const startedAt =
+    typeof raw.startedAt === 'number' && Number.isFinite(raw.startedAt) ? raw.startedAt : 0;
+  const playbackUpdatedAtMs =
+    typeof raw.playbackUpdatedAtMs === 'number' && Number.isFinite(raw.playbackUpdatedAtMs)
+      ? raw.playbackUpdatedAtMs
+      : getTimestampMillis(raw.updatedAt, Date.now());
+
+  return {
+    roomId: code,
+    code,
+    roomCode: code,
+    hostUid,
+    hostId,
+    hostName: sanitizeUsername(String(raw.hostName || 'Host')),
+    episodeId: String(raw.episodeId || `${raw.seriesId || 'series'}-ep-${episodeNumber}`),
+    seriesId: String(raw.seriesId || 'featured-series'),
+    episodeNumber,
+    episodeIndex,
+    title: String(raw.title || raw.episodeTitle || 'Featured Episode'),
+    episodeTitle: String(raw.episodeTitle || raw.title || 'Featured Episode'),
+    seriesTitle: String(raw.seriesTitle || raw.title || 'DramaWin'),
+    episodeLabel: String(raw.episodeLabel || `EP ${String(episodeNumber).padStart(2, '0')}`),
+    category: String(raw.category || 'Drama'),
+    youtubeVideoId: typeof raw.youtubeVideoId === 'string' ? raw.youtubeVideoId : undefined,
+    youtubeId: typeof raw.youtubeId === 'string' ? raw.youtubeId : undefined,
+    dmId: typeof raw.dmId === 'string' ? raw.dmId : undefined,
+    dailymotionId: typeof raw.dailymotionId === 'string' ? raw.dailymotionId : undefined,
+    videoUrl: String(raw.videoUrl || ''),
+    coverImage: typeof raw.coverImage === 'string' ? raw.coverImage : undefined,
+    archiveIdentifier: typeof raw.archiveIdentifier === 'string' ? raw.archiveIdentifier : undefined,
+    isPlaying: Boolean(raw.isPlaying),
+    currentTime,
+    basePosition,
+    startedAt,
+    playbackUpdatedAtMs,
+    status,
+    isPublic,
+    isPrivate,
+    maxCapacity:
+      typeof raw.maxCapacity === 'number' && Number.isFinite(raw.maxCapacity)
+        ? raw.maxCapacity
+        : isPrivate
+          ? WATCH_PARTY_PRIVATE_CAPACITY
+          : WATCH_PARTY_PUBLIC_CAPACITY,
+    viewerCount:
+      typeof raw.viewerCount === 'number' && Number.isFinite(raw.viewerCount) && raw.viewerCount >= 1
+        ? Math.floor(raw.viewerCount)
+        : 1,
+    createdAt: raw.createdAt as Timestamp | undefined,
+    updatedAt: raw.updatedAt as Timestamp | undefined,
+  };
 }
 
-function checkCleanupPoller(cleanCode: string) {
-  const poller = activeRoomPollers.get(cleanCode);
-  if (!poller) return;
-  if (
-    poller.roomCbs.size === 0 &&
-    poller.participantCbs.size === 0 &&
-    poller.messageCbs.size === 0 &&
-    poller.reactionCbs.size === 0
-  ) {
-    if (poller.timer) {
-      window.clearInterval(poller.timer);
-    }
-    if (poller.initialDelayTimer) {
-      window.clearTimeout(poller.initialDelayTimer);
-    }
-    activeRoomPollers.delete(cleanCode);
-  }
+function logSnapshotFirestoreError(error: unknown, operationType: OperationType, path: string): Error {
+  const errInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    operationType,
+    path,
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+    },
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  return new Error(JSON.stringify(errInfo));
 }
 
 export async function createWatchPartyRoom(params: {
@@ -552,7 +585,6 @@ export async function createWatchPartyRoom(params: {
   isPublic?: boolean;
 }): Promise<WatchPartyRoom> {
   const user = await ensureWatchPartyAuth();
-  const hostId = getOrCreateDramawinUserId();
   const roomId = generateWatchPartyRoomId();
   const safeHostName = sanitizeUsername(params.hostName);
   const epFields = buildEpisodeFields(params.episode);
@@ -561,53 +593,56 @@ export async function createWatchPartyRoom(params: {
   const isPrivate = !isPublic;
   const maxCapacity = isPublic ? WATCH_PARTY_PUBLIC_CAPACITY : WATCH_PARTY_PRIVATE_CAPACITY;
 
-  const roomPayload: Partial<WatchPartyRoom> = {
+  const lobbyDocData = {
+    code: roomId,
     roomId,
     roomCode: roomId,
-    hostUid: user.uid,
-    hostId,
-    hostName: safeHostName,
+    isPublic,
+    isPrivate,
     ...epFields,
+    hostId: user.uid,
+    hostUid: user.uid,
+    hostName: safeHostName,
     isPlaying: false,
     currentTime: 0,
     basePosition: 0,
     startedAt: 0,
     playbackUpdatedAtMs: nowMs,
-    status: 'waiting',
-    isPublic,
-    isPrivate,
+    status: 'waiting' as const,
     maxCapacity,
     viewerCount: 1,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
   };
 
-  const res = await fetch('/api/watchparty', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      action: 'create',
-      room: roomPayload,
-      hostUid: user.uid,
-      hostName: safeHostName,
-      hostId,
-    }),
-  });
-
-  if (!res.ok) {
-    const rawText = await res.text().catch(() => '');
-    let parsedError = '';
-    if (rawText) {
-      try {
-        const errData = JSON.parse(rawText) as { error?: string };
-        parsedError = typeof errData.error === 'string' ? errData.error : '';
-      } catch {
-        parsedError = rawText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
-      }
-    }
-    throw new Error(parsedError || `Failed to create Watch Party room (${res.status})`);
+  const lobbyPath = `${WATCH_LOBBIES_COLLECTION}/${roomId}`;
+  try {
+    await setDoc(doc(db, WATCH_LOBBIES_COLLECTION, roomId), lobbyDocData);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, lobbyPath);
   }
 
-  const data = (await res.json()) as { ok: boolean; room: WatchPartyRoom };
-  const createdRoom = data.room || (roomPayload as WatchPartyRoom);
+  const participantPath = `${WATCH_LOBBIES_COLLECTION}/${roomId}/participants/${user.uid}`;
+  try {
+    await setDoc(doc(db, WATCH_LOBBIES_COLLECTION, roomId, 'participants', user.uid), {
+      roomId,
+      uid: user.uid,
+      username: safeHostName,
+      role: 'host',
+      isReady: true,
+      lastSeenMs: nowMs,
+      joinedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, participantPath);
+  }
+
+  const createdRoom = normalizeWatchLobbyDoc(roomId, {
+    ...lobbyDocData,
+    createdAt: Timestamp.fromMillis(nowMs),
+    updatedAt: Timestamp.fromMillis(nowMs),
+  });
 
   seedWatchPartyRoomCache(createdRoom);
   saveLocalActiveSession(roomId, 'host');
@@ -619,137 +654,162 @@ export async function fetchWatchPartyRoom(rawRoomId: string): Promise<WatchParty
   const roomId = normalizeRoomCode(rawRoomId);
   if (roomId.length < 4) return null;
 
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const res = await fetch(`/api/watchparty?code=${encodeURIComponent(roomId)}`, {
-        cache: 'no-store',
-        headers: { Accept: 'application/json' },
-      });
-      if (res.status === 410) {
-        seededRooms.delete(roomId);
-        return null;
+  const docPath = `${WATCH_LOBBIES_COLLECTION}/${roomId}`;
+  try {
+    const snap = await getDoc(doc(db, WATCH_LOBBIES_COLLECTION, roomId));
+    if (!snap.exists()) {
+      const seeded = seededRooms.get(roomId);
+      if (seeded && Date.now() - seeded.seededAtMs < 15_000) {
+        return seeded.room;
       }
-      if (res.status === 404) {
-        if (attempt === 0) {
-          await new Promise((resolve) => window.setTimeout(resolve, 750));
-          continue;
-        }
-        const seeded = seededRooms.get(roomId);
-        if (seeded && Date.now() - seeded.seededAtMs < 15_000) {
-          return seeded.room;
-        }
-        return null;
-      }
-      if (!res.ok) {
-        return null;
-      }
-      const data = (await res.json()) as { ok: boolean; ended?: boolean; room?: WatchPartyRoom };
-      if (data.ended || !data.ok || !data.room || data.room.status === 'ended') {
-        return null;
-      }
-      seedWatchPartyRoomCache(data.room);
-      return data.room;
-    } catch {
-      if (attempt === 0) {
-        await new Promise((resolve) => window.setTimeout(resolve, 500));
-        continue;
-      }
-      return seededRooms.get(roomId)?.room || null;
+      return null;
     }
+    const room = normalizeWatchLobbyDoc(snap.id, snap.data() as Record<string, unknown>);
+    if (!isWatchPartyRoomOpen(room)) {
+      seededRooms.delete(roomId);
+      return null;
+    }
+    seedWatchPartyRoomCache(room);
+    return room;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, docPath);
   }
-  return null;
 }
 
 export function subscribeWatchPartyRoom(
   roomId: string,
   onData: (room: WatchPartyRoom | null) => void,
-  _onError?: (err: Error) => void
+  onError?: (err: Error) => void
 ): Unsubscribe {
-  const { cleanCode, poller } = getOrCreatePoller(roomId);
-  poller.roomCbs.add(onData);
-  if (poller.lastRoom !== undefined) {
-    onData(poller.lastRoom);
+  const cleanCode = normalizeRoomCode(roomId);
+  if (cleanCode.length < 4) {
+    onData(null);
+    return () => {};
   }
 
-  return () => {
-    poller.roomCbs.delete(onData);
-    checkCleanupPoller(cleanCode);
-  };
+  const docPath = `${WATCH_LOBBIES_COLLECTION}/${cleanCode}`;
+  const seeded = seededRooms.get(cleanCode);
+  if (seeded) {
+    onData(seeded.room);
+  }
+
+  return onSnapshot(
+    doc(db, WATCH_LOBBIES_COLLECTION, cleanCode),
+    (snap) => {
+      if (!snap.exists()) {
+        const recentSeed = seededRooms.get(cleanCode);
+        if (recentSeed && Date.now() - recentSeed.seededAtMs < 8_000) {
+          onData(recentSeed.room);
+          return;
+        }
+        seededRooms.delete(cleanCode);
+        onData(null);
+        return;
+      }
+      const room = normalizeWatchLobbyDoc(snap.id, snap.data() as Record<string, unknown>);
+      if (!isWatchPartyRoomOpen(room)) {
+        seededRooms.delete(cleanCode);
+        onData(null);
+        return;
+      }
+      seedWatchPartyRoomCache(room);
+      onData(room);
+    },
+    (err) => {
+      const wrapped = logSnapshotFirestoreError(err, OperationType.GET, docPath);
+      onError?.(wrapped);
+    }
+  );
 }
 
 export function subscribePublicWatchParties(
   onData: (rooms: WatchPartyRoom[]) => void,
   onError?: (err: Error) => void
 ): Unsubscribe {
-  let active = true;
+  const q = query(
+    collection(db, WATCH_LOBBIES_COLLECTION),
+    where('isPublic', '==', true),
+    limit(50)
+  );
 
-  const poll = async () => {
-    if (!active) return;
-    try {
-      const res = await fetch('/api/watchparty?public=1', {
-        headers: { Accept: 'application/json' },
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as { ok: boolean; rooms?: WatchPartyRoom[] };
-      if (active && data.ok && Array.isArray(data.rooms)) {
-        onData(data.rooms);
-      }
-    } catch (err) {
-      if (active && onError) {
-        onError(err instanceof Error ? err : new Error(String(err)));
-      }
+  return onSnapshot(
+    q,
+    (snap) => {
+      const nowMs = Date.now();
+      const rooms = snap.docs
+        .map((d) => normalizeWatchLobbyDoc(d.id, d.data() as Record<string, unknown>))
+        .filter((room) => {
+          if (!room.isPublic || !isWatchPartyRoomOpen(room)) return false;
+          const updatedMs = getTimestampMillis(room.updatedAt, room.playbackUpdatedAtMs || nowMs);
+          return nowMs - updatedMs <= LOBBY_MAX_AGE_MS;
+        })
+        .sort((a, b) => {
+          const aTime = getTimestampMillis(a.updatedAt, a.playbackUpdatedAtMs || 0);
+          const bTime = getTimestampMillis(b.updatedAt, b.playbackUpdatedAtMs || 0);
+          return bTime - aTime;
+        });
+      onData(rooms);
+    },
+    (err) => {
+      const wrapped = logSnapshotFirestoreError(err, OperationType.LIST, WATCH_LOBBIES_COLLECTION);
+      onError?.(wrapped);
     }
-  };
-
-  void poll();
-  const timer = window.setInterval(poll, 2500);
-
-  return () => {
-    active = false;
-    window.clearInterval(timer);
-  };
+  );
 }
 
 export async function isWatchPartyRoomFull(
   room: WatchPartyRoom
 ): Promise<{ full: boolean; viewerCount: number; capacity: number }> {
-  const cleanId = normalizeRoomCode(room.roomId);
+  const cleanId = normalizeRoomCode(room.code || room.roomId);
   const capacity = getWatchPartyCapacity(room);
   const isHostUser = isWatchPartyRoomHost(room);
 
   try {
-    const res = await fetch(`/api/watchparty?code=${encodeURIComponent(cleanId)}`);
-    if (res.ok) {
-      const data = await res.json();
-      if (data.ok && data.room) {
-        const viewerCount = Math.max(1, data.room.viewerCount || (data.participants?.length || 1));
-        return {
-          full: !isHostUser && viewerCount >= capacity,
-          viewerCount,
-          capacity,
-        };
-      }
-    }
+    const partsQuery = query(
+      collection(db, WATCH_LOBBIES_COLLECTION, cleanId, 'participants'),
+      where('roomId', '==', cleanId)
+    );
+    const snap = await getDocs(partsQuery);
+    const nowMs = Date.now();
+    const activeCount = snap.docs.filter((d) => {
+      const data = d.data() as Partial<WatchPartyParticipant>;
+      if (data.role === 'host') return true;
+      return typeof data.lastSeenMs === 'number' && nowMs - data.lastSeenMs <= PARTICIPANT_STALE_MS;
+    }).length;
+    const viewerCount = Math.max(1, activeCount || room.viewerCount || 1);
+    return {
+      full: !isHostUser && viewerCount >= capacity,
+      viewerCount,
+      capacity,
+    };
   } catch {
-    // Ignore transient check failure
+    const fallbackCount = Math.max(1, room.viewerCount || 1);
+    return {
+      full: !isHostUser && fallbackCount >= capacity,
+      viewerCount: fallbackCount,
+      capacity,
+    };
   }
-
-  const fallbackCount = Math.max(1, room.viewerCount || 1);
-  return {
-    full: !isHostUser && fallbackCount >= capacity,
-    viewerCount: fallbackCount,
-    capacity,
-  };
 }
 
 export async function syncWatchPartyViewerCount(
   roomId: string,
-  _viewerCount: number
+  viewerCount: number
 ): Promise<void> {
   const cleanId = normalizeRoomCode(roomId);
-  const poller = activeRoomPollers.get(cleanId);
-  if (poller) {
-    void executeRoomPoll(cleanId, poller);
+  if (cleanId.length < 4 || !auth.currentUser?.uid) return;
+  const clamped = Math.max(1, Math.min(WATCH_PARTY_PUBLIC_CAPACITY, Math.floor(viewerCount)));
+  const docPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}`;
+  try {
+    await updateDoc(doc(db, WATCH_LOBBIES_COLLECTION, cleanId), {
+      viewerCount: clamped,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!/not-found|no document to update/i.test(msg)) {
+      logSnapshotFirestoreError(err, OperationType.UPDATE, docPath);
+    }
   }
 }
 
@@ -761,40 +821,56 @@ export async function joinWatchPartyRoom(
   const user = await ensureWatchPartyAuth();
   const cleanId = normalizeRoomCode(roomId);
   const safeName = sanitizeUsername(username);
+  const roomRef = doc(db, WATCH_LOBBIES_COLLECTION, cleanId);
+  const roomPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}`;
 
-  const retryDelays = [900, 1400];
-  let res: Response | null = null;
+  let roomSnap;
+  try {
+    roomSnap = await getDoc(roomRef);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, roomPath);
+  }
 
-  for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
-    res = await fetch('/api/watchparty', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'join',
-        code: cleanId,
-        user: {
-          uid: user.uid,
-          username: safeName,
-          role,
-        },
-      }),
-    });
+  if (!roomSnap.exists()) {
+    throw new Error(`Lobby "${cleanId}" was not found or has already ended.`);
+  }
+  const room = normalizeWatchLobbyDoc(roomSnap.id, roomSnap.data() as Record<string, unknown>);
+  if (!isWatchPartyRoomOpen(room)) {
+    throw new Error(`Lobby "${cleanId}" has already ended.`);
+  }
 
-    if (res.status === 404 && attempt < retryDelays.length) {
-      await new Promise((resolve) => window.setTimeout(resolve, retryDelays[attempt]));
-      continue;
+  const isActualHost =
+    role === 'host' && (room.hostId === user.uid || room.hostUid === user.uid);
+  const resolvedRole: 'host' | 'guest' = isActualHost ? 'host' : 'guest';
+
+  const nowMs = Date.now();
+  const partRef = doc(db, WATCH_LOBBIES_COLLECTION, cleanId, 'participants', user.uid);
+  const partPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}/participants/${user.uid}`;
+
+  try {
+    const existingPart = await getDoc(partRef);
+    if (existingPart.exists()) {
+      const prev = existingPart.data() as Partial<WatchPartyParticipant>;
+      await updateDoc(partRef, {
+        username: safeName,
+        lastSeenMs: nowMs,
+        isReady: resolvedRole === 'host' ? true : Boolean(prev.isReady),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(partRef, {
+        roomId: cleanId,
+        uid: user.uid,
+        username: safeName,
+        role: resolvedRole,
+        isReady: resolvedRole === 'host',
+        lastSeenMs: nowMs,
+        joinedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
     }
-    break;
-  }
-
-  if (res && !res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error(data.error || `Unable to join Watch Party (${res.status})`);
-  }
-
-  const poller = activeRoomPollers.get(cleanId);
-  if (poller) {
-    void executeRoomPoll(cleanId, poller);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, partPath);
   }
 }
 
@@ -802,19 +878,22 @@ export async function heartbeatWatchPartyParticipant(
   roomId: string,
   username: string
 ): Promise<void> {
-  const uid = getWatchPartyClientUid();
   const cleanId = normalizeRoomCode(roomId);
-
-  void fetch('/api/watchparty', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      action: 'heartbeat',
-      code: cleanId,
-      uid,
+  const uid = auth.currentUser?.uid;
+  if (cleanId.length < 4 || !uid) return;
+  const partPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}/participants/${uid}`;
+  try {
+    await updateDoc(doc(db, WATCH_LOBBIES_COLLECTION, cleanId, 'participants', uid), {
       username: sanitizeUsername(username),
-    }),
-  }).catch(() => {});
+      lastSeenMs: Date.now(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!/not-found|no document to update/i.test(msg)) {
+      logSnapshotFirestoreError(err, OperationType.UPDATE, partPath);
+    }
+  }
 }
 
 export async function setWatchPartyParticipantReady(
@@ -823,101 +902,158 @@ export async function setWatchPartyParticipantReady(
 ): Promise<void> {
   const user = await ensureWatchPartyAuth();
   const cleanId = normalizeRoomCode(roomId);
+  const partRef = doc(db, WATCH_LOBBIES_COLLECTION, cleanId, 'participants', user.uid);
+  const partPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}/participants/${user.uid}`;
 
-  await fetch('/api/watchparty', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      action: 'ready',
-      code: cleanId,
-      uid: user.uid,
-      isReady: Boolean(isReady),
-    }),
-  });
-
-  const poller = activeRoomPollers.get(cleanId);
-  if (poller) {
-    void executeRoomPoll(cleanId, poller);
+  try {
+    const snap = await getDoc(partRef);
+    if (!snap.exists()) {
+      await setDoc(partRef, {
+        roomId: cleanId,
+        uid: user.uid,
+        username: 'Player',
+        role: 'guest',
+        isReady: Boolean(isReady),
+        lastSeenMs: Date.now(),
+        joinedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(partRef, {
+        isReady: Boolean(isReady),
+        lastSeenMs: Date.now(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, partPath);
   }
 }
 
 export async function leaveWatchPartyRoom(roomId: string): Promise<void> {
-  const uid = getWatchPartyClientUid();
   const cleanId = normalizeRoomCode(roomId);
-
-  void fetch('/api/watchparty', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      action: 'leave',
-      code: cleanId,
-      uid,
-    }),
-  }).catch(() => {});
+  const uid = auth.currentUser?.uid;
+  if (cleanId.length < 4 || !uid) return;
+  const partPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}/participants/${uid}`;
+  try {
+    await deleteDoc(doc(db, WATCH_LOBBIES_COLLECTION, cleanId, 'participants', uid));
+  } catch (err) {
+    logSnapshotFirestoreError(err, OperationType.DELETE, partPath);
+  }
 }
 
 export function subscribeWatchPartyParticipants(
   roomId: string,
   onData: (participants: WatchPartyParticipant[]) => void,
-  _onError?: (err: Error) => void
+  onError?: (err: Error) => void
 ): Unsubscribe {
-  const { cleanCode, poller } = getOrCreatePoller(roomId);
-  poller.participantCbs.add(onData);
-  if (poller.lastParticipants) {
-    onData(poller.lastParticipants);
+  const cleanCode = normalizeRoomCode(roomId);
+  if (cleanCode.length < 4) {
+    onData([]);
+    return () => {};
   }
 
-  return () => {
-    poller.participantCbs.delete(onData);
-    checkCleanupPoller(cleanCode);
-  };
+  const path = `${WATCH_LOBBIES_COLLECTION}/${cleanCode}/participants`;
+  const q = query(
+    collection(db, WATCH_LOBBIES_COLLECTION, cleanCode, 'participants'),
+    where('roomId', '==', cleanCode)
+  );
+
+  return onSnapshot(
+    q,
+    (snap) => {
+      const nowMs = Date.now();
+      const parts = snap.docs
+        .map((d) => d.data() as WatchPartyParticipant)
+        .filter(
+          (p) =>
+            p.role === 'host' ||
+            (typeof p.lastSeenMs === 'number' && nowMs - p.lastSeenMs <= PARTICIPANT_STALE_MS)
+        )
+        .sort((a, b) => {
+          if (a.role !== b.role) return a.role === 'host' ? -1 : 1;
+          return (a.lastSeenMs || 0) - (b.lastSeenMs || 0);
+        });
+      onData(parts);
+    },
+    (err) => {
+      const wrapped = logSnapshotFirestoreError(err, OperationType.LIST, path);
+      onError?.(wrapped);
+    }
+  );
 }
 
 export async function syncWatchPartyPlayback(
   roomId: string,
   playback: { isPlaying: boolean; currentTime: number; basePosition?: number; startedAt?: number }
 ): Promise<void> {
-  const uid = getWatchPartyClientUid();
   const cleanId = normalizeRoomCode(roomId);
+  if (cleanId.length < 4 || !auth.currentUser?.uid) return;
+  const nowMs = Date.now();
+  const safeCurrentTime = Math.max(0, Math.min(86400, Number(playback.currentTime) || 0));
+  const safeBasePosition = Math.max(
+    0,
+    Math.min(
+      86400,
+      typeof playback.basePosition === 'number' && Number.isFinite(playback.basePosition)
+        ? playback.basePosition
+        : safeCurrentTime
+    )
+  );
+  const safeStartedAt =
+    typeof playback.startedAt === 'number' && Number.isFinite(playback.startedAt)
+      ? Math.max(0, playback.startedAt)
+      : nowMs;
 
-  void fetch('/api/watchparty', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      action: 'sync',
-      code: cleanId,
-      uid,
-      playback,
-    }),
-  }).catch(() => {});
+  const docPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}`;
+  try {
+    await updateDoc(doc(db, WATCH_LOBBIES_COLLECTION, cleanId), {
+      isPlaying: Boolean(playback.isPlaying),
+      currentTime: safeCurrentTime,
+      basePosition: safeBasePosition,
+      startedAt: safeStartedAt,
+      playbackUpdatedAtMs: nowMs,
+      status: 'playing',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!/not-found|no document to update/i.test(msg)) {
+      logSnapshotFirestoreError(err, OperationType.UPDATE, docPath);
+    }
+  }
 }
 
 export async function startWatchPartyPlayback(
   roomId: string,
   youtubeVideoId?: string
 ): Promise<void> {
-  const user = await ensureWatchPartyAuth();
+  await ensureWatchPartyAuth();
   const cleanId = normalizeRoomCode(roomId);
+  const nowMs = Date.now();
+  const docPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}`;
 
-  const res = await fetch('/api/watchparty', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      action: 'start',
-      code: cleanId,
-      uid: user.uid,
-      youtubeVideoId,
-    }),
-  });
+  const updatePayload: Record<string, unknown> = {
+    status: 'playing',
+    isPlaying: true,
+    currentTime: 0,
+    basePosition: 0,
+    startedAt: nowMs,
+    playbackUpdatedAtMs: nowMs,
+    updatedAt: serverTimestamp(),
+  };
 
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error(data.error || 'Failed to start Watch Party playback');
+  if (youtubeVideoId && /^[a-zA-Z0-9_\-]{6,32}$/.test(youtubeVideoId.trim())) {
+    const cleanYt = youtubeVideoId.trim().slice(0, 32);
+    updatePayload.youtubeVideoId = cleanYt;
+    updatePayload.youtubeId = cleanYt;
+    updatePayload.videoUrl = buildYouTubeNoCookieEmbedUrl(cleanYt);
   }
 
-  const poller = activeRoomPollers.get(cleanId);
-  if (poller) {
-    void executeRoomPoll(cleanId, poller);
+  try {
+    await updateDoc(doc(db, WATCH_LOBBIES_COLLECTION, cleanId), updatePayload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, docPath);
   }
 }
 
@@ -925,53 +1061,46 @@ export async function switchWatchPartyEpisode(
   roomId: string,
   episode: DramaEpisode
 ): Promise<void> {
-  const user = await ensureWatchPartyAuth();
+  await ensureWatchPartyAuth();
   const cleanId = normalizeRoomCode(roomId);
   const epFields = buildEpisodeFields(episode);
+  const nowMs = Date.now();
+  const docPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}`;
 
-  const res = await fetch('/api/watchparty', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      action: 'switchepisode',
-      code: cleanId,
-      uid: user.uid,
-      episode: {
-        ...episode,
-        ...epFields,
-      },
-    }),
-  });
-
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error(data.error || 'Failed to switch episode');
-  }
-
-  const poller = activeRoomPollers.get(cleanId);
-  if (poller) {
-    void executeRoomPoll(cleanId, poller);
+  try {
+    await updateDoc(doc(db, WATCH_LOBBIES_COLLECTION, cleanId), {
+      ...epFields,
+      isPlaying: true,
+      currentTime: 0,
+      basePosition: 0,
+      startedAt: nowMs,
+      playbackUpdatedAtMs: nowMs,
+      status: 'playing',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, docPath);
   }
 }
 
 export async function endWatchPartyRoom(roomId: string): Promise<void> {
-  const uid = getWatchPartyClientUid();
   const cleanId = normalizeRoomCode(roomId);
   seededRooms.delete(cleanId);
-
-  void fetch('/api/watchparty', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      action: 'end',
-      code: cleanId,
-      uid,
-    }),
-  }).catch(() => {});
-
-  const poller = activeRoomPollers.get(cleanId);
-  if (poller) {
-    void executeRoomPoll(cleanId, poller);
+  if (cleanId.length < 4 || !auth.currentUser?.uid) return;
+  const docPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}`;
+  try {
+    await updateDoc(doc(db, WATCH_LOBBIES_COLLECTION, cleanId), {
+      status: 'ended',
+      isPlaying: false,
+      isPublic: false,
+      playbackUpdatedAtMs: Date.now(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!/not-found|no document to update/i.test(msg)) {
+      logSnapshotFirestoreError(err, OperationType.UPDATE, docPath);
+    }
   }
 }
 
@@ -986,50 +1115,71 @@ export async function sendWatchPartyMessage(
 ): Promise<void> {
   const user = await ensureWatchPartyAuth();
   const cleanId = normalizeRoomCode(roomId);
-
-  const res = await fetch('/api/watchparty', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      action: 'chat',
-      code: cleanId,
-      message: {
-        uid: user.uid,
-        username: payload.username,
-        text: payload.text,
-        isSuper: payload.isSuper,
-        emoji: payload.emoji,
-      },
-    }),
-  });
-
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error(data.error || 'Failed to send message');
+  const cleanText = (payload.text || '').trim().slice(0, 240);
+  if (!cleanText) {
+    throw new Error('Message cannot be empty.');
   }
 
-  const poller = activeRoomPollers.get(cleanId);
-  if (poller) {
-    void executeRoomPoll(cleanId, poller);
+  const msgCol = collection(db, WATCH_LOBBIES_COLLECTION, cleanId, 'messages');
+  const msgRef = doc(msgCol);
+  const msgPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}/messages/${msgRef.id}`;
+
+  try {
+    await setDoc(msgRef, {
+      roomId: cleanId,
+      uid: user.uid,
+      username: sanitizeUsername(payload.username),
+      text: cleanText,
+      isSuper: Boolean(payload.isSuper),
+      superCost: payload.isSuper ? 100 : 0,
+      ...(payload.emoji ? { emoji: String(payload.emoji).slice(0, 16) } : {}),
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, msgPath);
   }
 }
 
 export function subscribeWatchPartyMessages(
   roomId: string,
   onData: (messages: WatchPartyMessage[]) => void,
-  _onError?: (err: Error) => void
+  onError?: (err: Error) => void
 ): Unsubscribe {
-  const { cleanCode, poller } = getOrCreatePoller(roomId);
-  poller.messageCbs.add(onData);
-  if (poller.lastMessages) {
-    onData(poller.lastMessages);
+  const cleanCode = normalizeRoomCode(roomId);
+  if (cleanCode.length < 4) {
+    onData([]);
+    return () => {};
   }
 
-  return () => {
-    poller.messageCbs.delete(onData);
-    checkCleanupPoller(cleanCode);
-  };
+  const path = `${WATCH_LOBBIES_COLLECTION}/${cleanCode}/messages`;
+  const q = query(
+    collection(db, WATCH_LOBBIES_COLLECTION, cleanCode, 'messages'),
+    where('roomId', '==', cleanCode),
+    limit(60)
+  );
+
+  return onSnapshot(
+    q,
+    (snap) => {
+      const messages = snap.docs
+        .map((d) => {
+          const data = d.data() as Omit<WatchPartyMessage, 'id'>;
+          return {
+            id: d.id,
+            ...data,
+          };
+        })
+        .sort((a, b) => getTimestampMillis(a.createdAt, 0) - getTimestampMillis(b.createdAt, 0));
+      onData(messages.slice(-40));
+    },
+    (err) => {
+      const wrapped = logSnapshotFirestoreError(err, OperationType.LIST, path);
+      onError?.(wrapped);
+    }
+  );
 }
+
+const VALID_REACTION_EMOJIS: WatchPartyEmoji[] = ['😂', '😱', '❤️', '🔥', '👑'];
 
 export async function sendWatchPartyReaction(
   roomId: string,
@@ -1043,48 +1193,67 @@ export async function sendWatchPartyReaction(
 ): Promise<void> {
   const user = await ensureWatchPartyAuth();
   const cleanId = normalizeRoomCode(roomId);
+  const emoji: WatchPartyEmoji = VALID_REACTION_EMOJIS.includes(payload.emoji)
+    ? payload.emoji
+    : '🔥';
+  const isSuper = Boolean(payload.isSuper);
+  const superCost = isSuper ? (payload.superCost === 250 ? 250 : 100) : 0;
 
-  const res = await fetch('/api/watchparty', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      action: 'reaction',
-      code: cleanId,
-      reaction: {
-        uid: user.uid,
-        username: payload.username,
-        emoji: payload.emoji,
-        isSuper: payload.isSuper,
-        superCost: payload.superCost,
-        vipLabel: payload.vipLabel,
-      },
-    }),
-  });
+  const reactionCol = collection(db, WATCH_LOBBIES_COLLECTION, cleanId, 'reactions');
+  const reactionRef = doc(reactionCol);
+  const reactionPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}/reactions/${reactionRef.id}`;
 
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error(data.error || 'Failed to send reaction');
-  }
-
-  const poller = activeRoomPollers.get(cleanId);
-  if (poller) {
-    void executeRoomPoll(cleanId, poller);
+  try {
+    await setDoc(reactionRef, {
+      roomId: cleanId,
+      uid: user.uid,
+      username: sanitizeUsername(payload.username),
+      emoji,
+      isSuper,
+      superCost,
+      ...(payload.vipLabel ? { vipLabel: payload.vipLabel.trim().slice(0, 32) } : {}),
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, reactionPath);
   }
 }
 
 export function subscribeWatchPartyReactions(
   roomId: string,
   onData: (reactions: WatchPartyReaction[]) => void,
-  _onError?: (err: Error) => void
+  onError?: (err: Error) => void
 ): Unsubscribe {
-  const { cleanCode, poller } = getOrCreatePoller(roomId);
-  poller.reactionCbs.add(onData);
-  if (poller.lastReactions) {
-    onData(poller.lastReactions);
+  const cleanCode = normalizeRoomCode(roomId);
+  if (cleanCode.length < 4) {
+    onData([]);
+    return () => {};
   }
 
-  return () => {
-    poller.reactionCbs.delete(onData);
-    checkCleanupPoller(cleanCode);
-  };
+  const path = `${WATCH_LOBBIES_COLLECTION}/${cleanCode}/reactions`;
+  const q = query(
+    collection(db, WATCH_LOBBIES_COLLECTION, cleanCode, 'reactions'),
+    where('roomId', '==', cleanCode),
+    limit(60)
+  );
+
+  return onSnapshot(
+    q,
+    (snap) => {
+      const reactions = snap.docs
+        .map((d) => {
+          const data = d.data() as Omit<WatchPartyReaction, 'id'>;
+          return {
+            id: d.id,
+            ...data,
+          };
+        })
+        .sort((a, b) => getTimestampMillis(a.createdAt, 0) - getTimestampMillis(b.createdAt, 0));
+      onData(reactions.slice(-40));
+    },
+    (err) => {
+      const wrapped = logSnapshotFirestoreError(err, OperationType.LIST, path);
+      onError?.(wrapped);
+    }
+  );
 }

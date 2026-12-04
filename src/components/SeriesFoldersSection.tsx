@@ -207,50 +207,6 @@ const EpisodeCover: React.FC<{
   );
 };
 
-const VerticalPosterCard: React.FC<{
-  group: SeriesFolderGroup;
-  scrollable?: boolean;
-  onOpen: (seriesId: string) => void;
-}> = ({ group, scrollable = false, onOpen }) => {
-  return (
-    <button
-      type="button"
-      onClick={() => onOpen(group.seriesId)}
-      className={`group relative aspect-[2/3] text-left rounded-2xl bg-[#111116] border border-white/[0.08] hover:border-amber-400/50 overflow-hidden transition-all active:scale-[0.98] cursor-pointer ${
-        scrollable
-          ? 'w-[152px] sm:w-[176px] shrink-0 snap-start'
-          : 'w-full'
-      }`}
-    >
-      {/* Full-Bleed 2:3 Vertical Cover Image */}
-      <EpisodeCover
-        key={`${group.seriesId}::${group.posterUrl}`}
-        src={group.posterUrl}
-        fallbackSrc={group.fallbackYtThumb}
-        alt={group.seriesName}
-        className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
-      />
-
-      {/* Dark Bottom Gradient for Text Readability */}
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-black/20" />
-
-      {/* Top Corner: Varied Episode Count */}
-      <div className="absolute top-2.5 right-2.5">
-        <span className="px-2 py-0.5 rounded-md bg-black/65 backdrop-blur-md border border-white/15 font-mono-num text-[11px] font-semibold text-white/95 tracking-tight shadow-sm">
-          {group.displayEpisodeCount} {group.displayEpisodeCount === 1 ? 'Ep' : 'Eps'}
-        </span>
-      </div>
-
-      {/* Bottom: Show Title */}
-      <div className="absolute inset-x-0 bottom-0 p-3">
-        <h3 className="text-[13px] sm:text-sm font-display font-bold text-white line-clamp-2 leading-snug drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] group-hover:text-amber-300 transition-colors">
-          {group.seriesName}
-        </h3>
-      </div>
-    </button>
-  );
-};
-
 const ModernShowPosterCard: React.FC<{
   show: ModernShowItem;
   isUnlocked: boolean;
@@ -507,11 +463,10 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
       setActivePlayerEpisode(null);
       setSovereignPlayerOpen(false);
       setSelectedSeriesId(null);
-      onLeaveWatchParty?.();
     } else {
       prevCloseSignalRef.current = closePlayerSignal;
     }
-  }, [closePlayerSignal, onLeaveWatchParty]);
+  }, [closePlayerSignal]);
 
   const modernShows = useMemo(
     () =>
@@ -694,13 +649,6 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
     }).filter((group) => group.episodes.length >= 1);
   }, [sections, episodes, cloudSeries]);
 
-
-
-  const playableSeriesGroups = useMemo(
-    () => seriesGroups.filter((g) => g.episodes.length > 0),
-    [seriesGroups]
-  );
-
   const activeSeriesGroup = useMemo(() => {
     if (!selectedSeriesId) return null;
     const baseGroup = seriesGroups.find((g) => g.seriesId === selectedSeriesId) || null;
@@ -853,56 +801,56 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                 className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar w-full h-full scroll-smooth"
               >
                 {heroSlides.map((slide, idx) => (
+                  <div
+                    key={slide.key}
+                    className="relative w-full h-full shrink-0 snap-start overflow-hidden"
+                  >
                     <div
-                      key={slide.key}
-                      className="relative w-full h-full shrink-0 snap-start overflow-hidden"
+                      className="absolute inset-0 w-full h-full overflow-hidden bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c]"
+                      style={{ animation: 'kenBurnsZoom 7s ease-in-out infinite alternate' }}
                     >
-                      <div
-                        className="absolute inset-0 w-full h-full overflow-hidden bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c]"
-                        style={{ animation: 'kenBurnsZoom 7s ease-in-out infinite alternate' }}
-                      >
-                        <EpisodeCover
-                          key={`hero-show-${idx}-${slide.show.id}`}
-                          src={slide.show.coverUrl}
-                          fallbackSrc={getYouTubeFallbackThumbnailUrl(slide.show.coverUrl) || ''}
-                          alt=""
-                          className="w-full h-full object-cover object-top opacity-100 brightness-105 contrast-105 saturate-115"
-                        />
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          handleWatchModernShow(slide.show);
-                        }}
-                        className="relative z-10 w-full h-full text-left block cursor-pointer group bg-transparent"
-                      >
-                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-black/95 via-black/55 to-transparent" />
-                        <div className="absolute bottom-3 left-3.5 right-3.5 sm:bottom-4 sm:left-6 sm:right-6 flex items-end justify-between gap-3">
-                          <div className="min-w-0 max-w-2xl space-y-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="px-2 py-0.5 rounded-full bg-black/80 text-white backdrop-blur-md border border-white/25 text-[10px] font-bold uppercase tracking-wider shadow-sm">
-                                {slide.show.genre}
-                              </span>
-                              <span className="px-2 py-0.5 rounded-full bg-black/80 backdrop-blur-md border border-[#D4AF37]/55 text-[10px] font-mono-num font-semibold text-[#FCE7A2] shadow-sm">
-                                {slide.show.episodesLabel}
-                              </span>
-                            </div>
-                            <h1 className="text-lg sm:text-3xl font-display font-bold text-white line-clamp-2 leading-tight text-balance drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
-                              {sanitizeVideoTitle(slide.show.title)}
-                            </h1>
-                            <p className="text-xs text-zinc-200 line-clamp-1 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
-                              {slide.show.tagline}
-                            </p>
-                          </div>
-
-                          <span className="shrink-0 px-3.5 py-2 rounded-full gold-gradient-bg text-[#181307] text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shadow-[0_6px_20px_rgba(212,175,55,0.45)] group-hover:brightness-105 transition">
-                            <span>Watch Now</span>
-                            <Play className="w-3.5 h-3.5 fill-current shrink-0" />
-                          </span>
-                        </div>
-                      </button>
+                      <EpisodeCover
+                        key={`hero-show-${idx}-${slide.show.id}`}
+                        src={slide.show.coverUrl}
+                        fallbackSrc={getYouTubeFallbackThumbnailUrl(slide.show.coverUrl) || ''}
+                        alt=""
+                        className="w-full h-full object-cover object-top opacity-100 brightness-105 contrast-105 saturate-115"
+                      />
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleWatchModernShow(slide.show);
+                      }}
+                      className="relative z-10 w-full h-full text-left block cursor-pointer group bg-transparent"
+                    >
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-black/95 via-black/55 to-transparent" />
+                      <div className="absolute bottom-3 left-3.5 right-3.5 sm:bottom-4 sm:left-6 sm:right-6 flex items-end justify-between gap-3">
+                        <div className="min-w-0 max-w-2xl space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="px-2 py-0.5 rounded-full bg-black/80 text-white backdrop-blur-md border border-white/25 text-[10px] font-bold uppercase tracking-wider shadow-sm">
+                              {slide.show.genre}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-black/80 backdrop-blur-md border border-[#D4AF37]/55 text-[10px] font-mono-num font-semibold text-[#FCE7A2] shadow-sm">
+                              {slide.show.episodesLabel}
+                            </span>
+                          </div>
+                          <h1 className="text-lg sm:text-3xl font-display font-bold text-white line-clamp-2 leading-tight text-balance drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                            {sanitizeVideoTitle(slide.show.title)}
+                          </h1>
+                          <p className="text-xs text-zinc-200 line-clamp-1 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
+                            {slide.show.tagline}
+                          </p>
+                        </div>
+
+                        <span className="shrink-0 px-3.5 py-2 rounded-full gold-gradient-bg text-[#181307] text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shadow-[0_6px_20px_rgba(212,175,55,0.45)] group-hover:brightness-105 transition">
+                          <span>Watch Now</span>
+                          <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                        </span>
+                      </div>
+                    </button>
+                  </div>
                 ))}
               </div>
 
@@ -915,7 +863,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                       setHeroIndex(next);
                       heroScrollRef.current?.scrollTo({ left: next * heroScrollRef.current.clientWidth, behavior: 'smooth' });
                     }}
-                    aria-label="Previous featured series"
+                    aria-label="Previous featured slide"
                     className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-white items-center justify-center hover:border-amber-400/50 cursor-pointer"
                   >
                     <ChevronLeft className="w-4 h-4" />
@@ -927,7 +875,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                       setHeroIndex(next);
                       heroScrollRef.current?.scrollTo({ left: next * heroScrollRef.current.clientWidth, behavior: 'smooth' });
                     }}
-                    aria-label="Next featured series"
+                    aria-label="Next featured slide"
                     className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-white items-center justify-center hover:border-amber-400/50 cursor-pointer"
                   >
                     <ChevronRight className="w-4 h-4" />
@@ -964,42 +912,6 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           </div>
         ) : null}
 
-        {/* Prominent Live Watch Party (1.5X COINS) Banner with Vibrant Animated Rainbow Neon Glow */}
-        {onOpenWatchPartyLobby && (
-          <div className="relative mt-1 p-[2px] rounded-2xl watch-party-neon-border group transition-all duration-300">
-            <div className="rounded-[14px] bg-slate-950/85 backdrop-blur-xl px-3.5 py-2.5 sm:px-5 sm:py-3 flex items-center justify-between gap-3 shadow-[0_12px_36px_rgba(0,0,0,0.7)] border border-white/10">
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-amber-400 via-fuchsia-500 to-cyan-400 p-[1.5px] shrink-0 shadow-[0_0_18px_rgba(0,240,255,0.4)] flex items-center justify-center">
-                  <span className="w-full h-full rounded-[10px] bg-[#0d0c14] flex items-center justify-center">
-                    <Users className="w-5 h-5 text-amber-300" />
-                  </span>
-                </span>
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-                    <p className="text-sm sm:text-base font-extrabold text-white tracking-tight truncate">
-                      Watch Party
-                    </p>
-                    <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-yellow-500 text-zinc-950 text-[10px] sm:text-[11px] font-black uppercase tracking-wider shadow-[0_0_12px_rgba(251,191,36,0.6)] shrink-0">
-                      1.5X Coins
-                    </span>
-                  </div>
-                  <p className="text-[11px] sm:text-xs text-zinc-300 truncate">
-                    Watch in sync with friends, live chat &amp; Gold Super-Reactions
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => onOpenWatchPartyLobby(null)}
-                className="min-h-[40px] px-4 sm:px-5 rounded-xl gold-gradient-bg text-[#181307] text-xs sm:text-sm font-black whitespace-nowrap shrink-0 shadow-[0_0_20px_rgba(251,191,36,0.4)] hover:brightness-110 active:scale-[0.98] cursor-pointer transition-all"
-              >
-                Host / Join
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* 2. Top Genre Filter Pills (All, Horror, Romance, Drama, Anime) */}
         <div
           role="tablist"
@@ -1028,57 +940,74 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           })}
         </div>
 
-        {/* 3. Custom Admin Series + Modern Curated Catalog */}
-        <div className="space-y-4 sm:space-y-5">
-          {playableSeriesGroups.length > 0 &&
-            (selectedCategory === 'All' ||
-              playableSeriesGroups.some(
-                (g) => g.category.toLowerCase() === selectedCategory.toLowerCase()
-              )) && (
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 px-1">
-                  <span className="w-1.5 h-5 rounded-full bg-gradient-to-b from-amber-300 to-fuchsia-500 shrink-0" />
-                  <h3 className="text-base sm:text-lg font-display font-bold text-white">
-                    DramaWin Originals
-                  </h3>
+        {/* 3. Standout Watch Party Lobby Banner (Below Category Pills) */}
+        {onOpenWatchPartyLobby && (
+          <div className="pt-1 pb-1.5">
+            <button
+              type="button"
+              onClick={() => onOpenWatchPartyLobby(null)}
+              className="group relative w-full min-h-[92px] sm:min-h-[104px] rounded-2xl overflow-hidden text-left cursor-pointer px-3.5 sm:px-5 py-3 flex items-center justify-between gap-3 sm:gap-4 bg-[linear-gradient(135deg,#240B36_0%,#4A148C_52%,#1A237E_100%)] border border-[#00F5D4]/75 watch-party-banner-glow active:scale-[0.995] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00F5D4]"
+            >
+              {/* Frosted-Glass Inner Highlight Overlay + Radial Ambient Glow */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 rounded-2xl bg-white/[0.03] backdrop-blur-[2px] shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_12%_50%,rgba(0,245,212,0.20)_0%,transparent_44%),radial-gradient(circle_at_88%_35%,rgba(168,85,247,0.30)_0%,transparent_48%)]"
+              />
+
+              {/* Animated Diagonal Light-Beam Shimmer Sweep */}
+              <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
+                <div className="watch-party-banner-shimmer absolute inset-y-0 left-0 w-[65%]" />
+              </div>
+
+              {/* Left: Glowing Cyan Watch Party Icon Badge (with Pulse Ring) + Center Title & Subtitle */}
+              <div className="relative z-10 flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
+                <div className="relative shrink-0">
+                  <span
+                    aria-hidden="true"
+                    className="watch-party-icon-ring pointer-events-none absolute -inset-1 rounded-2xl border border-[#00F5D4]/70 shadow-[0_0_12px_rgba(0,245,212,0.45)]"
+                  />
+                  <div className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-[#091836]/85 border border-[#00F5D4]/80 text-[#00F5D4] flex items-center justify-center shadow-[0_0_20px_rgba(0,245,212,0.48),inset_0_1px_1px_rgba(255,255,255,0.28)] group-hover:scale-105 transition-transform">
+                    <Users className="w-5 h-5 sm:w-6 sm:h-6" />
+                    <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#00F5D4] opacity-80" />
+                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#00F5D4] border border-[#091836]" />
+                    </span>
+                  </div>
                 </div>
-                <div className="flex gap-2.5 sm:gap-4 overflow-x-auto pb-1.5 snap-x snap-mandatory scroll-smooth">
-                  {playableSeriesGroups
-                    .filter(
-                      (g) =>
-                        selectedCategory === 'All' ||
-                        g.category.toLowerCase() === selectedCategory.toLowerCase()
-                    )
-                    .map((group) => (
-                      <VerticalPosterCard
-                        key={group.seriesId}
-                        group={group}
-                        scrollable
-                        onOpen={(sid) => {
-                          if (isVerticalBigScreenSeries(group.seriesId, group.category)) {
-                            setSelectedSeriesId(null);
-                            setActivePlayerEpisode(null);
-                            setBigScreenEpisodes(group.episodes);
-                            setSovereignInitialIndex(0);
-                            setSovereignPlayerOpen(true);
-                          } else {
-                            setSelectedSeriesId(sid);
-                          }
-                        }}
-                      />
-                    ))}
+
+                <div className="min-w-0 flex-1 space-y-0.5 sm:space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-sm sm:text-base font-display font-extrabold text-white tracking-tight leading-none drop-shadow-[0_1px_6px_rgba(0,0,0,0.45)]">
+                      Watch Party
+                    </h2>
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#091836]/85 border border-[#00F5D4]/75 text-[10px] font-black uppercase tracking-wider text-[#7CFDF0] shadow-[0_0_14px_rgba(0,245,212,0.34),inset_0_1px_1px_rgba(255,255,255,0.2)] whitespace-nowrap">
+                      1.5X COINS
+                    </span>
+                  </div>
+                  <p className="text-[11px] sm:text-xs font-medium text-cyan-100/90 line-clamp-1">
+                    Watch in sync with friends, chat live &amp; earn extra coins
+                  </p>
                 </div>
               </div>
-            )}
 
-          {/* Modern Curated Streaming Catalog */}
+              {/* Right: Electric Cyan-to-Violet Host / Join Button with Glossy Shine */}
+              <span className="relative z-10 shrink-0 overflow-hidden px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full bg-gradient-to-r from-[#00F5D4] via-[#38BDF8] to-[#8B5CF6] text-[#070618] text-[11px] sm:text-xs font-black inline-flex items-center gap-1.5 whitespace-nowrap shadow-[0_0_22px_rgba(0,245,212,0.5),0_4px_16px_rgba(139,92,246,0.48),inset_0_1px_1px_rgba(255,255,255,0.65)] group-hover:brightness-110 group-hover:shadow-[0_0_28px_rgba(0,245,212,0.68),0_4px_20px_rgba(139,92,246,0.6),inset_0_1px_1px_rgba(255,255,255,0.8)] transition-all">
+                <span aria-hidden="true" className="watch-party-btn-shine pointer-events-none absolute inset-y-0 left-0 w-[70%]" />
+                <span className="relative z-10">Host / Join</span>
+                <Play className="relative z-10 w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current shrink-0" />
+              </span>
+            </button>
+          </div>
+        )}
+
+        {/* 4. Modern Curated Streaming Catalog */}
+        <div className="space-y-4 sm:space-y-5">
           <div className="space-y-6 sm:space-y-8">
-            {modernShows.length === 0 &&
-            !playableSeriesGroups.some(
-              (g) =>
-                selectedCategory === 'All' ||
-                g.category.toLowerCase() === selectedCategory.toLowerCase()
-            ) ? (
+            {modernShows.length === 0 ? (
               <div className="py-12 px-4 text-center rounded-2xl bg-[#0D0D13] border border-white/[0.08] max-w-xl mx-auto space-y-2.5 shadow-2xl">
                 <Film className="w-9 h-9 text-amber-400/70 mx-auto" />
                 <p className="text-base font-semibold text-white font-display">

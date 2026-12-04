@@ -436,6 +436,88 @@
   animation: rainbowNeonShift 5s ease infinite, rainbowNeonPulse 3s ease-in-out infinite;
 }
 
+@keyframes watchPartyBannerShimmer {
+  0% {
+    transform: translate3d(-130%, 0, 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  45% {
+    transform: translate3d(230%, 0, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(230%, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes watchPartyBannerGlow {
+  0%, 100% {
+    box-shadow: 0 0 24px rgba(0, 245, 212, 0.35), 0 0 40px rgba(139, 92, 246, 0.25), inset 0 1px 1px rgba(255, 255, 255, 0.25), inset 0 0 22px rgba(0, 245, 212, 0.12);
+  }
+  50% {
+    box-shadow: 0 0 32px rgba(0, 245, 212, 0.5), 0 0 50px rgba(139, 92, 246, 0.38), inset 0 1px 1px rgba(255, 255, 255, 0.34), inset 0 0 28px rgba(0, 245, 212, 0.18);
+  }
+}
+
+@keyframes watchPartyIconPulseRing {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.78;
+  }
+  70% {
+    transform: scale(1.22);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.22);
+    opacity: 0;
+  }
+}
+
+@keyframes watchPartyBtnShine {
+  0% {
+    transform: translate3d(-140%, 0, 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  55% {
+    transform: translate3d(220%, 0, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(220%, 0, 0);
+    opacity: 0;
+  }
+}
+
+.watch-party-banner-glow {
+  box-shadow: 0 0 24px rgba(0, 245, 212, 0.35), 0 0 40px rgba(139, 92, 246, 0.25), inset 0 1px 1px rgba(255, 255, 255, 0.25), inset 0 0 22px rgba(0, 245, 212, 0.12);
+  animation: watchPartyBannerGlow 3.6s ease-in-out infinite;
+}
+
+.watch-party-banner-shimmer {
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.22) 50%, transparent 70%);
+  animation: watchPartyBannerShimmer 4.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.watch-party-icon-ring {
+  animation: watchPartyIconPulseRing 2.6s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.watch-party-btn-shine {
+  background: linear-gradient(115deg, transparent 25%, rgba(255, 255, 255, 0.55) 50%, transparent 75%);
+  animation: watchPartyBtnShine 3.8s cubic-bezier(0.22, 1, 0.36, 1) 1.2s infinite;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mystery-box-shimmer,
   .mystery-box-halo,
@@ -455,7 +537,11 @@
   .watch-party-float,
   .watch-party-vip-float,
   .watch-party-chat-pill,
-  .watch-party-drawer-slide {
+  .watch-party-drawer-slide,
+  .watch-party-banner-glow,
+  .watch-party-banner-shimmer,
+  .watch-party-icon-ring,
+  .watch-party-btn-shine {
     animation: none;
   }
 }

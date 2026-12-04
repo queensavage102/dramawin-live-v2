@@ -243,8 +243,13 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       onClose();
       onRequestJoinRoom(room);
       setJoinCodeInput('');
-    } catch {
-      setErrorMsg('Unable to look up that Watch Lobby right now.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg && !msg.startsWith('{')) {
+        setErrorMsg(msg);
+      } else {
+        setErrorMsg('Unable to look up that Watch Lobby right now.');
+      }
     } finally {
       setJoining(false);
     }
@@ -593,7 +598,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                       Live Public Lobbies ({publicRooms.length})
                     </h3>
                   </div>
-                  <span className="text-[11px] text-zinc-400">Cloudflare KV · Live Sync</span>
+                  <span className="text-[11px] text-zinc-400">Live Sync</span>
                 </div>
 
                 {publicRooms.length === 0 ? (

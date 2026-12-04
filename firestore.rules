@@ -270,7 +270,7 @@ service cloud.firestore {
         && (!('youtubeId' in data) || (data.youtubeId is string && data.youtubeId.size() <= 32 && (data.youtubeId.size() == 0 || data.youtubeId.matches('^[a-zA-Z0-9_\\-]+$'))))
         && (!('dmId' in data) || (data.dmId is string && data.dmId.size() <= 32 && (data.dmId.size() == 0 || (data.dmId.size() >= 4 && data.dmId.matches('^[xkXK][a-zA-Z0-9]+$')))))
         && data.dailymotionId is string && data.dailymotionId.size() <= 32 && (data.dailymotionId.size() == 0 || (data.dailymotionId.size() >= 4 && data.dailymotionId.matches('^[xkXK][a-zA-Z0-9]+$')))
-        && data.videoUrl is string && data.videoUrl.size() >= 1 && data.videoUrl.size() <= 500
+        && data.videoUrl is string && data.videoUrl.size() >= 1 && data.videoUrl.size() <= 2000
         && (!('coverImage' in data) || (data.coverImage is string && data.coverImage.size() <= 2000))
         && (!('archiveIdentifier' in data) || (data.archiveIdentifier is string && data.archiveIdentifier.size() <= 128))
         && data.isPlaying is bool
@@ -335,6 +335,80 @@ service cloud.firestore {
         && data.activeRoomId is string && data.activeRoomId.size() <= 64
         && data.activeRole in ['host', 'guest']
         && data.unlockedRoomIds is list && data.unlockedRoomIds.size() <= 20 && (data.unlockedRoomIds.size() == 0 || data.unlockedRoomIds[0] is string)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWatchLobby(data) {
+      return data.keys().hasAll(['code', 'isPublic', 'seriesId', 'episodeNumber', 'videoUrl', 'hostId', 'isPlaying', 'currentTime', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'code',
+          'roomId',
+          'roomCode',
+          'isPublic',
+          'isPrivate',
+          'seriesId',
+          'episodeNumber',
+          'episodeIndex',
+          'episodeId',
+          'title',
+          'episodeTitle',
+          'seriesTitle',
+          'episodeLabel',
+          'category',
+          'videoUrl',
+          'youtubeVideoId',
+          'youtubeId',
+          'dmId',
+          'dailymotionId',
+          'coverImage',
+          'archiveIdentifier',
+          'hostId',
+          'hostUid',
+          'hostName',
+          'isPlaying',
+          'currentTime',
+          'basePosition',
+          'startedAt',
+          'playbackUpdatedAtMs',
+          'status',
+          'maxCapacity',
+          'viewerCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.code is string && data.code.size() >= 4 && data.code.size() <= 64 && data.code.matches('^[a-zA-Z0-9_\\-]+$')
+        && (!('roomId' in data) || (data.roomId is string && data.roomId.size() >= 4 && data.roomId.size() <= 64 && data.roomId == data.code))
+        && (!('roomCode' in data) || (data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 64 && data.roomCode == data.code))
+        && data.isPublic is bool
+        && (!('isPrivate' in data) || (data.isPrivate is bool && data.isPrivate == !data.isPublic))
+        && data.seriesId is string && data.seriesId.size() >= 1 && data.seriesId.size() <= 128
+        && data.episodeNumber is number && data.episodeNumber >= 1 && data.episodeNumber <= 10000
+        && (!('episodeIndex' in data) || (data.episodeIndex is number && data.episodeIndex >= 0 && data.episodeIndex <= 10000))
+        && (!('episodeId' in data) || (data.episodeId is string && data.episodeId.size() >= 1 && data.episodeId.size() <= 128))
+        && (!('title' in data) || (data.title is string && data.title.size() >= 1 && data.title.size() <= 120))
+        && (!('episodeTitle' in data) || (data.episodeTitle is string && data.episodeTitle.size() >= 1 && data.episodeTitle.size() <= 120))
+        && (!('seriesTitle' in data) || (data.seriesTitle is string && data.seriesTitle.size() >= 1 && data.seriesTitle.size() <= 80))
+        && (!('episodeLabel' in data) || (data.episodeLabel is string && data.episodeLabel.size() >= 1 && data.episodeLabel.size() <= 32))
+        && (!('category' in data) || (data.category is string && data.category.size() >= 1 && data.category.size() <= 32))
+        && data.videoUrl is string && data.videoUrl.size() >= 1 && data.videoUrl.size() <= 2000
+        && (!('youtubeVideoId' in data) || (data.youtubeVideoId is string && data.youtubeVideoId.size() <= 32))
+        && (!('youtubeId' in data) || (data.youtubeId is string && data.youtubeId.size() <= 32))
+        && (!('dmId' in data) || (data.dmId is string && data.dmId.size() <= 32))
+        && (!('dailymotionId' in data) || (data.dailymotionId is string && data.dailymotionId.size() <= 32))
+        && (!('coverImage' in data) || (data.coverImage is string && data.coverImage.size() <= 2000))
+        && (!('archiveIdentifier' in data) || (data.archiveIdentifier is string && data.archiveIdentifier.size() <= 128))
+        && data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 && data.hostId.matches('^[a-zA-Z0-9_\\-]+$')
+        && (!('hostUid' in data) || (data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 && data.hostUid.matches('^[a-zA-Z0-9_\\-]+$')))
+        && (!('hostName' in data) || (data.hostName is string && data.hostName.size() >= 2 && data.hostName.size() <= 32))
+        && data.isPlaying is bool
+        && data.currentTime is number && data.currentTime >= 0 && data.currentTime <= 86400
+        && (!('basePosition' in data) || (data.basePosition is number && data.basePosition >= 0 && data.basePosition <= 86400))
+        && (!('startedAt' in data) || (data.startedAt is number && data.startedAt >= 0))
+        && (!('playbackUpdatedAtMs' in data) || (data.playbackUpdatedAtMs is number && data.playbackUpdatedAtMs >= 0))
+        && (!('status' in data) || (data.status in ['waiting', 'playing', 'active', 'ended']))
+        && (!('maxCapacity' in data) || (data.maxCapacity is number && ((data.isPublic == true && data.maxCapacity == 25) || (data.isPublic == false && data.maxCapacity == 8))))
+        && (!('viewerCount' in data) || (data.viewerCount is number && data.viewerCount >= 1 && data.viewerCount <= 25))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -775,6 +849,151 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['activeRoomId', 'activeRole', 'unlockedRoomIds', 'updatedAt']);
       allow delete: if isSignedIn() && isValidId(uid) && uid == request.auth.uid;
+    }
+
+    // Active public and private Watch Party lobbies (cross-tab Firestore sync)
+    match /watch_lobbies/{lobbyId} {
+      allow get: if isValidId(lobbyId);
+      allow list: if existing().isPublic == true;
+      allow create: if isSignedIn()
+        && isValidId(lobbyId)
+        && isValidWatchLobby(incoming())
+        && incoming().code == lobbyId
+        && incoming().hostId == request.auth.uid
+        && (!('hostUid' in incoming()) || incoming().hostUid == request.auth.uid)
+        && (!('status' in incoming()) || incoming().status in ['waiting', 'playing', 'active'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(lobbyId)
+        && isValidWatchLobby(incoming())
+        && (!('status' in existing()) || existing().status != 'ended')
+        && incoming().code == existing().code
+        && incoming().hostId == existing().hostId
+        && (!('hostUid' in existing()) || incoming().hostUid == existing().hostUid)
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            (existing().hostId == request.auth.uid || ('hostUid' in existing() && existing().hostUid == request.auth.uid))
+            && (incoming().isPublic == existing().isPublic || (incoming().isPublic == false && incoming().status == 'ended'))
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'episodeId',
+              'seriesId',
+              'episodeNumber',
+              'episodeIndex',
+              'title',
+              'episodeTitle',
+              'seriesTitle',
+              'episodeLabel',
+              'category',
+              'youtubeVideoId',
+              'youtubeId',
+              'dmId',
+              'dailymotionId',
+              'videoUrl',
+              'coverImage',
+              'archiveIdentifier',
+              'isPlaying',
+              'isPublic',
+              'currentTime',
+              'basePosition',
+              'startedAt',
+              'playbackUpdatedAtMs',
+              'viewerCount',
+              'status',
+              'updatedAt'
+            ])
+          ) || (
+            incoming().isPublic == existing().isPublic
+            && incoming().diff(existing()).affectedKeys().hasOnly(['viewerCount', 'updatedAt'])
+          )
+        );
+      allow delete: if isSignedIn() && isValidId(lobbyId) && (existing().hostId == request.auth.uid || ('hostUid' in existing() && existing().hostUid == request.auth.uid) || isAdmin());
+
+      match /participants/{participantId} {
+        allow get: if isValidId(lobbyId) && isValidId(participantId);
+        allow list: if isValidId(lobbyId) && existing().roomId == lobbyId;
+        allow create: if isSignedIn()
+          && isValidId(lobbyId)
+          && isValidId(participantId)
+          && participantId == request.auth.uid
+          && isValidWatchPartyParticipant(incoming())
+          && incoming().roomId == lobbyId
+          && incoming().uid == request.auth.uid
+          && incoming().joinedAt == request.time
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/watch_lobbies/$(lobbyId)).data.status in ['waiting', 'playing', 'active']
+          && (
+            incoming().role == 'guest' ||
+            (incoming().role == 'host' && get(/databases/$(database)/documents/watch_lobbies/$(lobbyId)).data.hostId == request.auth.uid)
+          );
+        allow update: if isSignedIn()
+          && isValidId(lobbyId)
+          && isValidId(participantId)
+          && participantId == request.auth.uid
+          && existing().uid == request.auth.uid
+          && isValidWatchPartyParticipant(incoming())
+          && incoming().roomId == existing().roomId
+          && incoming().uid == existing().uid
+          && incoming().role == existing().role
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/watch_lobbies/$(lobbyId)).data.status in ['waiting', 'playing', 'active']
+          && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'lastSeenMs', 'isReady', 'updatedAt']);
+        allow delete: if isSignedIn()
+          && isValidId(lobbyId)
+          && isValidId(participantId)
+          && (
+            existing().uid == request.auth.uid ||
+            get(/databases/$(database)/documents/watch_lobbies/$(lobbyId)).data.hostId == request.auth.uid ||
+            isAdmin()
+          );
+      }
+
+      match /messages/{messageId} {
+        allow get: if isValidId(lobbyId) && isValidId(messageId);
+        allow list: if isValidId(lobbyId) && existing().roomId == lobbyId;
+        allow create: if isSignedIn()
+          && isValidId(lobbyId)
+          && isValidId(messageId)
+          && isValidWatchPartyMessage(incoming())
+          && incoming().roomId == lobbyId
+          && incoming().uid == request.auth.uid
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/watch_lobbies/$(lobbyId)).data.status in ['waiting', 'playing', 'active'];
+        allow update: if false;
+        allow delete: if isSignedIn()
+          && isValidId(lobbyId)
+          && isValidId(messageId)
+          && (
+            existing().uid == request.auth.uid ||
+            get(/databases/$(database)/documents/watch_lobbies/$(lobbyId)).data.hostId == request.auth.uid ||
+            isAdmin()
+          );
+      }
+
+      match /reactions/{reactionId} {
+        allow get: if isValidId(lobbyId) && isValidId(reactionId);
+        allow list: if isValidId(lobbyId) && existing().roomId == lobbyId;
+        allow create: if isSignedIn()
+          && isValidId(lobbyId)
+          && isValidId(reactionId)
+          && isValidWatchPartyReaction(incoming())
+          && incoming().roomId == lobbyId
+          && incoming().uid == request.auth.uid
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/watch_lobbies/$(lobbyId)).data.status in ['waiting', 'playing', 'active'];
+        allow update: if false;
+        allow delete: if isSignedIn()
+          && isValidId(lobbyId)
+          && isValidId(reactionId)
+          && (
+            existing().uid == request.auth.uid ||
+            get(/databases/$(database)/documents/watch_lobbies/$(lobbyId)).data.hostId == request.auth.uid ||
+            isAdmin()
+          );
+      }
     }
   }
 }

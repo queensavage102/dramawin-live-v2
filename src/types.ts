@@ -184,6 +184,7 @@ export type WatchPartyEmoji = '😂' | '😱' | '❤️' | '🔥' | '👑';
 
 export interface WatchPartyRoom {
   roomId: string;
+  code?: string;
   roomCode?: string;
   hostUid: string;
   hostId?: string;
@@ -195,6 +196,7 @@ export interface WatchPartyRoom {
   seriesTitle: string;
   episodeLabel: string;
   category: string;
+  episodeNumber?: number;
   episodeIndex?: number;
   youtubeVideoId?: string;
   youtubeId?: string;

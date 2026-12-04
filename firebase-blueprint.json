@@ -486,7 +486,7 @@
         "youtubeId": { "type": "string", "maxLength": 32, "pattern": "^([a-zA-Z0-9_\\-]+)?$" },
         "dmId": { "type": "string", "maxLength": 32, "pattern": "^([xkXK][a-zA-Z0-9]+)?$" },
         "dailymotionId": { "type": "string", "maxLength": 32, "pattern": "^([xkXK][a-zA-Z0-9]+)?$" },
-        "videoUrl": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "videoUrl": { "type": "string", "minLength": 1, "maxLength": 2000 },
         "coverImage": { "type": "string", "maxLength": 2000 },
         "archiveIdentifier": { "type": "string", "maxLength": 128 },
         "isPlaying": { "type": "boolean" },
@@ -630,6 +630,84 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "activeRoomId", "activeRole", "unlockedRoomIds", "createdAt", "updatedAt"]
+    },
+    "WatchLobby": {
+      "title": "WatchLobby",
+      "description": "Active public or private Watch Party lobby stored in watch_lobbies with synced playback state and Cloudflare R2 or embed video URL.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "isPublic": { "type": "boolean" },
+        "isPrivate": { "type": "boolean" },
+        "seriesId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "episodeNumber": { "type": "number" },
+        "episodeIndex": { "type": "number" },
+        "episodeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "episodeTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "seriesTitle": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "episodeLabel": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "videoUrl": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "youtubeVideoId": { "type": "string", "maxLength": 32, "pattern": "^([a-zA-Z0-9_\\-]+)?$" },
+        "youtubeId": { "type": "string", "maxLength": 32, "pattern": "^([a-zA-Z0-9_\\-]+)?$" },
+        "dmId": { "type": "string", "maxLength": 32, "pattern": "^([xkXK][a-zA-Z0-9]+)?$" },
+        "dailymotionId": { "type": "string", "maxLength": 32, "pattern": "^([xkXK][a-zA-Z0-9]+)?$" },
+        "coverImage": { "type": "string", "maxLength": 2000 },
+        "archiveIdentifier": { "type": "string", "maxLength": 128 },
+        "hostId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hostUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hostName": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "isPlaying": { "type": "boolean" },
+        "currentTime": { "type": "number" },
+        "basePosition": { "type": "number" },
+        "startedAt": { "type": "number" },
+        "playbackUpdatedAtMs": { "type": "number" },
+        "status": { "type": "string", "enum": ["waiting", "playing", "active", "ended"] },
+        "maxCapacity": { "type": "number" },
+        "viewerCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "code",
+        "isPublic",
+        "seriesId",
+        "episodeNumber",
+        "videoUrl",
+        "hostId",
+        "isPlaying",
+        "currentTime",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -700,6 +778,22 @@
     "/watchPartySessions/{uid}": {
       "schema": { "$ref": "#/entities/WatchPartySession" },
       "description": "Persisted active Watch Party session and unlocked room IDs per authenticated user."
+    },
+    "/watch_lobbies/{lobbyId}": {
+      "schema": { "$ref": "#/entities/WatchLobby" },
+      "description": "Active public and private Watch Party lobbies persisted in Firestore."
+    },
+    "/watch_lobbies/{lobbyId}/participants/{participantId}": {
+      "schema": { "$ref": "#/entities/WatchPartyParticipant" },
+      "description": "Active host and guest presence entries inside a watch_lobbies room."
+    },
+    "/watch_lobbies/{lobbyId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/WatchPartyMessage" },
+      "description": "Live chat feed and Gold Highlighted Super-Reactions inside a watch_lobbies room."
+    },
+    "/watch_lobbies/{lobbyId}/reactions/{reactionId}": {
+      "schema": { "$ref": "#/entities/WatchPartyReaction" },
+      "description": "Real-time floating emoji reactions and paid Gold Super-Reactions in a watch_lobbies room."
     }
   }
 }
