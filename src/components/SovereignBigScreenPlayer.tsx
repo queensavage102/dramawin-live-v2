@@ -12,16 +12,33 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { COIN_POT_BASE_REWARD, DEFAULT_SPONSOR_URL, sanitizeMediaUrl, sanitizePosterUrl } from '../constants';
+import {
+  COIN_POT_BASE_REWARD,
+  DAILYMOTION_PLAYER_ID,
+  DEFAULT_SPONSOR_URL,
+  extractYouTubeId,
+  getCleanDailymotionId,
+  resolveVideoSource,
+  sanitizeMediaUrl,
+  sanitizePosterUrl,
+} from '../constants';
 import { DramaEpisode } from '../types';
 import {
   FULL_EPISODE_UNLOCK_COINS,
   formatEpisodeDisplayTitle,
+  markYouTubeVideoInvalid,
   sanitizeVideoTitle,
 } from '../utils/modernCatalog';
+import {
+  attachYouTubeIframeApiPlayer,
+  getYouTubePlayerDuration,
+  getYouTubePlayerTime,
+  YTPlayerInstance,
+} from '../utils/youtubeIframeApi';
 import { BrandWatermarkOverlay } from './BrandWatermarkOverlay';
 import { DoubleRewardModal } from './DoubleRewardModal';
 import { GoldenCoinPotWidget } from './GoldenCoinPotWidget';
+import { IsolatedYouTubeIframe } from './IsolatedYouTubeIframe';
 import { MovieUnlockOverlay } from './MovieUnlockOverlay';
 import { RealisticGoldCoin } from './RealisticGoldCoin';
 
@@ -57,6 +74,40 @@ const DEFAULT_SOVEREIGN_SYNOPSIS =
   'Betrayed by his own bloodline and stripped of his sight, a fallen sovereign awakens an ancient forbidden power to reclaim his throne.';
 
 const COIN_RING_CYCLE_MS = 120_000;
+const SOVEREIGN_IFRAME_ALLOW =
+  'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen';
+
+function postYouTubeCommand(
+  iframe: HTMLIFrameElement | null,
+  func: string,
+  args: unknown[] = []
+) {
+  if (!iframe?.contentWindow) return;
+  try {
+    iframe.contentWindow.postMessage(
+      JSON.stringify({ event: 'command', func, args }),
+      '*'
+    );
+  } catch {
+    // Ignore cross-origin postMessage restrictions
+  }
+}
+
+function postVimeoCommand(
+  iframe: HTMLIFrameElement | null,
+  method: string,
+  value?: unknown
+) {
+  if (!iframe?.contentWindow) return;
+  try {
+    iframe.contentWindow.postMessage(
+      JSON.stringify(value === undefined ? { method } : { method, value }),
+      '*'
+    );
+  } catch {
+    // Ignore cross-origin postMessage restrictions
+  }
+}
 
 function formatWatchScrubClock(rawSeconds: number): string {
   const safe = Math.max(0, Math.floor(Number.isFinite(rawSeconds) ? rawSeconds : 0));
@@ -100,8 +151,14 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   const [duration, setDuration] = useState(0);
   const [tapToUnmute, setTapToUnmute] = useState(false);
   const [videoError, setVideoError] = useState<string | null>(null);
+  const [iframeRetryNonce, setIframeRetryNonce] = useState(0);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
+  const userPausedRef = useRef(false);
+  const currentTimeRef = useRef(0);
+  const knownDurationRef = useRef(0);
   const watchSecondsBufferRef = useRef(0);
   const ringElapsedMsRef = useRef(0);
   const rewardModalOpenRef = useRef(false);
@@ -158,6 +215,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
       setSynopsisExpanded(false);
       setNextEpUnlockOpen(false);
       setEpisodeEndedOpen(false);
+      userPausedRef.current = false;
       nextEpUnlockOpenRef.current = false;
       episodeEndedOpenRef.current = false;
     }
@@ -169,6 +227,9 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
     setEpisodeEndedOpen(false);
     setCurrentTime(0);
     setDuration(0);
+    currentTimeRef.current = 0;
+    knownDurationRef.current = 0;
+    userPausedRef.current = false;
     setTapToUnmute(false);
     setVideoError(null);
     nextEpUnlockOpenRef.current = false;
@@ -205,6 +266,23 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   useEffect(() => {
     currentEpisodeRef.current = currentEpisode;
   }, [currentEpisode]);
+
+  const rawStreamUrl = (currentEpisode?.videoUrl || currentEpisode?.youtubeUrl || '').trim();
+  const videoSource = useMemo(() => resolveVideoSource(rawStreamUrl), [rawStreamUrl]);
+  const currentYouTubeId = useMemo(() => extractYouTubeId(rawStreamUrl) || '', [rawStreamUrl]);
+  const sanitizedStreamUrl = rawStreamUrl ? sanitizeMediaUrl(rawStreamUrl) : '';
+
+  const pauseCurrentPlayback = useCallback(() => {
+    setIsVideoPlaying(false);
+    isVideoPlayingRef.current = false;
+    videoRef.current?.pause();
+    if (videoSource.kind === 'youtube') {
+      ytPlayerRef.current?.pauseVideo?.();
+      postYouTubeCommand(iframeRef.current, 'pauseVideo');
+    } else if (videoSource.kind === 'vimeo') {
+      postVimeoCommand(iframeRef.current, 'pause');
+    }
+  }, [videoSource.kind]);
 
   const activeSubtitle = useMemo(() => {
     if (!currentEpisode?.subtitles) return null;
@@ -255,6 +333,9 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         ringElapsedMsRef.current = 0;
         setRingProgress(100);
         videoRef.current?.pause();
+        ytPlayerRef.current?.pauseVideo?.();
+        postYouTubeCommand(iframeRef.current, 'pauseVideo');
+        postVimeoCommand(iframeRef.current, 'pause');
         setIsVideoPlaying(false);
         isVideoPlayingRef.current = false;
         rewardClaimedThisCycleRef.current = false;
@@ -289,6 +370,11 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         } catch {
           // Ignore seek errors
         }
+      } else if (videoSource.kind === 'youtube') {
+        ytPlayerRef.current?.seekTo?.(0, true);
+        ytPlayerRef.current?.playVideo?.();
+        postYouTubeCommand(iframeRef.current, 'seekTo', [0, true]);
+        postYouTubeCommand(iframeRef.current, 'playVideo');
       }
       return;
     }
@@ -296,12 +382,11 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
     setNextEpUnlockOpen(false);
     setEpisodeEndedOpen(false);
     setActiveIndex((prev) => (prev + 1) % episodes.length);
-  }, [episodes.length]);
+  }, [episodes.length, videoSource.kind]);
 
   const handleVideoEnded = useCallback(() => {
-    setIsVideoPlaying(false);
-    isVideoPlayingRef.current = false;
-    markEpisodeDone(currentEpisode);
+    pauseCurrentPlayback();
+    markEpisodeDone(currentEpisodeRef.current);
 
     if (
       nextEpisode &&
@@ -316,7 +401,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
     episodeEndedOpenRef.current = true;
     setEpisodeEndedOpen(true);
   }, [
-    currentEpisode,
+    pauseCurrentPlayback,
     nextEpisode,
     unlockedSet,
     onUnlockArchiveMovie,
@@ -324,11 +409,281 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
     markEpisodeDone,
   ]);
 
+  const handleVideoEndedRef = useRef(handleVideoEnded);
+  useEffect(() => {
+    handleVideoEndedRef.current = handleVideoEnded;
+  }, [handleVideoEnded]);
+
+  // Official YouTube IFrame API attachment + playback state sync (for Anime/Romance/Horror YouTube series)
+  useEffect(() => {
+    if (!open || videoSource.kind !== 'youtube' || !iframeRef.current) {
+      ytPlayerRef.current = null;
+      return;
+    }
+    const detach = attachYouTubeIframeApiPlayer(iframeRef.current, {
+      onReady: (player) => {
+        ytPlayerRef.current = player;
+        const ytDur = getYouTubePlayerDuration(player);
+        if (ytDur && ytDur > 0) {
+          knownDurationRef.current = ytDur;
+          setDuration(ytDur);
+        }
+        if (userPausedRef.current) {
+          player.pauseVideo?.();
+        } else {
+          player.unMute?.();
+          player.setVolume?.(100);
+          player.playVideo?.();
+          if (player.getPlayerState?.() === 1) {
+            setIsVideoPlaying(true);
+            isVideoPlayingRef.current = true;
+          }
+        }
+      },
+      onStateChange: (state, player) => {
+        ytPlayerRef.current = player;
+        const ytDur = getYouTubePlayerDuration(player);
+        if (ytDur && ytDur > 0) {
+          knownDurationRef.current = ytDur;
+          setDuration(ytDur);
+        }
+        if (
+          state === 1 &&
+          !userPausedRef.current &&
+          !rewardModalOpenRef.current &&
+          !nextEpUnlockOpenRef.current &&
+          !episodeEndedOpenRef.current
+        ) {
+          setVideoError(null);
+          setIsVideoPlaying(true);
+          isVideoPlayingRef.current = true;
+        } else if (state === 2) {
+          setIsVideoPlaying(false);
+          isVideoPlayingRef.current = false;
+        } else if (state === 0) {
+          handleVideoEndedRef.current();
+        }
+      },
+      onError: (code) => {
+        if ([2, 5, 100, 101, 150, 153].includes(code)) {
+          if (currentYouTubeId) {
+            markYouTubeVideoInvalid(currentYouTubeId);
+          }
+          setIsVideoPlaying(false);
+          isVideoPlayingRef.current = false;
+          setVideoError(`${rawStreamUrl} (YouTube embed error ${code})`);
+        }
+      },
+    });
+    return () => {
+      ytPlayerRef.current = null;
+      detach();
+    };
+  }, [open, videoSource.kind, videoSource.url, currentYouTubeId, currentEpisode?.id, iframeRetryNonce, rawStreamUrl]);
+
+  // Listen to YouTube/Vimeo/Dailymotion postMessage updates & poll YT.Player every 250ms for smooth scrubber + Coin Pot progress
+  useEffect(() => {
+    if (
+      !open ||
+      (videoSource.kind !== 'youtube' &&
+        videoSource.kind !== 'vimeo' &&
+        videoSource.kind !== 'dailymotion')
+    ) {
+      return;
+    }
+
+    const handleMessage = (event: MessageEvent) => {
+      const origin = typeof event.origin === 'string' ? event.origin.toLowerCase() : '';
+      if (origin.includes('dailymotion.com')) {
+        let dmEvent = '';
+        let dmTime: number | null = null;
+        let dmDur: number | null = null;
+        if (typeof event.data === 'string') {
+          try {
+            const p = JSON.parse(event.data) as Record<string, unknown>;
+            dmEvent = String(p.event || p.type || '');
+            if (typeof p.time === 'number') dmTime = p.time;
+            if (typeof p.duration === 'number') dmDur = p.duration;
+          } catch {
+            // Ignore non-JSON messages
+          }
+        } else if (event.data && typeof event.data === 'object') {
+          const p = event.data as Record<string, unknown>;
+          dmEvent = String(p.event || p.type || '');
+          if (typeof p.time === 'number') dmTime = p.time;
+          if (typeof p.duration === 'number') dmDur = p.duration;
+        }
+        if (dmDur && dmDur > 0) {
+          knownDurationRef.current = dmDur;
+          setDuration(dmDur);
+        }
+        if (dmTime !== null && dmTime >= 0) {
+          if (!userPausedRef.current && dmTime > currentTimeRef.current + 0.05) {
+            setIsVideoPlaying(true);
+            isVideoPlayingRef.current = true;
+          }
+          currentTimeRef.current = dmTime;
+          setCurrentTime(dmTime);
+        }
+        if (dmEvent === 'playing' || dmEvent === 'play') {
+          setIsVideoPlaying(true);
+          isVideoPlayingRef.current = true;
+        } else if (dmEvent === 'pause') {
+          setIsVideoPlaying(false);
+          isVideoPlayingRef.current = false;
+        } else if (dmEvent === 'video_end' || dmEvent === 'ended' || dmEvent === 'end') {
+          handleVideoEndedRef.current();
+        }
+        return;
+      }
+
+      if (videoSource.kind === 'vimeo') {
+        if (origin && !origin.includes('vimeo.com')) return;
+        let payload: { event?: string; data?: { seconds?: number; duration?: number } } | null = null;
+        if (typeof event.data === 'string') {
+          try {
+            payload = JSON.parse(event.data) as { event?: string; data?: { seconds?: number; duration?: number } };
+          } catch {
+            return;
+          }
+        } else if (event.data && typeof event.data === 'object') {
+          payload = event.data as { event?: string; data?: { seconds?: number; duration?: number } };
+        }
+        if (!payload) return;
+        if (payload.event === 'timeupdate' || payload.event === 'playProgress') {
+          const sec = typeof payload.data?.seconds === 'number' ? payload.data.seconds : currentTimeRef.current;
+          const dur = typeof payload.data?.duration === 'number' ? payload.data.duration : knownDurationRef.current;
+          if (dur > 0) {
+            knownDurationRef.current = dur;
+            setDuration(dur);
+          }
+          if (!userPausedRef.current && sec > currentTimeRef.current + 0.05) {
+            setIsVideoPlaying(true);
+            isVideoPlayingRef.current = true;
+          }
+          currentTimeRef.current = sec;
+          setCurrentTime(sec);
+        } else if (payload.event === 'play') {
+          setIsVideoPlaying(true);
+          isVideoPlayingRef.current = true;
+        } else if (payload.event === 'pause') {
+          setIsVideoPlaying(false);
+          isVideoPlayingRef.current = false;
+        } else if (payload.event === 'finish') {
+          handleVideoEndedRef.current();
+        }
+        return;
+      }
+
+      if (origin && !origin.includes('youtube.com') && !origin.includes('youtube-nocookie.com')) {
+        return;
+      }
+      let payload: { event?: string; info?: unknown } | null = null;
+      if (typeof event.data === 'string') {
+        try {
+          payload = JSON.parse(event.data) as { event?: string; info?: unknown };
+        } catch {
+          return;
+        }
+      } else if (event.data && typeof event.data === 'object') {
+        payload = event.data as { event?: string; info?: unknown };
+      }
+      if (!payload) return;
+
+      if (payload.event === 'onReady') {
+        postYouTubeCommand(iframeRef.current, 'addEventListener', ['onStateChange']);
+        postYouTubeCommand(iframeRef.current, 'addEventListener', ['onError']);
+        postYouTubeCommand(iframeRef.current, userPausedRef.current ? 'pauseVideo' : 'playVideo');
+        return;
+      }
+
+      if (payload.info && typeof payload.info === 'object') {
+        const infoObj = payload.info as { currentTime?: unknown; duration?: unknown };
+        if (typeof infoObj.duration === 'number' && Number.isFinite(infoObj.duration) && infoObj.duration > 0) {
+          knownDurationRef.current = infoObj.duration;
+          setDuration(infoObj.duration);
+        }
+        if (typeof infoObj.currentTime === 'number' && Number.isFinite(infoObj.currentTime) && infoObj.currentTime >= 0) {
+          if (
+            !userPausedRef.current &&
+            infoObj.currentTime > currentTimeRef.current + 0.05 &&
+            !rewardModalOpenRef.current &&
+            !nextEpUnlockOpenRef.current &&
+            !episodeEndedOpenRef.current
+          ) {
+            setIsVideoPlaying(true);
+            isVideoPlayingRef.current = true;
+          }
+          currentTimeRef.current = infoObj.currentTime;
+          setCurrentTime(infoObj.currentTime);
+        }
+      }
+
+      const playerState =
+        typeof payload.info === 'number'
+          ? payload.info
+          : payload.info &&
+              typeof payload.info === 'object' &&
+              typeof (payload.info as { playerState?: unknown }).playerState === 'number'
+            ? (payload.info as { playerState: number }).playerState
+            : null;
+      if (
+        playerState === 1 &&
+        !userPausedRef.current &&
+        !rewardModalOpenRef.current &&
+        !nextEpUnlockOpenRef.current &&
+        !episodeEndedOpenRef.current
+      ) {
+        setIsVideoPlaying(true);
+        isVideoPlayingRef.current = true;
+      } else if (playerState === 2) {
+        setIsVideoPlaying(false);
+        isVideoPlayingRef.current = false;
+      } else if (playerState === 0) {
+        handleVideoEndedRef.current();
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+
+    const poll = window.setInterval(() => {
+      if (videoSource.kind !== 'youtube' || !ytPlayerRef.current) return;
+      const ytDur = getYouTubePlayerDuration(ytPlayerRef.current);
+      if (ytDur && ytDur > 0) {
+        knownDurationRef.current = ytDur;
+        setDuration(ytDur);
+      }
+      const ytTime = getYouTubePlayerTime(ytPlayerRef.current);
+      if (ytTime !== null && ytTime >= 0) {
+        if (
+          !userPausedRef.current &&
+          !rewardModalOpenRef.current &&
+          !nextEpUnlockOpenRef.current &&
+          !episodeEndedOpenRef.current &&
+          (ytPlayerRef.current.getPlayerState?.() === 1 || ytTime > currentTimeRef.current + 0.05)
+        ) {
+          setIsVideoPlaying(true);
+          isVideoPlayingRef.current = true;
+        }
+        currentTimeRef.current = ytTime;
+        setCurrentTime(ytTime);
+      }
+    }, 250);
+
+    return () => {
+      window.removeEventListener('message', handleMessage);
+      window.clearInterval(poll);
+    };
+  }, [open, videoSource.kind]);
+
   const handleReplayCurrentEpisode = useCallback(() => {
     setNextEpUnlockOpen(false);
     setEpisodeEndedOpen(false);
     nextEpUnlockOpenRef.current = false;
     episodeEndedOpenRef.current = false;
+    userPausedRef.current = false;
+    currentTimeRef.current = 0;
+    setCurrentTime(0);
     if (videoRef.current) {
       try {
         videoRef.current.currentTime = 0;
@@ -336,8 +691,20 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
       } catch {
         // Ignore seek errors
       }
+    } else if (videoSource.kind === 'youtube') {
+      ytPlayerRef.current?.seekTo?.(0, true);
+      ytPlayerRef.current?.playVideo?.();
+      postYouTubeCommand(iframeRef.current, 'seekTo', [0, true]);
+      postYouTubeCommand(iframeRef.current, 'playVideo');
+      setIsVideoPlaying(true);
+      isVideoPlayingRef.current = true;
+    } else if (videoSource.kind === 'vimeo') {
+      postVimeoCommand(iframeRef.current, 'setCurrentTime', 0);
+      postVimeoCommand(iframeRef.current, 'play');
+      setIsVideoPlaying(true);
+      isVideoPlayingRef.current = true;
     }
-  }, []);
+  }, [videoSource.kind]);
 
   const handleAwardCoinsAndContinue = useCallback(async (amount: number) => {
     const ep = currentEpisodeRef.current;
@@ -357,21 +724,58 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
     setRingProgress(0);
     setRewardModalOpen(false);
     rewardModalOpenRef.current = false;
-    if (!nextEpUnlockOpenRef.current && !episodeEndedOpenRef.current && videoRef.current) {
-      void videoRef.current.play().catch((err: unknown) => {
-        if (err instanceof DOMException && err.name === 'NotAllowedError' && videoRef.current) {
-          videoRef.current.muted = true;
-          setTapToUnmute(true);
-          void videoRef.current.play().catch(() => {});
-        }
-      });
+    if (!nextEpUnlockOpenRef.current && !episodeEndedOpenRef.current) {
+      userPausedRef.current = false;
+      if (videoRef.current) {
+        void videoRef.current.play().catch((err: unknown) => {
+          if (err instanceof DOMException && err.name === 'NotAllowedError' && videoRef.current) {
+            videoRef.current.muted = true;
+            setTapToUnmute(true);
+            void videoRef.current.play().catch(() => {});
+          }
+        });
+      } else if (videoSource.kind === 'youtube') {
+        ytPlayerRef.current?.playVideo?.();
+        postYouTubeCommand(iframeRef.current, 'playVideo');
+        setIsVideoPlaying(true);
+        isVideoPlayingRef.current = true;
+      } else if (videoSource.kind === 'vimeo') {
+        postVimeoCommand(iframeRef.current, 'play');
+        setIsVideoPlaying(true);
+        isVideoPlayingRef.current = true;
+      }
     }
-  }, []);
+  }, [videoSource.kind]);
 
   const handleTogglePlayPause = useCallback(() => {
+    if (videoSource.kind === 'youtube') {
+      const nextPaused = !userPausedRef.current && isVideoPlayingRef.current;
+      userPausedRef.current = nextPaused;
+      if (nextPaused) {
+        ytPlayerRef.current?.pauseVideo?.();
+        postYouTubeCommand(iframeRef.current, 'pauseVideo');
+        setIsVideoPlaying(false);
+        isVideoPlayingRef.current = false;
+      } else {
+        ytPlayerRef.current?.playVideo?.();
+        postYouTubeCommand(iframeRef.current, 'playVideo');
+        setIsVideoPlaying(true);
+        isVideoPlayingRef.current = true;
+      }
+      return;
+    }
+    if (videoSource.kind === 'vimeo') {
+      const nextPaused = !userPausedRef.current && isVideoPlayingRef.current;
+      userPausedRef.current = nextPaused;
+      postVimeoCommand(iframeRef.current, nextPaused ? 'pause' : 'play');
+      setIsVideoPlaying(!nextPaused);
+      isVideoPlayingRef.current = !nextPaused;
+      return;
+    }
     const vid = videoRef.current;
     if (!vid) return;
     if (vid.paused) {
+      userPausedRef.current = false;
       void vid.play().catch((err: unknown) => {
         if (err instanceof DOMException && err.name === 'NotAllowedError' && videoRef.current) {
           videoRef.current.muted = true;
@@ -380,14 +784,16 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         }
       });
     } else {
+      userPausedRef.current = true;
       vid.pause();
     }
-  }, []);
+  }, [videoSource.kind]);
 
   const handleScrubSeek = useCallback((nextTime: number) => {
     const vid = videoRef.current;
     const safeMax = Number.isFinite(vid?.duration) && (vid?.duration || 0) > 0 ? vid!.duration : duration;
     const clamped = Math.max(0, Math.min(safeMax > 0 ? safeMax : nextTime, nextTime));
+    currentTimeRef.current = clamped;
     setCurrentTime(clamped);
     if (vid) {
       try {
@@ -395,13 +801,16 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
       } catch {
         // Ignore seek errors before metadata is loaded
       }
+    } else if (videoSource.kind === 'youtube') {
+      ytPlayerRef.current?.seekTo?.(clamped, true);
+      postYouTubeCommand(iframeRef.current, 'seekTo', [clamped, true]);
+    } else if (videoSource.kind === 'vimeo') {
+      postVimeoCommand(iframeRef.current, 'setCurrentTime', clamped);
     }
-  }, [duration]);
+  }, [duration, videoSource.kind]);
 
   if (!open || !currentEpisode) return null;
 
-  const rawStreamUrl = (currentEpisode.videoUrl || currentEpisode.youtubeUrl || '').trim();
-  const sanitizedStreamUrl = rawStreamUrl ? sanitizeMediaUrl(rawStreamUrl) : '';
   const sanitizedPoster = sanitizePosterUrl(
     currentEpisode.thumbnailUrl || currentEpisode.coverImage || currentEpisode.posterUrl || ''
   );
@@ -430,7 +839,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
       role="dialog"
       aria-modal="true"
       aria-label={`${playerSeriesTitle} Player`}
-      className="fixed inset-0 z-50 w-screen h-[100dvh] bg-black overflow-hidden"
+      className="fixed inset-0 z-50 w-full h-[100dvh] bg-black overflow-hidden"
     >
       {/* Top Coin Pot Progress Bar */}
       <div
@@ -447,8 +856,69 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         />
       </div>
 
-      {/* Edge-to-Edge Full-Screen Native HTML5 Video */}
-      {sanitizedStreamUrl ? (
+      {/* Edge-to-Edge Full-Screen Video Stage (Supports R2 .mp4 + YouTube/Vimeo/Dailymotion) */}
+      {videoSource.kind === 'dailymotion' && videoSource.dailymotionId ? (
+        (() => {
+          const cleanDmId =
+            getCleanDailymotionId(videoSource.dailymotionId) || videoSource.dailymotionId;
+          return (
+            <div className="absolute inset-0 w-full h-full bg-black overflow-hidden">
+              <iframe
+                key={`sov-dm-${currentEpisode.id}-${cleanDmId}-${iframeRetryNonce}`}
+                src={`https://geo.dailymotion.com/player/${DAILYMOTION_PLAYER_ID}.html?video=${encodeURIComponent(cleanDmId)}&autoplay=1&mute=0&ui-logo=0&sharing-enable=0`}
+                title={sanitizeVideoTitle(currentEpisode.title)}
+                referrerPolicy="strict-origin-when-cross-origin"
+                allow={SOVEREIGN_IFRAME_ALLOW}
+                allowFullScreen
+                className="w-full h-full border-0 block bg-black"
+              />
+            </div>
+          );
+        })()
+      ) : videoSource.kind === 'youtube' ||
+        videoSource.kind === 'vimeo' ||
+        videoSource.kind === 'odysee' ||
+        videoSource.kind === 'iframe' ? (
+        <div className="absolute inset-0 w-full h-full bg-black overflow-hidden">
+          <IsolatedYouTubeIframe
+            iframeRef={iframeRef}
+            iframeKey={`sov-yt-${currentEpisode.id}-${videoSource.url}-${iframeRetryNonce}`}
+            src={videoSource.url}
+            title={sanitizeVideoTitle(currentEpisode.title)}
+            allow={SOVEREIGN_IFRAME_ALLOW}
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+            onLoad={() => {
+              if (videoSource.kind === 'youtube') {
+                iframeRef.current?.contentWindow?.postMessage(
+                  '{"event":"listening","id":"dramawin-sovereign-player"}',
+                  '*'
+                );
+                postYouTubeCommand(iframeRef.current, 'addEventListener', ['onStateChange']);
+                postYouTubeCommand(iframeRef.current, 'addEventListener', ['onError']);
+                postYouTubeCommand(iframeRef.current, userPausedRef.current ? 'pauseVideo' : 'playVideo');
+              } else if (videoSource.kind === 'vimeo') {
+                postVimeoCommand(iframeRef.current, userPausedRef.current ? 'pause' : 'play');
+              }
+            }}
+            onError={() => setVideoError(rawStreamUrl)}
+            className="pointer-events-none absolute inset-0 w-full h-full border-0 block bg-black"
+          />
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={handleTogglePlayPause}
+            onKeyDown={(e) => {
+              if (e.key === ' ' || e.key === 'Enter') {
+                e.preventDefault();
+                handleTogglePlayPause();
+              }
+            }}
+            aria-label={isVideoPlaying ? 'Pause episode' : 'Play episode'}
+            className="absolute inset-0 z-10 w-full h-full bg-transparent cursor-pointer focus:outline-none"
+          />
+        </div>
+      ) : sanitizedStreamUrl ? (
         <video
           key={`${currentEpisode.id}-${sanitizedStreamUrl}`}
           ref={videoRef}
@@ -473,8 +943,11 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
           }}
           onLoadedMetadata={(e) => {
             const d = e.currentTarget.duration;
-            if (Number.isFinite(d) && d > 0) setDuration(d);
-            if (e.currentTarget.paused) {
+            if (Number.isFinite(d) && d > 0) {
+              knownDurationRef.current = d;
+              setDuration(d);
+            }
+            if (e.currentTarget.paused && !userPausedRef.current) {
               void e.currentTarget.play().catch((err: unknown) => {
                 if (err instanceof DOMException && err.name === 'NotAllowedError' && videoRef.current) {
                   videoRef.current.muted = true;
@@ -486,16 +959,33 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
           }}
           onDurationChange={(e) => {
             const d = e.currentTarget.duration;
-            if (Number.isFinite(d) && d > 0) setDuration(d);
+            if (Number.isFinite(d) && d > 0) {
+              knownDurationRef.current = d;
+              setDuration(d);
+            }
           }}
           onTimeUpdate={(e) => {
+            currentTimeRef.current = e.currentTarget.currentTime;
             setCurrentTime(e.currentTarget.currentTime);
             const d = e.currentTarget.duration;
-            if (Number.isFinite(d) && d > 0) setDuration(d);
+            if (Number.isFinite(d) && d > 0) {
+              knownDurationRef.current = d;
+              setDuration(d);
+            }
           }}
           {...({ referrerPolicy: 'no-referrer' } as React.VideoHTMLAttributes<HTMLVideoElement>)}
-          onPlay={() => setIsVideoPlaying(true)}
-          onPause={() => setIsVideoPlaying(false)}
+          onPlay={() => {
+            setIsVideoPlaying(true);
+            isVideoPlayingRef.current = true;
+          }}
+          onPlaying={() => {
+            setIsVideoPlaying(true);
+            isVideoPlayingRef.current = true;
+          }}
+          onPause={() => {
+            setIsVideoPlaying(false);
+            isVideoPlayingRef.current = false;
+          }}
           onEnded={handleVideoEnded}
           className="absolute inset-0 w-full h-full object-cover cursor-pointer"
         />
@@ -511,7 +1001,11 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
 
       {videoError && (
         <div className="absolute inset-x-4 top-24 z-50 p-4 rounded-xl bg-red-950/95 border border-red-500 text-white text-xs sm:text-sm font-semibold shadow-2xl flex flex-col gap-2.5">
-          <p className="font-bold text-red-300">⚠️ MP4 Load Error: Failed to load video</p>
+          <p className="font-bold text-red-300">
+            {videoSource.kind === 'direct'
+              ? '⚠️ MP4 Load Error: Failed to load video'
+              : '⚠️ Video Load Error: Stream failed to load'}
+          </p>
           <p className="font-mono text-[11px] text-red-200 break-all bg-black/60 p-2.5 rounded border border-red-900/50">
             {videoError}
           </p>
@@ -522,6 +1016,8 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
               if (videoRef.current) {
                 videoRef.current.load();
                 void videoRef.current.play().catch(() => {});
+              } else {
+                setIframeRetryNonce((prev) => prev + 1);
               }
             }}
             className="self-start px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition cursor-pointer"
@@ -590,12 +1086,12 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         </span>
       </header>
 
-      {/* Floating Golden Coin Pot Progress Widget (Watch Page Only) */}
+      {/* Floating Golden Coin Pot Progress Widget (Right Side, Watch Page) */}
       <GoldenCoinPotWidget
         progress={ringProgress}
         rewardAmount={COIN_POT_BASE_REWARD}
         isActive={isVideoPlaying && !rewardModalOpen && !nextEpUnlockOpen && !episodeEndedOpen}
-        className="absolute right-3.5 bottom-52 z-20"
+        className="absolute right-3 bottom-36 z-30"
       />
 
       {/* Flying Coin Burst Feedback */}
@@ -618,7 +1114,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
           const safeDur = duration > 0 ? duration : Math.max(1, Math.ceil(currentTime));
           const scrubPct = Math.min(100, Math.max(0, (currentTime / safeDur) * 100));
           return (
-            <div className="pointer-events-auto max-w-xl flex items-center gap-2.5 pb-0.5">
+            <div className="pointer-events-auto max-w-xl pr-20 flex items-center gap-2.5 pb-0.5">
               <button
                 type="button"
                 onClick={handleTogglePlayPause}
@@ -663,7 +1159,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
           );
         })()}
 
-        <div className="max-w-xl space-y-1.5">
+        <div className="max-w-xl pr-20 space-y-1.5">
           <h1 className="text-lg sm:text-xl font-display font-black uppercase tracking-wide text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
             {sanitizeVideoTitle(currentEpisode.series || currentEpisode.title || 'DRAMAWIN ORIGINAL')}
           </h1>
@@ -711,7 +1207,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         </div>
 
         {/* Bottom CTA Row: Neon Orange -> Neon Pink Next Episode + Square Episodes Drawer Button */}
-        <div className="pointer-events-auto flex items-center gap-2.5 pt-0.5 max-w-xl">
+        <div className="pointer-events-auto flex items-center gap-2.5 pt-0.5 max-w-xl pr-20">
           <button
             type="button"
             onClick={handleWatchNextEpisode}

@@ -144,7 +144,11 @@ export const GoldenCoinPotWidget: React.FC<GoldenCoinPotWidgetProps> = ({
           width={ringSize}
           height={ringSize}
           viewBox={`0 0 ${ringSize} ${ringSize}`}
-          className="-rotate-90 absolute inset-0 m-auto"
+          className={`-rotate-90 absolute inset-0 m-auto transition-opacity ${
+            isActive && clampedProgress > 0
+              ? 'drop-shadow-[0_0_8px_rgba(251,191,36,0.75)] opacity-100'
+              : 'opacity-90'
+          }`}
           aria-hidden="true"
         >
           <defs>

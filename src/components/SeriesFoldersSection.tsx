@@ -301,12 +301,6 @@ const ModernShowPosterCard: React.FC<{
   );
 };
 
-const HOME_CATEGORY_ROWS: Array<{ genre: ModernGenre; label: string; accent: string }> = [
-  { genre: 'Romance', label: 'Romance Series & Movies', accent: 'from-pink-500 to-rose-500' },
-  { genre: 'Horror', label: 'Horror & Suspense Series', accent: 'from-red-600 to-purple-700' },
-  { genre: 'Thriller', label: 'Thriller & Mystery Series', accent: 'from-amber-400 to-yellow-600' },
-  { genre: 'Anime', label: 'Anime & Fantasy Series', accent: 'from-purple-500 to-cyan-400' },
-];
 
 export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   sections,
@@ -1017,55 +1011,15 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                   Add episodes in Admin or switch genre tabs above to keep watching DramaWin Originals.
                 </p>
               </div>
-            ) : selectedCategory === 'All' ? (
-              <div className="space-y-6 sm:space-y-8">
-                {HOME_CATEGORY_ROWS.map((row) => {
-                  const catShows = liveShows.filter(
-                    (show) =>
-                      show.genre.toLowerCase() === row.genre.toLowerCase() &&
-                      (show.episodes?.length || 0) >= 1
-                  );
-                  if (catShows.length === 0) return null;
-                  return (
-                    <div key={row.genre} className="space-y-2.5 sm:space-y-3">
-                      <div className="flex items-center justify-between gap-2 px-1">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`w-1.5 h-5 rounded-full bg-gradient-to-b ${row.accent} shrink-0`}
-                          />
-                          <h3 className="text-base sm:text-lg font-display font-bold text-white">
-                            {row.label}
-                          </h3>
-                          <span className="font-mono-num text-xs text-amber-300/90 font-semibold">
-                            ({catShows.length})
-                          </span>
-                        </div>
-                        <span className="text-[11px] font-semibold text-zinc-400">
-                          First 5m Free · 500 Coins Next Ep
-                        </span>
-                      </div>
-                      <div className="flex gap-3 overflow-x-auto pb-2 no-scrollbar snap-x snap-mandatory scroll-smooth">
-                        {catShows.map((show) => (
-                          <ModernShowPosterCard
-                            key={`${row.genre}-${show.id}`}
-                            show={show}
-                            scrollable
-                            isUnlocked={unlockedSet.has(show.id)}
-                            onWatch={handleWatchModernShow}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : modernShows.length > 0 ? (
-              <div className="space-y-2.5 sm:space-y-3">
+            ) : (
+              <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                   <div className="flex items-center gap-2">
                     <span className="w-1.5 h-5 rounded-full bg-gradient-to-b from-amber-300 to-yellow-500 shrink-0" />
                     <h2 className="text-base sm:text-lg font-display font-bold text-white">
-                      {selectedCategory} Series &amp; Movies
+                      {selectedCategory === 'All'
+                        ? 'All Series & Movies'
+                        : `${selectedCategory} Series & Movies`}
                     </h2>
                     <span className="font-mono-num text-xs text-amber-300/90 font-semibold">
                       ({modernShows.length})
@@ -1075,19 +1029,19 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                     First 5m Free · 500 Coins Next Ep
                   </span>
                 </div>
-                <div className="flex gap-3 overflow-x-auto pb-2 no-scrollbar snap-x snap-mandatory scroll-smooth">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
                   {modernShows.map((show) => (
                     <ModernShowPosterCard
                       key={`${selectedCategory}-${show.id}`}
                       show={show}
-                      scrollable
+                      scrollable={false}
                       isUnlocked={unlockedSet.has(show.id)}
                       onWatch={handleWatchModernShow}
                     />
                   ))}
                 </div>
               </div>
-            ) : null}
+            )}
           </div>
         </div>
       </section>

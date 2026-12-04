@@ -1338,6 +1338,11 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
             player.seekTo?.(sec, true);
           });
           player.playVideo?.();
+          if (player.getPlayerState?.() === 1 && !rewardModalOpenRef.current) {
+            clearRecoveryTimers();
+            clearStallPill();
+            activePlaybackConfirmedRef.current = true;
+          }
         } else {
           player.pauseVideo?.();
         }
@@ -1421,6 +1426,15 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         previewLockOpenRef.current = true;
         setPreviewLockOpen(true);
         return;
+      }
+      if (
+        isPlayingRef.current &&
+        !rewardModalOpenRef.current &&
+        (ytPlayerRef.current.getPlayerState?.() === 1 || ytTime > savedTimeRef.current + 0.05)
+      ) {
+        clearRecoveryTimers();
+        clearStallPill();
+        activePlaybackConfirmedRef.current = true;
       }
       savedTimeRef.current = ytTime;
       handleTimeProgress(ytTime, knownDurationRef.current);
@@ -1558,6 +1572,19 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     }
     setIsPlaying((prev) => {
       const nextPlaying = !prev;
+      isPlayingRef.current = nextPlaying;
+      if (videoRef.current) {
+        if (nextPlaying) {
+          void videoRef.current.play().catch((err: unknown) => {
+            if (err instanceof DOMException && err.name === 'NotAllowedError' && videoRef.current) {
+              videoRef.current.muted = true;
+              void videoRef.current.play().catch(() => {});
+            }
+          });
+        } else {
+          videoRef.current.pause();
+        }
+      }
       setTapFeedback(nextPlaying ? 'play' : 'pause');
       if (tapFeedbackTimerRef.current !== null) {
         window.clearTimeout(tapFeedbackTimerRef.current);
@@ -1805,7 +1832,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
               />
             </div>
           ) : videoSource.kind === 'direct' && resolvedMediaUrl ? (
-            <div className="relative w-full h-full min-h-0 flex items-center justify-center bg-black pb-[106px]">
+            <div className="relative w-full h-full min-h-0 flex items-center justify-center bg-black">
               <IsolatedHtml5Video
                 videoRef={videoRef}
                 videoKey={`fy-vid-${currentEpisode.id}-${resolvedMediaUrl}-r${retryCount}`}
@@ -1818,7 +1845,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                 autoPlay
                 loop={false}
                 muted={muted}
-                controls
+                controls={false}
                 onLoadStart={() => setRecoveryFailed(false)}
                 onLoadedMetadata={handleVideoLoadedMetadata}
                 onLoadedData={handleVideoCanPlay}
@@ -1926,7 +1953,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
           )}
 
           {/* Transparent Interactive Tap Overlay <div> with Centered Gold Play/Pause Button */}
-          {!isFeaturedPreviewSlide && videoSource.kind !== 'direct' && (
+          {!isFeaturedPreviewSlide && (
             <div
               role="button"
               tabIndex={0}

@@ -3123,8 +3123,8 @@ function DramaWinApp() {
           </div>
         )}
 
-      {/* Fixed 5-Tab Bottom Navigation Bar (Hidden while inside an active Watch Party room) */}
-      {!isWatchPartyRoomOpen(activeWatchPartyRoom) && (
+      {/* Fixed 5-Tab Bottom Navigation Bar (Hidden while watching an episode full-screen or inside a Watch Party room) */}
+      {!isWatchPartyRoomOpen(activeWatchPartyRoom) && !(activeTab === 'watch' && watchPlayerOpen) && (
         <BottomNavBar
           activeTab={activeTab}
           onSelectTab={(tab) => {

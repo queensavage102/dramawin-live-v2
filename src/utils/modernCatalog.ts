@@ -52,6 +52,7 @@ export interface ModernShowItem {
   id: string;
   title: string;
   genre: Exclude<ModernGenre, 'All'>;
+  category?: string;
   studio?: string;
   episodesLabel: string;
   tagline: string;
@@ -189,10 +190,14 @@ export function buildLiveShowsFromCatalog(
 
     const lead = sortedEps[0];
     const cloudMeta = cloudById.get(seriesId);
+    const rawCategory =
+      sortedEps.map((e) => e.category?.trim()).find(Boolean) ||
+      cloudMeta?.category?.trim() ||
+      '';
     const inferredCategory = inferEpisodeCategory(
       title,
       lead?.title,
-      lead?.category || cloudMeta?.category
+      rawCategory
     );
     const genre = normalizeModernGenre(inferredCategory);
 
@@ -210,9 +215,10 @@ export function buildLiveShowsFromCatalog(
       seriesId,
       title,
       genre,
+      category: inferredCategory || genre,
       studio: 'DramaWin Original',
       episodesLabel: `${epCount} HD ${epCount === 1 ? 'Episode' : 'Episodes'}`,
-      tagline: `${genre} · ${epCount} ${epCount === 1 ? 'Episode' : 'Episodes'}`,
+      tagline: `${inferredCategory || genre} · ${epCount} ${epCount === 1 ? 'Episode' : 'Episodes'}`,
       description: lead?.synopsis || cloudMeta?.synopsis || `${title} — DramaWin Original Series.`,
       coverUrl,
       youtubeId: '',
@@ -230,8 +236,15 @@ export function getOfficialDramaShowsByGenre(
   loadedShows?: ModernShowItem[]
 ): ModernShowItem[] {
   const source = loadedShows && loadedShows.length > 0 ? loadedShows : [];
-  if (genre === 'All') return source;
-  return source.filter((item) => item.genre.toLowerCase() === genre.toLowerCase());
+  const target = genre.trim().toLowerCase();
+  if (!target || target === 'all') return source;
+  return source.filter((item) => {
+    if (item.genre?.trim().toLowerCase() === target) return true;
+    if (item.category?.trim().toLowerCase() === target) return true;
+    return Boolean(
+      item.episodes?.some((ep) => (ep.category || '').trim().toLowerCase() === target)
+    );
+  });
 }
 
 export function buildModernPlayerEpisode(item: ModernShowItem): DramaEpisode {
