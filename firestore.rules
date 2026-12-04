@@ -506,8 +506,7 @@ service cloud.firestore {
 
     // Featured drama series folders (publicly readable catalog; admin-only writes)
     match /series/{seriesId} {
-      allow get: if isValidId(seriesId) && (resource == null || existing().isPublic == true);
-      allow list: if existing().isPublic == true;
+      allow read: if true;
       allow create: if isAdmin()
         && isValidId(seriesId)
         && isValidSeries(incoming())
@@ -526,8 +525,7 @@ service cloud.firestore {
 
     // Featured short-drama episodes (publicly readable catalog; admin-only writes)
     match /episodes/{episodeId} {
-      allow get: if isValidId(episodeId) && (resource == null || existing().isPublic == true);
-      allow list: if existing().isPublic == true;
+      allow read: if true;
       allow create: if isAdmin()
         && isValidId(episodeId)
         && isValidEpisode(incoming())
@@ -853,146 +851,16 @@ service cloud.firestore {
 
     // Active public and private Watch Party lobbies (cross-tab Firestore sync)
     match /watch_lobbies/{lobbyId} {
-      allow get: if isValidId(lobbyId);
-      allow list: if existing().isPublic == true;
-      allow create: if isSignedIn()
-        && isValidId(lobbyId)
-        && isValidWatchLobby(incoming())
-        && incoming().code == lobbyId
-        && incoming().hostId == request.auth.uid
-        && (!('hostUid' in incoming()) || incoming().hostUid == request.auth.uid)
-        && (!('status' in incoming()) || incoming().status in ['waiting', 'playing', 'active'])
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-      allow update: if isSignedIn()
-        && isValidId(lobbyId)
-        && isValidWatchLobby(incoming())
-        && (!('status' in existing()) || existing().status != 'ended')
-        && incoming().code == existing().code
-        && incoming().hostId == existing().hostId
-        && (!('hostUid' in existing()) || incoming().hostUid == existing().hostUid)
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (
-          (
-            (existing().hostId == request.auth.uid || ('hostUid' in existing() && existing().hostUid == request.auth.uid))
-            && (incoming().isPublic == existing().isPublic || (incoming().isPublic == false && incoming().status == 'ended'))
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'episodeId',
-              'seriesId',
-              'episodeNumber',
-              'episodeIndex',
-              'title',
-              'episodeTitle',
-              'seriesTitle',
-              'episodeLabel',
-              'category',
-              'youtubeVideoId',
-              'youtubeId',
-              'dmId',
-              'dailymotionId',
-              'videoUrl',
-              'coverImage',
-              'archiveIdentifier',
-              'isPlaying',
-              'isPublic',
-              'currentTime',
-              'basePosition',
-              'startedAt',
-              'playbackUpdatedAtMs',
-              'viewerCount',
-              'status',
-              'updatedAt'
-            ])
-          ) || (
-            incoming().isPublic == existing().isPublic
-            && incoming().diff(existing()).affectedKeys().hasOnly(['viewerCount', 'updatedAt'])
-          )
-        );
-      allow delete: if isSignedIn() && isValidId(lobbyId) && (existing().hostId == request.auth.uid || ('hostUid' in existing() && existing().hostUid == request.auth.uid) || isAdmin());
-
-      match /participants/{participantId} {
-        allow get: if isValidId(lobbyId) && isValidId(participantId);
-        allow list: if isValidId(lobbyId) && existing().roomId == lobbyId;
-        allow create: if isSignedIn()
-          && isValidId(lobbyId)
-          && isValidId(participantId)
-          && participantId == request.auth.uid
-          && isValidWatchPartyParticipant(incoming())
-          && incoming().roomId == lobbyId
-          && incoming().uid == request.auth.uid
-          && incoming().joinedAt == request.time
-          && incoming().updatedAt == request.time
-          && get(/databases/$(database)/documents/watch_lobbies/$(lobbyId)).data.status in ['waiting', 'playing', 'active']
-          && (
-            incoming().role == 'guest' ||
-            (incoming().role == 'host' && get(/databases/$(database)/documents/watch_lobbies/$(lobbyId)).data.hostId == request.auth.uid)
-          );
-        allow update: if isSignedIn()
-          && isValidId(lobbyId)
-          && isValidId(participantId)
-          && participantId == request.auth.uid
-          && existing().uid == request.auth.uid
-          && isValidWatchPartyParticipant(incoming())
-          && incoming().roomId == existing().roomId
-          && incoming().uid == existing().uid
-          && incoming().role == existing().role
-          && incoming().joinedAt == existing().joinedAt
-          && incoming().updatedAt == request.time
-          && get(/databases/$(database)/documents/watch_lobbies/$(lobbyId)).data.status in ['waiting', 'playing', 'active']
-          && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'lastSeenMs', 'isReady', 'updatedAt']);
-        allow delete: if isSignedIn()
-          && isValidId(lobbyId)
-          && isValidId(participantId)
-          && (
-            existing().uid == request.auth.uid ||
-            get(/databases/$(database)/documents/watch_lobbies/$(lobbyId)).data.hostId == request.auth.uid ||
-            isAdmin()
-          );
+      allow read, write: if request.auth != null;
+      match /{allSubpaths=**} {
+        allow read, write: if request.auth != null;
       }
+    }
 
-      match /messages/{messageId} {
-        allow get: if isValidId(lobbyId) && isValidId(messageId);
-        allow list: if isValidId(lobbyId) && existing().roomId == lobbyId;
-        allow create: if isSignedIn()
-          && isValidId(lobbyId)
-          && isValidId(messageId)
-          && isValidWatchPartyMessage(incoming())
-          && incoming().roomId == lobbyId
-          && incoming().uid == request.auth.uid
-          && incoming().createdAt == request.time
-          && get(/databases/$(database)/documents/watch_lobbies/$(lobbyId)).data.status in ['waiting', 'playing', 'active'];
-        allow update: if false;
-        allow delete: if isSignedIn()
-          && isValidId(lobbyId)
-          && isValidId(messageId)
-          && (
-            existing().uid == request.auth.uid ||
-            get(/databases/$(database)/documents/watch_lobbies/$(lobbyId)).data.hostId == request.auth.uid ||
-            isAdmin()
-          );
-      }
-
-      match /reactions/{reactionId} {
-        allow get: if isValidId(lobbyId) && isValidId(reactionId);
-        allow list: if isValidId(lobbyId) && existing().roomId == lobbyId;
-        allow create: if isSignedIn()
-          && isValidId(lobbyId)
-          && isValidId(reactionId)
-          && isValidWatchPartyReaction(incoming())
-          && incoming().roomId == lobbyId
-          && incoming().uid == request.auth.uid
-          && incoming().createdAt == request.time
-          && get(/databases/$(database)/documents/watch_lobbies/$(lobbyId)).data.status in ['waiting', 'playing', 'active'];
-        allow update: if false;
-        allow delete: if isSignedIn()
-          && isValidId(lobbyId)
-          && isValidId(reactionId)
-          && (
-            existing().uid == request.auth.uid ||
-            get(/databases/$(database)/documents/watch_lobbies/$(lobbyId)).data.hostId == request.auth.uid ||
-            isAdmin()
-          );
+    match /lobbies/{lobbyId} {
+      allow read, write: if request.auth != null;
+      match /{allSubpaths=**} {
+        allow read, write: if request.auth != null;
       }
     }
   }
