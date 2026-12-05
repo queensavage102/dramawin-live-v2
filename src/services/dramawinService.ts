@@ -997,6 +997,74 @@ export async function awardBoostCoins(
   );
 }
 
+export async function claimTelegramChannelBonus(
+  player: LeaderboardPlayer,
+  qualificationThreshold: number
+): Promise<{ credited: boolean; alreadyClaimed: boolean; newCoins: number }> {
+  const telegramReward = 500;
+  const todayKey = getTodayDateKey();
+  const lbRef = doc(db, 'leaderboard', player.uid);
+  const privRef = doc(db, 'playerPrivate', player.uid);
+  const txId = buildTransactionId('tg');
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const privSnap = await tx.get(privRef);
+      const lbSnap = await tx.get(lbRef);
+
+      if (!privSnap.exists() || !lbSnap.exists()) {
+        throw new Error('Player profile not found.');
+      }
+
+      const privData = privSnap.data() as PlayerPrivate;
+      const lbData = lbSnap.data() as Partial<LeaderboardPlayer>;
+      const currentCoins =
+        typeof lbData.coins === 'number' && Number.isFinite(lbData.coins)
+          ? Math.max(0, Math.round(lbData.coins))
+          : 0;
+      const currentWeekly =
+        typeof lbData.weeklyCoins === 'number' && Number.isFinite(lbData.weeklyCoins)
+          ? Math.max(0, Math.round(lbData.weeklyCoins))
+          : 0;
+
+      if (privData.telegramClaimed === true) {
+        return { credited: false, alreadyClaimed: true, newCoins: currentCoins };
+      }
+
+      const newCoins = currentCoins + telegramReward;
+      const newWeekly = currentWeekly + telegramReward;
+      const qualified = newWeekly >= qualificationThreshold;
+
+      tx.update(lbRef, {
+        coins: newCoins,
+        weeklyCoins: newWeekly,
+        qualified,
+        updatedAt: serverTimestamp(),
+      });
+
+      tx.update(privRef, {
+        telegramClaimed: true,
+        lastActivityDate: todayKey,
+        updatedAt: serverTimestamp(),
+      });
+
+      tx.set(doc(db, 'playerPrivate', player.uid, 'transactions', txId), {
+        uid: player.uid,
+        type: 'earn',
+        category: 'boost',
+        title: 'Join DramaWin Stream on Telegram (+500 Coins)',
+        amount: telegramReward,
+        balanceAfter: newCoins,
+        createdAt: serverTimestamp(),
+      });
+
+      return { credited: true, alreadyClaimed: false, newCoins };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `playerPrivate/${player.uid}`);
+  }
+}
+
 function escapeHtml(raw: string): string {
   return raw
     .replace(/&/g, '&amp;')

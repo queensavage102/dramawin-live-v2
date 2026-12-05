@@ -55,6 +55,7 @@ export interface PlayerPrivate {
   openedMysteryBoxesDate?: string;
   openedMysteryBoxesToday?: number[];
   streakActivityDates?: string[];
+  telegramClaimed?: boolean;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }

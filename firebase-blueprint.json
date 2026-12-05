@@ -121,6 +121,10 @@
           "type": "string",
           "maxLength": 16
         },
+        "telegramClaimed": {
+          "type": "boolean",
+          "description": "Whether the player has claimed the one-time +500 Coin Telegram channel bonus."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"

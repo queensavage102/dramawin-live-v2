@@ -58,7 +58,7 @@ service cloud.firestore {
 
     function isValidPlayerPrivate(data) {
       return data.keys().hasAll(['uid', 'contact', 'dailyGiftLastClaimed', 'weekKey', 'claimedDays', 'watchedEpisodeIds', 'lastKeepWatchingDate', 'lastBannerClaimAt', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'trackingId', 'contact', 'dailyGiftLastClaimed', 'weekKey', 'claimedDays', 'watchedEpisodeIds', 'lastKeepWatchingDate', 'lastBannerClaimAt', 'lastActivityDate', 'lastMysteryPickDate', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'trackingId', 'contact', 'dailyGiftLastClaimed', 'weekKey', 'claimedDays', 'watchedEpisodeIds', 'lastKeepWatchingDate', 'lastBannerClaimAt', 'lastActivityDate', 'lastMysteryPickDate', 'telegramClaimed', 'createdAt', 'updatedAt'])
         && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
         && (!('trackingId' in data) || (data.trackingId is string && data.trackingId.size() >= 1 && data.trackingId.size() <= 128 && data.trackingId.matches('^[a-zA-Z0-9_\\-]+$')))
         && data.contact is string && data.contact.size() >= 4 && data.contact.size() <= 120
@@ -70,6 +70,7 @@ service cloud.firestore {
         && data.lastBannerClaimAt is number && data.lastBannerClaimAt >= 0
         && (!('lastActivityDate' in data) || (data.lastActivityDate is string && data.lastActivityDate.size() <= 16))
         && (!('lastMysteryPickDate' in data) || (data.lastMysteryPickDate is string && data.lastMysteryPickDate.size() <= 16))
+        && (!('telegramClaimed' in data) || data.telegramClaimed is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -461,6 +462,7 @@ service cloud.firestore {
         && isValidId(playerId)
         && isValidPlayerPrivate(incoming())
         && incoming().uid == request.auth.uid
+        && (!('telegramClaimed' in incoming()) || incoming().telegramClaimed == false)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isSignedIn() && isValidId(playerId) && isValidPlayerPrivate(incoming())
@@ -481,8 +483,13 @@ service cloud.firestore {
               'lastBannerClaimAt',
               'lastActivityDate',
               'lastMysteryPickDate',
+              'telegramClaimed',
               'updatedAt'
-            ]))
+            ])
+            && (
+              !('telegramClaimed' in incoming().diff(existing()).affectedKeys()) ||
+              ((!('telegramClaimed' in existing()) || existing().telegramClaimed == false) && incoming().telegramClaimed == true)
+            ))
         );
       allow delete: if isAdmin() && isValidId(playerId);
 

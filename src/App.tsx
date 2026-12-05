@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User, onAuthStateChanged, signInAnonymously, signInWithPopup } from 'firebase/auth';
 import { AlertTriangle, Crown, Flame, ShieldCheck, X } from 'lucide-react';
 import { AdminBoardPage } from './components/AdminBoardPage';
+import { type ArcadeGameId } from './components/BoostMiniGames';
 import { BoostTab } from './components/BoostTab';
 import { BottomAdBanner } from './components/BottomAdBanner';
 import { BottomNavBar } from './components/BottomNavBar';
@@ -50,6 +51,7 @@ import {
   awardSpinWheelCoins,
   awardWatchPotCoins,
   claimStreakDay,
+  claimTelegramChannelBonus,
   cleanupInvalidFirestoreVideos,
   deleteInvalidYouTubeVideoFromFirestore,
   evaluateSundayPoolRollover,
@@ -120,8 +122,8 @@ import {
   WeekDayKey,
 } from './types';
 import {
+  BOOST_ARCADE_COOLDOWN_MS,
   BOOST_DAILY_GAME_COIN_CAP,
-  BOOST_FREE_GAME_PLAYS_PER_DAY,
   BoostTrackerState,
   DailySpinState,
   MAX_EXTRA_SPINS_PER_DAY,
@@ -1628,70 +1630,49 @@ function DramaWinApp() {
     [grantBoostCoins, showToast]
   );
 
-  const handleConsumeGamePlay = useCallback((): boolean => {
-    const uid = latestStateRef.current.currentPlayer.uid;
-    const todayKey = getTodayDateKey();
-    const latest = loadBoostTrackerState(uid, todayKey);
-    const totalPlays = BOOST_FREE_GAME_PLAYS_PER_DAY + latest.dailyGameExtraPlaysUnlocked;
-    if (latest.dailyGamePlaysUsed >= totalPlays) {
-      showToast('No plays remaining — visit sponsor to unlock an extra play!', undefined, 'neutral', undefined, 2800);
-      return false;
-    }
-
-    const updated = saveBoostTrackerState(uid, {
-      ...latest,
-      dailyGameDate: todayKey,
-      dailyGamePlaysUsed: latest.dailyGamePlaysUsed + 1,
-      dailyGameDoubleBonusNext: false,
-    });
-    setBoostState(updated);
-    return true;
-  }, [showToast]);
-
-  const handleUnlockSponsorGamePlay = useCallback(() => {
-    const uid = latestStateRef.current.currentPlayer.uid;
-    const todayKey = getTodayDateKey();
-    const latest = loadBoostTrackerState(uid, todayKey);
-    const updated = saveBoostTrackerState(uid, {
-      ...latest,
-      dailyGameDate: todayKey,
-      dailyGameExtraPlaysUnlocked: latest.dailyGameExtraPlaysUnlocked + 1,
-      dailyGameDoubleBonusNext: true,
-    });
-    setBoostState(updated);
-    playCoinChime(latestStateRef.current.muted);
-    showToast(
-      'Extra Mini-Game Play Unlocked with 2x Bonus!',
-      undefined,
-      'gold',
-      undefined,
-      3000
-    );
-  }, [showToast]);
-
-  const handleClaimMiniGameWin = useCallback(
-    async (game: 'trivia' | 'memory', baseCoins: number): Promise<number> => {
+  const handleClaimArcadeWin = useCallback(
+    async (
+      game: ArcadeGameId,
+      baseCoins: number
+    ): Promise<{ awarded: number; reason?: 'cooldown' | 'cap' }> => {
       const uid = latestStateRef.current.currentPlayer.uid;
       const todayKey = getTodayDateKey();
       const latest = loadBoostTrackerState(uid, todayKey);
+      const now = Date.now();
+
+      if (latest.arcadeLastWinAt > 0 && now - latest.arcadeLastWinAt < BOOST_ARCADE_COOLDOWN_MS) {
+        const secs = Math.max(
+          1,
+          Math.ceil((latest.arcadeLastWinAt + BOOST_ARCADE_COOLDOWN_MS - now) / 1000)
+        );
+        showToast(
+          `Memory Arcade cooldown: wait ${secs}s before your next coin drop.`,
+          undefined,
+          'neutral',
+          undefined,
+          2800
+        );
+        return { awarded: 0, reason: 'cooldown' };
+      }
+
       const remainingAllowance = Math.max(0, BOOST_DAILY_GAME_COIN_CAP - latest.dailyGameCoins);
       const awarded = Math.min(Math.max(0, Math.round(baseCoins)), remainingAllowance);
 
       if (awarded <= 0) {
         showToast(
-          'Daily 1,000 game coin limit reached! Come back tomorrow.',
+          `Daily ${BOOST_DAILY_GAME_COIN_CAP.toLocaleString()} arcade coin cap reached! Come back tomorrow.`,
           undefined,
           'neutral',
           undefined,
           3000
         );
-        return 0;
+        return { awarded: 0, reason: 'cap' };
       }
 
       const label =
-        game === 'trivia'
-          ? `🎭 Drama & Riddle Trivia (+${awarded} Coins)`
-          : `🃏 Gold Memory Match (+${awarded} Coins)`;
+        game === 'emoji-flip'
+          ? `Memory Arcade: Drama Emoji Flip (+${awarded} Coins)`
+          : `Memory Arcade: Neon Sequence (+${awarded} Coins)`;
       await grantBoostCoins(awarded, label);
 
       const refreshed = loadBoostTrackerState(uid, todayKey);
@@ -1700,12 +1681,71 @@ function DramaWinApp() {
           ...refreshed,
           dailyGameDate: todayKey,
           dailyGameCoins: Math.min(BOOST_DAILY_GAME_COIN_CAP, refreshed.dailyGameCoins + awarded),
+          arcadeLastWinAt: Date.now(),
         })
       );
-      return awarded;
+      return { awarded };
     },
     [grantBoostCoins, showToast]
   );
+
+  const handleJoinTelegramChannel = useCallback(async (): Promise<void> => {
+    const {
+      isCloudMode: cloudNow,
+      currentPlayer: playerNow,
+      privateProfile: privNow,
+      appConfig: cfgNow,
+      muted: mutedNow,
+    } = latestStateRef.current;
+    const uid = playerNow.uid;
+    const todayKey = getTodayDateKey();
+    const latest = loadBoostTrackerState(uid, todayKey);
+
+    if (privNow.telegramClaimed || latest.telegramClaimed) {
+      if (!latest.telegramClaimed) {
+        setBoostState(saveBoostTrackerState(uid, { ...latest, telegramClaimed: true }));
+      }
+      showToast('Telegram +500 Coins bonus already claimed!', undefined, 'neutral', undefined, 2600);
+      return;
+    }
+
+    const threshold = cfgNow.qualificationThreshold || DEFAULT_QUALIFICATION_THRESHOLD;
+
+    if (cloudNow) {
+      const result = await claimTelegramChannelBonus(playerNow, threshold);
+      const refreshed = loadBoostTrackerState(uid, todayKey);
+      setBoostState(saveBoostTrackerState(uid, { ...refreshed, telegramClaimed: true }));
+      if (result.alreadyClaimed) {
+        showToast('Telegram +500 Coins bonus already claimed!', undefined, 'neutral', undefined, 2600);
+        return;
+      }
+      playCoinChime(mutedNow);
+      showToast('Joined DramaWin Stream on Telegram! +500 Coins Credited!', 500, 'gold', undefined, 3500);
+      return;
+    }
+
+    const res = applyLocalCoinMutation({
+      player: playerNow,
+      privateProfile: privNow,
+      walletDelta: 500,
+      qualificationThreshold: threshold,
+      privateUpdates: { telegramClaimed: true },
+      recordStreakActivity: true,
+      txMeta: {
+        category: 'boost',
+        title: 'Join DramaWin Stream on Telegram (+500 Coins)',
+      },
+    });
+    setGuestPlayer(res.player);
+    setGuestPrivate(res.privateProfile);
+    setLocalTransactions(res.transactions);
+    setLocalLeaderboard(loadLocalLeaderboard(res.player));
+
+    const refreshed = loadBoostTrackerState(uid, todayKey);
+    setBoostState(saveBoostTrackerState(uid, { ...refreshed, telegramClaimed: true }));
+    playCoinChime(mutedNow);
+    showToast('Joined DramaWin Stream on Telegram! +500 Coins Credited!', 500, 'gold', undefined, 3500);
+  }, [showToast]);
 
   const handleMarkTiktokVisited = useCallback(() => {
     const uid = latestStateRef.current.currentPlayer.uid;
@@ -2788,7 +2828,11 @@ function DramaWinApp() {
   }
 
   return (
-    <div className="min-h-screen bg-[#09090b] text-[#F6F2E9] pb-36 pb-safe">
+    <div
+      className={`min-h-screen text-[#F6F2E9] pb-36 pb-safe transition-colors duration-200 ${
+        activeTab === 'boost' ? 'bg-[#07080F]' : 'bg-[#09090b]'
+      }`}
+    >
 
       <ConfettiExplosion
         active={confettiActive}
@@ -3015,22 +3059,18 @@ function DramaWinApp() {
             qualificationThreshold={qualificationThreshold}
             todayKey={getTodayDateKey()}
             boostState={boostState}
+            telegramClaimed={Boolean(privateProfile.telegramClaimed || boostState.telegramClaimed)}
             isSponsorOfferActive={Boolean(sponsorOffer)}
             onStartSponsorReward={startSponsorRewardFlow}
             onClaimAdBoost={handleClaimAdBoost}
-            onClaimHourlyMysteryBox={handleClaimHourlyMysteryBox}
-            onClaimVipPartner2500={handleClaimVipPartner2500}
-            onClaimWhatsappShare1500={handleClaimWhatsappShare1500}
+            onJoinTelegramChannel={handleJoinTelegramChannel}
+            onClaimArcadeWin={handleClaimArcadeWin}
             referralUserId={referralUserId}
             referralsJoinedCount={referralsJoinedCount}
             onNotifyInviteLinkCopied={handleNotifyInviteLinkCopied}
             onNotifyWhatsappShared={handleNotifyWhatsappShared}
             onMarkTiktokVisited={handleMarkTiktokVisited}
             onClaimTiktokBoost={handleClaimTiktokBoost}
-            onSelectEpisode={(ep) => {
-              setExternalWatchEpisode(ep);
-              setActiveTab('watch');
-            }}
           />
         )}
 

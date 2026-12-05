@@ -1034,7 +1034,8 @@ export function saveDailySpinState(uid: string, state: DailySpinState): DailySpi
   return normalized;
 }
 
-export const BOOST_DAILY_GAME_COIN_CAP = 1000;
+export const BOOST_DAILY_GAME_COIN_CAP = 1500;
+export const BOOST_ARCADE_COOLDOWN_MS = 60_000;
 export const BOOST_FREE_GAME_PLAYS_PER_DAY = 2;
 const BOOST_STORAGE_PREFIX = 'dramawin_boost_state_v2_';
 
@@ -1062,6 +1063,8 @@ export interface BoostTrackerState {
   dailyGamePlaysUsed: number;
   dailyGameExtraPlaysUnlocked: number;
   dailyGameDoubleBonusNext: boolean;
+  arcadeLastWinAt: number;
+  telegramClaimed: boolean;
   tiktokVisited: boolean;
   tiktokClaimed: boolean;
   seriesRequestBonusClaimed: boolean;
@@ -1096,6 +1099,8 @@ export function loadBoostTrackerState(
     dailyGamePlaysUsed: 0,
     dailyGameExtraPlaysUnlocked: 0,
     dailyGameDoubleBonusNext: false,
+    arcadeLastWinAt: 0,
+    telegramClaimed: false,
     tiktokVisited: false,
     tiktokClaimed: false,
     seriesRequestBonusClaimed: false,
@@ -1152,6 +1157,8 @@ export function loadBoostTrackerState(
       ? Math.max(0, Math.floor(Number(parsed.dailyGameExtraPlaysUnlocked) || 0))
       : 0,
     dailyGameDoubleBonusNext: isSameDay ? Boolean(parsed.dailyGameDoubleBonusNext) : false,
+    arcadeLastWinAt: Math.max(0, Number(parsed.arcadeLastWinAt) || 0),
+    telegramClaimed: Boolean(parsed.telegramClaimed),
     tiktokVisited: Boolean(parsed.tiktokVisited),
     tiktokClaimed: Boolean(parsed.tiktokClaimed),
     seriesRequestBonusClaimed: Boolean(parsed.seriesRequestBonusClaimed),
@@ -1199,6 +1206,8 @@ export function saveBoostTrackerState(
     dailyGamePlaysUsed: Math.max(0, Math.floor(state.dailyGamePlaysUsed || 0)),
     dailyGameExtraPlaysUnlocked: Math.max(0, Math.floor(state.dailyGameExtraPlaysUnlocked || 0)),
     dailyGameDoubleBonusNext: Boolean(state.dailyGameDoubleBonusNext),
+    arcadeLastWinAt: Math.max(0, Number(state.arcadeLastWinAt) || 0),
+    telegramClaimed: Boolean(state.telegramClaimed),
     tiktokVisited: Boolean(state.tiktokVisited),
     tiktokClaimed: Boolean(state.tiktokClaimed),
     seriesRequestBonusClaimed: Boolean(state.seriesRequestBonusClaimed),
