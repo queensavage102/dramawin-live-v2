@@ -1992,7 +1992,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     if (videoSource.kind === 'direct' && effectiveDirectUrl) {
       return (
         <div className="absolute inset-0 w-screen h-[100dvh] z-0 bg-black overflow-hidden flex items-center justify-center">
-          {hasPoster && (
+          {hasPoster && paused && (
             <img
               src={resolvedPosterUrl}
               alt=""
@@ -2000,7 +2000,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
               onError={(e) => {
                 e.currentTarget.style.display = 'none';
               }}
-              className="pointer-events-none absolute inset-0 z-0 w-full h-full object-cover"
+              className="pointer-events-none absolute inset-0 z-0 w-full h-full object-cover filter blur-md opacity-60"
             />
           )}
           <IsolatedHtml5Video

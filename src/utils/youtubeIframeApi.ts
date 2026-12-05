@@ -20,6 +20,7 @@ export interface YTPlayerInstance {
   getPlayerState?: () => number;
   getIframe?: () => HTMLIFrameElement;
   destroy?: () => void;
+  unloadModule?: (moduleName: string) => void;
 }
 
 interface YTPlayerOptions {
@@ -143,6 +144,15 @@ export interface CreateYouTubePlayerOptions extends AttachYouTubePlayerHandlers 
   allow?: string;
 }
 
+function forceDisableCaptions(target?: YTPlayerInstance | null) {
+  try {
+    if (target && typeof target.unloadModule === 'function') {
+      target.unloadModule('captions');
+      target.unloadModule('cc');
+    }
+  } catch {}
+}
+
 export function createYouTubeIframeApiPlayer(
   containerEl: HTMLElement | null,
   options: CreateYouTubePlayerOptions
@@ -189,6 +199,7 @@ export function createYouTubeIframeApiPlayer(
         events: {
           onReady: (ev) => {
             if (disposed) return;
+            forceDisableCaptions(ev.target);
             try {
               const iframeEl = ev.target.getIframe?.();
               if (iframeEl) {
@@ -205,7 +216,9 @@ export function createYouTubeIframeApiPlayer(
             options.onReady?.(ev.target);
           },
           onStateChange: (ev) => {
-            if (!disposed) options.onStateChange?.(ev.data, ev.target);
+            if (disposed) return;
+            forceDisableCaptions(ev.target);
+            options.onStateChange?.(ev.data, ev.target);
           },
           onError: (ev) => {
             if (!disposed) options.onError?.(Number(ev.data), ev.target);
@@ -255,10 +268,14 @@ export function attachYouTubeIframeApiPlayer(
       player = new YT.Player(iframe, {
         events: {
           onReady: (ev) => {
-            if (!disposed) handlers.onReady?.(ev.target);
+            if (disposed) return;
+            forceDisableCaptions(ev.target);
+            handlers.onReady?.(ev.target);
           },
           onStateChange: (ev) => {
-            if (!disposed) handlers.onStateChange?.(ev.data, ev.target);
+            if (disposed) return;
+            forceDisableCaptions(ev.target);
+            handlers.onStateChange?.(ev.data, ev.target);
           },
           onError: (ev) => {
             if (!disposed) handlers.onError?.(Number(ev.data), ev.target);
