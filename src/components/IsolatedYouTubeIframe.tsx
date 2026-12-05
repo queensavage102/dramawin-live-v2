@@ -53,6 +53,7 @@ export interface IsolatedHtml5VideoProps {
   src: string;
   poster?: string;
   className: string;
+  style?: React.CSSProperties;
   autoPlay?: boolean;
   loop?: boolean;
   muted?: boolean;
@@ -83,6 +84,7 @@ export const IsolatedHtml5Video = React.memo<IsolatedHtml5VideoProps>(
     src,
     poster,
     className,
+    style,
     autoPlay = true,
     loop = false,
     muted = false,
@@ -119,6 +121,12 @@ export const IsolatedHtml5Video = React.memo<IsolatedHtml5VideoProps>(
         autoPlay={autoPlay}
         loop={loop}
         muted={muted}
+        style={{
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          ...style,
+        }}
         {...({ referrerPolicy: 'no-referrer' } as React.VideoHTMLAttributes<HTMLVideoElement>)}
         onLoadStart={onLoadStart}
         onLoadedMetadata={onLoadedMetadata}
@@ -134,7 +142,7 @@ export const IsolatedHtml5Video = React.memo<IsolatedHtml5VideoProps>(
         onError={onError}
         onPause={onPause}
         onEnded={onEnded}
-        className={`${className} transform-gpu`}
+        className={`w-full h-full object-cover ${className} transform-gpu`}
       />
     );
   }

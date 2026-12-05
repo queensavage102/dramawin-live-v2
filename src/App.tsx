@@ -1907,6 +1907,11 @@ function DramaWinApp() {
       setActiveTab('watch');
       setActiveWatchPartyRole(role);
       setActiveWatchPartyRoom(room);
+      if (role === 'host') {
+        const cleanId = normalizeRoomCode(room.roomId);
+        setUnlockedWatchPartyRoomIds((prev) => Array.from(new Set([...prev, cleanId])));
+        void markWatchPartyRoomUnlocked(cleanId);
+      }
       void saveWatchPartySessionState(room.roomId, role);
       void joinWatchPartyRoom(
         room.roomId,

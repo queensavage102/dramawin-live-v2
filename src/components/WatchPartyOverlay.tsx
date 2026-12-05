@@ -351,7 +351,7 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
       {/* 3. Compact Translucent Floating Input Bar + Right Emoji Tap Buttons (No Bulky Bottom Panels) */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="pointer-events-none absolute inset-x-0 bottom-0 z-30 px-3 sm:px-4 pt-8 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-black/65 via-black/20 to-transparent"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-30 px-3 sm:px-4 pt-8 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-black/75 via-black/35 to-transparent"
       >
         <div className="pointer-events-auto flex items-center gap-2">
           <form

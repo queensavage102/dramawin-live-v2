@@ -839,7 +839,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
       role="dialog"
       aria-modal="true"
       aria-label={`${playerSeriesTitle} Player`}
-      className="fixed inset-0 z-50 w-full h-[100dvh] bg-black overflow-hidden"
+      className="fixed inset-0 z-50 w-screen h-[100dvh] bg-black overflow-hidden"
     >
       {/* Top Coin Pot Progress Bar */}
       <div
