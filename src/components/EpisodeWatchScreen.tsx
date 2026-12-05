@@ -12,6 +12,7 @@ import {
   Lock,
   Pause,
   Play,
+  Power,
   Radio,
   RotateCcw,
   Scan,
@@ -71,6 +72,7 @@ import { BrandWatermarkOverlay } from './BrandWatermarkOverlay';
 import { DoubleRewardModal } from './DoubleRewardModal';
 import { GoldenCoinPotWidget } from './GoldenCoinPotWidget';
 import { IsolatedHtml5Video, IsolatedYouTubeIframe } from './IsolatedYouTubeIframe';
+import { LuckySpinFloatingButton } from './LuckySpinFloatingButton';
 import { MovieUnlockOverlay } from './MovieUnlockOverlay';
 import { RealisticGoldCoin } from './RealisticGoldCoin';
 import {
@@ -103,6 +105,7 @@ interface EpisodeWatchScreenProps {
   onUnlockWatchPartyWithCoins?: (room: WatchPartyRoom) => Promise<boolean>;
   onOpenWatchPartyLobby?: (currentEpisode: DramaEpisode) => void;
   onLeaveWatchParty?: () => void;
+  onEndWatchParty?: () => Promise<void> | void;
   onStartWatchParty?: () => Promise<void>;
   onToggleWatchPartyReady?: (isReady: boolean) => Promise<void>;
   onSyncHostPlayback?: (playback: { isPlaying: boolean; currentTime: number; basePosition?: number; startedAt?: number }) => void;
@@ -115,6 +118,7 @@ interface EpisodeWatchScreenProps {
   onRecordWatchSeconds?: (deltaSeconds: number) => void;
   onRecordEpisodeCompleted?: (episodeId: string) => void;
   onGoToBoost?: () => void;
+  onOpenSpinWheel?: () => void;
   onNextEpisode?: (failedVideoId?: string, targetEpisode?: DramaEpisode) => void;
   onSelectEpisode?: (episode: DramaEpisode) => void;
   onShareEpisode?: (episode: DramaEpisode) => void;
@@ -2044,6 +2048,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   onUnlockWatchPartyWithCoins,
   onOpenWatchPartyLobby,
   onLeaveWatchParty,
+  onEndWatchParty,
   onStartWatchParty,
   onToggleWatchPartyReady,
   onSyncHostPlayback,
@@ -2055,6 +2060,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   onRecordWatchSeconds,
   onRecordEpisodeCompleted,
   onGoToBoost,
+  onOpenSpinWheel,
   onNextEpisode,
   onSelectEpisode,
   onToggleMute,
@@ -3548,6 +3554,18 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                     <ArrowLeft className="w-4 h-4" />
                   </button>
 
+                  {watchPartyRole === 'host' && onEndWatchParty && (
+                    <button
+                      type="button"
+                      onClick={() => void onEndWatchParty()}
+                      aria-label="End Party"
+                      className="absolute top-3.5 right-3.5 h-9 px-3 rounded-full bg-rose-950/75 hover:bg-rose-900/85 border border-rose-400/50 text-[11px] font-black text-rose-200 inline-flex items-center gap-1 cursor-pointer transition"
+                    >
+                      <Power className="w-3.5 h-3.5" />
+                      <span>End Party</span>
+                    </button>
+                  )}
+
                   <div className="space-y-1.5 pt-1">
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/40 text-[10px] font-black uppercase tracking-widest text-[#FCE7A2]">
                       <Radio className="w-3 h-3 text-emerald-400 animate-pulse" />
@@ -3969,6 +3987,19 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                         </button>
                       )}
 
+                      {watchPartyRole === 'host' && onEndWatchParty && (
+                        <button
+                          type="button"
+                          onClick={() => void onEndWatchParty()}
+                          aria-label="End Party"
+                          title="End Party for Everyone"
+                          className="h-9 px-2.5 rounded-full bg-rose-950/80 hover:bg-rose-900/90 backdrop-blur-md border border-rose-400/60 text-rose-100 text-[11px] font-black inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition"
+                        >
+                          <Power className="w-3.5 h-3.5 text-rose-300" />
+                          <span>End Party</span>
+                        </button>
+                      )}
+
                       <button
                         type="button"
                         onClick={() => setIsFitMode((prev) => !prev)}
@@ -4085,22 +4116,24 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             </header>
           )}
 
-          {/* Persistent Floating Golden Coin Pot Progress Widget (Solo Watch Page Only - completely hidden in Public & Private Lobby Rooms) */}
+          {/* Persistent Floating Golden Coin Pot + SPIN Button Stack (Solo Watch Page Only - completely hidden in Public & Private Lobby Rooms) */}
           {!inWatchParty && !watchPartyRoom && (
-            <GoldenCoinPotWidget
-              progress={ringProgress}
-              rewardAmount={potReward}
-              isInWatchLobby={Boolean(inWatchParty || watchPartyRoom)}
-              activeLobby={Boolean(inWatchParty || watchPartyRoom)}
-              isActive={
-                !userPaused &&
-                !rewardModalOpen &&
-                !previewLockOpen &&
-                !nextEpUnlockOpen &&
-                !sponsorBreakOpen
-              }
-              className="absolute right-3 bottom-36 z-30"
-            />
+            <div className="pointer-events-none fixed right-3 bottom-44 z-20 flex flex-col items-center gap-3.5">
+              <GoldenCoinPotWidget
+                progress={ringProgress}
+                rewardAmount={potReward}
+                isInWatchLobby={Boolean(inWatchParty || watchPartyRoom)}
+                activeLobby={Boolean(inWatchParty || watchPartyRoom)}
+                isActive={
+                  !userPaused &&
+                  !rewardModalOpen &&
+                  !previewLockOpen &&
+                  !nextEpUnlockOpen &&
+                  !sponsorBreakOpen
+                }
+              />
+              {onOpenSpinWheel && <LuckySpinFloatingButton onClick={onOpenSpinWheel} />}
+            </div>
           )}
 
           {isVideoStalledOver5s && (

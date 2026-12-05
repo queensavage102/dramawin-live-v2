@@ -1,10 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Check,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Eye,
   Film,
+  Heart,
   Layers,
   Lock,
   Play,
@@ -65,6 +68,7 @@ interface SeriesFoldersSectionProps {
   onUnlockWatchPartyWithCoins?: (room: WatchPartyRoom) => Promise<boolean>;
   onOpenWatchPartyLobby?: (currentEpisode?: DramaEpisode | null) => void;
   onLeaveWatchParty?: () => void;
+  onEndWatchParty?: () => Promise<void> | void;
   onStartWatchParty?: () => Promise<void>;
   onToggleWatchPartyReady?: (isReady: boolean) => Promise<void>;
   onSyncHostPlayback?: (playback: { isPlaying: boolean; currentTime: number; basePosition?: number; startedAt?: number }) => void;
@@ -96,6 +100,7 @@ interface SeriesFoldersSectionProps {
   onPlayerOpenChange?: (isOpen: boolean) => void;
   closePlayerSignal?: number;
   onGoToBoost?: () => void;
+  onOpenSpinWheel?: () => void;
   externalWatchEpisode?: DramaEpisode | null;
 }
 
@@ -243,8 +248,9 @@ const ModernShowPosterCard: React.FC<{
         />
       ) : null}
 
-      {/* Measured Dark Gradient Scrim for Poster Readability */}
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/95 via-black/30 to-black/25" />
+      {/* Measured Dark Gradient Scrim + Strong Bottom Backdrop for Poster Readability */}
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black via-black/45 to-black/25" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-black via-black/85 to-transparent" />
 
       {/* Top Badges: Genre + Unlock Status */}
       <div className="relative z-10 p-2.5 flex items-center justify-between gap-1.5">
@@ -270,17 +276,17 @@ const ModernShowPosterCard: React.FC<{
       </div>
 
       {/* Bottom Title + Watch CTA */}
-      <div className="relative z-10 p-2.5 sm:p-3 space-y-2">
+      <div className="relative z-10 p-2.5 sm:p-3 pt-6 bg-gradient-to-t from-black via-black/85 to-transparent space-y-2">
         <div className="space-y-1">
           <div className="flex items-center justify-between gap-1.5">
-            <span className="text-[10px] font-mono-num font-bold text-amber-300/95">
+            <span className="text-[10px] font-mono-num font-bold text-amber-300 drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
               {show.episodesLabel}
             </span>
           </div>
-          <h3 className="text-[15px] sm:text-base font-display font-extrabold text-white line-clamp-2 leading-snug drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)] group-hover:text-amber-300 transition-colors">
+          <h3 className="text-[15px] sm:text-base font-display font-extrabold text-white line-clamp-2 leading-snug drop-shadow-[0_2px_10px_rgba(0,0,0,1)] group-hover:text-amber-300 transition-colors">
             {sanitizeVideoTitle(show.title)}
           </h3>
-          <p className="text-[11px] text-zinc-200/85 line-clamp-1">
+          <p className="text-[11px] text-zinc-200 line-clamp-1 drop-shadow-[0_1px_6px_rgba(0,0,0,0.95)]">
             {show.tagline}
           </p>
         </div>
@@ -325,6 +331,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   onUnlockWatchPartyWithCoins,
   onOpenWatchPartyLobby,
   onLeaveWatchParty,
+  onEndWatchParty,
   onStartWatchParty,
   onToggleWatchPartyReady,
   onSyncHostPlayback,
@@ -345,10 +352,13 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   onPlayerOpenChange,
   closePlayerSignal = 0,
   onGoToBoost,
+  onOpenSpinWheel,
   externalWatchEpisode = null,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<ModernGenre>('All');
   const [selectedSeriesId, setSelectedSeriesId] = useState<string | null>(null);
+  const [previewShow, setPreviewShow] = useState<ModernShowItem | null>(null);
+  const [previewLikesMap, setPreviewLikesMap] = useState<Record<string, boolean>>({});
   const [activePlayerEpisode, setActivePlayerEpisode] = useState<DramaEpisode | null>(null);
   const [sovereignPlayerOpen, setSovereignPlayerOpen] = useState(false);
   const [sovereignInitialIndex, setSovereignInitialIndex] = useState(0);
@@ -441,13 +451,14 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   useEffect(() => {
     if (isWatchPartyRoomOpen(watchPartyRoom)) {
       setSelectedSeriesId(null);
+      setPreviewShow(null);
       setSovereignPlayerOpen(false);
     }
   }, [watchPartyRoom]);
 
   useEffect(() => {
-    onPlayerOpenChange?.(Boolean(effectivePlayerEpisode || sovereignPlayerOpen));
-  }, [effectivePlayerEpisode, sovereignPlayerOpen, onPlayerOpenChange]);
+    onPlayerOpenChange?.(Boolean(effectivePlayerEpisode || sovereignPlayerOpen || previewShow));
+  }, [effectivePlayerEpisode, sovereignPlayerOpen, previewShow, onPlayerOpenChange]);
 
   const prevCloseSignalRef = useRef(closePlayerSignal);
 
@@ -456,6 +467,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
       prevCloseSignalRef.current = closePlayerSignal;
       setActivePlayerEpisode(null);
       setSovereignPlayerOpen(false);
+      setPreviewShow(null);
       setSelectedSeriesId(null);
     } else {
       prevCloseSignalRef.current = closePlayerSignal;
@@ -484,8 +496,9 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
     combinedEpisodesForPlayerRef.current = combinedEpisodesForPlayer;
   }, [combinedEpisodesForPlayer]);
 
-  const handleWatchModernShow = (show: ModernShowItem) => {
+  const launchModernShowPlayback = (show: ModernShowItem) => {
     const targetSeriesId = show.seriesId || show.id;
+    setPreviewShow(null);
     if (isVerticalBigScreenSeries(targetSeriesId, show.genre)) {
       setSelectedSeriesId(null);
       setActivePlayerEpisode(null);
@@ -497,12 +510,31 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
       setSovereignPlayerOpen(true);
       return;
     }
-    if (show.episodes && show.episodes.length > 1) {
-      setSelectedSeriesId(targetSeriesId);
-      return;
-    }
     setSelectedSeriesId(null);
-    setActivePlayerEpisode(buildModernPlayerEpisode(show));
+    setActivePlayerEpisode(
+      show.episodes && show.episodes.length > 0 ? show.episodes[0] : buildModernPlayerEpisode(show)
+    );
+  };
+
+  const handleWatchModernShow = (show: ModernShowItem) => {
+    setPreviewShow(show);
+  };
+
+  const getShowPreviewMetrics = (show: ModernShowItem) => {
+    let hash = 0;
+    const key = show.id || show.title;
+    for (let i = 0; i < key.length; i += 1) {
+      hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+    }
+    const baseViews = 42000 + (hash % 280000);
+    const liked = Boolean(previewLikesMap[show.id]);
+    const baseLikes = Math.round(baseViews * 0.14) + (liked ? 1 : 0);
+    const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K` : String(n));
+    return {
+      viewsLabel: `${fmt(baseViews)} views`,
+      likesLabel: fmt(baseLikes),
+      liked,
+    };
   };
 
   const watchedEpisodeIdSet = useMemo(() => {
@@ -696,7 +728,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
     };
   }, [seriesGroups, liveShows, selectedSeriesId, episodes]);
 
-  const isModalOpen = Boolean(activeSeriesGroup || effectivePlayerEpisode || sovereignPlayerOpen);
+  const isModalOpen = Boolean(activeSeriesGroup || previewShow || effectivePlayerEpisode || sovereignPlayerOpen);
   useEffect(() => {
     if (!isModalOpen || typeof document === 'undefined') return;
     const htmlEl = document.documentElement;
@@ -717,15 +749,19 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   }, [isModalOpen]);
 
   useEffect(() => {
-    if (!activeSeriesGroup || activePlayerEpisode) return;
+    if ((!activeSeriesGroup && !previewShow) || activePlayerEpisode) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setSelectedSeriesId(null);
+        if (activeSeriesGroup) {
+          setSelectedSeriesId(null);
+        } else if (previewShow) {
+          setPreviewShow(null);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeSeriesGroup, activePlayerEpisode]);
+  }, [activeSeriesGroup, previewShow, activePlayerEpisode]);
 
   const nextEpisodeForActivePlayer = useMemo(() => {
     if (!activePlayerEpisode || activePlayerEpisode.archiveIdentifier) return null;
@@ -1046,6 +1082,119 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
         </div>
       </section>
 
+      {/* Full-Screen Cover Preview Modal (opens before video playback) */}
+      {previewShow && !effectivePlayerEpisode && !sovereignPlayerOpen && (() => {
+        const { viewsLabel, likesLabel, liked } = getShowPreviewMetrics(previewShow);
+        const epCount = previewShow.episodes?.length || 0;
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={sanitizeVideoTitle(previewShow.title)}
+            className="fixed inset-0 z-[52] w-screen h-[100dvh] bg-black overflow-hidden flex flex-col justify-between"
+          >
+            {/* Full-bleed poster artwork */}
+            <div className="absolute inset-0 w-full h-full bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c]">
+              <EpisodeCover
+                src={previewShow.coverUrl}
+                fallbackSrc={getYouTubeFallbackThumbnailUrl(previewShow.coverUrl) || ''}
+                alt={sanitizeVideoTitle(previewShow.title)}
+                className="w-full h-full object-cover object-top"
+              />
+            </div>
+
+            {/* Translucent top scrim + deep bottom vignette for readable metadata */}
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/80 via-black/35 to-transparent" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[72%] bg-gradient-to-t from-black via-black/90 to-transparent" />
+
+            {/* Top Floating Back Button & Genre Pill */}
+            <div className="relative z-10 px-4 pt-[max(1rem,env(safe-area-inset-top))] flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setPreviewShow(null)}
+                aria-label="Back to Home"
+                className="min-h-[44px] px-3.5 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-white text-xs font-bold inline-flex items-center gap-1.5 hover:border-amber-400/60 active:scale-95 transition cursor-pointer shadow-lg"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Back</span>
+              </button>
+
+              <div className="flex items-center gap-2">
+                <span className="px-3 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/20 text-[11px] font-bold uppercase tracking-wider text-white shadow">
+                  {previewShow.genre}
+                </span>
+                <span className="px-3 py-1 rounded-full bg-black/65 backdrop-blur-md border border-[#D4AF37]/50 text-[11px] font-mono-num font-bold text-[#FCE7A2] shadow">
+                  {previewShow.episodesLabel}
+                </span>
+              </div>
+            </div>
+
+            {/* Bottom Metadata & Gold Watch Now CTA */}
+            <div className="relative z-10 px-5 sm:px-8 pb-[max(1.75rem,env(safe-area-inset-bottom))] max-w-2xl w-full mx-auto space-y-4">
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-zinc-200">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-md border border-white/15">
+                    <Eye className="w-3.5 h-3.5 text-amber-300" />
+                    <span className="font-mono-num">{viewsLabel}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPreviewLikesMap((prev) => ({
+                        ...prev,
+                        [previewShow.id]: !prev[previewShow.id],
+                      }))
+                    }
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full backdrop-blur-md border transition cursor-pointer ${
+                      liked
+                        ? 'bg-rose-500/25 border-rose-400/60 text-rose-200'
+                        : 'bg-black/55 border-white/15 text-zinc-200 hover:border-rose-400/45'
+                    }`}
+                  >
+                    <Heart className={`w-3.5 h-3.5 ${liked ? 'fill-rose-400 text-rose-400' : 'text-rose-300'}`} />
+                    <span className="font-mono-num">{likesLabel}</span>
+                  </button>
+                </div>
+
+                <h1 className="text-2xl sm:text-4xl font-display font-extrabold text-white leading-tight drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)]">
+                  {sanitizeVideoTitle(previewShow.title)}
+                </h1>
+
+                <p className="text-sm sm:text-base text-zinc-200 leading-relaxed line-clamp-4 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]">
+                  {previewShow.description || previewShow.tagline}
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => launchModernShowPlayback(previewShow)}
+                  className="flex-1 min-h-[54px] px-6 rounded-2xl gold-gradient-bg text-[#181307] text-base font-black inline-flex items-center justify-center gap-2 shadow-[0_12px_32px_rgba(212,175,55,0.5)] hover:brightness-105 active:scale-[0.98] transition cursor-pointer"
+                >
+                  <Play className="w-5 h-5 fill-current" />
+                  <span>Watch Now</span>
+                </button>
+
+                {epCount > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetId = previewShow.seriesId || previewShow.id;
+                      setPreviewShow(null);
+                      setSelectedSeriesId(targetId);
+                    }}
+                    className="min-h-[54px] px-5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 text-white text-sm font-bold inline-flex items-center justify-center gap-2 hover:border-amber-400/60 active:scale-[0.98] transition cursor-pointer"
+                  >
+                    <Layers className="w-4 h-4 text-amber-300" />
+                    <span>All Episodes ({epCount})</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Episode Selection Modal (Strictly filtered by exact seriesId; hidden when player active) */}
       {activeSeriesGroup && !effectivePlayerEpisode && (
         <div
@@ -1252,6 +1401,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           onUnlockWatchPartyWithCoins={onUnlockWatchPartyWithCoins}
           onOpenWatchPartyLobby={onOpenWatchPartyLobby}
           onLeaveWatchParty={onLeaveWatchParty}
+          onEndWatchParty={onEndWatchParty}
           onStartWatchParty={onStartWatchParty}
           onToggleWatchPartyReady={onToggleWatchPartyReady}
           onSyncHostPlayback={onSyncHostPlayback}
@@ -1264,6 +1414,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           onRecordWatchSeconds={onRecordWatchSeconds}
           onRecordEpisodeCompleted={onRecordEpisodeCompleted}
           onGoToBoost={onGoToBoost}
+          onOpenSpinWheel={onOpenSpinWheel}
           onNextEpisode={(failedVideoId?: string, targetEpisode?: DramaEpisode) => {
             if (failedVideoId) {
               const filteredPool = combinedEpisodesForPlayer.filter((ep) => {
@@ -1339,6 +1490,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
         onUnlockArchiveMovie={onUnlockArchiveMovie}
         onUnlockArchiveMovieWithAd={onUnlockArchiveMovieWithAd}
         onGoToBoost={onGoToBoost}
+        onOpenSpinWheel={onOpenSpinWheel}
         onRecordWatchSeconds={onRecordWatchSeconds}
         onMarkEpisodeWatched={onMarkEpisodeWatched}
         onRecordEpisodeCompleted={onRecordEpisodeCompleted}

@@ -23,6 +23,7 @@ import {
   resolveVideoSource,
 } from '../constants';
 import {
+  ensureWatchPartyAuth,
   fetchWatchPartyRoom,
   getWatchPartyCapacity,
   isWatchPartyRoomFull,
@@ -87,13 +88,23 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       return;
     }
     setErrorMsg(null);
-    const unsub = subscribePublicWatchParties(
-      (rooms) => setPublicRooms(rooms),
-      () => setPublicRooms([])
-    );
+    let active = true;
+    let unsub: (() => void) | null = null;
+    void ensureWatchPartyAuth()
+      .then(() => {
+        if (!active) return;
+        unsub = subscribePublicWatchParties(
+          (rooms) => setPublicRooms(rooms),
+          () => setPublicRooms([])
+        );
+      })
+      .catch(() => {
+        if (active) setPublicRooms([]);
+      });
 
     return () => {
-      unsub();
+      active = false;
+      unsub?.();
     };
   }, [open]);
 
@@ -225,7 +236,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
         if (match?.[1]) targetCode = match[1];
       }
     }
-    const cleanCode = normalizeRoomCode(targetCode);
+    const cleanCode = normalizeRoomCode(targetCode.trim().toUpperCase());
     if (cleanCode.length < 4) {
       setErrorMsg('Enter a valid Watch Party code (e.g. DW-4TRJJE).');
       return;
@@ -235,7 +246,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     setErrorMsg(null);
     try {
       const room = await fetchWatchPartyRoom(cleanCode);
-      if (!room || room.status === 'ended') {
+      if (!room || !isWatchPartyRoomOpen(room)) {
         setErrorMsg(`Lobby "${cleanCode}" was not found or has already ended.`);
         return;
       }

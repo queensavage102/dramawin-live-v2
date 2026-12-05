@@ -26,6 +26,7 @@ interface WatchTabProps {
   onUnlockWatchPartyWithCoins?: (room: WatchPartyRoom) => Promise<boolean>;
   onOpenWatchPartyLobby?: (currentEpisode?: DramaEpisode | null) => void;
   onLeaveWatchParty?: () => void;
+  onEndWatchParty?: () => Promise<void> | void;
   onStartWatchParty?: () => Promise<void>;
   onToggleWatchPartyReady?: (isReady: boolean) => Promise<void>;
   onSyncHostPlayback?: (playback: { isPlaying: boolean; currentTime: number; basePosition?: number; startedAt?: number }) => void;
@@ -57,6 +58,7 @@ interface WatchTabProps {
   onPlayerOpenChange?: (isOpen: boolean) => void;
   closePlayerSignal?: number;
   onGoToBoost?: () => void;
+  onOpenSpinWheel?: () => void;
   externalWatchEpisode?: DramaEpisode | null;
 }
 
@@ -84,6 +86,7 @@ export const WatchTab: React.FC<WatchTabProps> = ({
   onUnlockWatchPartyWithCoins,
   onOpenWatchPartyLobby,
   onLeaveWatchParty,
+  onEndWatchParty,
   onStartWatchParty,
   onToggleWatchPartyReady,
   onSyncHostPlayback,
@@ -105,6 +108,7 @@ export const WatchTab: React.FC<WatchTabProps> = ({
   onPlayerOpenChange,
   closePlayerSignal,
   onGoToBoost,
+  onOpenSpinWheel,
   externalWatchEpisode = null,
 }) => {
   return (
@@ -132,6 +136,7 @@ export const WatchTab: React.FC<WatchTabProps> = ({
       onUnlockWatchPartyWithCoins={onUnlockWatchPartyWithCoins}
       onOpenWatchPartyLobby={onOpenWatchPartyLobby}
       onLeaveWatchParty={onLeaveWatchParty}
+      onEndWatchParty={onEndWatchParty}
       onStartWatchParty={onStartWatchParty}
       onToggleWatchPartyReady={onToggleWatchPartyReady}
       onSyncHostPlayback={onSyncHostPlayback}
@@ -153,6 +158,7 @@ export const WatchTab: React.FC<WatchTabProps> = ({
       onPlayerOpenChange={onPlayerOpenChange}
       closePlayerSignal={closePlayerSignal}
       onGoToBoost={onGoToBoost}
+      onOpenSpinWheel={onOpenSpinWheel}
       externalWatchEpisode={externalWatchEpisode}
     />
   );

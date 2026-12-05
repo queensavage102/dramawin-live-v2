@@ -794,6 +794,22 @@
     "/watch_lobbies/{lobbyId}/reactions/{reactionId}": {
       "schema": { "$ref": "#/entities/WatchPartyReaction" },
       "description": "Real-time floating emoji reactions and paid Gold Super-Reactions in a watch_lobbies room."
+    },
+    "/lobbies/{lobbyId}": {
+      "schema": { "$ref": "#/entities/WatchLobby" },
+      "description": "Active public and private Watch Party lobbies stored by normalized room code."
+    },
+    "/lobbies/{lobbyId}/participants/{participantId}": {
+      "schema": { "$ref": "#/entities/WatchPartyParticipant" },
+      "description": "Active host and guest presence entries inside a lobbies room."
+    },
+    "/lobbies/{lobbyId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/WatchPartyMessage" },
+      "description": "Live chat feed and Gold Highlighted Super-Reactions inside a lobbies room."
+    },
+    "/lobbies/{lobbyId}/reactions/{reactionId}": {
+      "schema": { "$ref": "#/entities/WatchPartyReaction" },
+      "description": "Real-time floating emoji reactions and paid Gold Super-Reactions in a lobbies room."
     }
   }
 }

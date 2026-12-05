@@ -39,6 +39,7 @@ import { BrandWatermarkOverlay } from './BrandWatermarkOverlay';
 import { DoubleRewardModal } from './DoubleRewardModal';
 import { GoldenCoinPotWidget } from './GoldenCoinPotWidget';
 import { IsolatedYouTubeIframe } from './IsolatedYouTubeIframe';
+import { LuckySpinFloatingButton } from './LuckySpinFloatingButton';
 import { MovieUnlockOverlay } from './MovieUnlockOverlay';
 import { RealisticGoldCoin } from './RealisticGoldCoin';
 
@@ -67,6 +68,7 @@ interface SovereignBigScreenPlayerProps {
   onRecordWatchSeconds?: (deltaSeconds: number) => void;
   onMarkEpisodeWatched?: (episode: DramaEpisode) => Promise<void>;
   onRecordEpisodeCompleted?: (episodeId: string) => void;
+  onOpenSpinWheel?: () => void;
   onClose: () => void;
 }
 
@@ -135,6 +137,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   onRecordWatchSeconds,
   onMarkEpisodeWatched,
   onRecordEpisodeCompleted,
+  onOpenSpinWheel,
   onClose,
 }) => {
   const [activeIndex, setActiveIndex] = useState(initialEpisodeIndex);
@@ -283,13 +286,6 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
       postVimeoCommand(iframeRef.current, 'pause');
     }
   }, [videoSource.kind]);
-
-  const activeSubtitle = useMemo(() => {
-    if (!currentEpisode?.subtitles) return null;
-    return currentEpisode.subtitles.find(
-      (sub) => currentTime >= sub.start && currentTime <= sub.end
-    )?.text || null;
-  }, [currentEpisode?.subtitles, currentTime]);
 
   // Floating Animated Coin Ring + Watch Seconds Tracker
   useEffect(() => {
@@ -1058,15 +1054,6 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         </div>
       )}
 
-      {/* Synced English Subtitles Overlay (Clean Cinema Style) */}
-      {activeSubtitle && (
-        <div className="absolute inset-x-0 bottom-44 sm:bottom-48 z-30 px-4 text-center pointer-events-none">
-          <p className="text-white text-sm sm:text-base font-semibold text-center leading-snug drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] max-w-lg mx-auto">
-            {activeSubtitle}
-          </p>
-        </div>
-      )}
-
       {/* Sleek Semi-Transparent Brand Watermark Alternating Upper-Left / Upper-Right Every 20s */}
       <BrandWatermarkOverlay topClassName="top-[max(4rem,calc(env(safe-area-inset-top)+3.25rem))]" />
 
@@ -1086,13 +1073,15 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         </span>
       </header>
 
-      {/* Floating Golden Coin Pot Progress Widget (Right Side, Watch Page) */}
-      <GoldenCoinPotWidget
-        progress={ringProgress}
-        rewardAmount={COIN_POT_BASE_REWARD}
-        isActive={isVideoPlaying && !rewardModalOpen && !nextEpUnlockOpen && !episodeEndedOpen}
-        className="absolute right-3 bottom-36 z-30"
-      />
+      {/* Floating Golden Coin Pot + Lucky Spin Wheel Stack (Right Edge Above SPIN) */}
+      <div className="pointer-events-none fixed right-3 bottom-44 z-20 flex flex-col items-center gap-3.5">
+        <GoldenCoinPotWidget
+          progress={ringProgress}
+          rewardAmount={COIN_POT_BASE_REWARD}
+          isActive={isVideoPlaying && !rewardModalOpen && !nextEpUnlockOpen && !episodeEndedOpen}
+        />
+        {onOpenSpinWheel && <LuckySpinFloatingButton onClick={onOpenSpinWheel} />}
+      </div>
 
       {/* Flying Coin Burst Feedback */}
       {flyingBurst && (

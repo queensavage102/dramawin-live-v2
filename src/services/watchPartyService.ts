@@ -40,13 +40,13 @@ import { isEnglishCatalogTitle } from '../utils/modernCatalog';
 
 export type Unsubscribe = () => void;
 
-const WATCH_LOBBIES_COLLECTION = 'watch_lobbies';
+const WATCH_LOBBIES_COLLECTION = 'lobbies';
 const PARTY_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ACTIVE_WATCH_PARTY_STORAGE_KEY = 'dramawin_active_watch_party_v2';
 const DRAMAWIN_USER_ID_STORAGE_KEY = 'dramawin_user_id';
 const UNLOCKED_WATCH_PARTY_STORAGE_KEY = 'dramawin_unlocked_watch_party_rooms_v1';
 const PARTICIPANT_STALE_MS = 180_000;
-const LOBBY_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+const LOBBY_MAX_AGE_MS = 3 * 60 * 60 * 1000;
 
 export function getOrCreateDramawinUserId(): string {
   const generated = `dw_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
@@ -439,11 +439,20 @@ export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
 }
 
 export function isWatchPartyRoomOpen(room: Partial<WatchPartyRoom> | null | undefined): boolean {
-  return Boolean(
-    room &&
-      room.status !== 'ended' &&
-      (room.status === 'waiting' || room.status === 'playing' || room.status === 'active' || !room.status)
-  );
+  if (!room || room.status === 'ended') return false;
+  const hasOpenStatus =
+    room.status === 'waiting' ||
+    room.status === 'playing' ||
+    room.status === 'active' ||
+    !room.status;
+  if (!hasOpenStatus) return false;
+  const createdMs = getTimestampMillis(room.createdAt, 0);
+  const updatedMs = getTimestampMillis(room.updatedAt, room.playbackUpdatedAtMs || 0);
+  const anchorMs = createdMs || updatedMs;
+  if (anchorMs > 0 && Date.now() - anchorMs > LOBBY_MAX_AGE_MS) {
+    return false;
+  }
+  return true;
 }
 
 export function isWatchPartyPrivate(room: WatchPartyRoom | null | undefined): boolean {
@@ -585,11 +594,11 @@ export async function createWatchPartyRoom(params: {
   isPublic?: boolean;
 }): Promise<WatchPartyRoom> {
   const user = await ensureWatchPartyAuth();
-  let roomId = generateWatchPartyRoomId();
+  let roomId = normalizeRoomCode(generateWatchPartyRoomId()).trim().toUpperCase();
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const candidateSnap = await getDoc(doc(db, WATCH_LOBBIES_COLLECTION, roomId));
     if (!candidateSnap.exists()) break;
-    roomId = generateWatchPartyRoomId();
+    roomId = normalizeRoomCode(generateWatchPartyRoomId()).trim().toUpperCase();
   }
   const safeHostName = sanitizeUsername(params.hostName);
   const epFields = buildEpisodeFields(params.episode);
@@ -613,7 +622,7 @@ export async function createWatchPartyRoom(params: {
     basePosition: 0,
     startedAt: nowMs,
     playbackUpdatedAtMs: nowMs,
-    status: 'playing' as const,
+    status: 'active' as const,
     maxCapacity,
     viewerCount: 1,
     createdAt: serverTimestamp(),
@@ -656,8 +665,13 @@ export async function createWatchPartyRoom(params: {
 }
 
 export async function fetchWatchPartyRoom(rawRoomId: string): Promise<WatchPartyRoom | null> {
-  const roomId = normalizeRoomCode(rawRoomId);
+  const roomId = normalizeRoomCode((rawRoomId || '').trim().toUpperCase());
   if (roomId.length < 4) return null;
+
+  await waitForAuthReady();
+  if (!auth.currentUser?.uid) {
+    await ensureWatchPartyAuth().catch(() => null);
+  }
 
   const docPath = `${WATCH_LOBBIES_COLLECTION}/${roomId}`;
   try {
@@ -745,8 +759,10 @@ export function subscribePublicWatchParties(
         .map((d) => normalizeWatchLobbyDoc(d.id, d.data() as Record<string, unknown>))
         .filter((room) => {
           if (!room.isPublic || !isWatchPartyRoomOpen(room)) return false;
+          const createdMs = getTimestampMillis(room.createdAt, 0);
           const updatedMs = getTimestampMillis(room.updatedAt, room.playbackUpdatedAtMs || nowMs);
-          return nowMs - updatedMs <= LOBBY_MAX_AGE_MS;
+          const anchorMs = createdMs || updatedMs;
+          return nowMs - anchorMs <= LOBBY_MAX_AGE_MS;
         })
         .sort((a, b) => {
           const aTime = getTimestampMillis(a.updatedAt, a.playbackUpdatedAtMs || 0);
@@ -1018,7 +1034,7 @@ export async function syncWatchPartyPlayback(
       basePosition: safeBasePosition,
       startedAt: safeStartedAt,
       playbackUpdatedAtMs: nowMs,
-      status: 'playing',
+      status: 'active',
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
@@ -1039,7 +1055,7 @@ export async function startWatchPartyPlayback(
   const docPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}`;
 
   const updatePayload: Record<string, unknown> = {
-    status: 'playing',
+    status: 'active',
     isPlaying: true,
     currentTime: 0,
     basePosition: 0,
@@ -1080,7 +1096,7 @@ export async function switchWatchPartyEpisode(
       basePosition: 0,
       startedAt: nowMs,
       playbackUpdatedAtMs: nowMs,
-      status: 'playing',
+      status: 'active',
       updatedAt: serverTimestamp(),
     });
   } catch (err) {

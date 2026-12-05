@@ -1932,11 +1932,22 @@ function DramaWinApp() {
     setWatchPartyViewerCount(1);
     setWatchPartyParticipants([]);
     void clearActiveWatchPartySessionState();
-    void leaveWatchPartyRoom(roomId);
-    if (role === 'host') {
-      void endWatchPartyRoom(roomId);
+    if (role !== 'host') {
+      void leaveWatchPartyRoom(roomId);
     }
   }, []);
+
+  const handleEndWatchParty = useCallback(async () => {
+    const room = activeWatchPartyRoomRef.current;
+    if (!room || activeWatchPartyRoleRef.current !== 'host') return;
+    const roomId = room.roomId;
+    setActiveWatchPartyRoom(null);
+    setWatchPartyViewerCount(1);
+    setWatchPartyParticipants([]);
+    void clearActiveWatchPartySessionState();
+    await endWatchPartyRoom(roomId);
+    showToast('Watch Party ended.', undefined, 'neutral', undefined, 2500);
+  }, [showToast]);
 
   const handleStartWatchParty = useCallback(async (): Promise<void> => {
     const room = activeWatchPartyRoomRef.current;
@@ -2942,6 +2953,7 @@ function DramaWinApp() {
             onUnlockWatchPartyWithCoins={handleUnlockWatchPartyWithCoins}
             onOpenWatchPartyLobby={handleOpenWatchPartyLobby}
             onLeaveWatchParty={handleLeaveWatchParty}
+            onEndWatchParty={handleEndWatchParty}
             onStartWatchParty={handleStartWatchParty}
             onToggleWatchPartyReady={handleToggleWatchPartyReady}
             onSyncHostPlayback={handleSyncHostPlayback}
@@ -2962,6 +2974,7 @@ function DramaWinApp() {
             onPlayerOpenChange={setWatchPlayerOpen}
             closePlayerSignal={homeReturnNonce}
             onGoToBoost={() => setActiveTab('boost')}
+            onOpenSpinWheel={() => setSpinModalOpen(true)}
             externalWatchEpisode={externalWatchEpisode}
           />
         )}

@@ -28,11 +28,13 @@ export const GoldenCoinPotWidget: React.FC<GoldenCoinPotWidgetProps> = ({
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference * (1 - clampedProgress / 100);
 
+  const hasPositionClass = /\b(fixed|absolute|sticky|static|relative)\b/.test(className);
+
   return (
     <div
       aria-label={`Coin pot reward progress ${Math.round(clampedProgress)}% (+${rewardAmount.toLocaleString()} coins)`}
       title={`Watch to earn +${rewardAmount.toLocaleString()} Coins`}
-      className={`pointer-events-none select-none relative flex flex-col items-center ${className}`}
+      className={`pointer-events-none select-none ${hasPositionClass ? '' : 'relative'} flex flex-col items-center ${className}`}
     >
       {/* Circular Gold Progress Ring Surrounding Glowing Golden Pot of Coins */}
       <div className="relative w-[58px] h-[58px] flex items-center justify-center">
