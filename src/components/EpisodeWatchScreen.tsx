@@ -23,6 +23,7 @@ import {
   Volume2,
   VolumeX,
   ZoomIn,
+  Maximize2,
 } from 'lucide-react';
 import { buildYouTubeNoCookieEmbedUrl } from '../../api/_dramaFeedCore';
 import {
@@ -1801,15 +1802,15 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       onVideoEndedRef.current?.();
     }, [clearRecoveryTimers, clearStallPill]);
 
-    const iframeClassName = inWatchParty
-      ? 'pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-0 border-0 block bg-black'
-      : 'pointer-events-none absolute inset-0 z-0 w-full h-full border-0 block bg-black origin-center transition-transform duration-300 ease-out';
+    const iframeClassName = fitMode
+      ? 'pointer-events-none absolute inset-0 z-0 w-full h-full border-0 block bg-black origin-center scale-100 transition-transform duration-300 ease-out'
+      : inWatchParty
+        ? 'pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-0 border-0 block bg-black'
+        : 'pointer-events-none absolute inset-0 z-0 w-full h-full border-0 block bg-black origin-center scale-100 md:scale-[1.35] transition-transform duration-300 ease-out';
 
-    const directVideoClassName = inWatchParty
-      ? 'relative z-[1] w-full h-full object-cover bg-transparent'
-      : fitMode
-        ? 'w-full h-full bg-transparent object-contain scale-100 origin-center transition-transform duration-300 ease-out'
-        : 'w-full h-full bg-transparent object-cover scale-100 origin-center transition-transform duration-300 ease-out';
+    const directVideoClassName = fitMode
+      ? 'absolute inset-0 z-[1] w-full h-full bg-transparent object-contain scale-100 origin-center transition-transform duration-300 ease-out'
+      : 'absolute inset-0 z-[1] w-full h-full bg-transparent object-cover scale-100 origin-center transition-transform duration-300 ease-out';
 
     const resolvedPosterUrl = sanitizePosterUrl(
       episode.thumbnailUrl || episode.coverImage || episode.posterUrl || ''
@@ -1871,20 +1872,26 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
 
     const iframeScaleStyle = useMemo<React.CSSProperties>(
       () =>
-        inWatchParty
+        fitMode
           ? {
-              width: 'max(100vw, 177.78dvh)',
-              height: 'max(100dvh, 56.25vw)',
+              transform: 'scale(1)',
+              width: '100%',
+              height: '100%',
             }
-          : {
-              transform: fitMode ? 'scale(1)' : 'scale(1.35)',
-            },
+          : inWatchParty
+            ? {
+                width: 'max(100vw, 177.78dvh)',
+                height: 'max(100dvh, 56.25vw)',
+              }
+            : {
+                transform: 'scale(1.35)',
+              },
       [inWatchParty, fitMode]
     );
 
     if (inWatchParty && resolvedWatchPartyYoutubeId) {
       return (
-        <div className="relative flex-1 w-full h-full min-h-0 overflow-hidden bg-black flex items-center justify-center">
+        <div className="absolute inset-0 w-full h-full min-h-0 overflow-hidden bg-black flex items-center justify-center">
           <div
             ref={wpPlayerContainerRef}
             className={wpIframeClassName}
@@ -1902,7 +1909,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       videoSource.kind === 'iframe'
     ) {
       return (
-        <div className="relative flex-1 w-full h-full min-h-0 overflow-hidden bg-black flex items-center justify-center">
+        <div className="absolute inset-0 w-full h-full min-h-0 overflow-hidden bg-black flex items-center justify-center">
           <IsolatedYouTubeIframe
             iframeRef={iframeRef}
             iframeKey={`${episode.id}-${videoSource.url}-r${retryCount}`}
@@ -1923,13 +1930,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
 
     if (videoSource.kind === 'direct' && resolvedDirectUrl) {
       return (
-        <div
-          className={
-            inWatchParty
-              ? 'relative w-full h-full bg-black overflow-hidden'
-              : 'relative w-full h-full flex-1 min-h-0 bg-black overflow-hidden flex items-center justify-center'
-          }
-        >
+        <div className="absolute inset-0 w-full h-full bg-black overflow-hidden flex items-center justify-center">
           {hasPoster && (
             <img
               src={resolvedPosterUrl}
@@ -2064,9 +2065,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   // When inside any Watch Lobby, disable 5-minute archive lock so synced playback plays uninterrupted
   const effectiveArchiveLocked = isArchiveLocked && !inWatchParty;
   const unlockedSet = useMemo(() => new Set(unlockedMovieIds), [unlockedMovieIds]);
-  const potReward = inWatchParty
-    ? Math.round(COIN_POT_BASE_REWARD * WATCH_PARTY_COINS_MULTIPLIER)
-    : COIN_POT_BASE_REWARD;
+  const potReward = COIN_POT_BASE_REWARD;
   const safeThreshold = Math.max(500000, qualificationThreshold || 500000);
   const weeklyPct = Math.min(100, Math.max(0, (playerWeeklyCoins / safeThreshold) * 100));
 
@@ -2077,16 +2076,12 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   const [previewReplayNonce, setPreviewReplayNonce] = useState(0);
   const [flyingBurst, setFlyingBurst] = useState<{ id: number; amount: number } | null>(null);
   const [isExpandedFull, setIsExpandedFull] = useState(false);
-  const [isFitMode, setIsFitMode] = useState(() => !inWatchParty);
+  const [isFitMode, setIsFitMode] = useState(false);
 
   const stageIsDirectVideo = useMemo(() => {
     const raw = sanitizeMediaUrl((episode.videoUrl || episode.youtubeUrl || '').trim());
     return resolveVideoSource(raw).kind === 'direct' || (episode.videoUrl || '').startsWith('media://');
   }, [episode.videoUrl, episode.youtubeUrl]);
-
-  useEffect(() => {
-    setIsFitMode(!inWatchParty);
-  }, [inWatchParty, episode?.id, episode?.seriesId]);
   const initialPartyLiveSec = useMemo(
     () =>
       inWatchParty && watchPartyRoom && watchPartyRoom.status !== 'waiting'
@@ -2140,6 +2135,27 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   useEffect(() => {
     partyMovieFinishedRef.current = partyMovieFinished;
   }, [partyMovieFinished]);
+
+  const handleToggleBrowserFullscreen = useCallback(() => {
+    try {
+      if (!document.fullscreenElement) {
+        const elem = playerContainerRef.current || document.documentElement;
+        if (elem.requestFullscreen) {
+          void elem.requestFullscreen();
+        } else if ((elem as any).webkitRequestFullscreen) {
+          void (elem as any).webkitRequestFullscreen();
+        }
+      } else {
+        if (document.exitFullscreen) {
+          void document.exitFullscreen();
+        } else if ((document as any).webkitExitFullscreen) {
+          void (document as any).webkitExitFullscreen();
+        }
+      }
+    } catch {
+      // Ignore
+    }
+  }, []);
 
   useEffect(() => {
     sponsorBreakOpenRef.current = sponsorBreakOpen;
@@ -3177,9 +3193,9 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     }
   };
 
-  // Unified 120-second (2-minute) Active Playback Coin Ring (Works across Solo & Active Watch Party)
+  // Unified 120-second (2-minute) Active Playback Coin Ring (Solo Only - Disabled in Watch Party Lobby)
   useEffect(() => {
-    if (inWatchParty && showUnifiedLobbyCard) {
+    if (inWatchParty || watchPartyRoom) {
       setRingProgress(0);
       setRewardModalOpen(false);
       soloMonetagOpenRef.current = false;
@@ -3210,6 +3226,8 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       }
 
       if (
+        inWatchParty ||
+        Boolean(watchPartyRoomRef.current) ||
         showUnifiedLobbyCardRef.current ||
         document.visibilityState !== 'visible' ||
         userPausedRef.current ||
@@ -3236,24 +3254,14 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       setRingProgress(pct);
 
       if (pct >= 100 && !soloMonetagOpenRef.current && !rewardModalOpenRef.current) {
-        if (inWatchParty) {
-          elapsedMs = 0;
-          setRingProgress(100);
-          rewardClaimedThisCycleRef.current = false;
-          void awardCoinsOnly(potReward).finally(() => {
-            rewardClaimedThisCycleRef.current = false;
-            setRingProgress(0);
-          });
-        } else {
-          elapsedMs = 0;
-          setRingProgress(100);
-          isVideoPlayingRef.current = false;
-          setUserPaused(true);
-          rewardCreditedViaOfferRef.current = false;
-          rewardClaimedThisCycleRef.current = false;
-          rewardModalOpenRef.current = true;
-          setRewardModalOpen(true);
-        }
+        elapsedMs = 0;
+        setRingProgress(100);
+        isVideoPlayingRef.current = false;
+        setUserPaused(true);
+        rewardCreditedViaOfferRef.current = false;
+        rewardClaimedThisCycleRef.current = false;
+        rewardModalOpenRef.current = true;
+        setRewardModalOpen(true);
       }
     }, 200);
 
@@ -3265,7 +3273,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         onRecordWatchSecondsRef.current?.(wholeSeconds);
       }
     };
-  }, [episode.id, inWatchParty, showUnifiedLobbyCard, isPrivateLobby, potReward]);
+  }, [episode.id, inWatchParty, watchPartyRoom, showUnifiedLobbyCard, isPrivateLobby, potReward]);
 
   const handleStagePreviewLimitReached = useCallback(() => {
     if (!effectiveArchiveLocked) return;
@@ -3366,18 +3374,16 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={episode.title}
-      className={`fixed inset-0 h-[100dvh] w-full overflow-hidden flex flex-col bg-black ${
+      className={`fixed inset-0 h-[100dvh] w-screen overflow-hidden flex flex-col bg-black ${
         isExpandedFull ? 'z-[75]' : 'z-50'
       }`}
     >
       <div
         ref={playerContainerRef}
-        className={`relative flex-1 min-h-0 w-full h-full flex flex-col overflow-hidden ${
-          inWatchParty ? 'bg-black' : 'bg-[#060608]'
-        }`}
+        className="relative flex-1 min-h-0 w-full h-full flex flex-col overflow-hidden bg-black"
       >
-        {/* Top Coin Pot Progress Bar */}
-        {(!inWatchParty || !showUnifiedLobbyCard) && (
+        {/* Top Coin Pot Progress Bar (Solo Watch Only) */}
+        {!inWatchParty && !watchPartyRoom && (
           <div
             role="progressbar"
             aria-label="Coin Pot progress"
@@ -3392,14 +3398,14 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             />
           </div>
         )}
-        {/* 1. Full-Screen Video Stage */}
+        {/* 1. Full-Screen Video Stage (Fills 100% of screen height behind transparent header & controls) */}
         <div
           onPointerDown={revealTopOverlay}
-          className="relative flex-1 w-full h-full min-h-0 flex flex-col items-center justify-center overflow-hidden bg-black"
+          className="absolute inset-0 w-full h-full flex flex-col items-center justify-center overflow-hidden bg-black z-0"
         >
           <WatchVideoStage
             episode={episode}
-            fitMode={inWatchParty ? false : isFitMode}
+            fitMode={isFitMode}
             paused={
               userPaused ||
               showUnifiedLobbyCard ||
@@ -3863,11 +3869,11 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             </div>
           )}
 
-          {/* 2. Floating Transparent Header (Watch Party: Back, Room Code, Viewer Count, Mute; Solo: Auto-hide header) */}
+          {/* 2. Floating Transparent Header (Watch Party & Solo: Back, Room Code, Fill/Fit, Fullscreen, Mute) */}
           {!showUnifiedLobbyCard && (
             <header
               onPointerDown={revealTopOverlay}
-              className={`absolute inset-x-0 top-0 z-30 px-2.5 sm:px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-6 bg-gradient-to-b from-black/70 via-black/25 to-transparent transition-all duration-300 ${
+              className={`absolute inset-x-0 top-0 z-30 px-2.5 sm:px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-6 bg-black/40 backdrop-blur-sm transition-all duration-300 ${
                 topOverlayVisible
                   ? 'opacity-100 translate-y-0 pointer-events-none'
                   : 'opacity-0 -translate-y-2 pointer-events-none'
@@ -3911,7 +3917,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                   )}
                 </div>
 
-                {/* Right: Mute (Watch Party) OR Party, Fit/Fill, Mute (Solo) */}
+                {/* Right Controls */}
                 <div className="flex items-center gap-1.5 shrink-0">
                   {inWatchParty && watchPartyRoom ? (
                     <>
@@ -3928,7 +3934,35 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                         </button>
                       )}
 
+                      <button
+                        type="button"
+                        onClick={() => setIsFitMode((prev) => !prev)}
+                        aria-pressed={isFitMode}
+                        aria-label={isFitMode ? 'Fit mode — tap for Fill' : 'Fill mode — tap for Fit'}
+                        title={isFitMode ? 'Fit — tap for Fill' : 'Fill — tap for Fit'}
+                        className={`h-9 px-2.5 rounded-full border text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${
+                          isFitMode
+                            ? 'border-[#FBBF24] bg-[#241A07]/90 text-[#FFF3B0]'
+                            : 'border-white/20 bg-black/50 text-[#FCE7A2] hover:border-[#D4AF37]/60'
+                        }`}
+                      >
+                        {isFitMode ? (
+                          <Scan className="w-3.5 h-3.5 text-[#FBBF24]" />
+                        ) : (
+                          <ZoomIn className="w-3.5 h-3.5 text-[#D4AF37]" />
+                        )}
+                        <span>{isFitMode ? 'Fit' : 'Fill'}</span>
+                      </button>
 
+                      <button
+                        type="button"
+                        onClick={handleToggleBrowserFullscreen}
+                        aria-label="Toggle Fullscreen"
+                        title="Toggle Fullscreen"
+                        className="h-9 w-9 rounded-full bg-black/50 backdrop-blur-md border border-white/20 text-[#FCE7A2] flex items-center justify-center hover:border-[#FBBF24] cursor-pointer shrink-0 transition"
+                      >
+                        <Maximize2 className="w-4 h-4 text-[#D4AF37]" />
+                      </button>
 
                       <button
                         type="button"
@@ -3984,6 +4018,16 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
                       <button
                         type="button"
+                        onClick={handleToggleBrowserFullscreen}
+                        aria-label="Toggle Fullscreen"
+                        title="Toggle Fullscreen"
+                        className="h-7 w-7 rounded-full bg-black/50 backdrop-blur-md border border-white/20 text-[#FCE7A2] flex items-center justify-center hover:border-[#FBBF24] cursor-pointer shrink-0 transition"
+                      >
+                        <Maximize2 className="w-3.5 h-3.5 text-[#D4AF37]" />
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={onToggleMute}
                         aria-pressed={!effectiveMuted}
                         aria-label={effectiveMuted ? 'Unmute video' : 'Mute video'}
@@ -4006,18 +4050,18 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             </header>
           )}
 
-          {/* Persistent Floating Golden Coin Pot Progress Widget (Solo & Active Watch Party) */}
-          {(!inWatchParty || !showUnifiedLobbyCard) && (
+          {/* Persistent Floating Golden Coin Pot Progress Widget (Solo Watch Only - completely removed from Watch Party Lobby) */}
+          {!inWatchParty && !watchPartyRoom && (
             <GoldenCoinPotWidget
               progress={ringProgress}
               rewardAmount={potReward}
+              isInWatchLobby={inWatchParty}
+              activeLobby={Boolean(watchPartyRoom)}
               isActive={
                 !userPaused &&
-                !showUnifiedLobbyCard &&
                 !rewardModalOpen &&
                 !previewLockOpen &&
                 !nextEpUnlockOpen &&
-                !partyMovieFinished &&
                 !sponsorBreakOpen
               }
               className="absolute right-3 bottom-36 z-30"
@@ -4040,8 +4084,8 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             </div>
           )}
 
-          {/* Flying Coin Burst Feedback */}
-          {(!inWatchParty || !showUnifiedLobbyCard) && flyingBurst && (
+          {/* Flying Coin Burst Feedback (Solo Watch Only) */}
+          {!inWatchParty && !watchPartyRoom && flyingBurst && (
             <div
               key={flyingBurst.id}
               className="coin-shoot-up pointer-events-none absolute right-6 top-28 z-40 flex flex-col items-center gap-1"
@@ -4505,7 +4549,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       </div>
 
       {/* Celebratory Coin Ring Complete (+1000 / AD Double Rewards x2 +2000) Modal (Solo Watch Only) */}
-      {!inWatchParty && (
+      {!inWatchParty && !watchPartyRoom && (
         <DoubleRewardModal
           open={rewardModalOpen}
           baseCoins={potReward}

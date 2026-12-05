@@ -5,6 +5,8 @@ interface GoldenCoinPotWidgetProps {
   progress: number;
   rewardAmount: number;
   isActive?: boolean;
+  isInWatchLobby?: boolean;
+  activeLobby?: boolean;
   className?: string;
 }
 
@@ -12,8 +14,11 @@ export const GoldenCoinPotWidget: React.FC<GoldenCoinPotWidgetProps> = ({
   progress,
   rewardAmount,
   isActive = true,
+  isInWatchLobby = false,
+  activeLobby = false,
   className = '',
 }) => {
+  if (isInWatchLobby || activeLobby) return null;
   const uid = useId().replace(/:/g, '');
   const clampedProgress = Math.min(100, Math.max(0, Number.isFinite(progress) ? progress : 0));
 
