@@ -3,6 +3,7 @@ import { User, onAuthStateChanged, signInAnonymously, signInWithPopup } from 'fi
 import { AlertTriangle, Crown, Flame, ShieldCheck, X } from 'lucide-react';
 import { AdminBoardPage } from './components/AdminBoardPage';
 import { type ArcadeGameId } from './components/BoostMiniGames';
+import { BoostSponsorAdModal } from './components/BoostSponsorAdModal';
 import { BoostTab } from './components/BoostTab';
 import { BottomAdBanner } from './components/BottomAdBanner';
 import { BottomNavBar } from './components/BottomNavBar';
@@ -26,7 +27,6 @@ import {
   BRAND_NAME,
   DEFAULT_POOL_PRIZE_ZAR,
   DEFAULT_QUALIFICATION_THRESHOLD,
-  DEFAULT_SPONSOR_URL,
   MYSTERY_CYCLE_BOXES,
   REFERRAL_REWARD_COINS,
   STREAK_DAYS,
@@ -44,15 +44,15 @@ import { CatalogProvider, useCatalog } from './context/CatalogContext';
 import { auth, googleProvider } from './firebase';
 import {
   adminAdjustPlayerCoins,
-  awardBoostCoins,
   awardHeroBonusCoins,
   awardMysteryBoxCoins,
   awardPlayerCoins,
   awardSpinWheelCoins,
   awardWatchPotCoins,
+  claimBoostRewardInFirestore,
   claimStreakDay,
-  claimTelegramChannelBonus,
   cleanupInvalidFirestoreVideos,
+  completeBoostSponsorAdInFirestore,
   deleteInvalidYouTubeVideoFromFirestore,
   evaluateSundayPoolRollover,
   fetchPlayerProfile,
@@ -318,6 +318,11 @@ function DramaWinApp() {
   const [watchPartyModalOpen, setWatchPartyModalOpen] = useState(false);
   const [watchPartyModalInitialEpisode, setWatchPartyModalInitialEpisode] =
     useState<DramaEpisode | null>(null);
+  const [watchPartyModalInitialTab, setWatchPartyModalInitialTab] = useState<'create' | 'join'>(
+    'create'
+  );
+  const [watchPartyModalInitialRoom, setWatchPartyModalInitialRoom] =
+    useState<WatchPartyRoom | null>(null);
   const [activeWatchPartyRoom, setActiveWatchPartyRoom] = useState<WatchPartyRoom | null>(null);
   const [activeWatchPartyRole, setActiveWatchPartyRole] = useState<'host' | 'guest'>('guest');
   const [watchPartyViewerCount, setWatchPartyViewerCount] = useState(1);
@@ -1282,28 +1287,7 @@ function DramaWinApp() {
     showToast(`+${bonusCoins} Coins Added to Wallet!`, bonusCoins, 'gold', undefined, 3000);
   }, [showToast]);
 
-  const handleNotifyInviteLinkCopied = useCallback(
-    (_url: string) => {
-      showToast(
-        `Personal invite link copied! +${REFERRAL_REWARD_COINS.toLocaleString()} Coins credit when a friend visits via your link.`,
-        undefined,
-        'gold',
-        undefined,
-        3500
-      );
-    },
-    [showToast]
-  );
-
-  const handleNotifyWhatsappShared = useCallback(() => {
-    showToast(
-      `Opened WhatsApp! +${REFERRAL_REWARD_COINS.toLocaleString()} Coins credit automatically when a friend joins via your link.`,
-      undefined,
-      'neutral',
-      undefined,
-      3500
-    );
-  }, [showToast]);
+  const [boostAdModalOpen, setBoostAdModalOpen] = useState(false);
 
   const [spinState, setSpinState] = useState<DailySpinState>(() =>
     loadDailySpinState(guestPlayer.uid)
@@ -1323,8 +1307,16 @@ function DramaWinApp() {
     setBoostState(loadBoostTrackerState(currentPlayer.uid));
   }, [currentPlayer.uid]);
 
-  const grantBoostCoins = useCallback(
-    async (rewardCoins: number, title: string, customToastMessage?: string): Promise<void> => {
+  const claimBoostReward = useCallback(
+    async (
+      taskId: string,
+      amount: number,
+      options?: {
+        title?: string;
+        oneTime?: boolean;
+        toastMessage?: string;
+      }
+    ): Promise<{ credited: boolean; alreadyClaimed: boolean }> => {
       const {
         isCloudMode: cloudNow,
         currentPlayer: playerNow,
@@ -1333,21 +1325,104 @@ function DramaWinApp() {
         muted: mutedNow,
       } = latestStateRef.current;
 
-      const safeCoins = Math.max(1, Math.min(20000, Math.round(rewardCoins)));
+      const uid = playerNow.uid;
+      const todayKey = getTodayDateKey();
+      const latestBoost = loadBoostTrackerState(uid, todayKey);
+      const cleanTaskId = taskId.trim().replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 48);
+      const safeAmount = Math.max(1, Math.min(20000, Math.round(amount)));
       const threshold = cfgNow.qualificationThreshold || DEFAULT_QUALIFICATION_THRESHOLD;
 
+      const alreadyDoneLocally =
+        options?.oneTime === true &&
+        Boolean(
+          privNow.claimedTasks?.[cleanTaskId] ||
+            latestBoost.claimedTasks?.[cleanTaskId] ||
+            (cleanTaskId === 'tg_join' && (privNow.telegramClaimed || latestBoost.telegramClaimed)) ||
+            (cleanTaskId === 'tiktok_follow' && latestBoost.tiktokClaimed)
+        );
+
+      if (alreadyDoneLocally) {
+        return { credited: false, alreadyClaimed: true };
+      }
+
+      const nextBoostState = saveBoostTrackerState(uid, {
+        ...latestBoost,
+        claimedTasks: {
+          ...(latestBoost.claimedTasks || {}),
+          [cleanTaskId]: true,
+        },
+        ...(cleanTaskId === 'tg_join' ? { telegramClaimed: true } : {}),
+        ...(cleanTaskId === 'tiktok_follow'
+          ? { tiktokVisited: true, tiktokClaimed: true }
+          : {}),
+      });
+      setBoostState(nextBoostState);
+
       if (cloudNow) {
-        await awardBoostCoins(playerNow, privNow, safeCoins, threshold, title);
+        const nextWeekly = playerNow.weeklyCoins + safeAmount;
+        const nextQualified = nextWeekly >= threshold;
+        setCloudLeaderboard((prev) =>
+          prev.map((p) =>
+            p.uid === uid
+              ? {
+                  ...p,
+                  coins: p.coins + safeAmount,
+                  weeklyCoins: nextWeekly,
+                  qualified: nextQualified,
+                }
+              : p
+          )
+        );
+        setCloudPrivateProfile((prev) =>
+          prev && prev.uid === uid
+            ? {
+                ...prev,
+                claimedTasks: {
+                  ...(prev.claimedTasks || {}),
+                  [cleanTaskId]: true,
+                },
+                ...(cleanTaskId === 'tg_join' ? { telegramClaimed: true } : {}),
+                lastActivityDate: todayKey,
+              }
+            : prev
+        );
+
+        const cloudRes = await claimBoostRewardInFirestore(uid, cleanTaskId, safeAmount, threshold, {
+          title: options?.title,
+          oneTime: options?.oneTime,
+        });
+
+        if (cloudRes.alreadyClaimed) {
+          setCloudLeaderboard((prev) =>
+            prev.map((p) =>
+              p.uid === uid
+                ? {
+                    ...p,
+                    coins: Math.max(0, p.coins - safeAmount),
+                    weeklyCoins: Math.max(0, p.weeklyCoins - safeAmount),
+                  }
+                : p
+            )
+          );
+          return { credited: false, alreadyClaimed: true };
+        }
       } else {
         const res = applyLocalCoinMutation({
           player: playerNow,
           privateProfile: privNow,
-          walletDelta: safeCoins,
+          walletDelta: safeAmount,
           qualificationThreshold: threshold,
+          privateUpdates: {
+            claimedTasks: {
+              ...(privNow.claimedTasks || {}),
+              [cleanTaskId]: true,
+            },
+            ...(cleanTaskId === 'tg_join' ? { telegramClaimed: true } : {}),
+          },
           recordStreakActivity: true,
           txMeta: {
             category: 'boost',
-            title: title.slice(0, 100),
+            title: (options?.title || `Boost Reward: ${cleanTaskId} (+${safeAmount} Coins)`).slice(0, 100),
           },
         });
         setGuestPlayer(res.player);
@@ -1356,183 +1431,223 @@ function DramaWinApp() {
         setLocalLeaderboard(loadLocalLeaderboard(res.player));
       }
 
-      if (safeCoins >= 1000) {
+      if (safeAmount >= 1000) {
         setConfettiActive(true);
         playVictoryFanfare(mutedNow);
       } else {
         playCoinChime(mutedNow);
       }
       showToast(
-        customToastMessage || `+${safeCoins.toLocaleString()} Coins Added to Wallet!`,
-        safeCoins,
+        options?.toastMessage || `+${safeAmount.toLocaleString()} Coins Added to Wallet!`,
+        safeAmount,
         'gold',
         undefined,
         3500
       );
+
+      return { credited: true, alreadyClaimed: false };
     },
     [showToast]
   );
 
-  const handleClaimAdBoost = useCallback(
-    async (kind: 'speed' | 'mega', rewardCoins: number, title: string): Promise<void> => {
-      const uid = latestStateRef.current.currentPlayer.uid;
-      const todayKey = getTodayDateKey();
-      const latest = loadBoostTrackerState(uid, todayKey);
-      const now = Date.now();
+  const retroTelegramCheckedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (isAdminRoute) return;
+    const uid = currentPlayer.uid;
+    if (!uid) return;
+    const hasJoined = Boolean(privateProfile.telegramJoined || boostState.telegramJoined);
+    const hasClaimed = Boolean(
+      privateProfile.claimedTasks?.tg_join ||
+        privateProfile.telegramClaimed ||
+        boostState.claimedTasks?.tg_join ||
+        boostState.telegramClaimed
+    );
+    if (!hasJoined || hasClaimed) return;
+    if (retroTelegramCheckedRef.current.has(uid)) return;
+    retroTelegramCheckedRef.current.add(uid);
 
-      if (kind === 'speed' && latest.speedBoostLastClaimAt > 0 && now - latest.speedBoostLastClaimAt < 60 * 60 * 1000) {
-        showToast('2x Watch Speed Boost is still on cooldown.', undefined, 'neutral', undefined, 2600);
-        return;
-      }
-      if (kind === 'mega' && latest.dailyMegaLastClaimAt > 0 && now - latest.dailyMegaLastClaimAt < 24 * 60 * 60 * 1000) {
-        showToast('Daily Mega Boost is already claimed for now.', undefined, 'neutral', undefined, 2600);
-        return;
-      }
+    void claimBoostReward('tg_join', 500, {
+      oneTime: true,
+      title: 'Join DramaWin Stream on Telegram (+500 Coins)',
+      toastMessage: 'Joined DramaWin Stream on Telegram! +500 Coins Credited!',
+    });
+  }, [
+    isAdminRoute,
+    currentPlayer.uid,
+    privateProfile.telegramJoined,
+    privateProfile.telegramClaimed,
+    privateProfile.claimedTasks?.tg_join,
+    boostState.telegramJoined,
+    boostState.telegramClaimed,
+    boostState.claimedTasks?.tg_join,
+    claimBoostReward,
+  ]);
 
-      await grantBoostCoins(rewardCoins, title);
+  const handleComplete20sSponsorAd = useCallback(async (): Promise<void> => {
+    setBoostAdModalOpen(false);
+    const {
+      isCloudMode: cloudNow,
+      currentPlayer: playerNow,
+      privateProfile: privNow,
+      appConfig: cfgNow,
+      muted: mutedNow,
+    } = latestStateRef.current;
 
-      const refreshed = loadBoostTrackerState(uid, todayKey);
-      const nextState: BoostTrackerState =
-        kind === 'speed'
-          ? { ...refreshed, speedBoostLastClaimAt: now }
-          : { ...refreshed, dailyMegaLastClaimAt: now };
-      setBoostState(saveBoostTrackerState(uid, nextState));
-    },
-    [grantBoostCoins, showToast]
-  );
-
-  const handleAdvanceMarathonAd = useCallback(() => {
-    const uid = latestStateRef.current.currentPlayer.uid;
+    const uid = playerNow.uid;
     const todayKey = getTodayDateKey();
-    const latest = loadBoostTrackerState(uid, todayKey);
-    const now = Date.now();
+    const latestBoost = loadBoostTrackerState(uid, todayKey);
+    const threshold = cfgNow.qualificationThreshold || DEFAULT_QUALIFICATION_THRESHOLD;
+    const rewardCoins = 2000;
 
-    if (latest.marathonLastClaimAt > 0 && now - latest.marathonLastClaimAt < 24 * 60 * 60 * 1000) {
-      showToast('5-Ad Marathon Streak resets every 24 hours.', undefined, 'neutral', undefined, 2600);
+    if (cloudNow) {
+      const currentCount = Math.min(
+        4,
+        Math.max(0, Math.floor(Number(privNow.adWatchCount ?? latestBoost.adWatchCount ?? 0)))
+      );
+      const nextCount = currentCount + 1;
+      const completed = nextCount >= 5;
+
+      setBoostState(
+        saveBoostTrackerState(uid, {
+          ...latestBoost,
+          adWatchCount: completed ? 0 : nextCount,
+          ...(completed
+            ? { claimedTasks: { ...(latestBoost.claimedTasks || {}), watch_5_ads: true } }
+            : {}),
+        })
+      );
+      setCloudPrivateProfile((prev) =>
+        prev && prev.uid === uid
+          ? {
+              ...prev,
+              adWatchCount: completed ? 0 : nextCount,
+              ...(completed
+                ? { claimedTasks: { ...(prev.claimedTasks || {}), watch_5_ads: true } }
+                : {}),
+              lastActivityDate: todayKey,
+            }
+          : prev
+      );
+      if (completed) {
+        const nextWeekly = playerNow.weeklyCoins + rewardCoins;
+        setCloudLeaderboard((prev) =>
+          prev.map((p) =>
+            p.uid === uid
+              ? {
+                  ...p,
+                  coins: p.coins + rewardCoins,
+                  weeklyCoins: nextWeekly,
+                  qualified: nextWeekly >= threshold,
+                }
+              : p
+          )
+        );
+      }
+
+      const result = await completeBoostSponsorAdInFirestore(uid, threshold, rewardCoins);
+      if (result.completedMilestone) {
+        setConfettiActive(true);
+        playVictoryFanfare(mutedNow);
+        showToast(
+          `🎉 5/5 Sponsor Ads Complete! +${rewardCoins.toLocaleString()} Coins Credited!`,
+          rewardCoins,
+          'gold',
+          undefined,
+          4000
+        );
+      } else {
+        playCoinChime(mutedNow);
+        showToast(
+          `Ad Verified (${result.newAdWatchCount}/5) — watch ${5 - result.newAdWatchCount} more for +2,000 Coins!`,
+          undefined,
+          'gold',
+          undefined,
+          3200
+        );
+      }
       return;
     }
 
-    const nextCount = Math.min(5, latest.marathonAdsWatched + 1);
+    const currentLocalCount = Math.min(
+      4,
+      Math.max(0, Math.floor(Number(privNow.adWatchCount ?? latestBoost.adWatchCount ?? 0)))
+    );
+    const nextLocalCount = currentLocalCount + 1;
+    if (nextLocalCount < 5) {
+      const updatedPrivate: PlayerPrivate = {
+        ...privNow,
+        adWatchCount: nextLocalCount,
+        lastActivityDate: todayKey,
+      };
+      const updatedBoost = saveBoostTrackerState(uid, {
+        ...latestBoost,
+        adWatchCount: nextLocalCount,
+      });
+      setBoostState(updatedBoost);
+      const localRes = applyLocalCoinMutation({
+        player: playerNow,
+        privateProfile: updatedPrivate,
+        walletDelta: 0,
+        qualificationThreshold: threshold,
+        privateUpdates: { adWatchCount: nextLocalCount },
+      });
+      setGuestPrivate(localRes.privateProfile);
+      playCoinChime(mutedNow);
+      showToast(
+        `Ad Verified (${nextLocalCount}/5) — watch ${5 - nextLocalCount} more for +2,000 Coins!`,
+        undefined,
+        'gold',
+        undefined,
+        3200
+      );
+      return;
+    }
+
+    const nextClaimed = {
+      ...(privNow.claimedTasks || {}),
+      watch_5_ads: true,
+    };
+    const res = applyLocalCoinMutation({
+      player: playerNow,
+      privateProfile: privNow,
+      walletDelta: rewardCoins,
+      qualificationThreshold: threshold,
+      privateUpdates: {
+        adWatchCount: 0,
+        claimedTasks: nextClaimed,
+      },
+      recordStreakActivity: true,
+      txMeta: {
+        category: 'boost',
+        title: `Watch 5 Ads Milestone (+${rewardCoins.toLocaleString()} Coins)`,
+      },
+    });
+    setGuestPlayer(res.player);
+    setGuestPrivate(res.privateProfile);
+    setLocalTransactions(res.transactions);
+    setLocalLeaderboard(loadLocalLeaderboard(res.player));
     setBoostState(
       saveBoostTrackerState(uid, {
-        ...latest,
-        marathonAdsWatched: nextCount,
+        ...latestBoost,
+        adWatchCount: 0,
+        claimedTasks: { ...(latestBoost.claimedTasks || {}), watch_5_ads: true },
       })
     );
-    playCoinChime(latestStateRef.current.muted);
+    setConfettiActive(true);
+    playVictoryFanfare(mutedNow);
     showToast(
-      nextCount >= 5
-        ? '5 / 5 Sponsor Ads Verified! Tap Claim +5,000 Coins!'
-        : `Sponsor Ad Verified (${nextCount} / 5 Complete)`,
-      undefined,
+      `🎉 5/5 Sponsor Ads Complete! +${rewardCoins.toLocaleString()} Coins Credited!`,
+      rewardCoins,
       'gold',
       undefined,
-      3000
+      4000
     );
   }, [showToast]);
 
-  const handleClaimMarathonReward = useCallback(async (): Promise<void> => {
-    const uid = latestStateRef.current.currentPlayer.uid;
-    const todayKey = getTodayDateKey();
-    const latest = loadBoostTrackerState(uid, todayKey);
-    const now = Date.now();
-
-    if (latest.marathonLastClaimAt > 0 && now - latest.marathonLastClaimAt < 24 * 60 * 60 * 1000) {
-      showToast('5-Ad Marathon Streak already claimed today.', undefined, 'neutral', undefined, 2600);
-      return;
-    }
-    if (latest.marathonAdsWatched < 5) {
-      showToast('Complete all 5 / 5 sponsor views first!', undefined, 'neutral', undefined, 2600);
-      return;
-    }
-
-    await grantBoostCoins(5000, '🎬 5-Ad Marathon Streak (+5,000 Coins)');
-
-    const refreshed = loadBoostTrackerState(uid, todayKey);
-    setBoostState(
-      saveBoostTrackerState(uid, {
-        ...refreshed,
-        marathonAdsWatched: 0,
-        marathonLastClaimAt: now,
-      })
-    );
-  }, [grantBoostCoins, showToast]);
-
-  const handleClaimSpotlightOffer = useCallback(
-    async (slot: 1 | 2 | 3, rewardCoins: number, title: string): Promise<void> => {
-      const uid = latestStateRef.current.currentPlayer.uid;
-      const todayKey = getTodayDateKey();
-      const latest = loadBoostTrackerState(uid, todayKey);
-      const now = Date.now();
-      const cooldownMs = 60 * 60 * 1000;
-
-      const lastAt =
-        slot === 1
-          ? latest.spotlight1LastClaimAt
-          : slot === 2
-            ? latest.spotlight2LastClaimAt
-            : latest.spotlight3LastClaimAt;
-
-      if (lastAt > 0 && now - lastAt < cooldownMs) {
-        showToast('Sponsor Spotlight reward already claimed! Please wait for cooldown.', undefined, 'neutral', undefined, 2600);
-        return;
-      }
-
-      await grantBoostCoins(rewardCoins, title);
-
-      const refreshed = loadBoostTrackerState(uid, todayKey);
-      const updatedState: BoostTrackerState =
-        slot === 1
-          ? { ...refreshed, spotlight1LastClaimAt: now }
-          : slot === 2
-            ? { ...refreshed, spotlight2LastClaimAt: now }
-            : { ...refreshed, spotlight3LastClaimAt: now };
-      setBoostState(saveBoostTrackerState(uid, updatedState));
-    },
-    [grantBoostCoins, showToast]
-  );
-
-  const handleClaimHourlyMysteryBox = useCallback(async (): Promise<void> => {
-    const uid = latestStateRef.current.currentPlayer.uid;
-    const todayKey = getTodayDateKey();
-    const latest = loadBoostTrackerState(uid, todayKey);
-    const now = Date.now();
-    const cooldownMs = 60 * 60 * 1000;
-
-    if (
-      latest.hourlyMysteryBoxLastClaimAt > 0 &&
-      now - latest.hourlyMysteryBoxLastClaimAt < cooldownMs
-    ) {
-      showToast('Hourly Mystery Coin Box is still recharging!', undefined, 'neutral', undefined, 2600);
-      return;
-    }
-
-    await grantBoostCoins(
-      500,
-      '🎁 Hourly Mystery Coin Box (+500 Coins)',
-      '+500 Coins Dropped from Mystery Coin Box!'
-    );
-
-    const refreshed = loadBoostTrackerState(uid, todayKey);
-    setBoostState(
-      saveBoostTrackerState(uid, {
-        ...refreshed,
-        hourlyMysteryBoxLastClaimAt: now,
-      })
-    );
-  }, [grantBoostCoins, showToast]);
-
-  const handleClaimVipPartner2500 = useCallback(async (): Promise<void> => {
-    window.open(DEFAULT_SPONSOR_URL, '_blank');
-    await grantBoostCoins(2500, '⭐ VIP Partner Offer (+2,500 Coins)', '+2,500 VIP Partner Coins Credited!');
-  }, [grantBoostCoins]);
-
-  const handleClaimWhatsappShare1500 = useCallback(async (): Promise<void> => {
-    const inviteLink = buildPersonalInviteLink(latestStateRef.current.currentPlayer.uid);
-    const shareText = encodeURIComponent(`🔥 Watch free short dramas & win virtual Coins on DramaWin! Join using my invite link: ${inviteLink}`);
-    window.open(`https://wa.me/?text=${shareText}`, '_blank');
-    await grantBoostCoins(1500, '💬 WhatsApp Share Bonus (+1,500 Coins)', '+1,500 WhatsApp Invite Coins Credited!');
-  }, [grantBoostCoins]);
+  const handleAbort20sSponsorAd = useCallback(() => {
+    setBoostAdModalOpen(false);
+    showToast('Ad exited early — stay for the full 20s to count!', undefined, 'error', undefined, 3600);
+  }, [showToast]);
 
   const handleRecordWatchSeconds = useCallback((deltaSeconds: number) => {
     const safeDelta = Math.max(0, Math.round(deltaSeconds));
@@ -1565,70 +1680,6 @@ function DramaWinApp() {
       })
     );
   }, []);
-
-  const handleClaimWatchMilestone = useCallback(
-    async (tierEpisodes: 1 | 3 | 5 | 10): Promise<void> => {
-      const uid = latestStateRef.current.currentPlayer.uid;
-      const todayKey = getTodayDateKey();
-      const latest = loadBoostTrackerState(uid, todayKey);
-      const completedCount = latest.completedEpisodeIdsToday.length;
-
-      if (completedCount < tierEpisodes) {
-        showToast(
-          `Complete ${tierEpisodes} full ${tierEpisodes === 1 ? 'episode' : 'episodes'} today to unlock this milestone!`,
-          undefined,
-          'neutral',
-          undefined,
-          2800
-        );
-        return;
-      }
-
-      const alreadyClaimed =
-        (tierEpisodes === 1 && latest.milestone1EpClaimed) ||
-        (tierEpisodes === 3 && latest.milestone3EpClaimed) ||
-        (tierEpisodes === 5 && latest.milestone5EpClaimed) ||
-        (tierEpisodes === 10 && latest.milestone10EpClaimed);
-
-      if (alreadyClaimed) {
-        showToast(
-          `Watch ${tierEpisodes} full ${tierEpisodes === 1 ? 'episode' : 'episodes'} milestone already claimed today!`,
-          undefined,
-          'neutral',
-          undefined,
-          2600
-        );
-        return;
-      }
-
-      const rewardCoins =
-        tierEpisodes === 1
-          ? 1000
-          : tierEpisodes === 3
-            ? 3500
-            : tierEpisodes === 5
-              ? 7500
-              : 20000;
-      await grantBoostCoins(
-        rewardCoins,
-        `🎬 Watch ${tierEpisodes} Full ${tierEpisodes === 1 ? 'Episode' : 'Episodes'} Milestone (+${rewardCoins.toLocaleString()} Coins)`,
-        `+${rewardCoins.toLocaleString()} Coins Claimed! ${tierEpisodes} Full ${tierEpisodes === 1 ? 'Episode' : 'Episodes'} Completed`
-      );
-
-      const refreshed = loadBoostTrackerState(uid, todayKey);
-      setBoostState(
-        saveBoostTrackerState(uid, {
-          ...refreshed,
-          episodesWatchDate: todayKey,
-          milestone1EpClaimed: refreshed.milestone1EpClaimed || tierEpisodes === 1,
-          milestone3EpClaimed: refreshed.milestone3EpClaimed || tierEpisodes === 3,
-          milestone5EpClaimed: refreshed.milestone5EpClaimed || tierEpisodes === 5,
-          milestone10EpClaimed: refreshed.milestone10EpClaimed || tierEpisodes === 10,
-        })
-      );
-    },
-    [grantBoostCoins, showToast]
-  );
 
   const handleClaimArcadeWin = useCallback(
     async (
@@ -1669,11 +1720,12 @@ function DramaWinApp() {
         return { awarded: 0, reason: 'cap' };
       }
 
+      const taskId = game === 'emoji-flip' ? 'arcade_emoji_flip' : 'arcade_neon_sequence';
       const label =
         game === 'emoji-flip'
           ? `Memory Arcade: Drama Emoji Flip (+${awarded} Coins)`
           : `Memory Arcade: Neon Sequence (+${awarded} Coins)`;
-      await grantBoostCoins(awarded, label);
+      await claimBoostReward(taskId, awarded, { oneTime: false, title: label });
 
       const refreshed = loadBoostTrackerState(uid, todayKey);
       setBoostState(
@@ -1686,120 +1738,73 @@ function DramaWinApp() {
       );
       return { awarded };
     },
-    [grantBoostCoins, showToast]
+    [claimBoostReward, showToast]
   );
 
   const handleJoinTelegramChannel = useCallback(async (): Promise<void> => {
-    const {
-      isCloudMode: cloudNow,
-      currentPlayer: playerNow,
-      privateProfile: privNow,
-      appConfig: cfgNow,
-      muted: mutedNow,
-    } = latestStateRef.current;
-    const uid = playerNow.uid;
-    const todayKey = getTodayDateKey();
-    const latest = loadBoostTrackerState(uid, todayKey);
-
-    if (privNow.telegramClaimed || latest.telegramClaimed) {
-      if (!latest.telegramClaimed) {
-        setBoostState(saveBoostTrackerState(uid, { ...latest, telegramClaimed: true }));
-      }
-      showToast('Telegram +500 Coins bonus already claimed!', undefined, 'neutral', undefined, 2600);
-      return;
-    }
-
-    const threshold = cfgNow.qualificationThreshold || DEFAULT_QUALIFICATION_THRESHOLD;
-
-    if (cloudNow) {
-      const result = await claimTelegramChannelBonus(playerNow, threshold);
-      const refreshed = loadBoostTrackerState(uid, todayKey);
-      setBoostState(saveBoostTrackerState(uid, { ...refreshed, telegramClaimed: true }));
-      if (result.alreadyClaimed) {
-        showToast('Telegram +500 Coins bonus already claimed!', undefined, 'neutral', undefined, 2600);
-        return;
-      }
-      playCoinChime(mutedNow);
-      showToast('Joined DramaWin Stream on Telegram! +500 Coins Credited!', 500, 'gold', undefined, 3500);
-      return;
-    }
-
-    const res = applyLocalCoinMutation({
-      player: playerNow,
-      privateProfile: privNow,
-      walletDelta: 500,
-      qualificationThreshold: threshold,
-      privateUpdates: { telegramClaimed: true },
-      recordStreakActivity: true,
-      txMeta: {
-        category: 'boost',
-        title: 'Join DramaWin Stream on Telegram (+500 Coins)',
-      },
+    const res = await claimBoostReward('tg_join', 500, {
+      oneTime: true,
+      title: 'Join DramaWin Stream on Telegram (+500 Coins)',
+      toastMessage: 'Joined DramaWin Stream on Telegram! +500 Coins Credited!',
     });
-    setGuestPlayer(res.player);
-    setGuestPrivate(res.privateProfile);
-    setLocalTransactions(res.transactions);
-    setLocalLeaderboard(loadLocalLeaderboard(res.player));
+    if (res.alreadyClaimed) {
+      showToast('Telegram +500 Coins bonus already claimed!', undefined, 'neutral', undefined, 2600);
+    }
+  }, [claimBoostReward, showToast]);
 
-    const refreshed = loadBoostTrackerState(uid, todayKey);
-    setBoostState(saveBoostTrackerState(uid, { ...refreshed, telegramClaimed: true }));
-    playCoinChime(mutedNow);
-    showToast('Joined DramaWin Stream on Telegram! +500 Coins Credited!', 500, 'gold', undefined, 3500);
-  }, [showToast]);
+  const handleFollowTiktok = useCallback(async (): Promise<void> => {
+    const res = await claimBoostReward('tiktok_follow', 500, {
+      oneTime: true,
+      title: 'Follow @faceless_creator_sa on TikTok (+500 Coins)',
+      toastMessage: 'Followed @faceless_creator_sa on TikTok! +500 Coins Credited!',
+    });
+    if (res.alreadyClaimed) {
+      showToast('TikTok +500 Coins bonus already claimed!', undefined, 'neutral', undefined, 2600);
+    }
+  }, [claimBoostReward, showToast]);
 
-  const handleMarkTiktokVisited = useCallback(() => {
-    const uid = latestStateRef.current.currentPlayer.uid;
-    const latest = loadBoostTrackerState(uid, getTodayDateKey());
-    if (!latest.tiktokVisited) {
-      setBoostState(
-        saveBoostTrackerState(uid, {
-          ...latest,
-          tiktokVisited: true,
-        })
+  const handleInviteLinkCopied = useCallback(
+    async (_url: string): Promise<void> => {
+      const res = await claimBoostReward('first_share', 300, {
+        oneTime: true,
+        title: 'First Invite Share Bonus (+300 Coins)',
+        toastMessage: 'Invite link copied! +300 Coins First Share Bonus Credited!',
+      });
+      if (res.alreadyClaimed) {
+        showToast(
+          `Personal invite link copied! +${REFERRAL_REWARD_COINS.toLocaleString()} Coins credit when a friend visits via your link.`,
+          undefined,
+          'gold',
+          undefined,
+          3200
+        );
+      }
+    },
+    [claimBoostReward, showToast]
+  );
+
+  const handleWhatsappShared = useCallback(async (): Promise<void> => {
+    const res = await claimBoostReward('first_share', 300, {
+      oneTime: true,
+      title: 'First Invite Share Bonus (+300 Coins)',
+      toastMessage: '+300 Coins First Share Bonus Credited! +1,000 more when a friend joins!',
+    });
+    if (res.alreadyClaimed) {
+      showToast(
+        `Opened WhatsApp! +${REFERRAL_REWARD_COINS.toLocaleString()} Coins credit automatically when a friend joins via your link.`,
+        undefined,
+        'neutral',
+        undefined,
+        3200
       );
     }
-  }, []);
-
-  const handleClaimTiktokBoost = useCallback(
-    async (tiktokUsername: string): Promise<void> => {
-      const uid = latestStateRef.current.currentPlayer.uid;
-      const todayKey = getTodayDateKey();
-      const latest = loadBoostTrackerState(uid, todayKey);
-      if (latest.tiktokClaimed) {
-        showToast('TikTok follow bonus already claimed!', undefined, 'neutral', undefined, 2600);
-        return;
-      }
-
-      const cleanedHandle = tiktokUsername.trim();
-      if (
-        !/^@[a-zA-Z0-9._]{2,24}$/.test(cleanedHandle) ||
-        cleanedHandle.toLowerCase() === '@faceless_creator_sa'
-      ) {
-        showToast('Please enter your valid @tiktok_username first.', undefined, 'error', undefined, 2800);
-        return;
-      }
-
-      await grantBoostCoins(
-        500,
-        `📲 Follow on TikTok (@faceless_creator_sa · ${cleanedHandle})`
-      );
-      const refreshed = loadBoostTrackerState(uid, todayKey);
-      setBoostState(
-        saveBoostTrackerState(uid, {
-          ...refreshed,
-          tiktokVisited: true,
-          tiktokClaimed: true,
-        })
-      );
-    },
-    [grantBoostCoins, showToast]
-  );
+  }, [claimBoostReward, showToast]);
 
   const handleSeriesRequestReward = useCallback(async (): Promise<boolean> => {
     const uid = latestStateRef.current.currentPlayer.uid;
     const todayKey = getTodayDateKey();
     const latest = loadBoostTrackerState(uid, todayKey);
-    if (latest.seriesRequestBonusClaimed) {
+    if (latest.seriesRequestBonusClaimed || latest.claimedTasks?.series_request) {
       showToast(
         'Request sent! Thanks for your suggestion.',
         undefined,
@@ -1810,11 +1815,11 @@ function DramaWinApp() {
       return false;
     }
 
-    await grantBoostCoins(
-      250,
-      '🎬 Series / Movie Request Bonus (+250 Coins)',
-      'Request sent! +250 Coins added'
-    );
+    await claimBoostReward('series_request', 250, {
+      oneTime: true,
+      title: '🎬 Series / Movie Request Bonus (+250 Coins)',
+      toastMessage: 'Request sent! +250 Coins added',
+    });
     const refreshed = loadBoostTrackerState(uid, todayKey);
     setBoostState(
       saveBoostTrackerState(uid, {
@@ -1823,13 +1828,16 @@ function DramaWinApp() {
       })
     );
     return true;
-  }, [grantBoostCoins, showToast]);
+  }, [claimBoostReward, showToast]);
 
   const referralUserId = firebaseUser?.uid || currentPlayer.uid;
 
   const handleClaimPlayerGiftBox = useCallback(async (): Promise<void> => {
-    await grantBoostCoins(300, '🎁 Video Player Claim Gift Box (+300 Coins)');
-  }, [grantBoostCoins]);
+    await claimBoostReward('player_gift_box', 300, {
+      oneTime: false,
+      title: '🎁 Video Player Claim Gift Box (+300 Coins)',
+    });
+  }, [claimBoostReward]);
 
   // Clean referral & party query params from browser address bar on entry
   useEffect(() => {
@@ -1911,10 +1919,10 @@ function DramaWinApp() {
             try {
               const marked = await markReferralClaimed(visitorId);
               if (marked) {
-                await grantBoostCoins(
-                  REFERRAL_REWARD_COINS,
-                  '👥 Verified Friend Referral (+1,000 Coins)'
-                );
+                await claimBoostReward(`referral_${visitorId}`, REFERRAL_REWARD_COINS, {
+                  oneTime: true,
+                  title: '👥 Verified Friend Referral (+1,000 Coins)',
+                });
               }
             } finally {
               claimingReferralIdsRef.current.delete(visitorId);
@@ -1927,7 +1935,7 @@ function DramaWinApp() {
     return () => {
       unsub();
     };
-  }, [isAdminRoute, firebaseUser?.uid, grantBoostCoins]);
+  }, [isAdminRoute, firebaseUser?.uid, claimBoostReward]);
 
   // Watch Party handlers & real-time Firestore sync
   const handleNotifyWatchParty = useCallback(
@@ -1937,10 +1945,18 @@ function DramaWinApp() {
     [showToast]
   );
 
-  const handleOpenWatchPartyLobby = useCallback((initialEpisode?: DramaEpisode | null) => {
-    setWatchPartyModalInitialEpisode(initialEpisode || null);
-    setWatchPartyModalOpen(true);
-  }, []);
+  const handleOpenWatchPartyLobby = useCallback(
+    (
+      initialEpisode?: DramaEpisode | null,
+      options?: { tab?: 'create' | 'join'; precreatedRoom?: WatchPartyRoom | null }
+    ) => {
+      setWatchPartyModalInitialEpisode(initialEpisode || null);
+      setWatchPartyModalInitialTab(options?.tab === 'join' ? 'join' : 'create');
+      setWatchPartyModalInitialRoom(options?.precreatedRoom || null);
+      setWatchPartyModalOpen(true);
+    },
+    []
+  );
 
   const handleEnterWatchPartyRoom = useCallback(
     (room: WatchPartyRoom, role: 'host' | 'guest') => {
@@ -2152,6 +2168,35 @@ function DramaWinApp() {
         showToast(message, undefined, 'error', undefined, 3200);
         throw err instanceof Error ? err : new Error(message);
       }
+    },
+    [showToast]
+  );
+
+  const handleCreateAndShareLobbyForEpisode = useCallback(
+    async (episode: DramaEpisode, isPublic = true): Promise<WatchPartyRoom | null> => {
+      try {
+        const created = await createWatchPartyRoom({
+          episode,
+          hostName: latestStateRef.current.currentPlayer.username,
+          isPublic,
+        });
+        if (created) {
+          setWatchPartyModalInitialEpisode(episode);
+          setWatchPartyModalInitialTab('create');
+          setWatchPartyModalInitialRoom(created);
+          setWatchPartyModalOpen(true);
+          return created;
+        }
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Unable to create Watch Lobby right now.';
+        showToast(message, undefined, 'error', undefined, 3200);
+      }
+      setWatchPartyModalInitialEpisode(episode);
+      setWatchPartyModalInitialTab('create');
+      setWatchPartyModalInitialRoom(null);
+      setWatchPartyModalOpen(true);
+      return null;
     },
     [showToast]
   );
@@ -2867,9 +2912,26 @@ function DramaWinApp() {
         }}
       />
 
+      {/* Strict 20s Anti-Cheat Sponsor Ad Modal for Watch 5 Ads (+2,000 Coins) */}
+      <BoostSponsorAdModal
+        open={boostAdModalOpen}
+        adWatchCount={Math.min(
+          5,
+          Math.max(
+            0,
+            isCloudMode
+              ? (cloudPrivateProfile?.adWatchCount ?? boostState.adWatchCount ?? 0)
+              : (privateProfile.adWatchCount ?? boostState.adWatchCount ?? 0)
+          )
+        )}
+        sponsorUrl={appConfig.sponsorAdUrl}
+        onComplete={handleComplete20sSponsorAd}
+        onAbortEarly={handleAbort20sSponsorAd}
+      />
+
       {/* Daily Lucky Spin Wheel Modal */}
       <LuckySpinWheelModal
-        open={spinModalOpen && !sponsorOffer}
+        open={spinModalOpen && !sponsorOffer && !boostAdModalOpen}
         spinState={spinState}
         onSpinWin={handleSpinWheelWin}
         onUnlockExtraSpin={handleUnlockExtraSpin}
@@ -2996,6 +3058,7 @@ function DramaWinApp() {
             onUnlockWatchPartyWithAd={handleUnlockWatchPartyWithAd}
             onUnlockWatchPartyWithCoins={handleUnlockWatchPartyWithCoins}
             onOpenWatchPartyLobby={handleOpenWatchPartyLobby}
+            onCreateAndShareLobby={handleCreateAndShareLobbyForEpisode}
             onLeaveWatchParty={handleLeaveWatchParty}
             onEndWatchParty={handleEndWatchParty}
             onStartWatchParty={handleStartWatchParty}
@@ -3053,24 +3116,32 @@ function DramaWinApp() {
 
         {activeTab === 'boost' && (
           <BoostTab
-            trackingId={playerTrackingId}
             coins={currentPlayer.coins}
-            weeklyCoins={currentPlayer.weeklyCoins}
-            qualificationThreshold={qualificationThreshold}
-            todayKey={getTodayDateKey()}
+            adWatchCount={Math.min(
+              5,
+              Math.max(
+                0,
+                isCloudMode
+                  ? (cloudPrivateProfile?.adWatchCount ?? boostState.adWatchCount ?? 0)
+                  : (privateProfile.adWatchCount ?? boostState.adWatchCount ?? 0)
+              )
+            )}
             boostState={boostState}
-            telegramClaimed={Boolean(privateProfile.telegramClaimed || boostState.telegramClaimed)}
-            isSponsorOfferActive={Boolean(sponsorOffer)}
-            onStartSponsorReward={startSponsorRewardFlow}
-            onClaimAdBoost={handleClaimAdBoost}
+            claimedTasks={privateProfile.claimedTasks}
+            telegramClaimed={Boolean(
+              privateProfile.claimedTasks?.tg_join ||
+                privateProfile.telegramClaimed ||
+                boostState.claimedTasks?.tg_join ||
+                boostState.telegramClaimed
+            )}
+            onOpenWatch5AdsModal={() => setBoostAdModalOpen(true)}
             onJoinTelegramChannel={handleJoinTelegramChannel}
             onClaimArcadeWin={handleClaimArcadeWin}
             referralUserId={referralUserId}
             referralsJoinedCount={referralsJoinedCount}
-            onNotifyInviteLinkCopied={handleNotifyInviteLinkCopied}
-            onNotifyWhatsappShared={handleNotifyWhatsappShared}
-            onMarkTiktokVisited={handleMarkTiktokVisited}
-            onClaimTiktokBoost={handleClaimTiktokBoost}
+            onInviteLinkCopied={handleInviteLinkCopied}
+            onWhatsappShared={handleWhatsappShared}
+            onFollowTiktok={handleFollowTiktok}
           />
         )}
 
@@ -3220,13 +3291,18 @@ function DramaWinApp() {
         open={watchPartyModalOpen && !sponsorOffer}
         episodes={episodes}
         initialEpisode={watchPartyModalInitialEpisode}
+        initialTab={watchPartyModalInitialTab}
+        initialCreatedRoom={watchPartyModalInitialRoom}
         activeRoom={activeWatchPartyRoom}
         playerCoins={currentPlayer.coins}
         onCreateFreeRoom={handleCreateFreeWatchPartyRoom}
         onEnterCreatedRoom={handleEnterCreatedWatchPartyRoom}
         onRequestJoinRoom={handleRequestJoinWatchLobby}
         onNotify={handleNotifyWatchParty}
-        onClose={() => setWatchPartyModalOpen(false)}
+        onClose={() => {
+          setWatchPartyModalOpen(false);
+          setWatchPartyModalInitialRoom(null);
+        }}
       />
 
       {/* Privacy Policy & Affiliate Disclosure Modal */}

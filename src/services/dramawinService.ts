@@ -6,6 +6,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  increment,
   limit,
   onSnapshot,
   query,
@@ -1062,6 +1063,193 @@ export async function claimTelegramChannelBonus(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `playerPrivate/${player.uid}`);
+  }
+}
+
+export async function claimBoostRewardInFirestore(
+  uid: string,
+  taskId: string,
+  amount: number,
+  qualificationThreshold: number,
+  options?: {
+    title?: string;
+    oneTime?: boolean;
+  }
+): Promise<{ credited: boolean; alreadyClaimed: boolean; newCoins: number }> {
+  const safeAmount = Math.max(1, Math.min(20000, Math.round(amount)));
+  const cleanTaskId = taskId.trim().replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 48);
+  const todayKey = getTodayDateKey();
+  const lbRef = doc(db, 'leaderboard', uid);
+  const privRef = doc(db, 'playerPrivate', uid);
+  const txId = buildTransactionId('bst');
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const privSnap = await tx.get(privRef);
+      const lbSnap = await tx.get(lbRef);
+
+      if (!privSnap.exists() || !lbSnap.exists()) {
+        throw new Error('Player profile not found.');
+      }
+
+      const privData = privSnap.data() as PlayerPrivate;
+      const lbData = lbSnap.data() as Partial<LeaderboardPlayer>;
+      const currentCoins =
+        typeof lbData.coins === 'number' && Number.isFinite(lbData.coins)
+          ? Math.max(0, Math.round(lbData.coins))
+          : 0;
+      const currentWeekly =
+        typeof lbData.weeklyCoins === 'number' && Number.isFinite(lbData.weeklyCoins)
+          ? Math.max(0, Math.round(lbData.weeklyCoins))
+          : 0;
+
+      const existingTasks =
+        privData.claimedTasks && typeof privData.claimedTasks === 'object'
+          ? privData.claimedTasks
+          : {};
+      const alreadyDone =
+        options?.oneTime === true &&
+        (existingTasks[cleanTaskId] === true ||
+          (cleanTaskId === 'tg_join' && privData.telegramClaimed === true));
+
+      if (alreadyDone) {
+        return { credited: false, alreadyClaimed: true, newCoins: currentCoins };
+      }
+
+      const newCoins = currentCoins + safeAmount;
+      const newWeekly = currentWeekly + safeAmount;
+      const qualified = newWeekly >= qualificationThreshold;
+
+      tx.update(lbRef, {
+        coins: increment(safeAmount),
+        weeklyCoins: increment(safeAmount),
+        qualified,
+        updatedAt: serverTimestamp(),
+      });
+
+      const nextClaimedTasks: Record<string, boolean> = {
+        ...existingTasks,
+        [cleanTaskId]: true,
+      };
+
+      tx.update(privRef, {
+        claimedTasks: nextClaimedTasks,
+        ...(cleanTaskId === 'tg_join' ? { telegramClaimed: true } : {}),
+        lastActivityDate: todayKey,
+        updatedAt: serverTimestamp(),
+      });
+
+      tx.set(doc(db, 'playerPrivate', uid, 'transactions', txId), {
+        uid,
+        type: 'earn',
+        category: 'boost',
+        title: (options?.title || `Boost Reward: ${cleanTaskId} (+${safeAmount} Coins)`).slice(0, 100),
+        amount: safeAmount,
+        balanceAfter: newCoins,
+        createdAt: serverTimestamp(),
+      });
+
+      return { credited: true, alreadyClaimed: false, newCoins };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `playerPrivate/${uid}`);
+  }
+}
+
+export async function completeBoostSponsorAdInFirestore(
+  uid: string,
+  qualificationThreshold: number,
+  rewardCoins = 2000
+): Promise<{
+  completedMilestone: boolean;
+  newAdWatchCount: number;
+  awardedCoins: number;
+}> {
+  const safeReward = Math.max(1, Math.min(20000, Math.round(rewardCoins)));
+  const todayKey = getTodayDateKey();
+  const lbRef = doc(db, 'leaderboard', uid);
+  const privRef = doc(db, 'playerPrivate', uid);
+  const txId = buildTransactionId('ad5');
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const privSnap = await tx.get(privRef);
+      const lbSnap = await tx.get(lbRef);
+
+      if (!privSnap.exists() || !lbSnap.exists()) {
+        throw new Error('Player profile not found.');
+      }
+
+      const privData = privSnap.data() as PlayerPrivate;
+      const lbData = lbSnap.data() as Partial<LeaderboardPlayer>;
+      const currentCount = Math.min(4, Math.max(0, Math.floor(Number(privData.adWatchCount) || 0)));
+      const nextCount = currentCount + 1;
+
+      if (nextCount < 5) {
+        tx.update(privRef, {
+          adWatchCount: nextCount,
+          lastActivityDate: todayKey,
+          updatedAt: serverTimestamp(),
+        });
+        return {
+          completedMilestone: false,
+          newAdWatchCount: nextCount,
+          awardedCoins: 0,
+        };
+      }
+
+      const currentCoins =
+        typeof lbData.coins === 'number' && Number.isFinite(lbData.coins)
+          ? Math.max(0, Math.round(lbData.coins))
+          : 0;
+      const currentWeekly =
+        typeof lbData.weeklyCoins === 'number' && Number.isFinite(lbData.weeklyCoins)
+          ? Math.max(0, Math.round(lbData.weeklyCoins))
+          : 0;
+      const newCoins = currentCoins + safeReward;
+      const newWeekly = currentWeekly + safeReward;
+      const qualified = newWeekly >= qualificationThreshold;
+
+      const existingTasks =
+        privData.claimedTasks && typeof privData.claimedTasks === 'object'
+          ? privData.claimedTasks
+          : {};
+
+      tx.update(lbRef, {
+        coins: increment(safeReward),
+        weeklyCoins: increment(safeReward),
+        qualified,
+        updatedAt: serverTimestamp(),
+      });
+
+      tx.update(privRef, {
+        adWatchCount: 0,
+        claimedTasks: {
+          ...existingTasks,
+          watch_5_ads: true,
+        },
+        lastActivityDate: todayKey,
+        updatedAt: serverTimestamp(),
+      });
+
+      tx.set(doc(db, 'playerPrivate', uid, 'transactions', txId), {
+        uid,
+        type: 'earn',
+        category: 'boost',
+        title: `Watch 5 Ads Milestone (+${safeReward.toLocaleString()} Coins)`,
+        amount: safeReward,
+        balanceAfter: newCoins,
+        createdAt: serverTimestamp(),
+      });
+
+      return {
+        completedMilestone: true,
+        newAdWatchCount: 0,
+        awardedCoins: safeReward,
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `playerPrivate/${uid}`);
   }
 }
 

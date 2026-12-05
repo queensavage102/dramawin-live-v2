@@ -125,6 +125,18 @@
           "type": "boolean",
           "description": "Whether the player has claimed the one-time +500 Coin Telegram channel bonus."
         },
+        "telegramJoined": {
+          "type": "boolean",
+          "description": "Whether the player joined Telegram before tg_join task credit was recorded."
+        },
+        "adWatchCount": {
+          "type": "number",
+          "description": "Current progress toward the 5-ad milestone challenge (0-5)."
+        },
+        "claimedTasks": {
+          "type": "object",
+          "description": "Map of Boost task IDs claimed or credited (e.g. tg_join, tiktok_follow, first_share, watch_5_ads)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"

@@ -43,6 +43,8 @@ interface WatchPartyLobbyModalProps {
   open: boolean;
   episodes: DramaEpisode[];
   initialEpisode?: DramaEpisode | null;
+  initialTab?: 'create' | 'join';
+  initialCreatedRoom?: WatchPartyRoom | null;
   activeRoom?: WatchPartyRoom | null;
   playerCoins?: number;
   onCreateFreeRoom: (episode: DramaEpisode, isPublic: boolean) => Promise<WatchPartyRoom | null>;
@@ -58,6 +60,8 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
   open,
   episodes,
   initialEpisode = null,
+  initialTab = 'create',
+  initialCreatedRoom = null,
   activeRoom = null,
   playerCoins = 0,
   onCreateFreeRoom,
@@ -66,14 +70,14 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
   onNotify,
   onClose,
 }) => {
-  const [modalTab, setModalTab] = useState<LobbyModalTab>('create');
+  const [modalTab, setModalTab] = useState<LobbyModalTab>(initialTab);
   const [publicRooms, setPublicRooms] = useState<WatchPartyRoom[]>([]);
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [isPublicRoom, setIsPublicRoom] = useState(true);
   const [selectedEpisodeId, setSelectedEpisodeId] = useState<string>('');
   const [lobbyGenre, setLobbyGenre] = useState<ModernGenre | 'All'>('All');
   const [creatingRoom, setCreatingRoom] = useState(false);
-  const [createdRoomReady, setCreatedRoomReady] = useState<WatchPartyRoom | null>(null);
+  const [createdRoomReady, setCreatedRoomReady] = useState<WatchPartyRoom | null>(initialCreatedRoom);
   const [joining, setJoining] = useState(false);
   const [copiedType, setCopiedType] = useState<'code' | 'link' | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -87,6 +91,8 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       setLobbyGenre('All');
       return;
     }
+    setModalTab(initialTab === 'join' ? 'join' : 'create');
+    setCreatedRoomReady(initialCreatedRoom || null);
     setErrorMsg(null);
     let active = true;
     let unsub: (() => void) | null = null;
@@ -106,7 +112,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       active = false;
       unsub?.();
     };
-  }, [open]);
+  }, [open, initialTab, initialCreatedRoom]);
 
   const allPlayableEpisodes = useMemo(() => {
     const map = new Map<string, DramaEpisode>();

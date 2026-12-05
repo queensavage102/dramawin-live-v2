@@ -1065,10 +1065,27 @@ export interface BoostTrackerState {
   dailyGameDoubleBonusNext: boolean;
   arcadeLastWinAt: number;
   telegramClaimed: boolean;
+  telegramJoined: boolean;
+  adWatchCount: number;
+  claimedTasks: Record<string, boolean>;
   tiktokVisited: boolean;
   tiktokClaimed: boolean;
   seriesRequestBonusClaimed: boolean;
   inviteClaimDate: string;
+}
+
+function normalizeClaimedTasksMap(raw: unknown, telegramClaimed?: boolean, tiktokClaimed?: boolean): Record<string, boolean> {
+  const result: Record<string, boolean> = {};
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      if (typeof k === 'string' && k.trim().length > 0 && v === true) {
+        result[k.trim()] = true;
+      }
+    }
+  }
+  if (telegramClaimed) result.tg_join = true;
+  if (tiktokClaimed) result.tiktok_follow = true;
+  return result;
 }
 
 export function loadBoostTrackerState(
@@ -1101,6 +1118,9 @@ export function loadBoostTrackerState(
     dailyGameDoubleBonusNext: false,
     arcadeLastWinAt: 0,
     telegramClaimed: false,
+    telegramJoined: false,
+    adWatchCount: 0,
+    claimedTasks: {},
     tiktokVisited: false,
     tiktokClaimed: false,
     seriesRequestBonusClaimed: false,
@@ -1126,6 +1146,15 @@ export function loadBoostTrackerState(
         )
       ).slice(0, 50)
     : [];
+
+  const claimedTasks = normalizeClaimedTasksMap(
+    parsed.claimedTasks,
+    Boolean(parsed.telegramClaimed),
+    Boolean(parsed.tiktokClaimed)
+  );
+  const telegramClaimed = Boolean(parsed.telegramClaimed || claimedTasks.tg_join);
+  const tiktokClaimed = Boolean(parsed.tiktokClaimed || claimedTasks.tiktok_follow);
+  const adWatchCount = Math.min(5, Math.max(0, Math.floor(Number(parsed.adWatchCount) || 0)));
 
   return {
     speedBoostLastClaimAt: Math.max(0, Number(parsed.speedBoostLastClaimAt) || 0),
@@ -1158,9 +1187,12 @@ export function loadBoostTrackerState(
       : 0,
     dailyGameDoubleBonusNext: isSameDay ? Boolean(parsed.dailyGameDoubleBonusNext) : false,
     arcadeLastWinAt: Math.max(0, Number(parsed.arcadeLastWinAt) || 0),
-    telegramClaimed: Boolean(parsed.telegramClaimed),
+    telegramClaimed,
+    telegramJoined: Boolean(parsed.telegramJoined),
+    adWatchCount,
+    claimedTasks,
     tiktokVisited: Boolean(parsed.tiktokVisited),
-    tiktokClaimed: Boolean(parsed.tiktokClaimed),
+    tiktokClaimed,
     seriesRequestBonusClaimed: Boolean(parsed.seriesRequestBonusClaimed),
     inviteClaimDate: typeof parsed.inviteClaimDate === 'string' ? parsed.inviteClaimDate : '',
   };
@@ -1178,6 +1210,15 @@ export function saveBoostTrackerState(
       )
     )
   ).slice(0, 50);
+
+  const claimedTasks = normalizeClaimedTasksMap(
+    state.claimedTasks,
+    Boolean(state.telegramClaimed),
+    Boolean(state.tiktokClaimed)
+  );
+  const telegramClaimed = Boolean(state.telegramClaimed || claimedTasks.tg_join);
+  const tiktokClaimed = Boolean(state.tiktokClaimed || claimedTasks.tiktok_follow);
+  const adWatchCount = Math.min(5, Math.max(0, Math.floor(state.adWatchCount || 0)));
 
   const normalized: BoostTrackerState = {
     speedBoostLastClaimAt: Math.max(0, Number(state.speedBoostLastClaimAt) || 0),
@@ -1207,9 +1248,12 @@ export function saveBoostTrackerState(
     dailyGameExtraPlaysUnlocked: Math.max(0, Math.floor(state.dailyGameExtraPlaysUnlocked || 0)),
     dailyGameDoubleBonusNext: Boolean(state.dailyGameDoubleBonusNext),
     arcadeLastWinAt: Math.max(0, Number(state.arcadeLastWinAt) || 0),
-    telegramClaimed: Boolean(state.telegramClaimed),
+    telegramClaimed,
+    telegramJoined: Boolean(state.telegramJoined),
+    adWatchCount,
+    claimedTasks,
     tiktokVisited: Boolean(state.tiktokVisited),
-    tiktokClaimed: Boolean(state.tiktokClaimed),
+    tiktokClaimed,
     seriesRequestBonusClaimed: Boolean(state.seriesRequestBonusClaimed),
     inviteClaimDate: typeof state.inviteClaimDate === 'string' ? state.inviteClaimDate : '',
   };

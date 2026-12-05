@@ -24,6 +24,7 @@ interface DoubleRewardModalProps {
   onContinueAfterAd?: () => void;
   onCancelAd?: () => void;
   onClaimBase: () => Promise<void>;
+  onWatchMovieInLobby?: () => void;
 }
 
 const GoldCoinStackIllustration: React.FC = () => (
@@ -141,6 +142,7 @@ export const DoubleRewardModal: React.FC<DoubleRewardModalProps> = ({
   onClaimDouble,
   onContinueAfterAd,
   onClaimBase,
+  onWatchMovieInLobby,
 }) => {
   const [submitting, setSubmitting] = useState<'base' | 'double' | null>(null);
   const [localOfferOpen, setLocalOfferOpen] = useState(false);
@@ -210,6 +212,23 @@ export const DoubleRewardModal: React.FC<DoubleRewardModalProps> = ({
     }
   };
 
+  const handleWatchInLobbyClick = async () => {
+    if (!onWatchMovieInLobby || submitting) return;
+    if (!claimLockRef.current) {
+      claimLockRef.current = true;
+      setSubmitting('base');
+      try {
+        await onClaimBase();
+      } catch {
+        claimLockRef.current = false;
+        setSubmitting(null);
+        return;
+      }
+      setSubmitting(null);
+    }
+    onWatchMovieInLobby();
+  };
+
   return (
     <>
       <div
@@ -275,6 +294,17 @@ export const DoubleRewardModal: React.FC<DoubleRewardModalProps> = ({
             >
               {submitting === 'base' ? 'Claiming...' : `Claim +${baseCoins}`}
             </button>
+
+            {onWatchMovieInLobby && (
+              <button
+                type="button"
+                disabled={Boolean(submitting)}
+                onClick={() => void handleWatchInLobbyClick()}
+                className="w-full min-h-[44px] px-4 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-110 active:scale-[0.98] border border-indigo-400/40 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30 transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap"
+              >
+                <span>🎬 Watch Full Movie in Lobby</span>
+              </button>
+            )}
           </div>
         </div>
       </div>

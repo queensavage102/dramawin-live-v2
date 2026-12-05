@@ -58,7 +58,7 @@ service cloud.firestore {
 
     function isValidPlayerPrivate(data) {
       return data.keys().hasAll(['uid', 'contact', 'dailyGiftLastClaimed', 'weekKey', 'claimedDays', 'watchedEpisodeIds', 'lastKeepWatchingDate', 'lastBannerClaimAt', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'trackingId', 'contact', 'dailyGiftLastClaimed', 'weekKey', 'claimedDays', 'watchedEpisodeIds', 'lastKeepWatchingDate', 'lastBannerClaimAt', 'lastActivityDate', 'lastMysteryPickDate', 'telegramClaimed', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'trackingId', 'contact', 'dailyGiftLastClaimed', 'weekKey', 'claimedDays', 'watchedEpisodeIds', 'lastKeepWatchingDate', 'lastBannerClaimAt', 'lastActivityDate', 'lastMysteryPickDate', 'telegramClaimed', 'telegramJoined', 'adWatchCount', 'claimedTasks', 'createdAt', 'updatedAt'])
         && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
         && (!('trackingId' in data) || (data.trackingId is string && data.trackingId.size() >= 1 && data.trackingId.size() <= 128 && data.trackingId.matches('^[a-zA-Z0-9_\\-]+$')))
         && data.contact is string && data.contact.size() >= 4 && data.contact.size() <= 120
@@ -71,6 +71,9 @@ service cloud.firestore {
         && (!('lastActivityDate' in data) || (data.lastActivityDate is string && data.lastActivityDate.size() <= 16))
         && (!('lastMysteryPickDate' in data) || (data.lastMysteryPickDate is string && data.lastMysteryPickDate.size() <= 16))
         && (!('telegramClaimed' in data) || data.telegramClaimed is bool)
+        && (!('telegramJoined' in data) || data.telegramJoined is bool)
+        && (!('adWatchCount' in data) || (data.adWatchCount is number && data.adWatchCount >= 0 && data.adWatchCount <= 5))
+        && (!('claimedTasks' in data) || (data.claimedTasks is map && data.claimedTasks.size() <= 50))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -463,6 +466,9 @@ service cloud.firestore {
         && isValidPlayerPrivate(incoming())
         && incoming().uid == request.auth.uid
         && (!('telegramClaimed' in incoming()) || incoming().telegramClaimed == false)
+        && (!('telegramJoined' in incoming()) || incoming().telegramJoined == false)
+        && (!('adWatchCount' in incoming()) || incoming().adWatchCount == 0)
+        && (!('claimedTasks' in incoming()) || incoming().claimedTasks.size() == 0)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isSignedIn() && isValidId(playerId) && isValidPlayerPrivate(incoming())
@@ -484,11 +490,28 @@ service cloud.firestore {
               'lastActivityDate',
               'lastMysteryPickDate',
               'telegramClaimed',
+              'telegramJoined',
+              'adWatchCount',
+              'claimedTasks',
               'updatedAt'
             ])
             && (
               !('telegramClaimed' in incoming().diff(existing()).affectedKeys()) ||
               ((!('telegramClaimed' in existing()) || existing().telegramClaimed == false) && incoming().telegramClaimed == true)
+            )
+            && (
+              !('claimedTasks' in incoming().diff(existing()).affectedKeys()) ||
+              (
+                incoming().claimedTasks is map &&
+                (
+                  !('claimedTasks' in existing()) ||
+                  (
+                    (!('tg_join' in existing().claimedTasks) || existing().claimedTasks.tg_join != true || ('tg_join' in incoming().claimedTasks && incoming().claimedTasks.tg_join == true)) &&
+                    (!('tiktok_follow' in existing().claimedTasks) || existing().claimedTasks.tiktok_follow != true || ('tiktok_follow' in incoming().claimedTasks && incoming().claimedTasks.tiktok_follow == true)) &&
+                    (!('first_share' in existing().claimedTasks) || existing().claimedTasks.first_share != true || ('first_share' in incoming().claimedTasks && incoming().claimedTasks.first_share == true))
+                  )
+                )
+              )
             ))
         );
       allow delete: if isAdmin() && isValidId(playerId);

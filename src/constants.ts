@@ -1,9 +1,10 @@
 import { DramaEpisode, DramaSeries, StreakDaySpec, WeekDayKey } from './types';
 
 export const BRAND_NAME = 'DRAMA WIN TOURNAMENT';
+export const MONETAG_AD_URL = 'YOUR_MONETAG_DIRECT_LINK';
 export const MONETAG_LINK = 'https://uplcm.com/4/12320047';
 export const DEFAULT_SPONSOR_URL = MONETAG_LINK;
-export const PUBLIC_APP_SHARE_ORIGIN = 'https://drama-win-tornement.vercel.app';
+export const PUBLIC_APP_SHARE_ORIGIN = 'https://watchdramawin.xyz';
 export const REFERRAL_REWARD_COINS = 1000;
 export const WATCH_PARTY_COINS_MULTIPLIER = 1.5;
 export const WATCH_PARTY_SUPER_COST = 100;
@@ -22,11 +23,9 @@ export const WATCH_PARTY_VIP_REACTIONS = [
 
 export function buildPersonalInviteLink(userId: string): string {
   const cleanId = encodeURIComponent((userId || '').trim());
-  const origin =
-    typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : PUBLIC_APP_SHARE_ORIGIN;
-  return cleanId ? `${origin}/?ref=${cleanId}` : origin;
+  return cleanId
+    ? `${PUBLIC_APP_SHARE_ORIGIN}/?ref=${cleanId}`
+    : PUBLIC_APP_SHARE_ORIGIN;
 }
 
 export function buildWatchPartyInviteLink(roomId: string): string {

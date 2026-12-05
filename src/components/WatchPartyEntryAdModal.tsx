@@ -2,19 +2,18 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   Coins,
+  ExternalLink,
   Loader2,
   Play,
-  RotateCcw,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
   X,
 } from 'lucide-react';
 import {
-  DEFAULT_SPONSOR_URL,
+  MONETAG_AD_URL,
   WATCH_PARTY_ENTRY_AD_SECONDS,
   WATCH_PARTY_ENTRY_COIN_COST,
-  resolveSponsorLink,
 } from '../constants';
 
 export const WATCH_PARTY_AD_EXITED_EARLY_MESSAGE =
@@ -37,7 +36,6 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
   open,
   roomCode,
   roomTitle,
-  sponsorUrl,
   playerCoins = 0,
   entryCoinCost = WATCH_PARTY_ENTRY_COIN_COST,
   onComplete,
@@ -64,12 +62,21 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
     openRef.current = open;
   }, [open]);
 
-  const cancelAndResetToFull = useCallback((showEarlyMessage: boolean) => {
-    completedRef.current = false;
+  const completeAdGate = useCallback(() => {
+    if (!openRef.current || cancelledRef.current || completedRef.current) return;
+    completedRef.current = true;
     setIsRunning(false);
-    setSecondsLeft(WATCH_PARTY_ENTRY_AD_SECONDS);
-    setEntering(false);
-    setEarlyExitError(showEarlyMessage ? WATCH_PARTY_AD_EXITED_EARLY_MESSAGE : null);
+    setSecondsLeft(0);
+    setEntering(true);
+    setEarlyExitError(null);
+
+    void Promise.resolve(onCompleteRef.current()).catch(() => {
+      if (!cancelledRef.current) {
+        completedRef.current = false;
+        setEntering(false);
+        setSecondsLeft(WATCH_PARTY_ENTRY_AD_SECONDS);
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -89,71 +96,42 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
     setSecondsLeft(WATCH_PARTY_ENTRY_AD_SECONDS);
     setEntering(false);
     setSpendingCoins(false);
-
-    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
-      setIsRunning(false);
-      setEarlyExitError(WATCH_PARTY_AD_EXITED_EARLY_MESSAGE);
-    } else {
-      setEarlyExitError(null);
-      setIsRunning(true);
-    }
-  }, [open]);
-
-  const completeAdGate = useCallback(() => {
-    if (!openRef.current || cancelledRef.current || completedRef.current) return;
-    completedRef.current = true;
-    setIsRunning(false);
-    setSecondsLeft(0);
-    setEntering(true);
     setEarlyExitError(null);
-
-    void Promise.resolve(onCompleteRef.current())
-      .catch(() => {
-        if (!cancelledRef.current) {
-          completedRef.current = false;
-          setEntering(false);
-          setSecondsLeft(WATCH_PARTY_ENTRY_AD_SECONDS);
-        }
-      });
-  }, []);
+    setIsRunning(true);
+  }, [open]);
 
   useEffect(() => {
     if (!open || !isRunning || entering || completedRef.current) return;
 
-    const handleVisibilityChange = () => {
+    const targetEndMs = Date.now() + WATCH_PARTY_ENTRY_AD_SECONDS * 1000;
+
+    const evaluateCountdown = () => {
       if (!openRef.current || cancelledRef.current || completedRef.current) return;
-      if (document.visibilityState === 'hidden') {
-        cancelAndResetToFull(true);
+      const remainingMs = Math.max(0, targetEndMs - Date.now());
+      const nextSeconds = Math.ceil(remainingMs / 1000);
+      setSecondsLeft(nextSeconds);
+
+      const isVisible =
+        typeof document === 'undefined' || document.visibilityState === 'visible';
+      if (nextSeconds <= 0 && isVisible) {
+        completeAdGate();
       }
     };
 
-    document.addEventListener('visibilitychange', handleVisibilityChange);
+    const intervalId = window.setInterval(evaluateCountdown, 250);
+    const handleVisibilityOrFocus = () => {
+      evaluateCountdown();
+    };
 
-    const intervalId = window.setInterval(() => {
-      if (!openRef.current || cancelledRef.current || completedRef.current) {
-        window.clearInterval(intervalId);
-        return;
-      }
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
-        window.clearInterval(intervalId);
-        cancelAndResetToFull(true);
-        return;
-      }
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(intervalId);
-          completeAdGate();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
 
     return () => {
       window.clearInterval(intervalId);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
     };
-  }, [open, isRunning, entering, cancelAndResetToFull, completeAdGate]);
+  }, [open, isRunning, entering, completeAdGate]);
 
   if (!open) return null;
 
@@ -161,20 +139,13 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
     if (entering || spendingCoins) return;
     const exitedBeforeZero = !completedRef.current;
     cancelledRef.current = true;
-    cancelAndResetToFull(false);
+    completedRef.current = false;
+    setIsRunning(false);
+    setSecondsLeft(WATCH_PARTY_ENTRY_AD_SECONDS);
     if (exitedBeforeZero) {
       onEarlyExit?.(WATCH_PARTY_AD_EXITED_EARLY_MESSAGE);
     }
     onCancel();
-  };
-
-  const handleRestartCountdown = () => {
-    if (entering || spendingCoins) return;
-    cancelledRef.current = false;
-    completedRef.current = false;
-    setEarlyExitError(null);
-    setSecondsLeft(WATCH_PARTY_ENTRY_AD_SECONDS);
-    setIsRunning(true);
   };
 
   const handleCoinEntryClick = async () => {
@@ -188,6 +159,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
       if (!ok) {
         cancelledRef.current = false;
         setSecondsLeft(WATCH_PARTY_ENTRY_AD_SECONDS);
+        setIsRunning(true);
       }
     } finally {
       setSpendingCoins(false);
@@ -202,7 +174,6 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
     )
   );
   const canAffordCoins = playerCoins >= entryCoinCost;
-  const activeSponsorHref = resolveSponsorLink(sponsorUrl || DEFAULT_SPONSOR_URL);
 
   return (
     <div
@@ -216,7 +187,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
           <button
             type="button"
             onClick={handleCloseEarly}
-            aria-label="Close ad modal"
+            aria-label="Exit early and cancel lobby unlock"
             className="absolute top-3.5 right-3.5 w-9 h-9 rounded-full bg-white/[0.07] hover:bg-white/[0.15] border border-white/15 text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer transition"
           >
             <X className="w-4 h-4" />
@@ -232,9 +203,9 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
           <h2 className="text-lg sm:text-xl font-display font-extrabold text-white leading-tight">
             {entering
               ? 'Watch Party Unlocked!'
-              : isRunning
-                ? `Sponsored Ad (${secondsLeft}s)`
-                : 'Watch Full 20s Ad to Enter'}
+              : secondsLeft === 0
+                ? 'Return Confirmed · Unlocking Room...'
+                : `Sponsored Ad (${secondsLeft}s)`}
           </h2>
 
           {(roomCode || roomTitle) && (
@@ -256,13 +227,13 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
             DRAMA WIN Featured Partner
           </p>
           <p className="text-[11px] text-zinc-300 leading-relaxed">
-            Keep this screen visible for the full {WATCH_PARTY_ENTRY_AD_SECONDS}-second countdown to unlock free access to this Watch Party lobby.
+            Explore our partner offer in the new tab, then return here once the{' '}
+            {WATCH_PARTY_ENTRY_AD_SECONDS}-second countdown reaches 0s to enter this Watch Party lobby.
           </p>
           <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/55 border border-white/10 text-[10px] font-semibold text-amber-200/90">
             <ShieldAlert className="w-3 h-3 text-amber-400 shrink-0" />
-            <span>Switching tabs or closing early resets timer to {WATCH_PARTY_ENTRY_AD_SECONDS}s</span>
+            <span>Tapping Exit Early before 0s cancels unlock</span>
           </div>
-          <p className="text-[10px] text-zinc-500 truncate">Sponsor: {activeSponsorHref}</p>
         </div>
 
         {earlyExitError && (
@@ -275,12 +246,12 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
           </div>
         )}
 
-        {/* Strict 1000ms Progress Countdown */}
+        {/* Progress Countdown & Partner Offer Fallback Button */}
         <div className="space-y-2.5">
           <div className="relative w-full overflow-hidden min-h-[52px] px-4 rounded-2xl bg-[#151109] border border-[#D4AF37]/80 text-[#FFF8E7] text-sm font-extrabold font-mono-num flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(251,191,36,0.3)]">
             <span
               aria-hidden="true"
-              className="absolute inset-y-0 left-0 gold-gradient-bg opacity-85 transition-[width] duration-500 ease-linear"
+              className="absolute inset-y-0 left-0 gold-gradient-bg opacity-85 transition-[width] duration-300 ease-linear"
               style={{ width: `${entering ? 100 : progressPct}%` }}
             />
             <span className="relative z-10 inline-flex items-center gap-2 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
@@ -289,7 +260,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
                   <Loader2 className="w-4 h-4 animate-spin text-[#FFF3B0]" />
                   <span>Entering Watch Party...</span>
                 </>
-              ) : isRunning ? (
+              ) : secondsLeft > 0 ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin text-[#FFF3B0]" />
                   <span>Unlocking Room in {secondsLeft}s...</span>
@@ -297,22 +268,21 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
               ) : (
                 <>
                   <Play className="w-4 h-4 fill-current text-[#FFF3B0]" />
-                  <span>Timer Reset · {secondsLeft}s Remaining</span>
+                  <span>Verifying Active Return...</span>
                 </>
               )}
             </span>
           </div>
 
-          {!isRunning && !entering && (
-            <button
-              type="button"
-              onClick={handleRestartCountdown}
-              className="w-full min-h-[48px] px-4 rounded-2xl gold-gradient-bg text-[#181307] text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(212,175,55,0.45)] hover:brightness-105 cursor-pointer transition"
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span>Watch Full {WATCH_PARTY_ENTRY_AD_SECONDS}s Ad</span>
-            </button>
-          )}
+          <a
+            href={MONETAG_AD_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full min-h-[46px] px-4 rounded-2xl gold-gradient-bg text-[#181307] text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_22px_rgba(212,175,55,0.38)] hover:brightness-105 active:scale-[0.98] transition"
+          >
+            <ExternalLink className="w-4 h-4 shrink-0" />
+            <span>Open Partner Offer</span>
+          </a>
 
           {onEnterWithCoins && !entering && (
             <button
@@ -342,9 +312,9 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
             <button
               type="button"
               onClick={handleCloseEarly}
-              className="inline-block text-xs font-semibold text-zinc-400 hover:text-zinc-200 underline underline-offset-4 cursor-pointer pt-1"
+              className="inline-flex items-center justify-center gap-1 text-xs font-semibold text-zinc-400 hover:text-rose-300 underline underline-offset-4 cursor-pointer pt-1"
             >
-              Exit Ad (Cancels Unlock)
+              <span>✕ Exit Early (Cancels Unlock)</span>
             </button>
           )}
         </div>

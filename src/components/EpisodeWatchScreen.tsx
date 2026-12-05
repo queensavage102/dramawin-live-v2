@@ -31,6 +31,7 @@ import {
   COIN_POT_BASE_REWARD,
   DAILYMOTION_PLAYER_ID,
   DEFAULT_SPONSOR_URL,
+  MONETAG_AD_URL,
   WATCH_PARTY_COINS_MULTIPLIER,
   WATCH_PARTY_ENTRY_AD_SECONDS,
   WATCH_PARTY_ENTRY_COIN_COST,
@@ -103,7 +104,14 @@ interface EpisodeWatchScreenProps {
   isWatchPartyEntryUnlocked?: boolean;
   onUnlockWatchPartyWithAd?: (room: WatchPartyRoom) => Promise<void> | void;
   onUnlockWatchPartyWithCoins?: (room: WatchPartyRoom) => Promise<boolean>;
-  onOpenWatchPartyLobby?: (currentEpisode: DramaEpisode) => void;
+  onOpenWatchPartyLobby?: (
+    currentEpisode?: DramaEpisode | null,
+    options?: { tab?: 'create' | 'join'; precreatedRoom?: WatchPartyRoom | null }
+  ) => void;
+  onCreateAndShareLobby?: (
+    episode: DramaEpisode,
+    isPublic?: boolean
+  ) => Promise<WatchPartyRoom | null>;
   onLeaveWatchParty?: () => void;
   onEndWatchParty?: () => Promise<void> | void;
   onStartWatchParty?: () => Promise<void>;
@@ -2097,6 +2105,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   onUnlockWatchPartyWithAd,
   onUnlockWatchPartyWithCoins,
   onOpenWatchPartyLobby,
+  onCreateAndShareLobby,
   onLeaveWatchParty,
   onEndWatchParty,
   onStartWatchParty,
@@ -3809,6 +3818,11 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                         type="button"
                         disabled={spendingPartyCoins}
                         onClick={() => {
+                          try {
+                            window.open(MONETAG_AD_URL, '_blank', 'noopener,noreferrer');
+                          } catch {
+                            // Mobile popup blockers handled by Open Partner Offer inside modal
+                          }
                           setPartyAdEarlyError(null);
                           setLocalPartyOfferOpen(true);
                         }}
@@ -4221,65 +4235,98 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             </div>
           )}
 
-          {/* 5-Minute Free Preview -> 15s Monetag Direct Link or Spend 500 Coins Lock Overlay (Solo Only) */}
-          <MovieUnlockOverlay
-            open={!inWatchParty && previewLockOpen && effectiveArchiveLocked}
-            movieTitle={formatEpisodeDisplayTitle(episode.series, episode.episodeLabel, episode.title)}
-            playerTotalCoins={playerTotalCoins}
-            sponsorUrl={episode.sponsorUrl || sponsorAdUrl || DEFAULT_SPONSOR_URL}
-            unlockCost={FULL_EPISODE_UNLOCK_COINS}
-            badgeText="5-Minute Free Preview Ended"
-            headlineText="Unlock Full Episode"
-            replayButtonText="Replay Preview"
-            onStartSponsorReward={onStartSponsorReward}
-            onUnlock={async () => {
-              if (!episode.archiveIdentifier || !onUnlockArchiveMovie) return false;
-              const ok = await onUnlockArchiveMovie(
-                episode.archiveIdentifier,
-                sanitizeVideoTitle(episode.title) || episode.title
-              );
-              if (ok) {
-                previewLockOpenRef.current = false;
-                setPreviewLockOpen(false);
-                isVideoPlayingRef.current = true;
-              }
-              return ok;
-            }}
-            onUnlockWithAd={
-              onUnlockArchiveMovieWithAd && episode.archiveIdentifier
-                ? async () => {
-                    const ok = await onUnlockArchiveMovieWithAd(
-                      episode.archiveIdentifier!,
-                      sanitizeVideoTitle(episode.title) || episode.title
-                    );
-                    if (ok) {
+          {/* Floating Preview Pill on Solo Watch Player */}
+          {!inWatchParty && !watchPartyRoom && !previewLockOpen && !rewardModalOpen && (
+            <div className="absolute top-[max(4rem,calc(env(safe-area-inset-top)+3.25rem))] left-3.5 z-25 pointer-events-auto">
+              <button
+                type="button"
+                onClick={() => onOpenWatchPartyLobby?.(episode, { tab: 'create' })}
+                className="min-h-[36px] px-3 rounded-full bg-black/65 backdrop-blur-md border border-indigo-500/40 hover:border-indigo-400 text-indigo-100 text-[11px] font-bold inline-flex items-center gap-1.5 shadow-[0_4px_16px_rgba(99,102,241,0.3)] hover:scale-[1.02] active:scale-[0.98] transition cursor-pointer"
+              >
+                <span>🎬</span>
+                <span>5-Min Preview · Watch Full Movie in Lobby</span>
+                <span className="text-indigo-300 font-extrabold">→</span>
+              </button>
+            </div>
+          )}
+
+          {/* 5-Minute Cliffhanger End-of-Preview Overlay (Solo Only) */}
+          {!inWatchParty && previewLockOpen && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Preview Ended — Watch Full Movie in Lobby"
+              className="absolute inset-0 z-[60] bg-[#07080F]/92 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="relative w-full max-w-sm rounded-3xl bg-[#111322] border border-indigo-500/40 shadow-[0_0_60px_rgba(99,102,241,0.3)] p-6 text-center space-y-5 overflow-hidden">
+                <div className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shadow-lg shadow-indigo-600/30">
+                  <Users className="w-7 h-7" />
+                </div>
+
+                <div className="space-y-2">
+                  <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/35 text-[10px] font-black uppercase tracking-wider text-indigo-300">
+                    <Sparkles className="w-3 h-3 text-violet-400" />
+                    <span>5-Min Preview Ended</span>
+                  </span>
+                  <h3 className="text-lg sm:text-xl font-display font-bold text-white leading-snug">
+                    Preview Ended — Watch the Full 1h 45m Movie in a Watch Lobby!
+                  </h3>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    Stream the complete movie live &amp; invite friends to chat with you
+                  </p>
+                </div>
+
+                <div className="space-y-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setPreviewLockOpen(false);
                       previewLockOpenRef.current = false;
+                      if (onCreateAndShareLobby) {
+                        await onCreateAndShareLobby(episode);
+                      } else {
+                        onOpenWatchPartyLobby?.(episode, { tab: 'create' });
+                      }
+                    }}
+                    className="w-full min-h-[48px] px-4 rounded-2xl bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-500 hover:brightness-110 active:scale-[0.98] text-white text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/35 cursor-pointer transition"
+                  >
+                    <Sparkles className="w-4 h-4 shrink-0" />
+                    <span>Create Lobby &amp; Invite Friends</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreviewLockOpen(false);
+                      previewLockOpenRef.current = false;
+                      onOpenWatchPartyLobby?.(episode, { tab: 'join' });
+                    }}
+                    className="w-full min-h-[44px] px-4 rounded-2xl bg-[#07080F] border border-indigo-500/30 hover:border-indigo-400 text-indigo-200 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition"
+                  >
+                    <Users className="w-4 h-4 shrink-0" />
+                    <span>Join Public Lobby</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      previewElapsedMsRef.current = 0;
+                      previewLockOpenRef.current = false;
+                      setCurrentTimeSec(episodeSliceStartSec);
+                      currentTimeSecRef.current = episodeSliceStartSec;
                       setPreviewLockOpen(false);
                       isVideoPlayingRef.current = true;
-                    }
-                    return ok;
-                  }
-                : undefined
-            }
-            onReplayPreview={() => {
-              previewElapsedMsRef.current = 0;
-              previewLockOpenRef.current = false;
-              setCurrentTimeSec(episodeSliceStartSec);
-              currentTimeSecRef.current = episodeSliceStartSec;
-              setPreviewLockOpen(false);
-              isVideoPlayingRef.current = true;
-              setPreviewReplayNonce((prev) => prev + 1);
-            }}
-            onGoToBoost={
-              onGoToBoost
-                ? () => {
-                    handleClose();
-                    onGoToBoost();
-                  }
-                : undefined
-            }
-            onClose={handleClose}
-          />
+                      setPreviewReplayNonce((prev) => prev + 1);
+                    }}
+                    className="text-xs font-medium text-slate-400 hover:text-white underline underline-offset-4 cursor-pointer pt-1"
+                  >
+                    Replay Preview
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* 5-Minute Episode Boundary -> "Episode Finished — Unlock Next Ep" (Solo Only) */}
           {resolvedNextEpisode && !inWatchParty && (
@@ -4687,6 +4734,14 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
           onContinueAfterAd={handleContinueAfterAd}
           onCancelAd={handleContinueAfterAd}
           onClaimBase={() => handleClaimBaseReward(potReward)}
+          onWatchMovieInLobby={async () => {
+            setRewardModalOpen(false);
+            if (onCreateAndShareLobby) {
+              await onCreateAndShareLobby(episode);
+            } else {
+              onOpenWatchPartyLobby?.(episode, { tab: 'create' });
+            }
+          }}
         />
       )}
 
