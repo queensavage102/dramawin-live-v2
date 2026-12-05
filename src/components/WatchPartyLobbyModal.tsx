@@ -72,6 +72,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
   const [selectedEpisodeId, setSelectedEpisodeId] = useState<string>('');
   const [lobbyGenre, setLobbyGenre] = useState<ModernGenre | 'All'>('All');
   const [creatingRoom, setCreatingRoom] = useState(false);
+  const [createdRoomReady, setCreatedRoomReady] = useState<WatchPartyRoom | null>(null);
   const [joining, setJoining] = useState(false);
   const [copiedType, setCopiedType] = useState<'code' | 'link' | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -79,6 +80,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
   useEffect(() => {
     if (!open) {
       setCreatingRoom(false);
+      setCreatedRoomReady(null);
       setCopiedType(null);
       setErrorMsg(null);
       setLobbyGenre('All');
@@ -195,7 +197,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     try {
       const room = await onCreateFreeRoom(selectedEpisode, isPublicRoom);
       if (room) {
-        onEnterCreatedRoom(room);
+        setCreatedRoomReady(room);
       } else {
         setErrorMsg('Unable to create Watch Party room right now. Please try again.');
       }
@@ -270,6 +272,121 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       }}
     >
       <div className="relative w-full max-w-xl my-auto rounded-2xl bg-[#0D0D13] border border-[#D4AF37]/45 shadow-[0_24px_72px_rgba(0,0,0,0.95)] overflow-hidden">
+        {createdRoomReady ? (
+          (() => {
+            const readyCode = createdRoomReady.roomCode || createdRoomReady.roomId;
+            const inviteUrl = buildWatchPartyInviteLink(readyCode);
+            const isReadyPrivate =
+              createdRoomReady.isPrivate === true || createdRoomReady.isPublic === false;
+            return (
+              <div className="p-5 sm:p-7 space-y-5 text-center bg-gradient-to-b from-[#1B150A]/90 via-[#0F0F16] to-[#0A0A0F]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreatedRoomReady(null);
+                    onClose();
+                  }}
+                  aria-label="Close Room Ready modal"
+                  className="absolute top-3.5 right-3.5 h-9 w-9 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer transition"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+
+                <div className="mx-auto w-14 h-14 rounded-2xl gold-gradient-bg text-[#181307] flex items-center justify-center shadow-[0_0_28px_rgba(212,175,55,0.5)]">
+                  <CheckCircle2 className="w-7 h-7" />
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/45 text-[10px] font-black uppercase tracking-widest text-emerald-300">
+                    {isReadyPrivate ? <Lock className="w-3 h-3" /> : <Globe className="w-3 h-3" />}
+                    <span>Room Ready · {isReadyPrivate ? 'Private Lobby' : 'Public Lobby'}</span>
+                  </span>
+                  <h2 className="text-xl sm:text-2xl font-display font-extrabold text-white">
+                    Share Your Room Code
+                  </h2>
+                  <p className="text-xs text-zinc-300 line-clamp-1">
+                    {sanitizeVideoTitle(createdRoomReady.title || createdRoomReady.episodeTitle || '')}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl bg-black/75 border border-[#D4AF37]/50 p-4 space-y-3">
+                  <div className="space-y-1">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-400">
+                      Unique Room Code
+                    </p>
+                    <p className="font-mono-num text-2xl sm:text-3xl font-black tracking-[0.18em] text-[#FCE7A2]">
+                      {readyCode}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void copyTextWithFeedback(
+                          readyCode,
+                          'code',
+                          `Room code copied: ${readyCode}`
+                        )
+                      }
+                      className="min-h-[44px] px-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-[#D4AF37]/45 text-xs font-black text-[#FCE7A2] inline-flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-[0.98]"
+                    >
+                      {copiedType === 'code' ? (
+                        <Check className="w-4 h-4 text-emerald-400" />
+                      ) : (
+                        <Copy className="w-4 h-4" />
+                      )}
+                      <span>{copiedType === 'code' ? 'Code Copied!' : 'Copy Room Code'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void copyTextWithFeedback(
+                          inviteUrl,
+                          'link',
+                          `Invite link copied! (?room=${readyCode})`
+                        )
+                      }
+                      className="min-h-[44px] px-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-[#D4AF37]/45 text-xs font-black text-[#FCE7A2] inline-flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-[0.98]"
+                    >
+                      {copiedType === 'link' ? (
+                        <Check className="w-4 h-4 text-emerald-400" />
+                      ) : (
+                        <Link2 className="w-4 h-4" />
+                      )}
+                      <span>{copiedType === 'link' ? 'Link Copied!' : 'Copy Invite Link'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const roomToEnter = createdRoomReady;
+                      setCreatedRoomReady(null);
+                      onEnterCreatedRoom(roomToEnter);
+                    }}
+                    className="w-full min-h-[52px] px-5 rounded-2xl gold-gradient-bg text-[#181307] text-sm sm:text-base font-black inline-flex items-center justify-center gap-2 shadow-[0_10px_28px_rgba(212,175,55,0.45)] hover:brightness-105 active:scale-[0.98] cursor-pointer transition"
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                    <span>Enter Lobby</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setCreatedRoomReady(null)}
+                    className="text-xs font-semibold text-zinc-400 hover:text-zinc-200 underline underline-offset-4 cursor-pointer"
+                  >
+                    Back to Lobby Setup
+                  </button>
+                </div>
+              </div>
+            );
+          })()
+        ) : (
+          <>
         {/* Header */}
         <div className="px-4 sm:px-6 py-4 border-b border-white/[0.08] bg-gradient-to-r from-[#1a1407] via-[#111118] to-[#0D0D13] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -611,7 +728,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   className="w-full min-h-[48px] px-4 rounded-xl gold-gradient-bg text-[#181307] text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(212,175,55,0.4)] hover:brightness-105 disabled:opacity-50 cursor-pointer"
                 >
                   <Sparkles className="w-4 h-4" />
-                  <span>{creatingRoom ? 'Opening Lobby...' : 'Create Watch Party Lobby'}</span>
+                  <span>{creatingRoom ? 'Creating Room...' : 'Create Room'}</span>
                 </button>
               </div>
             )
@@ -761,6 +878,8 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
             </div>
           )}
         </div>
+          </>
+        )}
       </div>
     </div>
   );

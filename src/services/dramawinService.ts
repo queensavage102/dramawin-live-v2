@@ -9,6 +9,7 @@ import {
   limit,
   onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -543,6 +544,78 @@ export async function awardPlayerCoins(
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `leaderboard/${player.uid}`);
+  }
+}
+
+export async function spendPlayerCoinsAtomic(
+  uid: string,
+  cost: number,
+  txMeta?: {
+    category: TransactionCategory;
+    title: string;
+  }
+): Promise<number> {
+  const safeCost = Math.max(1, Math.min(2000, Math.round(cost)));
+  const lbRef = doc(db, 'leaderboard', uid);
+  const privRef = doc(db, 'playerPrivate', uid);
+  const txId = buildTransactionId('s');
+  const today = getTodayDateKey();
+
+  try {
+    const newCoins = await runTransaction(db, async (tx) => {
+      const lbSnap = await tx.get(lbRef);
+      if (!lbSnap.exists()) {
+        throw new Error('Player wallet not found.');
+      }
+      const privSnap = await tx.get(privRef);
+      const lbData = lbSnap.data() as Partial<LeaderboardPlayer>;
+      const currentCoins =
+        typeof lbData.coins === 'number' && Number.isFinite(lbData.coins)
+          ? Math.max(0, Math.round(lbData.coins))
+          : 0;
+
+      if (currentCoins < safeCost) {
+        throw new Error(
+          `Insufficient Coins (${currentCoins.toLocaleString()} / ${safeCost.toLocaleString()} required).`
+        );
+      }
+
+      const updatedCoins = currentCoins - safeCost;
+      tx.update(lbRef, {
+        coins: updatedCoins,
+        updatedAt: serverTimestamp(),
+      });
+
+      if (privSnap.exists()) {
+        tx.update(privRef, {
+          lastActivityDate: today,
+          updatedAt: serverTimestamp(),
+        });
+        if (txMeta) {
+          tx.set(doc(db, 'playerPrivate', uid, 'transactions', txId), {
+            uid,
+            type: 'spend',
+            category: txMeta.category.slice(0, 32),
+            title: txMeta.title.trim().slice(0, 100),
+            amount: -safeCost,
+            balanceAfter: updatedCoins,
+            createdAt: serverTimestamp(),
+          });
+        }
+      }
+
+      return updatedCoins;
+    });
+
+    return newCoins;
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      /Insufficient Coins|Player wallet not found/i.test(error.message)
+    ) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, `leaderboard/${uid}`);
   }
 }
 

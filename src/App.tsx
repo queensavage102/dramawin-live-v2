@@ -59,6 +59,7 @@ import {
   mergeWatchedEpisodeId,
   purgeLegacyAndStrayEpisodesFromFirestore,
   recordVerifiedReferralVisit,
+  spendPlayerCoinsAtomic,
   subscribeAppConfig,
   subscribeLeaderboard,
   subscribeMysteryWinners,
@@ -1907,11 +1908,6 @@ function DramaWinApp() {
       setActiveTab('watch');
       setActiveWatchPartyRole(role);
       setActiveWatchPartyRoom(room);
-      if (role === 'host') {
-        const cleanId = normalizeRoomCode(room.roomId);
-        setUnlockedWatchPartyRoomIds((prev) => Array.from(new Set([...prev, cleanId])));
-        void markWatchPartyRoomUnlocked(cleanId);
-      }
       void saveWatchPartySessionState(room.roomId, role);
       void joinWatchPartyRoom(
         room.roomId,
@@ -2016,12 +2012,12 @@ function DramaWinApp() {
         muted: mutedNow,
       } = latestStateRef.current;
 
-      const safeCost = Math.max(1, Math.min(1000, Math.round(cost)));
+      const safeCost = Math.max(1, Math.min(10000, Math.round(cost)));
       if (playerNow.coins < safeCost) {
-        const isTicket = /admission|ticket/i.test(title);
+        const isTicket = /admission|ticket|entry/i.test(title);
         showToast(
           isTicket
-            ? `You need ${safeCost.toLocaleString()} Coins for a Watch Party Admission Ticket.`
+            ? `You need ${safeCost.toLocaleString()} Coins to enter this Watch Party.`
             : `You need ${safeCost.toLocaleString()} Coins for VIP Animated Reactions & Highlighted Chat.`,
           undefined,
           'error',
@@ -2034,19 +2030,10 @@ function DramaWinApp() {
       const threshold = cfgNow.qualificationThreshold || DEFAULT_QUALIFICATION_THRESHOLD;
       if (cloudNow) {
         try {
-          await awardPlayerCoins(
-            playerNow,
-            privNow,
-            -safeCost,
-            threshold,
-            { lastActivityDate: getTodayDateKey() },
-            undefined,
-            0,
-            {
-              category: 'watch-party',
-              title: title.slice(0, 100),
-            }
-          );
+          await spendPlayerCoinsAtomic(playerNow.uid, safeCost, {
+            category: 'watch-party',
+            title: title.slice(0, 100),
+          });
         } catch (err) {
           showToast(
             err instanceof Error ? err.message : 'Unable to spend Coins right now.',
@@ -2107,7 +2094,6 @@ function DramaWinApp() {
           hostName: latestStateRef.current.currentPlayer.username,
           isPublic,
         });
-        void saveWatchPartySessionState(created.roomId, 'host');
         return created;
       } catch (err) {
         const message =

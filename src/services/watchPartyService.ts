@@ -585,7 +585,12 @@ export async function createWatchPartyRoom(params: {
   isPublic?: boolean;
 }): Promise<WatchPartyRoom> {
   const user = await ensureWatchPartyAuth();
-  const roomId = generateWatchPartyRoomId();
+  let roomId = generateWatchPartyRoomId();
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const candidateSnap = await getDoc(doc(db, WATCH_LOBBIES_COLLECTION, roomId));
+    if (!candidateSnap.exists()) break;
+    roomId = generateWatchPartyRoomId();
+  }
   const safeHostName = sanitizeUsername(params.hostName);
   const epFields = buildEpisodeFields(params.episode);
   const nowMs = Date.now();

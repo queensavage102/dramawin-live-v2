@@ -31,6 +31,7 @@ import {
   DAILYMOTION_PLAYER_ID,
   DEFAULT_SPONSOR_URL,
   WATCH_PARTY_COINS_MULTIPLIER,
+  WATCH_PARTY_ENTRY_AD_SECONDS,
   WATCH_PARTY_ENTRY_COIN_COST,
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
@@ -68,11 +69,14 @@ import { useResolvedMediaUrl } from '../utils/mediaStore';
 import { BottomAdBanner } from './BottomAdBanner';
 import { BrandWatermarkOverlay } from './BrandWatermarkOverlay';
 import { DoubleRewardModal } from './DoubleRewardModal';
-import { FeaturedPartnerOfferModal } from './FeaturedPartnerOfferModal';
 import { GoldenCoinPotWidget } from './GoldenCoinPotWidget';
 import { IsolatedHtml5Video, IsolatedYouTubeIframe } from './IsolatedYouTubeIframe';
 import { MovieUnlockOverlay } from './MovieUnlockOverlay';
 import { RealisticGoldCoin } from './RealisticGoldCoin';
+import {
+  WATCH_PARTY_AD_EXITED_EARLY_MESSAGE,
+  WatchPartyEntryAdModal,
+} from './WatchPartyEntryAdModal';
 import { WatchPartyOverlay } from './WatchPartyOverlay';
 
 interface EpisodeWatchScreenProps {
@@ -1891,7 +1895,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
 
     if (inWatchParty && resolvedWatchPartyYoutubeId) {
       return (
-        <div className="fixed inset-0 w-screen h-[100dvh] overflow-hidden bg-black flex items-center justify-center">
+        <div className="absolute inset-0 w-screen h-[100dvh] z-0 overflow-hidden bg-black flex items-center justify-center">
           <div
             ref={wpPlayerContainerRef}
             className={wpIframeClassName}
@@ -1909,7 +1913,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       videoSource.kind === 'iframe'
     ) {
       return (
-        <div className="fixed inset-0 w-screen h-[100dvh] overflow-hidden bg-black flex items-center justify-center">
+        <div className="absolute inset-0 w-screen h-[100dvh] z-0 overflow-hidden bg-black flex items-center justify-center">
           <IsolatedYouTubeIframe
             iframeRef={iframeRef}
             iframeKey={`${episode.id}-${videoSource.url}-r${retryCount}`}
@@ -1930,7 +1934,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
 
     if (videoSource.kind === 'direct' && resolvedDirectUrl) {
       return (
-        <div className="fixed inset-0 w-screen h-[100dvh] bg-black overflow-hidden flex items-center justify-center">
+        <div className="absolute inset-0 w-screen h-[100dvh] z-0 bg-black overflow-hidden flex items-center justify-center">
           {hasPoster && (
             <img
               src={resolvedPosterUrl}
@@ -2127,6 +2131,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   const replayIgnoreUntilRef = useRef(0);
 
   const [localPartyOfferOpen, setLocalPartyOfferOpen] = useState(false);
+  const [partyAdEarlyError, setPartyAdEarlyError] = useState<string | null>(null);
   const onUnlockWatchPartyWithAdRef = useRef(onUnlockWatchPartyWithAd);
   useEffect(() => {
     onUnlockWatchPartyWithAdRef.current = onUnlockWatchPartyWithAd;
@@ -2134,6 +2139,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
   useEffect(() => {
     setLocalPartyOfferOpen(false);
+    setPartyAdEarlyError(null);
     setSpendingPartyCoins(false);
   }, [inWatchParty, watchPartyRoom?.roomId]);
 
@@ -3406,7 +3412,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         {/* 1. Full-Screen Video Stage (Fills 100% of screen height behind transparent header & controls) */}
         <div
           onPointerDown={revealTopOverlay}
-          className="fixed inset-0 w-screen h-[100dvh] bg-black overflow-hidden flex items-center justify-center z-0"
+          className="absolute inset-0 w-screen h-[100dvh] bg-black overflow-hidden flex items-center justify-center z-0"
         >
           <WatchVideoStage
             episode={episode}
@@ -3703,7 +3709,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                     </div>
                   </div>
 
-                  {/* Unified Gate Action: 10s Sponsor Ad (Featured Partner Offer) OR 1,000 Coins BEFORE unlock -> Host Start / Guest Wait AFTER unlock */}
+                  {/* Unified Gate Action: 20s Anti-Cheat Ad OR 2,000 Coins BEFORE unlock -> Host Start / Guest Wait AFTER unlock */}
                   {!isPartyEntryUnlocked ? (
                     <div className="space-y-2.5">
                       <div className="rounded-xl bg-white/[0.04] border border-white/[0.08] px-3 py-2 flex items-center justify-between gap-2 text-xs">
@@ -3714,32 +3720,28 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                         </span>
                       </div>
 
+                      {partyAdEarlyError && (
+                        <div
+                          role="alert"
+                          className="rounded-xl bg-rose-950/80 border border-rose-400/65 px-3 py-2.5 text-xs font-bold text-rose-200 flex items-center gap-2 text-left"
+                        >
+                          <AlertTriangle className="w-4 h-4 text-rose-300 shrink-0" />
+                          <span>{partyAdEarlyError}</span>
+                        </div>
+                      )}
+
                       <button
                         type="button"
                         disabled={spendingPartyCoins}
                         onClick={() => {
-                          const unlockAction = async () => {
-                            const activeRoom = watchPartyRoomRef.current;
-                            if (activeRoom) {
-                              await Promise.resolve(onUnlockWatchPartyWithAdRef.current?.(activeRoom));
-                            }
-                          };
-                          if (onStartSponsorRewardRef.current) {
-                            onStartSponsorRewardRef.current(unlockAction, {
-                              claimLabel: 'Enter Watch Party',
-                              readyHeadline: 'Sponsor Ad Verified • Watch Party Unlocked!',
-                              initialVisited: false,
-                              countdownSeconds: 10,
-                            });
-                            return;
-                          }
+                          setPartyAdEarlyError(null);
                           setLocalPartyOfferOpen(true);
                         }}
                         className="w-full min-h-[50px] px-4 rounded-2xl gold-gradient-bg text-[#181307] text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_10px_28px_rgba(212,175,55,0.45)] hover:brightness-105 active:scale-[0.98] cursor-pointer disabled:opacity-60 transition"
                       >
                         <Sparkles className="w-4 h-4 shrink-0" />
-                        <span>Watch 10s Sponsor Ad to Enter</span>
-                        <ExternalLink className="w-4 h-4 shrink-0" />
+                        <span>Watch {WATCH_PARTY_ENTRY_AD_SECONDS}s Ad to Enter</span>
+                        <Play className="w-4 h-4 fill-current shrink-0" />
                       </button>
 
                       {onUnlockWatchPartyWithCoins && (
@@ -3749,6 +3751,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                             disabled={!canAffordCoins || spendingPartyCoins}
                             onClick={async () => {
                               if (!canAffordCoins || spendingPartyCoins) return;
+                              setPartyAdEarlyError(null);
                               setSpendingPartyCoins(true);
                               try {
                                 await onUnlockWatchPartyWithCoins(watchPartyRoom);
@@ -3775,7 +3778,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                           </button>
                           {!canAffordCoins && (
                             <p className="text-[11px] font-medium text-amber-200/80">
-                              Need {shortfall.toLocaleString()} more Coins — or watch 10s Sponsor Ad above
+                              Need {shortfall.toLocaleString()} more Coins — or watch {WATCH_PARTY_ENTRY_AD_SECONDS}s Ad above
                             </p>
                           )}
                         </div>
@@ -3902,12 +3905,39 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
                   {inWatchParty && watchPartyRoom ? (
                     <div className="min-w-0 flex items-center gap-1.5 overflow-hidden">
-                      <span className="h-8 px-2.5 rounded-full bg-black/50 backdrop-blur-md border border-white/15 inline-flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const codeToCopy = watchPartyRoom.roomCode || watchPartyRoom.roomId;
+                          if (navigator.clipboard?.writeText) {
+                            void navigator.clipboard.writeText(codeToCopy);
+                          } else {
+                            const el = document.createElement('textarea');
+                            el.value = codeToCopy;
+                            el.className = 'sr-only';
+                            document.body.appendChild(el);
+                            el.select();
+                            document.execCommand('copy');
+                            document.body.removeChild(el);
+                          }
+                          setInviteCopied(true);
+                          onNotifyWatchParty?.(`Room code copied: ${codeToCopy}`, 'gold');
+                          window.setTimeout(() => setInviteCopied(false), 2000);
+                        }}
+                        aria-label={`Copy room code ${watchPartyRoom.roomCode || watchPartyRoom.roomId}`}
+                        title="Tap to copy room code"
+                        className="h-8 px-2.5 rounded-full bg-black/50 hover:bg-black/70 backdrop-blur-md border border-white/20 hover:border-[#D4AF37]/70 inline-flex items-center gap-1.5 shrink-0 cursor-pointer active:scale-95 transition"
+                      >
                         <Radio className="w-3 h-3 text-emerald-400 animate-pulse shrink-0" />
                         <span className="font-mono-num text-[11px] font-black text-[#FCE7A2]">
-                          {watchPartyRoom.roomCode || watchPartyRoom.roomId}
+                          {inviteCopied ? 'Copied!' : watchPartyRoom.roomCode || watchPartyRoom.roomId}
                         </span>
-                      </span>
+                        {inviteCopied ? (
+                          <Check className="w-3 h-3 text-emerald-400 shrink-0" />
+                        ) : (
+                          <Copy className="w-3 h-3 text-amber-300/80 shrink-0" />
+                        )}
+                      </button>
                       <span className="h-8 px-2.5 rounded-full bg-black/50 backdrop-blur-md border border-white/15 font-mono-num text-[11px] font-bold text-white inline-flex items-center gap-1 shrink-0">
                         <Users className="w-3 h-3 text-[#FBBF24]" />
                         <span>
@@ -4571,18 +4601,35 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         />
       )}
 
-      <FeaturedPartnerOfferModal
-        open={localPartyOfferOpen}
+      <WatchPartyEntryAdModal
+        open={localPartyOfferOpen && !isPartyEntryUnlocked}
+        roomCode={watchPartyRoom?.roomCode || watchPartyRoom?.roomId}
+        roomTitle={watchPartyRoom?.title || watchPartyRoom?.episodeTitle}
         sponsorUrl={episode.sponsorUrl || sponsorAdUrl || DEFAULT_SPONSOR_URL}
-        claimLabel="Enter Watch Party"
-        readyHeadline="Sponsor Ad Verified • Watch Party Unlocked!"
-        countdownSeconds={10}
-        onClaim={async () => {
+        playerCoins={playerTotalCoins}
+        entryCoinCost={WATCH_PARTY_ENTRY_COIN_COST}
+        onComplete={async () => {
           setLocalPartyOfferOpen(false);
+          setPartyAdEarlyError(null);
           const activeRoom = watchPartyRoomRef.current;
           if (activeRoom) {
             await Promise.resolve(onUnlockWatchPartyWithAdRef.current?.(activeRoom));
           }
+        }}
+        onEnterWithCoins={
+          watchPartyRoom && onUnlockWatchPartyWithCoins
+            ? async () => {
+                const ok = await onUnlockWatchPartyWithCoins(watchPartyRoom);
+                if (ok) {
+                  setLocalPartyOfferOpen(false);
+                  setPartyAdEarlyError(null);
+                }
+                return ok;
+              }
+            : undefined
+        }
+        onEarlyExit={(msg) => {
+          setPartyAdEarlyError(msg || WATCH_PARTY_AD_EXITED_EARLY_MESSAGE);
         }}
         onCancel={() => setLocalPartyOfferOpen(false)}
       />
