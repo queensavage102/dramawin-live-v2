@@ -6,6 +6,7 @@ import {
   Coins,
   ExternalLink,
   Film,
+  Loader2,
   Lock,
   Maximize2,
   Minimize2,
@@ -29,6 +30,7 @@ import {
   getCleanDailymotionId,
   resolveVideoSource,
   sanitizeMediaUrl,
+  sanitizePosterUrl,
 } from '../constants';
 import { DramaEpisode, PlayerPrivate } from '../types';
 import {
@@ -117,6 +119,11 @@ function formatPlaybackClock(rawSeconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+function appendStreamCacheBuster(url: string, token: string): string {
+  if (!url || url.startsWith('blob:') || url.startsWith('data:')) return url;
+  return `${url}${url.includes('?') ? '&' : '?'}cb=${encodeURIComponent(token)}`;
+}
+
 function postYouTubeCommand(
   iframe: HTMLIFrameElement | null,
   func: string,
@@ -186,6 +193,9 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
 
   const [retryCount, setRetryCount] = useState(0);
   const [isRecovering, setIsRecovering] = useState(false);
+  const [isDirectBuffering, setIsDirectBuffering] = useState(false);
+  const [tapToUnmute, setTapToUnmute] = useState(false);
+  const [directCacheBustToken, setDirectCacheBustToken] = useState<string | null>(null);
   const [recoveryFailed, setRecoveryFailed] = useState(false);
   const [isStalledOver5s, setIsStalledOver5s] = useState(false);
   const [currentTimeSec, setCurrentTimeSec] = useState(0);
@@ -201,6 +211,9 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   const previewElapsedMsRef = useRef(0);
   const watchSecondsBufferRef = useRef(0);
   const isPlayingRef = useRef(true);
+  const autoplayMutedFallbackRef = useRef(false);
+  const directCacheBustRef = useRef<string | null>(null);
+  directCacheBustRef.current = directCacheBustToken;
   const rewardModalOpenRef = useRef(false);
   const previewLockOpenRef = useRef(false);
   const nextEpUnlockOpenRef = useRef(false);
@@ -436,6 +449,10 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   const resolvedMediaUrl = useResolvedMediaUrl(
     videoSource.kind === 'direct' ? videoSource.url : ''
   );
+  const effectiveDirectMediaUrl =
+    resolvedMediaUrl && directCacheBustToken
+      ? appendStreamCacheBuster(resolvedMediaUrl, directCacheBustToken)
+      : resolvedMediaUrl;
 
   useEffect(() => {
     clearRecoveryTimers();
@@ -446,6 +463,11 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     lastRemoteTimeUpdateRef.current = 0;
     activeEpisodeWatchMsRef.current = 0;
     episodeCompletedFiredRef.current = false;
+    directCacheBustRef.current = null;
+    setDirectCacheBustToken(null);
+    setIsDirectBuffering(false);
+    autoplayMutedFallbackRef.current = false;
+    setTapToUnmute(false);
     setRetryCount(0);
     setIsRecovering(false);
     setRecoveryFailed(false);
@@ -798,8 +820,22 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     }
   }, [episodeSliceStartSec, episodeSliceEndSec, clearRecoveryTimers, clearStallPill]);
 
+  const attemptForYouVideoPlay = useCallback((vid: HTMLVideoElement | null) => {
+    if (!vid || !isPlayingRef.current) return;
+    vid.muted = autoplayMutedFallbackRef.current || mutedRef.current;
+    vid.volume = 1;
+    void vid.play().catch((err: unknown) => {
+      if (err instanceof DOMException && err.name === 'NotAllowedError') {
+        autoplayMutedFallbackRef.current = true;
+        vid.muted = true;
+        setTapToUnmute(true);
+        void vid.play().catch(() => {});
+      }
+    });
+  }, []);
+
   const handleVideoLoadedMetadata = useCallback((e: React.SyntheticEvent<HTMLVideoElement>) => {
-    e.currentTarget.muted = mutedRef.current;
+    e.currentTarget.muted = autoplayMutedFallbackRef.current || mutedRef.current;
     e.currentTarget.volume = 1;
     if (Number.isFinite(e.currentTarget.duration) && e.currentTarget.duration > 0) {
       knownDurationRef.current = e.currentTarget.duration;
@@ -813,18 +849,26 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         // Ignore seek errors before readyState
       }
     }
-  }, [handleTimeProgress]);
+    if (isPlayingRef.current && e.currentTarget.paused) {
+      attemptForYouVideoPlay(e.currentTarget);
+    }
+  }, [handleTimeProgress, attemptForYouVideoPlay]);
 
   const handleVideoCanPlay = useCallback(() => {
     clearRecoveryTimers();
     clearStallPill();
+    setIsDirectBuffering(false);
     setIsRecovering(false);
     setRecoveryFailed(false);
-  }, [clearRecoveryTimers, clearStallPill]);
+    if (videoRef.current && isPlayingRef.current && videoRef.current.paused) {
+      attemptForYouVideoPlay(videoRef.current);
+    }
+  }, [clearRecoveryTimers, clearStallPill, attemptForYouVideoPlay]);
 
   const handleVideoPlaying = useCallback(() => {
     clearRecoveryTimers();
     clearStallPill();
+    setIsDirectBuffering(false);
     setIsRecovering(false);
     setRecoveryFailed(false);
     setIsPlaying(true);
@@ -845,7 +889,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
 
   const handleVideoPlay = useCallback(
     (e: React.SyntheticEvent<HTMLVideoElement>) => {
-      e.currentTarget.muted = mutedRef.current;
+      e.currentTarget.muted = autoplayMutedFallbackRef.current || mutedRef.current;
       e.currentTarget.volume = 1;
       if (
         savedTimeRef.current > 1 &&
@@ -863,6 +907,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       }
       clearRecoveryTimers();
       clearStallPill();
+      setIsDirectBuffering(false);
       setIsRecovering(false);
       setRecoveryFailed(false);
       setIsPlaying(true);
@@ -937,6 +982,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
 
   const handleVideoWaitingOrStalled = useCallback(() => {
     if (isPlayingRef.current) {
+      setIsDirectBuffering(true);
       scheduleStallPill();
       if (stallTimerRef.current === null) {
         stallTimerRef.current = window.setTimeout(() => {
@@ -1007,6 +1053,16 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       if (sourceKindRef.current === 'direct') {
         clearRecoveryTimers();
         clearStallPill();
+        if (!directCacheBustRef.current && resolvedMediaUrl) {
+          const token = String(Date.now());
+          directCacheBustRef.current = token;
+          setDirectCacheBustToken(token);
+          setRecoveryFailed(false);
+          setIsRecovering(false);
+          setIsDirectBuffering(true);
+          return;
+        }
+        setIsDirectBuffering(false);
         setIsRecovering(false);
         setRecoveryFailed(true);
         setIsPlaying(false);
@@ -1015,7 +1071,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       }
       skipBrokenYouTubeVideoRef.current(currentYouTubeId);
     },
-    [clearRecoveryTimers, clearStallPill, currentYouTubeId]
+    [clearRecoveryTimers, clearStallPill, currentYouTubeId, resolvedMediaUrl]
   );
 
   const handleVideoPause = useCallback(
@@ -1025,6 +1081,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       }
       clearRecoveryTimers();
       clearStallPill();
+      setIsDirectBuffering(false);
       activePlaybackConfirmedRef.current = false;
       setIsPlaying(false);
     },
@@ -1075,24 +1132,24 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
             // Ignore seek error before readyState
           }
         }
-        void videoRef.current.play().catch((err: unknown) => {
-          if (err instanceof DOMException && err.name === 'NotAllowedError' && videoRef.current) {
-            videoRef.current.muted = true;
-            void videoRef.current.play().catch(() => {});
-          }
-        });
+        attemptForYouVideoPlay(videoRef.current);
       } else {
         if (Number.isFinite(videoRef.current.currentTime) && videoRef.current.currentTime > 0) {
           savedTimeRef.current = videoRef.current.currentTime;
         }
+        setIsDirectBuffering(false);
         videoRef.current.pause();
         clearRecoveryTimers();
         clearStallPill();
       }
     }
-  }, [isPlaying, videoSource.kind, resolvedMediaUrl, retryCount, clearRecoveryTimers, clearStallPill]);
+  }, [isPlaying, videoSource.kind, effectiveDirectMediaUrl, retryCount, clearRecoveryTimers, clearStallPill, attemptForYouVideoPlay]);
 
   useEffect(() => {
+    if (!muted) {
+      autoplayMutedFallbackRef.current = false;
+      setTapToUnmute(false);
+    }
     if (videoSource.kind === 'youtube') {
       postYouTubeCommand(iframeRef.current, muted ? 'mute' : 'unMute');
       if (!muted) {
@@ -1103,10 +1160,10 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       postVimeoCommand(iframeRef.current, 'setVolume', muted ? 0 : 1);
     }
     if (videoRef.current) {
-      videoRef.current.muted = muted;
+      videoRef.current.muted = autoplayMutedFallbackRef.current || muted;
       videoRef.current.volume = 1;
     }
-  }, [muted, videoSource.kind, resolvedMediaUrl, currentEpisode?.id]);
+  }, [muted, videoSource.kind, effectiveDirectMediaUrl, currentEpisode?.id]);
 
   useEffect(() => {
     if (
@@ -1575,13 +1632,9 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       isPlayingRef.current = nextPlaying;
       if (videoRef.current) {
         if (nextPlaying) {
-          void videoRef.current.play().catch((err: unknown) => {
-            if (err instanceof DOMException && err.name === 'NotAllowedError' && videoRef.current) {
-              videoRef.current.muted = true;
-              void videoRef.current.play().catch(() => {});
-            }
-          });
+          attemptForYouVideoPlay(videoRef.current);
         } else {
+          setIsDirectBuffering(false);
           videoRef.current.pause();
         }
       }
@@ -1831,41 +1884,67 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                 }}
               />
             </div>
-          ) : videoSource.kind === 'direct' && resolvedMediaUrl ? (
-            <div className="relative w-full h-full min-h-0 flex items-center justify-center bg-black">
-              <IsolatedHtml5Video
-                videoRef={videoRef}
-                videoKey={`fy-vid-${currentEpisode.id}-${resolvedMediaUrl}-r${retryCount}`}
-                src={resolvedMediaUrl}
-                poster={
-                  currentEpisode.coverImage && currentEpisode.coverImage !== 'none'
-                    ? currentEpisode.coverImage
-                    : undefined
-                }
-                autoPlay
-                loop={false}
-                muted={muted}
-                controls={false}
-                onLoadStart={() => setRecoveryFailed(false)}
-                onLoadedMetadata={handleVideoLoadedMetadata}
-                onLoadedData={handleVideoCanPlay}
-                onCanPlay={handleVideoCanPlay}
-                onPlaying={handleVideoPlaying}
-                onPlay={handleVideoPlay}
-                onTimeUpdate={handleVideoTimeUpdate}
-                onSeeking={handleVideoSeekingGuard}
-                onSeeked={handleVideoSeekingGuard}
-                onWaiting={handleVideoWaitingOrStalled}
-                onStalled={handleVideoWaitingOrStalled}
-                onError={handleVideoError}
-                onPause={handleVideoPause}
-                onEnded={() => {
-                  markEpisodeFullyCompleted();
-                  handleSliceEndReachedRef.current();
-                }}
-                className={isFitMode ? FORYOU_VIDEO_FIT_CLASS : FORYOU_VIDEO_FILL_CLASS}
-              />
-            </div>
+          ) : videoSource.kind === 'direct' && effectiveDirectMediaUrl ? (
+            (() => {
+              const sanitizedForYouPoster = sanitizePosterUrl(
+                currentEpisode.coverImage || currentEpisode.posterUrl || currentEpisode.thumbnailUrl || ''
+              );
+              const posterStr =
+                sanitizedForYouPoster && sanitizedForYouPoster !== 'none'
+                  ? sanitizedForYouPoster
+                  : undefined;
+              return (
+                <div className="relative w-full h-full min-h-0 flex items-center justify-center bg-black overflow-hidden">
+                  {posterStr && (
+                    <img
+                      src={posterStr}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
+                      className="pointer-events-none absolute inset-0 z-0 w-full h-full object-cover"
+                    />
+                  )}
+                  <IsolatedHtml5Video
+                    videoRef={videoRef}
+                    videoKey={`fy-vid-${currentEpisode.id}-${effectiveDirectMediaUrl}-r${retryCount}`}
+                    src={effectiveDirectMediaUrl}
+                    poster={posterStr}
+                    autoPlay
+                    loop={false}
+                    playsInline
+                    preload="auto"
+                    muted={autoplayMutedFallbackRef.current || muted}
+                    controls={false}
+                    onLoadStart={() => {
+                      setRecoveryFailed(false);
+                      if (isPlayingRef.current) {
+                        setIsDirectBuffering(true);
+                      }
+                    }}
+                    onLoadedMetadata={handleVideoLoadedMetadata}
+                    onLoadedData={handleVideoCanPlay}
+                    onCanPlay={handleVideoCanPlay}
+                    onPlaying={handleVideoPlaying}
+                    onPlay={handleVideoPlay}
+                    onTimeUpdate={handleVideoTimeUpdate}
+                    onSeeking={handleVideoSeekingGuard}
+                    onSeeked={handleVideoSeekingGuard}
+                    onWaiting={handleVideoWaitingOrStalled}
+                    onStalled={handleVideoWaitingOrStalled}
+                    onError={handleVideoError}
+                    onPause={handleVideoPause}
+                    onEnded={() => {
+                      setIsDirectBuffering(false);
+                      markEpisodeFullyCompleted();
+                      handleSliceEndReachedRef.current();
+                    }}
+                    className={`relative z-[1] ${isFitMode ? FORYOU_VIDEO_FIT_CLASS : FORYOU_VIDEO_FILL_CLASS}`}
+                  />
+                </div>
+              );
+            })()
           ) : (
             <div className="relative w-full h-full flex flex-col items-center justify-center p-6 text-center gap-3 bg-gradient-to-br from-[#261b08] via-[#131118] to-[#060608]">
               {currentEpisode.coverImage && currentEpisode.coverImage !== 'none' && (
@@ -1900,7 +1979,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
             </div>
           )}
 
-          {!isFeaturedPreviewSlide && (isRecovering || recoveryFailed) && (
+          {!isFeaturedPreviewSlide && (isDirectBuffering || isRecovering || recoveryFailed) && (
             <div
               className={`absolute inset-0 z-20 flex items-center justify-center p-6 ${
                 recoveryFailed ? 'pointer-events-auto bg-[#060608]/85 backdrop-blur-sm' : 'pointer-events-none'
@@ -1920,8 +1999,17 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                       type="button"
                       onClick={() => {
                         clearRecoveryTimers();
+                        clearStallPill();
                         setRecoveryFailed(false);
-                        setIsRecovering(true);
+                        if (sourceKindRef.current === 'direct') {
+                          const token = String(Date.now());
+                          directCacheBustRef.current = token;
+                          setDirectCacheBustToken(token);
+                          setIsDirectBuffering(true);
+                          setIsRecovering(false);
+                        } else {
+                          setIsRecovering(true);
+                        }
                         setIsPlaying(true);
                         isPlayingRef.current = true;
                         setRetryCount((prev) => prev + 1);
@@ -1944,11 +2032,44 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-black/75 border border-amber-400/40 text-amber-200 text-xs font-semibold backdrop-blur-md">
-                  <RotateCcw className="w-3.5 h-3.5 animate-spin text-amber-300" />
-                  <span>Reconnecting video...</span>
+                <div className="w-12 h-12 rounded-full bg-black/70 backdrop-blur-md border border-[#D4AF37]/60 flex items-center justify-center shadow-[0_8px_28px_rgba(0,0,0,0.75)]">
+                  <Loader2 className="w-6 h-6 animate-spin text-[#FBBF24]" />
                 </div>
               )}
+            </div>
+          )}
+
+          {!isFeaturedPreviewSlide &&
+            tapToUnmute &&
+            !recoveryFailed &&
+            !rewardModalOpen &&
+            !previewLockOpen &&
+            !nextEpUnlockOpen &&
+            !outroOpen &&
+            !sponsorBreakOpen && (
+            <div className="pointer-events-none absolute inset-0 z-[26] flex items-center justify-center px-4">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  autoplayMutedFallbackRef.current = false;
+                  setTapToUnmute(false);
+                  if (videoRef.current) {
+                    videoRef.current.muted = false;
+                    videoRef.current.volume = 1;
+                    if (videoRef.current.paused && isPlayingRef.current) {
+                      void videoRef.current.play().catch(() => {});
+                    }
+                  }
+                  if (muted) {
+                    onToggleMute();
+                  }
+                }}
+                className="pointer-events-auto px-5 py-2.5 rounded-full bg-black/85 backdrop-blur-md border border-[#D4AF37]/80 text-[#FCE7A2] text-xs sm:text-sm font-black inline-flex items-center gap-2 shadow-[0_8px_32px_rgba(0,0,0,0.85)] hover:brightness-110 active:scale-95 transition cursor-pointer animate-pulse"
+              >
+                <Volume2 className="w-4 h-4 text-[#FBBF24]" />
+                <span>Tap to Unmute</span>
+              </button>
             </div>
           )}
 
@@ -2123,16 +2244,30 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
 
                 <button
                   type="button"
-                  onClick={onToggleMute}
-                  aria-pressed={!muted}
-                  aria-label={muted ? 'Unmute video' : 'Mute video'}
+                  onClick={() => {
+                    if (tapToUnmute) {
+                      autoplayMutedFallbackRef.current = false;
+                      setTapToUnmute(false);
+                      if (videoRef.current) {
+                        videoRef.current.muted = false;
+                        void videoRef.current.play().catch(() => {});
+                      }
+                      if (muted) {
+                        onToggleMute();
+                      }
+                      return;
+                    }
+                    onToggleMute();
+                  }}
+                  aria-pressed={!(muted || tapToUnmute)}
+                  aria-label={muted || tapToUnmute ? 'Unmute video' : 'Mute video'}
                   className={`min-h-[36px] min-w-[36px] rounded-full backdrop-blur-md border flex items-center justify-center cursor-pointer transition ${
-                    muted
+                    muted || tapToUnmute
                       ? 'bg-black/65 border-white/20 text-zinc-300 hover:text-white'
                       : 'bg-black/65 border-[#D4AF37]/60 text-[#FCE7A2]'
                   }`}
                 >
-                  {muted ? (
+                  {muted || tapToUnmute ? (
                     <VolumeX className="w-4 h-4" />
                   ) : (
                     <Volume2 className="w-4 h-4 text-[#D4AF37]" />

@@ -196,6 +196,11 @@ function postDailymotionCommand(
   }
 }
 
+function appendStreamCacheBuster(url: string, token: string): string {
+  if (!url || url.startsWith('blob:') || url.startsWith('data:')) return url;
+  return `${url}${url.includes('?') ? '&' : '?'}cb=${encodeURIComponent(token)}`;
+}
+
 const MAX_VIDEO_RETRIES = 3;
 
 const YOUTUBE_IFRAME_ALLOW =
@@ -320,6 +325,14 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       videoSource.kind === 'direct' ? videoSource.url : ''
     );
 
+    const [directCacheBustToken, setDirectCacheBustToken] = useState<string | null>(null);
+    const directCacheBustRef = useRef<string | null>(null);
+    directCacheBustRef.current = directCacheBustToken;
+    const effectiveDirectUrl =
+      resolvedDirectUrl && directCacheBustToken
+        ? appendStreamCacheBuster(resolvedDirectUrl, directCacheBustToken)
+        : resolvedDirectUrl;
+
     const wpPlayerContainerRef = useRef<HTMLDivElement | null>(null);
     const iframeRef = useRef<HTMLIFrameElement | null>(null);
     const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
@@ -401,6 +414,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
 
     const [retryCount, setRetryCount] = useState(0);
     const [isRecovering, setIsRecovering] = useState(false);
+    const [isDirectBuffering, setIsDirectBuffering] = useState(false);
     const [recoveryFailed, setRecoveryFailed] = useState(false);
     const prevPausedRef = useRef(paused);
 
@@ -535,6 +549,9 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       if (!wpSameIframe && !sameRawUrl) {
         introSkippedKeyRef.current = '';
       }
+      directCacheBustRef.current = null;
+      setDirectCacheBustToken(null);
+      setIsDirectBuffering(false);
       setRetryCount(0);
       setIsRecovering(false);
       setRecoveryFailed(false);
@@ -720,7 +737,15 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       clearRecoveryTimers();
       clearStallPill();
       setRecoveryFailed(false);
-      setIsRecovering(true);
+      if (sourceKindRef.current === 'direct') {
+        const token = String(Date.now());
+        directCacheBustRef.current = token;
+        setDirectCacheBustToken(token);
+        setIsDirectBuffering(true);
+        setIsRecovering(false);
+      } else {
+        setIsRecovering(true);
+      }
       setRetryCount((prev) => prev + 1);
     }, [clearRecoveryTimers, clearStallPill]);
 
@@ -815,6 +840,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           if (Number.isFinite(videoRef.current.currentTime) && videoRef.current.currentTime > 0) {
             savedTimeRef.current = videoRef.current.currentTime;
           }
+          setIsDirectBuffering(false);
           videoRef.current.pause();
           clearRecoveryTimers();
           clearStallPill();
@@ -1615,6 +1641,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     const handleVideoCanPlay = useCallback(() => {
       clearRecoveryTimers();
       clearStallPill();
+      setIsDirectBuffering(false);
       setIsRecovering(false);
       setRecoveryFailed(false);
       if (videoRef.current && !pausedRef.current && videoRef.current.paused) {
@@ -1625,6 +1652,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     const handleVideoLoadedData = useCallback(() => {
       clearRecoveryTimers();
       clearStallPill();
+      setIsDirectBuffering(false);
       setIsRecovering(false);
       setRecoveryFailed(false);
       if (videoRef.current && !pausedRef.current && videoRef.current.paused) {
@@ -1635,6 +1663,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     const handleVideoPlaying = useCallback(() => {
       clearRecoveryTimers();
       clearStallPill();
+      setIsDirectBuffering(false);
       setIsRecovering(false);
       setRecoveryFailed(false);
       if (pausedRef.current && videoRef.current) {
@@ -1758,6 +1787,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
 
     const handleVideoWaitingOrStalled = useCallback(() => {
       if (!pausedRef.current) {
+        setIsDirectBuffering(true);
         scheduleStallPill();
         if (stallTimerRef.current === null) {
           stallTimerRef.current = window.setTimeout(() => {
@@ -1774,22 +1804,34 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       }
       clearRecoveryTimers();
       clearStallPill();
-      onPlayingChangeRef.current?.(false);
       if (sourceKindRef.current === 'direct') {
+        if (!directCacheBustRef.current && resolvedDirectUrl) {
+          const token = String(Date.now());
+          directCacheBustRef.current = token;
+          setDirectCacheBustToken(token);
+          setRecoveryFailed(false);
+          setIsRecovering(false);
+          setIsDirectBuffering(true);
+          return;
+        }
+        onPlayingChangeRef.current?.(false);
+        setIsDirectBuffering(false);
         setIsRecovering(false);
         setRecoveryFailed(true);
         return;
       }
+      onPlayingChangeRef.current?.(false);
       if (currentYouTubeId) {
         markYouTubeVideoInvalid(currentYouTubeId);
       }
       if (onFallbackNextEpisodeRef.current) {
         onFallbackNextEpisodeRef.current(currentYouTubeId || undefined);
       } else {
+        setIsDirectBuffering(false);
         setIsRecovering(false);
         setRecoveryFailed(true);
       }
-    }, [clearRecoveryTimers, clearStallPill, currentYouTubeId]);
+    }, [clearRecoveryTimers, clearStallPill, currentYouTubeId, resolvedDirectUrl]);
 
     const handleVideoPause = useCallback(
       (e: React.SyntheticEvent<HTMLVideoElement>) => {
@@ -1798,6 +1840,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         }
         clearRecoveryTimers();
         clearStallPill();
+        setIsDirectBuffering(false);
         onPlayingChangeRef.current?.(false);
       },
       [clearRecoveryTimers, clearStallPill]
@@ -1806,6 +1849,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     const handleVideoEnded = useCallback(() => {
       clearRecoveryTimers();
       clearStallPill();
+      setIsDirectBuffering(false);
       onPlayingChangeRef.current?.(false);
       onVideoEndedRef.current?.();
     }, [clearRecoveryTimers, clearStallPill]);
@@ -1825,7 +1869,9 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     );
     const hasPoster = Boolean(resolvedPosterUrl && resolvedPosterUrl !== 'none');
 
-    const recoveryOverlay = (isRecovering || recoveryFailed) && (
+    const showBufferingSpinner = !recoveryFailed && (isRecovering || (isDirectBuffering && !paused));
+
+    const recoveryOverlay = (showBufferingSpinner || recoveryFailed) && (
       <div
         className={`absolute inset-0 z-30 flex items-center justify-center p-6 ${
           recoveryFailed ? 'pointer-events-auto bg-[#060608]/90 backdrop-blur-sm' : 'pointer-events-none'
@@ -1867,9 +1913,8 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
             </div>
           </div>
         ) : (
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-black/75 border border-amber-400/40 text-amber-200 text-xs font-semibold backdrop-blur-md">
-            <RotateCcw className="w-3.5 h-3.5 animate-spin text-amber-300" />
-            <span>Reconnecting video...</span>
+          <div className="w-12 h-12 rounded-full bg-black/70 backdrop-blur-md border border-[#D4AF37]/60 flex items-center justify-center shadow-[0_8px_28px_rgba(0,0,0,0.75)]">
+            <Loader2 className="w-6 h-6 animate-spin text-[#FBBF24]" />
           </div>
         )}
       </div>
@@ -1936,7 +1981,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       );
     }
 
-    if (videoSource.kind === 'direct' && resolvedDirectUrl) {
+    if (videoSource.kind === 'direct' && effectiveDirectUrl) {
       return (
         <div className="absolute inset-0 w-screen h-[100dvh] z-0 bg-black overflow-hidden flex items-center justify-center">
           {hasPoster && (
@@ -1952,17 +1997,22 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           )}
           <IsolatedHtml5Video
             videoRef={videoRef}
-            videoKey={`${episode.id}-${resolvedDirectUrl}-r${retryCount}`}
-            src={resolvedDirectUrl}
+            videoKey={`${episode.id}-${effectiveDirectUrl}-r${retryCount}`}
+            src={effectiveDirectUrl}
             poster={hasPoster ? resolvedPosterUrl : undefined}
-            autoPlay={!paused}
+            autoPlay
             controls={false}
             loop={false}
             playsInline
             preload="auto"
             crossOrigin="anonymous"
             muted={muted}
-            onLoadStart={() => setRecoveryFailed(false)}
+            onLoadStart={() => {
+              setRecoveryFailed(false);
+              if (!pausedRef.current) {
+                setIsDirectBuffering(true);
+              }
+            }}
             onLoadedMetadata={handleVideoLoadedMetadata}
             onLoadedData={handleVideoLoadedData}
             onCanPlay={handleVideoCanPlay}
@@ -1981,7 +2031,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
               height: '100%',
               objectFit: fitMode ? 'contain' : 'cover',
             }}
-            className={directVideoClassName}
+            className={`relative z-[1] ${directVideoClassName}`}
           />
           {recoveryOverlay}
         </div>
@@ -2190,7 +2240,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     setTopOverlayVisible(true);
   }, [inWatchParty, watchPartyRoom?.roomId, episode.id, watchPartyRole]);
 
-  const effectiveMuted = inWatchParty ? partyTapToUnmute || muted : muted;
+  const effectiveMuted = partyTapToUnmute || muted;
 
   const handleWatchPartyToggleMute = useCallback(() => {
     if (inWatchParty) {
@@ -2201,6 +2251,13 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         }
       } else {
         setPartyTapToUnmute(true);
+      }
+      return;
+    }
+    if (partyTapToUnmute) {
+      setPartyTapToUnmute(false);
+      if (muted) {
+        onToggleMute();
       }
       return;
     }
@@ -3873,10 +3930,9 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             );
           })()}
 
-          {/* Mobile Safari/Chrome Autoplay Unblock: Clean Centered Floating '🔇 Tap to Unmute' Pill */}
-          {inWatchParty &&
+          {/* Mobile Safari/Chrome Autoplay Unblock: Prominent 'Tap to Unmute' Pill (Solo & Watch Party) */}
+          {((inWatchParty && effectiveMuted) || (!inWatchParty && partyTapToUnmute)) &&
             !showUnifiedLobbyCard &&
-            effectiveMuted &&
             !previewLockOpen &&
             !nextEpUnlockOpen &&
             !rewardModalOpen &&
@@ -3886,11 +3942,11 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
               <button
                 type="button"
                 onClick={handleUnmuteFromOverlay}
-                aria-label="Tap to unmute Watch Party audio"
-                className="pointer-events-auto px-5 py-2.5 rounded-full bg-black/80 backdrop-blur-md border border-[#D4AF37]/75 text-[#FCE7A2] text-xs sm:text-sm font-black inline-flex items-center gap-2 shadow-[0_8px_32px_rgba(0,0,0,0.8)] hover:brightness-110 active:scale-95 cursor-pointer focus:outline-none transition animate-pulse"
+                aria-label="Tap to unmute audio"
+                className="pointer-events-auto px-5 py-2.5 rounded-full bg-black/85 backdrop-blur-md border border-[#D4AF37]/80 text-[#FCE7A2] text-xs sm:text-sm font-black inline-flex items-center gap-2 shadow-[0_8px_32px_rgba(0,0,0,0.85)] hover:brightness-110 active:scale-95 cursor-pointer focus:outline-none transition animate-pulse"
               >
                 <Volume2 className="w-4 h-4 text-[#FBBF24]" />
-                <span>🔇 Tap to Unmute</span>
+                <span>Tap to Unmute</span>
               </button>
             </div>
           )}

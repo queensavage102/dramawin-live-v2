@@ -232,7 +232,7 @@ const ModernShowPosterCard: React.FC<{
         }
       }}
       className={`group relative aspect-[2/3] rounded-2xl bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c] border border-white/[0.12] hover:border-amber-400/70 overflow-hidden transition-all shadow-[0_12px_32px_rgba(0,0,0,0.62)] flex flex-col justify-between cursor-pointer ${
-        scrollable ? 'w-[155px] sm:w-[185px] shrink-0 snap-start' : 'w-full'
+        scrollable ? 'w-40 shrink-0 snap-start' : 'w-full'
       }`}
     >
       {show.coverUrl ? (
@@ -283,7 +283,7 @@ const ModernShowPosterCard: React.FC<{
               {show.episodesLabel}
             </span>
           </div>
-          <h3 className="text-[15px] sm:text-base font-display font-extrabold text-white line-clamp-2 leading-snug drop-shadow-[0_2px_10px_rgba(0,0,0,1)] group-hover:text-amber-300 transition-colors">
+          <h3 className="text-sm font-display font-extrabold text-white line-clamp-2 leading-snug drop-shadow-[0_2px_10px_rgba(0,0,0,1)] group-hover:text-amber-300 transition-colors">
             {sanitizeVideoTitle(show.title)}
           </h3>
           <p className="text-[11px] text-zinc-200 line-clamp-1 drop-shadow-[0_1px_6px_rgba(0,0,0,0.95)]">
@@ -297,9 +297,9 @@ const ModernShowPosterCard: React.FC<{
             e.stopPropagation();
             onWatch(show);
           }}
-          className="w-full min-h-[42px] px-3.5 rounded-xl gold-gradient-bg text-[#181307] text-xs sm:text-sm font-black inline-flex items-center justify-center gap-1.5 shadow-[0_8px_20px_rgba(212,175,55,0.45)] hover:brightness-105 active:scale-[0.98] cursor-pointer transition"
+          className="w-full min-h-[40px] px-3 rounded-xl gold-gradient-bg text-[#181307] text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-[0_8px_20px_rgba(212,175,55,0.45)] hover:brightness-105 active:scale-[0.98] cursor-pointer transition"
         >
-          <Play className="w-4 h-4 fill-current" />
+          <Play className="w-3.5 h-3.5 fill-current" />
           <span>Watch</span>
         </button>
       </div>
@@ -355,7 +355,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   onOpenSpinWheel,
   externalWatchEpisode = null,
 }) => {
-  const [selectedCategory, setSelectedCategory] = useState<ModernGenre>('All');
+  const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [selectedSeriesId, setSelectedSeriesId] = useState<string | null>(null);
   const [previewShow, setPreviewShow] = useState<ModernShowItem | null>(null);
   const [previewLikesMap, setPreviewLikesMap] = useState<Record<string, boolean>>({});
@@ -474,13 +474,50 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
     }
   }, [closePlayerSignal]);
 
+  const availableCategories = useMemo(() => {
+    const seen = new Set<string>(['all']);
+    const list: string[] = ['All'];
+    for (const genre of MODERN_GENRES) {
+      const key = genre.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        list.push(genre);
+      }
+    }
+    for (const show of liveShows) {
+      const rawCat = (show.category || show.genre || '').trim();
+      if (!rawCat) continue;
+      const key = rawCat.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        list.push(rawCat);
+      }
+    }
+    return list;
+  }, [liveShows]);
+
   const modernShows = useMemo(
     () =>
-      getOfficialDramaShowsByGenre(selectedCategory, liveShows).filter(
+      getOfficialDramaShowsByGenre(selectedCategory as ModernGenre, liveShows).filter(
         (show) => (show.episodes?.length || 0) >= 1
       ),
     [selectedCategory, liveShows]
   );
+
+  const groupedCategoryRows = useMemo(() => {
+    const map = new Map<string, { category: string; shows: ModernShowItem[] }>();
+    for (const show of modernShows) {
+      const rawLabel = (show.category || show.genre || 'Drama').trim() || 'Drama';
+      const normalizedKey = rawLabel.toLowerCase();
+      const existing = map.get(normalizedKey);
+      if (existing) {
+        existing.shows.push(show);
+      } else {
+        map.set(normalizedKey, { category: rawLabel, shows: [show] });
+      }
+    }
+    return Array.from(map.values());
+  }, [modernShows]);
 
   const combinedEpisodesForPlayer = useMemo(() => {
     const map = new Map<string, DramaEpisode>();
@@ -942,14 +979,14 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           </div>
         ) : null}
 
-        {/* 2. Top Genre Filter Pills (All, Horror, Romance, Drama, Anime) */}
+        {/* 2. Top Genre Filter Pills (All + Available Categories) */}
         <div
           role="tablist"
           aria-label="Filter shows by genre"
           className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar"
         >
-          {MODERN_GENRES.map((genre) => {
-            const isSelected = selectedCategory === genre;
+          {availableCategories.map((genre) => {
+            const isSelected = selectedCategory.toLowerCase() === genre.toLowerCase();
             return (
               <button
                 key={genre}
@@ -1034,51 +1071,44 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           </div>
         )}
 
-        {/* 4. Modern Curated Streaming Catalog */}
-        <div className="space-y-4 sm:space-y-5">
-          <div className="space-y-6 sm:space-y-8">
-            {modernShows.length === 0 ? (
-              <div className="py-12 px-4 text-center rounded-2xl bg-[#0D0D13] border border-white/[0.08] max-w-xl mx-auto space-y-2.5 shadow-2xl">
-                <Film className="w-9 h-9 text-amber-400/70 mx-auto" />
-                <p className="text-base font-semibold text-white font-display">
-                  No {selectedCategory === 'All' ? '' : `${selectedCategory} `}series available yet
-                </p>
-                <p className="text-xs text-zinc-400 max-w-md mx-auto leading-relaxed">
-                  Add episodes in Admin or switch genre tabs above to keep watching DramaWin Originals.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                  <div className="flex items-center gap-2">
-                    <span className="w-1.5 h-5 rounded-full bg-gradient-to-b from-amber-300 to-yellow-500 shrink-0" />
-                    <h2 className="text-base sm:text-lg font-display font-bold text-white">
-                      {selectedCategory === 'All'
-                        ? 'All Series & Movies'
-                        : `${selectedCategory} Series & Movies`}
-                    </h2>
-                    <span className="font-mono-num text-xs text-amber-300/90 font-semibold">
-                      ({modernShows.length})
-                    </span>
-                  </div>
-                  <span className="text-[11px] font-semibold text-zinc-400">
-                    First 5m Free · 500 Coins Next Ep
+        {/* 4. Sideways-Scrolling Category Rows */}
+        <div className="space-y-5 sm:space-y-6">
+          {groupedCategoryRows.length === 0 ? (
+            <div className="py-12 px-4 text-center rounded-2xl bg-[#0D0D13] border border-white/[0.08] max-w-xl mx-auto space-y-2.5 shadow-2xl">
+              <Film className="w-9 h-9 text-amber-400/70 mx-auto" />
+              <p className="text-base font-semibold text-white font-display">
+                No {selectedCategory === 'All' ? '' : `${selectedCategory} `}series available yet
+              </p>
+              <p className="text-xs text-zinc-400 max-w-md mx-auto leading-relaxed">
+                Add episodes in Admin or switch genre tabs above to keep watching DramaWin Originals.
+              </p>
+            </div>
+          ) : (
+            groupedCategoryRows.map((group) => (
+              <div key={`cat-row-${group.category}`} className="space-y-2.5">
+                <div className="flex items-baseline justify-between gap-2 px-1">
+                  <h2 className="text-base sm:text-lg font-display font-extrabold bg-gradient-to-r from-[#FFF3B0] via-[#FBBF24] to-[#D4AF37] bg-clip-text text-transparent tracking-tight">
+                    {group.category}
+                  </h2>
+                  <span className="font-mono-num text-[11px] font-semibold text-amber-300/80">
+                    {group.shows.length} {group.shows.length === 1 ? 'Title' : 'Titles'}
                   </span>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
-                  {modernShows.map((show) => (
+
+                <div className="flex overflow-x-auto snap-x snap-mandatory gap-3 pb-2 no-scrollbar">
+                  {group.shows.map((show) => (
                     <ModernShowPosterCard
-                      key={`${selectedCategory}-${show.id}`}
+                      key={`${group.category}-${show.id}`}
                       show={show}
-                      scrollable={false}
+                      scrollable
                       isUnlocked={unlockedSet.has(show.id)}
                       onWatch={handleWatchModernShow}
                     />
                   ))}
                 </div>
               </div>
-            )}
-          </div>
+            ))
+          )}
         </div>
       </section>
 

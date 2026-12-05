@@ -5,6 +5,7 @@ import {
   Film,
   Heart,
   LayoutGrid,
+  Loader2,
   Pause,
   Play,
   RotateCcw,
@@ -122,6 +123,11 @@ function formatWatchScrubClock(rawSeconds: number): string {
   return `${mins}:${String(secs).padStart(2, '0')}`;
 }
 
+function appendStreamCacheBuster(url: string, token: string): string {
+  if (!url || url.startsWith('blob:') || url.startsWith('data:')) return url;
+  return `${url}${url.includes('?') ? '&' : '?'}cb=${encodeURIComponent(token)}`;
+}
+
 export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> = ({
   open,
   episodes,
@@ -153,12 +159,17 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [tapToUnmute, setTapToUnmute] = useState(false);
+  const [isBuffering, setIsBuffering] = useState(false);
+  const [streamCacheBustToken, setStreamCacheBustToken] = useState<string | null>(null);
   const [videoError, setVideoError] = useState<string | null>(null);
   const [iframeRetryNonce, setIframeRetryNonce] = useState(0);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
+  const tapToUnmuteRef = useRef(false);
+  const streamCacheBustRef = useRef<string | null>(null);
+  streamCacheBustRef.current = streamCacheBustToken;
   const userPausedRef = useRef(false);
   const currentTimeRef = useRef(0);
   const knownDurationRef = useRef(0);
@@ -233,11 +244,15 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
     currentTimeRef.current = 0;
     knownDurationRef.current = 0;
     userPausedRef.current = false;
+    tapToUnmuteRef.current = false;
     setTapToUnmute(false);
+    setIsBuffering(false);
+    streamCacheBustRef.current = null;
+    setStreamCacheBustToken(null);
     setVideoError(null);
     nextEpUnlockOpenRef.current = false;
     episodeEndedOpenRef.current = false;
-  }, [activeIndex]);
+  }, [activeIndex, open]);
 
   useEffect(() => {
     if (activeIndex >= episodes.length && episodes.length > 0) {
@@ -274,10 +289,38 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   const videoSource = useMemo(() => resolveVideoSource(rawStreamUrl), [rawStreamUrl]);
   const currentYouTubeId = useMemo(() => extractYouTubeId(rawStreamUrl) || '', [rawStreamUrl]);
   const sanitizedStreamUrl = rawStreamUrl ? sanitizeMediaUrl(rawStreamUrl) : '';
+  const effectiveDirectStreamUrl =
+    sanitizedStreamUrl && streamCacheBustToken
+      ? appendStreamCacheBuster(sanitizedStreamUrl, streamCacheBustToken)
+      : sanitizedStreamUrl;
+
+  const attemptDirectPlayWithFallback = useCallback((vid: HTMLVideoElement | null) => {
+    if (!vid || userPausedRef.current) return;
+    vid.muted = tapToUnmuteRef.current;
+    vid.volume = 1;
+    void vid.play().catch((err: unknown) => {
+      if (err instanceof DOMException && err.name === 'NotAllowedError') {
+        tapToUnmuteRef.current = true;
+        vid.muted = true;
+        setTapToUnmute(true);
+        void vid.play().catch(() => {});
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!open || videoSource.kind !== 'direct' || !effectiveDirectStreamUrl || !videoRef.current) {
+      return;
+    }
+    if (!userPausedRef.current) {
+      attemptDirectPlayWithFallback(videoRef.current);
+    }
+  }, [open, videoSource.kind, effectiveDirectStreamUrl, currentEpisode?.id, attemptDirectPlayWithFallback]);
 
   const pauseCurrentPlayback = useCallback(() => {
     setIsVideoPlaying(false);
     isVideoPlayingRef.current = false;
+    setIsBuffering(false);
     videoRef.current?.pause();
     if (videoSource.kind === 'youtube') {
       ytPlayerRef.current?.pauseVideo?.();
@@ -772,18 +815,13 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
     if (!vid) return;
     if (vid.paused) {
       userPausedRef.current = false;
-      void vid.play().catch((err: unknown) => {
-        if (err instanceof DOMException && err.name === 'NotAllowedError' && videoRef.current) {
-          videoRef.current.muted = true;
-          setTapToUnmute(true);
-          void videoRef.current.play().catch(() => {});
-        }
-      });
+      attemptDirectPlayWithFallback(vid);
     } else {
       userPausedRef.current = true;
+      setIsBuffering(false);
       vid.pause();
     }
-  }, [videoSource.kind]);
+  }, [videoSource.kind, attemptDirectPlayWithFallback]);
 
   const handleScrubSeek = useCallback((nextTime: number) => {
     const vid = videoRef.current;
@@ -914,77 +952,123 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
             className="absolute inset-0 z-10 w-full h-full bg-transparent cursor-pointer focus:outline-none"
           />
         </div>
-      ) : sanitizedStreamUrl ? (
-        <video
-          key={`${currentEpisode.id}-${sanitizedStreamUrl}`}
-          ref={videoRef}
-          src={sanitizedStreamUrl}
-          poster={posterUrl}
-          autoPlay
-          playsInline
-          preload="metadata"
-          controls={false}
-          onClick={handleTogglePlayPause}
-          onLoadStart={() => setVideoError(null)}
-          onLoadedData={() => setVideoError(null)}
-          onCanPlay={() => setVideoError(null)}
-          onError={(e) => {
-            const err = e.currentTarget.error;
-            if (err?.code === 1) return;
-            setVideoError(
-              err?.code
-                ? `${sanitizedStreamUrl} (MediaError code ${err.code})`
-                : sanitizedStreamUrl
-            );
-          }}
-          onLoadedMetadata={(e) => {
-            const d = e.currentTarget.duration;
-            if (Number.isFinite(d) && d > 0) {
-              knownDurationRef.current = d;
-              setDuration(d);
-            }
-            if (e.currentTarget.paused && !userPausedRef.current) {
-              void e.currentTarget.play().catch((err: unknown) => {
-                if (err instanceof DOMException && err.name === 'NotAllowedError' && videoRef.current) {
-                  videoRef.current.muted = true;
-                  setTapToUnmute(true);
-                  void videoRef.current.play().catch(() => {});
-                }
-              });
-            }
-          }}
-          onDurationChange={(e) => {
-            const d = e.currentTarget.duration;
-            if (Number.isFinite(d) && d > 0) {
-              knownDurationRef.current = d;
-              setDuration(d);
-            }
-          }}
-          onTimeUpdate={(e) => {
-            currentTimeRef.current = e.currentTarget.currentTime;
-            setCurrentTime(e.currentTarget.currentTime);
-            const d = e.currentTarget.duration;
-            if (Number.isFinite(d) && d > 0) {
-              knownDurationRef.current = d;
-              setDuration(d);
-            }
-          }}
-          {...({ referrerPolicy: 'no-referrer' } as React.VideoHTMLAttributes<HTMLVideoElement>)}
-          onPlay={() => {
-            setIsVideoPlaying(true);
-            isVideoPlayingRef.current = true;
-          }}
-          onPlaying={() => {
-            setIsVideoPlaying(true);
-            isVideoPlayingRef.current = true;
-          }}
-          onPause={() => {
-            setIsVideoPlaying(false);
-            isVideoPlayingRef.current = false;
-          }}
-          onEnded={handleVideoEnded}
-          className="absolute inset-0 w-full h-full object-cover cursor-pointer"
-        />
+      ) : effectiveDirectStreamUrl ? (
+        <div className="absolute inset-0 w-full h-full bg-black overflow-hidden">
+          {posterUrl && (
+            <img
+              src={posterUrl}
+              alt=""
+              referrerPolicy="no-referrer"
+              onError={(e) => {
+                e.currentTarget.style.display = 'none';
+              }}
+              className="pointer-events-none absolute inset-0 w-full h-full object-cover"
+            />
+          )}
+          <video
+            key={`${currentEpisode.id}-${effectiveDirectStreamUrl}`}
+            ref={videoRef}
+            src={effectiveDirectStreamUrl}
+            poster={posterUrl}
+            autoPlay
+            playsInline
+            preload="auto"
+            controls={false}
+            onClick={handleTogglePlayPause}
+            onLoadStart={() => {
+              setVideoError(null);
+              if (!userPausedRef.current) {
+                setIsBuffering(true);
+              }
+            }}
+            onLoadedData={() => {
+              setVideoError(null);
+              setIsBuffering(false);
+            }}
+            onCanPlay={() => {
+              setVideoError(null);
+              setIsBuffering(false);
+              if (videoRef.current && videoRef.current.paused && !userPausedRef.current) {
+                attemptDirectPlayWithFallback(videoRef.current);
+              }
+            }}
+            onWaiting={() => {
+              if (!userPausedRef.current) {
+                setIsBuffering(true);
+              }
+            }}
+            onStalled={() => {
+              if (!userPausedRef.current) {
+                setIsBuffering(true);
+              }
+            }}
+            onError={(e) => {
+              const err = e.currentTarget.error;
+              if (err?.code === 1) return;
+              if (!streamCacheBustRef.current && sanitizedStreamUrl) {
+                const token = String(Date.now());
+                streamCacheBustRef.current = token;
+                setStreamCacheBustToken(token);
+                setVideoError(null);
+                setIsBuffering(true);
+                return;
+              }
+              setIsBuffering(false);
+              setIsVideoPlaying(false);
+              isVideoPlayingRef.current = false;
+              setVideoError(
+                err?.code
+                  ? `${sanitizedStreamUrl} (MediaError code ${err.code})`
+                  : sanitizedStreamUrl
+              );
+            }}
+            onLoadedMetadata={(e) => {
+              const d = e.currentTarget.duration;
+              if (Number.isFinite(d) && d > 0) {
+                knownDurationRef.current = d;
+                setDuration(d);
+              }
+              if (e.currentTarget.paused && !userPausedRef.current) {
+                attemptDirectPlayWithFallback(e.currentTarget);
+              }
+            }}
+            onDurationChange={(e) => {
+              const d = e.currentTarget.duration;
+              if (Number.isFinite(d) && d > 0) {
+                knownDurationRef.current = d;
+                setDuration(d);
+              }
+            }}
+            onTimeUpdate={(e) => {
+              currentTimeRef.current = e.currentTarget.currentTime;
+              setCurrentTime(e.currentTarget.currentTime);
+              const d = e.currentTarget.duration;
+              if (Number.isFinite(d) && d > 0) {
+                knownDurationRef.current = d;
+                setDuration(d);
+              }
+            }}
+            {...({ referrerPolicy: 'no-referrer' } as React.VideoHTMLAttributes<HTMLVideoElement>)}
+            onPlay={() => {
+              setVideoError(null);
+              setIsVideoPlaying(true);
+              isVideoPlayingRef.current = true;
+            }}
+            onPlaying={() => {
+              setVideoError(null);
+              setIsBuffering(false);
+              setIsVideoPlaying(true);
+              isVideoPlayingRef.current = true;
+            }}
+            onPause={() => {
+              setIsBuffering(false);
+              setIsVideoPlaying(false);
+              isVideoPlayingRef.current = false;
+            }}
+            onEnded={handleVideoEnded}
+            className="relative z-[1] w-full h-full object-cover cursor-pointer"
+          />
+        </div>
       ) : (
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#09090d] text-zinc-400 p-6 text-center gap-2">
           <Film className="w-8 h-8 text-zinc-500" />
@@ -995,36 +1079,54 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         </div>
       )}
 
+      {/* Clean Buffering Spinner Overlay (onLoadStart / onWaiting -> hidden on onPlaying / onCanPlay) */}
+      {isBuffering && !videoError && !rewardModalOpen && !nextEpUnlockOpen && !episodeEndedOpen && (
+        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+          <div className="w-12 h-12 rounded-full bg-black/70 backdrop-blur-md border border-[#D4AF37]/60 flex items-center justify-center shadow-[0_8px_28px_rgba(0,0,0,0.75)]">
+            <Loader2 className="w-6 h-6 animate-spin text-[#FBBF24]" />
+          </div>
+        </div>
+      )}
+
       {videoError && (
-        <div className="absolute inset-x-4 top-24 z-50 p-4 rounded-xl bg-red-950/95 border border-red-500 text-white text-xs sm:text-sm font-semibold shadow-2xl flex flex-col gap-2.5">
-          <p className="font-bold text-red-300">
-            {videoSource.kind === 'direct'
-              ? '⚠️ MP4 Load Error: Failed to load video'
-              : '⚠️ Video Load Error: Stream failed to load'}
-          </p>
-          <p className="font-mono text-[11px] text-red-200 break-all bg-black/60 p-2.5 rounded border border-red-900/50">
-            {videoError}
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              setVideoError(null);
-              if (videoRef.current) {
-                videoRef.current.load();
-                void videoRef.current.play().catch(() => {});
-              } else {
-                setIframeRetryNonce((prev) => prev + 1);
-              }
-            }}
-            className="self-start px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition cursor-pointer"
-          >
-            Retry Video Load
-          </button>
+        <div className="absolute inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-sm p-5 rounded-2xl bg-[#120d10]/95 border border-red-500/60 text-white text-xs sm:text-sm font-semibold shadow-2xl flex flex-col items-center text-center gap-3">
+            <p className="font-bold text-red-300">
+              {videoSource.kind === 'direct'
+                ? 'Stream Unavailable'
+                : 'Stream failed to load'}
+            </p>
+            <p className="font-mono text-[11px] text-red-200 break-all bg-black/60 p-2.5 rounded border border-red-900/50 w-full">
+              {videoError}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setVideoError(null);
+                setIsBuffering(true);
+                if (videoSource.kind === 'direct') {
+                  const token = String(Date.now());
+                  streamCacheBustRef.current = token;
+                  setStreamCacheBustToken(token);
+                  if (videoRef.current) {
+                    videoRef.current.load();
+                    attemptDirectPlayWithFallback(videoRef.current);
+                  }
+                } else {
+                  setIframeRetryNonce((prev) => prev + 1);
+                }
+              }}
+              className="px-5 py-2.5 rounded-full gold-gradient-bg text-[#181307] text-xs font-black inline-flex items-center gap-1.5 shadow-lg hover:brightness-105 transition cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Retry Stream</span>
+            </button>
+          </div>
         </div>
       )}
 
       {/* Centered Pause Indicator or Muted Autoplay Pill */}
-      {!isVideoPlaying && !rewardModalOpen && !nextEpUnlockOpen && !episodeEndedOpen && !drawerOpen && (
+      {!isVideoPlaying && !isBuffering && !videoError && !rewardModalOpen && !nextEpUnlockOpen && !episodeEndedOpen && !drawerOpen && (
         <button
           type="button"
           onClick={handleTogglePlayPause}
@@ -1035,21 +1137,25 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         </button>
       )}
 
-      {tapToUnmute && isVideoPlaying && !rewardModalOpen && !nextEpUnlockOpen && !episodeEndedOpen && (
+      {tapToUnmute && !videoError && !rewardModalOpen && !nextEpUnlockOpen && !episodeEndedOpen && (
         <div className="pointer-events-none absolute inset-0 z-[26] flex items-center justify-center px-4">
           <button
             type="button"
             onClick={() => {
+              tapToUnmuteRef.current = false;
+              setTapToUnmute(false);
               if (videoRef.current) {
                 videoRef.current.muted = false;
                 videoRef.current.volume = 1;
+                if (videoRef.current.paused && !userPausedRef.current) {
+                  void videoRef.current.play().catch(() => {});
+                }
               }
-              setTapToUnmute(false);
             }}
-            className="pointer-events-auto px-5 py-2.5 rounded-full bg-black/80 backdrop-blur-md border border-[#D4AF37]/75 text-[#FCE7A2] text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 shadow-[0_8px_28px_rgba(0,0,0,0.75)] hover:brightness-110 active:scale-95 transition cursor-pointer"
+            className="pointer-events-auto px-5 py-2.5 rounded-full bg-black/85 backdrop-blur-md border border-[#D4AF37]/80 text-[#FCE7A2] text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 shadow-[0_8px_28px_rgba(0,0,0,0.85)] hover:brightness-110 active:scale-95 transition cursor-pointer animate-pulse"
           >
             <Volume2 className="w-4 h-4 text-[#FBBF24]" />
-            <span>🔇 Tap to Unmute</span>
+            <span>Tap to Unmute</span>
           </button>
         </div>
       )}
