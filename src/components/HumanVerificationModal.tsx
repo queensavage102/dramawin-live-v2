@@ -188,9 +188,7 @@ export const HumanVerificationModal: React.FC<HumanVerificationModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="quick-human-check-title"
-      className={`fixed inset-0 z-[2147483610] flex items-center justify-center p-4 ${
-        fullScreenGate ? 'bg-[#0F172A]' : 'bg-[#020617]/88 backdrop-blur-md'
-      }`}
+      className="fixed inset-0 z-[2147483610] flex items-center justify-center p-4 bg-[#03060E]"
       onClick={() => {
         if (!fullScreenGate && !verified && !holding) {
           onCancel?.();
@@ -199,11 +197,11 @@ export const HumanVerificationModal: React.FC<HumanVerificationModalProps> = ({
     >
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(124,58,237,0.22),transparent_65%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(124,58,237,0.28),transparent_65%)]"
       />
 
       <div
-        className="relative w-full max-w-sm rounded-2xl bg-[#0F172A] border border-[#7C3AED]/45 p-5 sm:p-6 text-center space-y-4 shadow-[0_24px_70px_rgba(2,6,23,0.92),0_0_50px_rgba(124,58,237,0.24)]"
+        className="relative w-full max-w-sm rounded-3xl bg-[#080C18] border-2 border-violet-500/70 p-5 sm:p-6 text-center space-y-4 shadow-[0_25px_70px_rgba(0,0,0,0.95),0_0_35px_rgba(124,58,237,0.35)] ring-1 ring-inset ring-white/10"
         onClick={(e) => e.stopPropagation()}
       >
         {!fullScreenGate && !verified && onCancel && (
@@ -211,7 +209,7 @@ export const HumanVerificationModal: React.FC<HumanVerificationModalProps> = ({
             type="button"
             onClick={onCancel}
             aria-label="Close Quick Human Check"
-            className="absolute top-3.5 right-3.5 w-8 h-8 rounded-lg bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/70 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+            className="absolute top-3.5 right-3.5 w-8 h-8 rounded-lg bg-slate-900/80 hover:bg-slate-800/80 border border-slate-700/70 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -219,14 +217,14 @@ export const HumanVerificationModal: React.FC<HumanVerificationModalProps> = ({
 
         {/* Top Security Badge matching Boost screen style */}
         <div
-          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border text-[11px] font-semibold uppercase tracking-wider transition-colors ${
+          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border text-[11px] font-bold uppercase tracking-wider transition-colors ${
             verified
-              ? 'bg-[#10B981]/15 border-[#10B981]/50 text-[#10B981]'
-              : 'bg-[#7C3AED]/15 border-[#7C3AED]/45 text-violet-300'
+              ? 'bg-[#10B981]/20 border-[#10B981]/60 text-[#10B981]'
+              : 'bg-[#7C3AED]/20 border-violet-400/60 text-violet-200'
           }`}
         >
           <ShieldCheck
-            className={`w-3.5 h-3.5 ${verified ? 'text-[#10B981]' : 'text-[#7C3AED]'}`}
+            className={`w-3.5 h-3.5 ${verified ? 'text-[#10B981]' : 'text-violet-300'}`}
           />
           <span>{verified ? 'Verified Human' : 'Security Check'}</span>
         </div>
@@ -243,7 +241,7 @@ export const HumanVerificationModal: React.FC<HumanVerificationModalProps> = ({
               cy="44"
               r={ringRadius}
               fill="none"
-              stroke="rgba(124, 58, 237, 0.22)"
+              stroke="rgba(124, 58, 237, 0.25)"
               strokeWidth="5"
             />
             <circle
@@ -251,28 +249,28 @@ export const HumanVerificationModal: React.FC<HumanVerificationModalProps> = ({
               cy="44"
               r={ringRadius}
               fill="none"
-              stroke={verified ? '#10B981' : '#7C3AED'}
+              stroke={verified ? '#10B981' : '#00D4FF'}
               strokeWidth="5"
               strokeLinecap="round"
               strokeDasharray={ringCircumference}
               strokeDashoffset={ringOffset}
-              className="transition-colors duration-200"
+              className="transition-colors duration-200 shadow-[0_0_12px_rgba(0,212,255,0.75)]"
             />
           </svg>
 
           <div
             className={`absolute w-16 h-16 rounded-2xl border flex items-center justify-center transition-all duration-300 ${
               verified
-                ? 'bg-[#10B981]/20 border-[#10B981]/70 text-[#10B981] shadow-[0_0_28px_rgba(16,185,129,0.45)] scale-105'
+                ? 'bg-[#10B981]/25 border-[#10B981] text-[#10B981] shadow-[0_0_32px_rgba(16,185,129,0.5)] scale-105'
                 : holding
-                  ? 'bg-[#7C3AED]/30 border-[#7C3AED] text-white shadow-[0_0_28px_rgba(124,58,237,0.55)] scale-105'
-                  : 'bg-[#7C3AED]/15 border-[#7C3AED]/45 text-violet-300 shadow-[0_0_20px_rgba(124,58,237,0.22)]'
+                  ? 'bg-violet-600/40 border-[#00D4FF] text-white shadow-[0_0_32px_rgba(0,212,255,0.65)] scale-105'
+                  : 'bg-violet-950/50 border-violet-400/50 text-violet-200 shadow-[0_0_24px_rgba(124,58,237,0.3)]'
             }`}
           >
             {verified ? (
               <CheckCircle2 className="w-8 h-8" />
             ) : (
-              <Fingerprint className={`w-8 h-8 ${holding ? 'animate-pulse' : ''}`} />
+              <Fingerprint className={`w-8 h-8 ${holding ? 'animate-pulse text-[#00D4FF]' : ''}`} />
             )}
           </div>
         </div>
@@ -294,7 +292,7 @@ export const HumanVerificationModal: React.FC<HumanVerificationModalProps> = ({
           </p>
         </div>
 
-        {/* Interactive 1-Step Press & Hold for 2 Seconds Button */}
+        {/* Raised 3D Glowing Violet Button */}
         <div className="space-y-2 pt-1">
           <button
             type="button"
@@ -324,12 +322,12 @@ export const HumanVerificationModal: React.FC<HumanVerificationModalProps> = ({
               }
             }}
             aria-label="Press and hold for 2 seconds to verify"
-            className={`relative w-full min-h-[56px] px-4 rounded-xl border overflow-hidden select-none touch-none transition-all cursor-pointer flex items-center justify-center gap-2 text-xs sm:text-sm font-semibold ${
+            className={`relative w-full min-h-[58px] px-4 rounded-2xl border overflow-hidden select-none touch-none transition-all cursor-pointer flex items-center justify-center gap-2 text-xs sm:text-sm font-black ${
               verified
-                ? 'bg-[#10B981]/20 border-[#10B981] text-white shadow-[0_0_24px_rgba(16,185,129,0.4)] cursor-default'
+                ? 'bg-[#10B981]/25 border-[#10B981] text-white shadow-[0_0_28px_rgba(16,185,129,0.45)] cursor-default'
                 : holding
-                  ? 'bg-[#1E293B] border-[#7C3AED] text-white shadow-[0_0_24px_rgba(124,58,237,0.45)] scale-[0.99]'
-                  : 'bg-[#1E293B] hover:bg-[#1E293B]/90 border-[#7C3AED]/60 hover:border-[#7C3AED] text-slate-100 shadow-lg shadow-slate-950/60'
+                  ? 'bg-gradient-to-r from-violet-700 via-indigo-700 to-violet-800 border-[#00D4FF] text-white shadow-[0_0_35px_rgba(0,212,255,0.7),0_8px_25px_rgba(124,58,237,0.6)] scale-[0.98]'
+                  : 'bg-gradient-to-r from-violet-600 via-purple-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 border-violet-300/80 text-white shadow-[0_8px_30px_rgba(124,58,237,0.65),0_0_20px_rgba(0,212,255,0.3)]'
             }`}
           >
             {/* Dynamic Hold Progress Fill */}
@@ -338,7 +336,7 @@ export const HumanVerificationModal: React.FC<HumanVerificationModalProps> = ({
               className={`absolute inset-y-0 left-0 transition-colors duration-150 ${
                 verified
                   ? 'bg-[#10B981]'
-                  : 'bg-gradient-to-r from-[#7C3AED] to-[#6D28D9]'
+                  : 'bg-gradient-to-r from-[#00D4FF]/40 to-[#7C3AED]/60'
               }`}
               style={{ width: `${verified ? 100 : progress}%` }}
             />
@@ -351,15 +349,15 @@ export const HumanVerificationModal: React.FC<HumanVerificationModalProps> = ({
                 </>
               ) : holding ? (
                 <>
-                  <Fingerprint className="w-4 h-4 text-white animate-pulse shrink-0" />
-                  <span className="font-mono-num">
+                  <Fingerprint className="w-4 h-4 text-[#00D4FF] animate-pulse shrink-0" />
+                  <span className="font-mono-num tracking-wide">
                     Keep Holding... {remainingSeconds}s
                   </span>
                 </>
               ) : (
                 <>
-                  <Fingerprint className="w-4 h-4 text-[#A78BFA] shrink-0" />
-                  <span>Press &amp; Hold for 2 Seconds to Verify</span>
+                  <Fingerprint className="w-4 h-4 text-[#00D4FF] shrink-0" />
+                  <span className="tracking-wide">Press &amp; Hold for 2 Seconds to Verify</span>
                 </>
               )}
             </span>
