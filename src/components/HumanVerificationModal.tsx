@@ -1,14 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Fingerprint, ShieldCheck, X } from 'lucide-react';
 
-export const HUMAN_VERIFIED_STORAGE_KEY = 'dramawin_human_verified';
-const LEGACY_HUMAN_VERIFIED_STORAGE_KEY = 'isHumanVerified';
+export const HUMAN_VERIFIED_STORAGE_KEY = 'dramawin_v2_verified';
+const LEGACY_HUMAN_VERIFIED_STORAGE_KEY = 'dramawin_human_verified';
+const OLD_LEGACY_KEY = 'isHumanVerified';
 const HOLD_DURATION_MS = 2000;
 
 export function getIsHumanVerified(): boolean {
   if (typeof window === 'undefined' || !window.localStorage) return false;
   try {
-    return window.localStorage.getItem(HUMAN_VERIFIED_STORAGE_KEY) === 'true';
+    return (
+      window.localStorage.getItem(HUMAN_VERIFIED_STORAGE_KEY) === 'true' ||
+      window.localStorage.getItem(LEGACY_HUMAN_VERIFIED_STORAGE_KEY) === 'true' ||
+      window.localStorage.getItem(OLD_LEGACY_KEY) === 'true'
+    );
   } catch {
     return false;
   }
@@ -28,6 +33,7 @@ export function resetHumanVerified(): void {
   try {
     window.localStorage.removeItem(HUMAN_VERIFIED_STORAGE_KEY);
     window.localStorage.removeItem(LEGACY_HUMAN_VERIFIED_STORAGE_KEY);
+    window.localStorage.removeItem(OLD_LEGACY_KEY);
   } catch {
     // Ignore storage quota / private mode restrictions
   }
@@ -188,7 +194,7 @@ export const HumanVerificationModal: React.FC<HumanVerificationModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="quick-human-check-title"
-      className="fixed inset-0 z-[2147483610] flex items-center justify-center p-4 bg-[#03060E]"
+      className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-[#02040A]"
       onClick={() => {
         if (!fullScreenGate && !verified && !holding) {
           onCancel?.();
@@ -201,7 +207,7 @@ export const HumanVerificationModal: React.FC<HumanVerificationModalProps> = ({
       />
 
       <div
-        className="relative w-full max-w-sm rounded-3xl bg-[#080C18] border-2 border-violet-500/80 p-5 sm:p-6 text-center space-y-4 shadow-[0_25px_70px_rgba(0,0,0,0.95),0_0_40px_rgba(124,58,237,0.4)] ring-1 ring-inset ring-white/10"
+        className="relative w-full max-w-sm rounded-3xl bg-[#090E1C] border-2 border-violet-500 p-5 sm:p-6 text-center space-y-4 shadow-[0_25px_70px_rgba(0,0,0,0.95),0_0_45px_rgba(124,58,237,0.45)] ring-1 ring-inset ring-white/10"
         onClick={(e) => e.stopPropagation()}
       >
         {!fullScreenGate && !verified && onCancel && (

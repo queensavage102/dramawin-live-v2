@@ -3009,20 +3009,26 @@ function DramaWinApp() {
     );
   }
 
+  if (!isHumanVerified) {
+    return (
+      <div className="min-h-screen bg-[#02040A] text-[#F6F2E9] relative">
+        <HumanVerificationModal
+          open={true}
+          fullScreenGate
+          onVerified={() => {
+            setIsHumanVerified(true);
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div
       className={`min-h-screen text-[#F6F2E9] pb-36 pb-safe transition-colors duration-200 ${
         activeTab === 'boost' ? 'bg-[#07080F]' : 'bg-[#09090b]'
       }`}
     >
-      <HumanVerificationModal
-        open={!isHumanVerified}
-        fullScreenGate
-        onVerified={() => {
-          setIsHumanVerified(true);
-        }}
-      />
-
       <ConfettiExplosion
         active={confettiActive}
         onComplete={() => setConfettiActive(false)}
