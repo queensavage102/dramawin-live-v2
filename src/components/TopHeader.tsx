@@ -3,7 +3,6 @@ import {
   Coins,
   Gift,
   Shield,
-  Sparkles,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -12,8 +11,8 @@ interface TopHeaderProps {
   coins: number;
   muted: boolean;
   onOpenGiftVault: () => void;
+  onOpenCoinStore?: () => void;
   onOpenSpinWheel?: () => void;
-  onOpenSupportChat?: () => void;
   onToggleMute: () => void;
   onOpenAdmin: () => void;
 }
@@ -22,8 +21,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   coins,
   muted,
   onOpenGiftVault,
+  onOpenCoinStore,
   onOpenSpinWheel,
-  onOpenSupportChat,
   onToggleMute,
   onOpenAdmin,
 }) => {
@@ -75,23 +74,34 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   return (
     <header className="sticky top-0 z-30 h-[46px] bg-[#09090b]/92 backdrop-blur-xl border-b border-white/[0.08]">
       <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2">
-        {/* Top-Left: Coin Balance Pill */}
-        <div
-          className={`inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] backdrop-blur-md border px-2.5 py-1 min-h-[34px] transition-all duration-300 shrink-0 ${
-            glowActive
-              ? 'border-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.6)] scale-[1.03]'
-              : 'border-amber-400/35'
-          }`}
-        >
-          <span className="w-4 h-4 rounded-full bg-gradient-to-br from-yellow-300 via-amber-400 to-amber-600 flex items-center justify-center text-zinc-950 shrink-0">
-            <Coins className="w-3 h-3 stroke-[2.4]" />
-          </span>
-          <span className="font-mono-num text-xs sm:text-sm font-extrabold text-amber-200 whitespace-nowrap">
-            {displayCoins.toLocaleString()}
-          </span>
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-400/80 hidden xs:inline">
-            Coins
-          </span>
+        {/* Top-Left: Coin Balance Pill + Coin Store Trigger */}
+        <div className="flex items-center gap-1.5 min-w-0 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenCoinStore}
+            aria-label="Open Coin Store Board"
+            title="Buy Coins (From R20)"
+            className={`inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] backdrop-blur-md border px-2.5 py-1 min-h-[34px] transition-all duration-300 shrink-0 cursor-pointer hover:border-amber-300 ${
+              glowActive
+                ? 'border-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.6)] scale-[1.03]'
+                : 'border-amber-400/35'
+            }`}
+          >
+            <span className="w-4 h-4 rounded-full bg-gradient-to-br from-yellow-300 via-amber-400 to-amber-600 flex items-center justify-center text-zinc-950 shrink-0">
+              <Coins className="w-3 h-3 stroke-[2.4]" />
+            </span>
+            <span className="font-mono-num text-xs sm:text-sm font-extrabold text-amber-200 whitespace-nowrap">
+              {displayCoins.toLocaleString()}
+            </span>
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-400/80 hidden xs:inline">
+              Coins
+            </span>
+            {onOpenCoinStore && (
+              <span className="ml-0.5 px-2 py-1 rounded-full bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 border border-cyan-300/80 text-[9px] leading-none font-black tracking-wider text-white shadow-[0_0_12px_rgba(37,99,235,0.75)] whitespace-nowrap">
+                + STORE
+              </span>
+            )}
+          </button>
         </div>
 
         {/* Top-Right: Spin Wheel, Sparkle Assistant, Gift Box + Utility Controls */}
@@ -114,18 +124,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 <path d="M18 18 L5 10.5 A15 15 0 0 1 18 3 Z" fill="#FDE68A" />
                 <circle cx="18" cy="18" r="4.5" fill="#FFFDF0" stroke="#181307" strokeWidth="1.5" />
               </svg>
-            </button>
-          )}
-
-          {onOpenSupportChat && (
-            <button
-              type="button"
-              onClick={onOpenSupportChat}
-              aria-label="AI Assistant"
-              title="AI Assistant"
-              className="w-[34px] h-[34px] min-w-[34px] min-h-[34px] rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 border border-yellow-200 shadow-[0_0_12px_rgba(251,191,36,0.45)] flex items-center justify-center active:scale-95 transition shrink-0 cursor-pointer"
-            >
-              <Sparkles className="w-4 h-4 stroke-[2.2]" />
             </button>
           )}
 

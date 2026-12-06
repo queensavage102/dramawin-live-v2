@@ -518,7 +518,61 @@
   will-change: transform, opacity;
 }
 
+@keyframes coinStoreSpringBounce {
+  0% {
+    opacity: 0;
+    transform: scale(0.7) translateY(24px);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.04) translateY(-6px);
+  }
+  80% {
+    transform: scale(0.97) translateY(3px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.coin-store-pop-in {
+  animation: coinStoreSpringBounce 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+@keyframes sunburstRotate {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.coin-store-sunburst {
+  animation: sunburstRotate 14s linear infinite;
+}
+
+@keyframes cardShimmerSweep {
+  0% {
+    transform: translateX(-120%) skewX(-20deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.5;
+  }
+  60%, 100% {
+    transform: translateX(140%) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+.coin-card-shimmer {
+  animation: cardShimmerSweep 3.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .coin-store-pop-in,
   .mystery-box-shimmer,
   .mystery-box-halo,
   .mystery-vault-highlight,

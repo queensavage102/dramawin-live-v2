@@ -1253,6 +1253,62 @@ export async function completeBoostSponsorAdInFirestore(
   }
 }
 
+export async function creditCoinStorePurchaseInFirestore(
+  uid: string,
+  coins: number,
+  packName: string,
+  reference: string
+): Promise<{ newCoins: number }> {
+  const safeCoins = Math.max(1, Math.min(60000, Math.round(coins)));
+  const cleanRef = reference.trim().replace(/[^a-zA-Z0-9_\-]/g, '').slice(0, 40) || 'paystack';
+  const todayKey = getTodayDateKey();
+  const lbRef = doc(db, 'leaderboard', uid);
+  const privRef = doc(db, 'playerPrivate', uid);
+  const txId = buildTransactionId('cs');
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const privSnap = await tx.get(privRef);
+      const lbSnap = await tx.get(lbRef);
+
+      if (!privSnap.exists() || !lbSnap.exists()) {
+        throw new Error('Player profile not found.');
+      }
+
+      const lbData = lbSnap.data() as Partial<LeaderboardPlayer>;
+      const currentCoins =
+        typeof lbData.coins === 'number' && Number.isFinite(lbData.coins)
+          ? Math.max(0, Math.round(lbData.coins))
+          : 0;
+      const newCoins = currentCoins + safeCoins;
+
+      tx.update(lbRef, {
+        coins: increment(safeCoins),
+        updatedAt: serverTimestamp(),
+      });
+
+      tx.update(privRef, {
+        lastActivityDate: todayKey,
+        updatedAt: serverTimestamp(),
+      });
+
+      tx.set(doc(db, 'playerPrivate', uid, 'transactions', txId), {
+        uid,
+        type: 'earn',
+        category: 'coin-store',
+        title: `${packName} (Paystack ${cleanRef})`.slice(0, 100),
+        amount: safeCoins,
+        balanceAfter: newCoins,
+        createdAt: serverTimestamp(),
+      });
+
+      return { newCoins };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `playerPrivate/${uid}`);
+  }
+}
+
 function escapeHtml(raw: string): string {
   return raw
     .replace(/&/g, '&amp;')

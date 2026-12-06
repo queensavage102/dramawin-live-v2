@@ -23,7 +23,17 @@ import {
   Table2,
   Mail,
   AlertTriangle,
+  Ticket,
+  Copy,
+  Sparkles,
 } from 'lucide-react';
+import {
+  getStoredPromoCodes,
+  savePromoCode,
+  deletePromoCode,
+  generateRandomPromoCode,
+  PromoCodeItem,
+} from '../utils/promoCodes';
 import {
   ADMIN_NOTIFICATION_EMAIL,
   ADMIN_PASSCODE,
@@ -349,6 +359,48 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     ).join(', ')
   );
   const [savingTicker, setSavingTicker] = useState(false);
+
+  const [promoCodesList, setPromoCodesList] = useState<PromoCodeItem[]>(() => getStoredPromoCodes());
+  const [newPromoCodeName, setNewPromoCodeName] = useState('');
+  const [newPromoCoins, setNewPromoCoins] = useState('1000');
+  const [copiedPromoName, setCopiedPromoName] = useState<string | null>(null);
+
+  const handleCreatePromoCode = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = newPromoCodeName.trim().toUpperCase();
+    const parsedCoins = Math.max(50, Number(newPromoCoins) || 1000);
+    if (!cleanName) {
+      showAdminToast('Please enter a valid promo code name.');
+      return;
+    }
+    const updated = savePromoCode(cleanName, parsedCoins);
+    setPromoCodesList(updated);
+    setNewPromoCodeName('');
+    showAdminToast(`Promo code "${cleanName}" (+${parsedCoins.toLocaleString()} Coins) created successfully!`);
+  };
+
+  const handleCopyPromoShareText = (item: PromoCodeItem) => {
+    const text = `Use promo code ${item.code} on DramaWin to claim +${item.coins.toLocaleString()} Free Coins! 🎬`;
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(text);
+    } else {
+      const el = document.createElement('textarea');
+      el.value = text;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+    }
+    setCopiedPromoName(item.code);
+    showAdminToast(`Copied share message for "${item.code}"!`);
+    window.setTimeout(() => setCopiedPromoName(null), 2000);
+  };
+
+  const handleDeletePromoCode = (code: string) => {
+    const updated = deletePromoCode(code);
+    setPromoCodesList(updated);
+    showAdminToast(`Promo code "${code}" expired/deleted.`);
+  };
 
   const existingSeriesCatalog = useMemo(() => {
     const orderedNames: string[] = [];
@@ -3178,6 +3230,115 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                     ))}
                   </div>
                 )}
+              </div>
+            </section>
+
+            {/* Promo Code Generator & Manager Section */}
+            <section className="obsidian-card rounded-2xl p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Ticket className="w-4 h-4 text-[#D4AF37]" />
+                  <h2 className="text-base sm:text-lg font-display font-bold text-[#F6F2E9]">
+                    Promo Code Generator &amp; Manager
+                  </h2>
+                </div>
+                <span className="text-[11px] font-mono-num text-[#E8C96D]">
+                  {promoCodesList.length} Active Promo Codes
+                </span>
+              </div>
+
+              <form onSubmit={handleCreatePromoCode} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                <div className="sm:col-span-5 space-y-1">
+                  <label className="text-[11px] text-[#A69F91]">Code Name</label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={newPromoCodeName}
+                      onChange={(e) => setNewPromoCodeName(e.target.value.toUpperCase())}
+                      placeholder="e.g. VIPWEEKEND"
+                      className="flex-1 min-h-[42px] px-3 rounded-xl bg-[#070709] border border-[#D4AF37]/25 text-xs font-bold text-[#F6F2E9] uppercase placeholder:normal-case placeholder:font-normal"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setNewPromoCodeName(generateRandomPromoCode())}
+                      className="min-h-[42px] px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-[#E8C96D] whitespace-nowrap cursor-pointer"
+                    >
+                      Generate Random
+                    </button>
+                  </div>
+                </div>
+
+                <div className="sm:col-span-4 space-y-1">
+                  <label className="text-[11px] text-[#A69F91]">Coin Reward Amount</label>
+                  <select
+                    value={newPromoCoins}
+                    onChange={(e) => setNewPromoCoins(e.target.value)}
+                    className="w-full min-h-[42px] px-3 rounded-xl bg-[#070709] border border-[#D4AF37]/25 text-xs font-mono-num text-[#F6F2E9]"
+                  >
+                    <option value="500">500 Coins</option>
+                    <option value="1000">1,000 Coins</option>
+                    <option value="2000">2,000 Coins</option>
+                    <option value="5000">5,000 Coins</option>
+                    <option value="10000">10,000 Coins</option>
+                  </select>
+                </div>
+
+                <div className="sm:col-span-3">
+                  <button
+                    type="submit"
+                    className="w-full min-h-[42px] px-4 rounded-xl gold-gradient-bg text-[#181307] text-xs font-black inline-flex items-center justify-center gap-1.5 hover:brightness-105 cursor-pointer shadow"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Create Promo Code</span>
+                  </button>
+                </div>
+              </form>
+
+              <div className="pt-3 border-t border-white/[0.08] space-y-2">
+                <p className="text-xs font-semibold text-[#E8C96D]">
+                  Active Promo Codes List ({promoCodesList.length})
+                </p>
+                <div className="divide-y divide-white/[0.06] max-h-56 overflow-y-auto">
+                  {promoCodesList.map((item) => (
+                    <div
+                      key={item.code}
+                      className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="px-2.5 py-1 rounded-lg bg-amber-400/15 border border-amber-400/40 font-mono-num font-black text-amber-300">
+                          {item.code}
+                        </span>
+                        <span className="font-mono-num font-bold text-white">
+                          +{item.coins.toLocaleString()} Coins
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyPromoShareText(item)}
+                          className="min-h-[32px] px-3 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-[#FCE7A2] text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition"
+                        >
+                          {copiedPromoName === item.code ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                          <span>{copiedPromoName === item.code ? 'Copied Share Text' : 'Copy'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePromoCode(item.code)}
+                          title="Delete / Expire Code"
+                          aria-label={`Delete promo code ${item.code}`}
+                          className="min-h-[32px] px-2.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 border border-rose-500/40 text-rose-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Delete</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             </section>
 

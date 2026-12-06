@@ -108,6 +108,7 @@ interface SeriesFoldersSectionProps {
   closePlayerSignal?: number;
   onGoToBoost?: () => void;
   onOpenSpinWheel?: () => void;
+  onOpenCoinStore?: () => void;
   externalWatchEpisode?: DramaEpisode | null;
 }
 
@@ -361,6 +362,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   closePlayerSignal = 0,
   onGoToBoost,
   onOpenSpinWheel,
+  onOpenCoinStore,
   externalWatchEpisode = null,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
@@ -1454,6 +1456,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           onRecordEpisodeCompleted={onRecordEpisodeCompleted}
           onGoToBoost={onGoToBoost}
           onOpenSpinWheel={onOpenSpinWheel}
+          onOpenCoinStore={onOpenCoinStore}
           onNextEpisode={(failedVideoId?: string, targetEpisode?: DramaEpisode) => {
             if (failedVideoId) {
               const filteredPool = combinedEpisodesForPlayer.filter((ep) => {

@@ -127,6 +127,7 @@ interface EpisodeWatchScreenProps {
   onRecordEpisodeCompleted?: (episodeId: string) => void;
   onGoToBoost?: () => void;
   onOpenSpinWheel?: () => void;
+  onOpenCoinStore?: () => void;
   onNextEpisode?: (failedVideoId?: string, targetEpisode?: DramaEpisode) => void;
   onSelectEpisode?: (episode: DramaEpisode) => void;
   onShareEpisode?: (episode: DramaEpisode) => void;
@@ -2120,6 +2121,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   onRecordEpisodeCompleted,
   onGoToBoost,
   onOpenSpinWheel,
+  onOpenCoinStore,
   onNextEpisode,
   onSelectEpisode,
   onToggleMute,
@@ -3866,9 +3868,20 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                             </span>
                           </button>
                           {!canAffordCoins && (
-                            <p className="text-[11px] font-medium text-amber-200/80">
-                              Need {shortfall.toLocaleString()} more Coins — or watch {WATCH_PARTY_ENTRY_AD_SECONDS}s Ad above
-                            </p>
+                            <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
+                              <p className="text-[11px] font-medium text-amber-200/80">
+                                Need {shortfall.toLocaleString()} more Coins — or watch {WATCH_PARTY_ENTRY_AD_SECONDS}s Ad above
+                              </p>
+                              {onOpenCoinStore && (
+                                <button
+                                  type="button"
+                                  onClick={onOpenCoinStore}
+                                  className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-amber-400 to-yellow-500 text-zinc-950 text-[11px] font-black hover:brightness-105 active:scale-95 transition cursor-pointer whitespace-nowrap"
+                                >
+                                  Get Coins
+                                </button>
+                              )}
+                            </div>
                           )}
                         </div>
                       )}
@@ -4600,7 +4613,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                 </div>
 
                 <a
-                  href={episode.sponsorUrl || sponsorAdUrl || DEFAULT_SPONSOR_URL}
+                  href={MONETAG_AD_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-full min-h-[46px] px-4 rounded-xl gold-gradient-bg text-[#181307] text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(212,175,55,0.45)] hover:brightness-105 active:scale-[0.98] transition cursor-pointer"
@@ -4772,6 +4785,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
               }
             : undefined
         }
+        onOpenCoinStore={onOpenCoinStore}
         onEarlyExit={(msg) => {
           setPartyAdEarlyError(msg || WATCH_PARTY_AD_EXITED_EARLY_MESSAGE);
         }}

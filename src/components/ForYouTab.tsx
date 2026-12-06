@@ -26,6 +26,7 @@ import {
   COIN_POT_BASE_REWARD,
   DAILYMOTION_PLAYER_ID,
   DEFAULT_SPONSOR_URL,
+  MONETAG_AD_URL,
   extractYouTubeId,
   getCleanDailymotionId,
   resolveVideoSource,
@@ -533,7 +534,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     currentEpisodeRef.current = currentEpisode;
   }, [currentEpisode]);
 
-  const prevIsPlayingRef = useRef(true);
+  const prevIsPlayingRef = useRef(false);
   const mutedRef = useRef(muted);
   const sourceKindRef = useRef(videoSource.kind);
 
@@ -1736,6 +1737,15 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     }
   };
 
+  const sameSeriesEpisodes = useMemo(() => {
+    if (!currentEpisode) return [];
+    const targetKey = currentEpisode.seriesId || currentEpisode.series;
+    const matches = feedEpisodes.filter(
+      (ep) => (ep.seriesId || ep.series) === targetKey
+    );
+    return matches.length > 0 ? matches : [currentEpisode];
+  }, [currentEpisode, feedEpisodes]);
+
   if (!currentEpisode) {
     return (
       <section className="max-w-lg mx-auto my-8 rounded-3xl bg-[#111116] border border-white/[0.08] p-6 sm:p-8 text-center space-y-4">
@@ -1784,6 +1794,31 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   const safeThreshold = Math.max(500000, qualificationThreshold || 500000);
   const weeklyPct = Math.min(100, Math.max(0, (playerWeeklyCoins / safeThreshold) * 100));
   const isQualified = playerWeeklyCoins >= safeThreshold;
+
+  const sovereignModal = (
+    <SovereignBigScreenPlayer
+      open={sovereignBigScreenOpen}
+      episodes={sameSeriesEpisodes.length > 0 ? sameSeriesEpisodes : [currentEpisode]}
+      initialEpisodeIndex={Math.max(0, (currentEpisode.sortOrder || 1) - 1)}
+      unlockedMovieIds={unlockedMovieIds}
+      playerTotalCoins={playerTotalCoins}
+      sponsorAdUrl={sponsorAdUrl}
+      onAwardCoinPot={onAwardCoinPot}
+      onStartSponsorReward={onStartSponsorReward}
+      onUnlockArchiveMovie={onUnlockArchiveMovie}
+      onUnlockArchiveMovieWithAd={onUnlockArchiveMovieWithAd}
+      onGoToBoost={onGoToBoost}
+      onRecordWatchSeconds={onRecordWatchSeconds}
+      onMarkEpisodeWatched={onMarkEpisodeWatched}
+      onRecordEpisodeCompleted={onRecordEpisodeCompleted}
+      onClose={() => {
+        sovereignBigScreenOpenRef.current = false;
+        setSovereignBigScreenOpen(false);
+        setIsPlaying(true);
+        isPlayingRef.current = true;
+      }}
+    />
+  );
 
   const effectiveDurationSec =
     episodeSliceEndSec > 0
@@ -2148,8 +2183,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
           {/* Brand Watermark Overlay Alternating Upper-Left / Upper-Right Every 20s */}
           <BrandWatermarkOverlay topClassName="top-[max(6.25rem,calc(env(safe-area-inset-top)+5.5rem))]" />
 
-          {/* Floating Golden Coin Pot + Lucky Spin Wheel Stack (clear of bottom gradient bar and subtitles) */}
-          <div className="pointer-events-none absolute right-3 bottom-36 z-30 flex flex-col items-center gap-3.5">
+          {/* Floating Golden Coin Pot + Lucky Spin Wheel Stack (clear of bottom gradient bar, AI Assistant pill, and subtitles) */}
+          <div className="pointer-events-none absolute right-3 bottom-48 z-30 flex flex-col items-center gap-3.5">
             <GoldenCoinPotWidget
               progress={ringProgress}
               rewardAmount={COIN_POT_BASE_REWARD}
@@ -2185,6 +2220,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                   if (document.fullscreenElement) {
                     void document.exitFullscreen().catch(() => {});
                   }
+                  setIsPlaying(false);
+                  isPlayingRef.current = false;
                   onSwitchToHome();
                 }}
                 aria-label="Back to Home"
@@ -2657,7 +2694,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                 </div>
 
                 <a
-                  href={currentEpisode.sponsorUrl || sponsorAdUrl || DEFAULT_SPONSOR_URL}
+                  href={MONETAG_AD_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-full min-h-[46px] px-4 rounded-xl gold-gradient-bg text-[#181307] text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(212,175,55,0.45)] hover:brightness-105 active:scale-[0.98] transition cursor-pointer"
@@ -2803,35 +2840,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       />
 
       {/* Full-Viewport 100dvh Native HTML5 Big-Screen Player */}
-      <SovereignBigScreenPlayer
-        open={sovereignBigScreenOpen}
-        episodes={(() => {
-          const sameSeries = feedEpisodes.filter(
-            (ep) =>
-              (ep.seriesId && currentEpisode.seriesId && ep.seriesId === currentEpisode.seriesId) ||
-              ep.series === currentEpisode.series
-          );
-          return sameSeries.length > 0 ? sameSeries : [currentEpisode];
-        })()}
-        initialEpisodeIndex={Math.max(0, (currentEpisode.sortOrder || 1) - 1)}
-        unlockedMovieIds={unlockedMovieIds}
-        playerTotalCoins={playerTotalCoins}
-        sponsorAdUrl={sponsorAdUrl}
-        onAwardCoinPot={onAwardCoinPot}
-        onStartSponsorReward={onStartSponsorReward}
-        onUnlockArchiveMovie={onUnlockArchiveMovie}
-        onUnlockArchiveMovieWithAd={onUnlockArchiveMovieWithAd}
-        onGoToBoost={onGoToBoost}
-        onRecordWatchSeconds={onRecordWatchSeconds}
-        onMarkEpisodeWatched={onMarkEpisodeWatched}
-        onRecordEpisodeCompleted={onRecordEpisodeCompleted}
-        onClose={() => {
-          sovereignBigScreenOpenRef.current = false;
-          setSovereignBigScreenOpen(false);
-          setIsPlaying(true);
-          isPlayingRef.current = true;
-        }}
-      />
+      {sovereignModal}
     </>
   );
 };

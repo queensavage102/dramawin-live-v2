@@ -9,6 +9,7 @@ import {
   Fingerprint,
   Flame,
   Loader2,
+  RotateCcw,
   Send,
   ShieldCheck,
   Trophy,
@@ -38,6 +39,8 @@ interface MeTabProps {
   onToggleMyList: (seriesId: string, seriesName: string) => void;
   onGoToHome: () => void;
   onSeriesRequestReward: () => Promise<boolean>;
+  onOpenCoinStore?: () => void;
+  onResetHumanCheck?: () => void;
 }
 
 type LegalModalType = 'privacy' | 'terms' | null;
@@ -57,6 +60,8 @@ export const MeTab: React.FC<MeTabProps> = ({
   onToggleMyList,
   onGoToHome,
   onSeriesRequestReward,
+  onOpenCoinStore,
+  onResetHumanCheck,
 }) => {
   const [nameInput, setNameInput] = useState(player.username);
   const [savingName, setSavingName] = useState(false);
@@ -364,7 +369,18 @@ export const MeTab: React.FC<MeTabProps> = ({
           <div className="font-mono-num text-2xl font-bold gold-gradient-text">
             {player.coins.toLocaleString()}
           </div>
-          <p className="text-xs text-[#8D867A]">Virtual in-app coins</p>
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <p className="text-xs text-[#8D867A]">Virtual in-app coins</p>
+            {onOpenCoinStore && (
+              <button
+                type="button"
+                onClick={onOpenCoinStore}
+                className="px-2.5 py-1 rounded-lg gold-gradient-bg text-[#181307] text-[11px] font-black hover:brightness-105 active:scale-95 transition cursor-pointer whitespace-nowrap"
+              >
+                Buy Coins (R20+)
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="obsidian-card rounded-2xl p-4 sm:p-5 space-y-1.5">
@@ -499,6 +515,19 @@ export const MeTab: React.FC<MeTabProps> = ({
           </button>
         </div>
       </section>
+
+      {onResetHumanCheck && (
+        <div className="flex justify-center pt-1">
+          <button
+            type="button"
+            onClick={onResetHumanCheck}
+            className="min-h-[36px] px-3.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.1] text-[11px] font-semibold text-zinc-400 hover:text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5 text-violet-400" />
+            <span>Reset Human Check (Test)</span>
+          </button>
+        </div>
+      )}
 
       {/* Privacy Policy & Terms of Service Modal */}
       {legalModal && (

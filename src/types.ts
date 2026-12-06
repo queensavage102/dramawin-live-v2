@@ -141,7 +141,18 @@ export type TransactionCategory =
   | 'spin-wheel'
   | 'boost'
   | 'watch-party'
+  | 'coin-store'
   | 'admin-adjustment';
+
+export interface PaystackCoinPack {
+  id: string;
+  name: string;
+  priceZar: number;
+  amountKobo: number;
+  coins: number;
+  badge?: string;
+  tagline: string;
+}
 
 export interface CoinTransaction {
   id: string;

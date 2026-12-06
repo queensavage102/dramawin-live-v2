@@ -440,9 +440,9 @@ service cloud.firestore {
           (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['coins', 'weeklyCoins', 'qualified', 'streakCount', 'sundayBonusZar', 'username', 'updatedAt'])) ||
           (isOwner(playerId)
             && incoming().coins >= existing().coins - 2000
-            && incoming().coins <= existing().coins + 20000
+            && incoming().coins <= existing().coins + 60000
             && incoming().weeklyCoins >= existing().weeklyCoins
-            && incoming().weeklyCoins <= existing().weeklyCoins + 20000
+            && incoming().weeklyCoins <= existing().weeklyCoins + 60000
             && incoming().diff(existing()).affectedKeys().hasOnly(['coins', 'weeklyCoins', 'qualified', 'streakCount', 'updatedAt'])) ||
           (isOwner(playerId)
             && incoming().coins == 0
@@ -528,7 +528,7 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/playerPrivate/$(playerId))
           && (
             isAdmin() ||
-            (isOwner(playerId) && incoming().uid == request.auth.uid && incoming().amount >= -2000 && incoming().amount <= 20000)
+            (isOwner(playerId) && incoming().uid == request.auth.uid && incoming().amount >= -2000 && incoming().amount <= 60000)
           );
         allow update, delete: if false;
       }

@@ -40,6 +40,7 @@ interface BoostTabProps {
   onInviteLinkCopied: (url: string) => Promise<void> | void;
   onWhatsappShared: () => Promise<void> | void;
   onFollowTiktok: () => Promise<void> | void;
+  onOpenCoinStore?: () => void;
 }
 
 export const BoostTab: React.FC<BoostTabProps> = ({
@@ -56,6 +57,7 @@ export const BoostTab: React.FC<BoostTabProps> = ({
   onInviteLinkCopied,
   onWhatsappShared,
   onFollowTiktok,
+  onOpenCoinStore,
 }) => {
   const [joiningTelegram, setJoiningTelegram] = useState(false);
   const [claimingTiktok, setClaimingTiktok] = useState(false);
@@ -125,19 +127,31 @@ export const BoostTab: React.FC<BoostTabProps> = ({
 
   return (
     <div className="bg-[#07080F] text-slate-100 rounded-2xl p-2.5 sm:p-4 space-y-2.5 max-w-3xl mx-auto w-full">
-      {/* 1. Slim Top 'Boost & Earn' Bar (py-2.5 px-3.5, no goal % text) */}
-      <header className="rounded-2xl bg-[#111322] border border-indigo-500/30 py-2.5 px-3.5 flex items-center justify-between gap-2.5 shadow-lg shadow-black/40">
-        <h1 className="text-base sm:text-lg font-display font-bold text-white tracking-tight truncate">
-          Boost &amp; Earn
+      {/* 1. Slim Top 'Boost' Bar (full non-truncated title beside Buy Coins + Wallet) */}
+      <header className="rounded-2xl bg-[#111322] border border-indigo-500/30 py-2.5 px-3 sm:px-4 flex items-center justify-between gap-2 shadow-lg shadow-black/40">
+        <h1 className="text-base sm:text-lg font-display font-bold text-white tracking-tight whitespace-nowrap shrink-0">
+          Boost
         </h1>
 
-        <div className="shrink-0 rounded-xl bg-[#07080F] border border-indigo-500/30 px-2.5 py-1 flex items-center gap-1.5 font-mono-num">
-          <div className="w-5 h-5 rounded-md bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shrink-0">
-            <Coins className="w-3 h-3" />
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {onOpenCoinStore && (
+            <button
+              type="button"
+              onClick={onOpenCoinStore}
+              className="min-h-[32px] px-2.5 sm:px-3 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 text-zinc-950 text-[11px] sm:text-xs font-black whitespace-nowrap shrink-0 hover:brightness-105 active:scale-95 transition cursor-pointer"
+            >
+              Buy Coins
+            </button>
+          )}
+          <div className="shrink-0 rounded-xl bg-[#07080F] border border-indigo-500/30 px-2 sm:px-2.5 py-1 flex items-center gap-1.5 font-mono-num">
+            <div className="w-5 h-5 rounded-md bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shrink-0">
+              <Coins className="w-3 h-3" />
+            </div>
+            <span className="text-xs sm:text-sm font-extrabold text-white whitespace-nowrap tabular-nums">
+              {coins.toLocaleString()}
+              <span className="hidden min-[360px]:inline"> Coins</span>
+            </span>
           </div>
-          <span className="text-xs sm:text-sm font-extrabold text-white whitespace-nowrap tabular-nums">
-            {coins.toLocaleString()} Coins
-          </span>
         </div>
       </header>
 

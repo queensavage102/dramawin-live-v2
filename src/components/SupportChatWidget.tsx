@@ -27,8 +27,10 @@ interface SupportChatWidgetProps {
   poolPrizeZar: number;
   firebaseEmail?: string | null;
   open?: boolean;
+  onOpen?: () => void;
   onClose?: () => void;
   hideFloatingButton?: boolean;
+  floatingPositionClass?: string;
 }
 
 const QUICK_PROMPTS = [
@@ -154,14 +156,20 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
   poolPrizeZar,
   firebaseEmail = null,
   open: controlledOpen,
+  onOpen,
   onClose,
   hideFloatingButton = false,
+  floatingPositionClass = 'bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))] right-4',
 }) => {
   const [internalOpen, setInternalOpen] = useState(false);
   const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen;
   const setOpen = (next: boolean) => {
     if (controlledOpen !== undefined) {
-      if (!next) onClose?.();
+      if (next) {
+        onOpen?.();
+      } else {
+        onClose?.();
+      }
     } else {
       setInternalOpen(next);
     }
@@ -449,9 +457,12 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
           onClick={() => setOpen(true)}
           aria-label="AI Assistant"
           title="AI Assistant"
-          className="fixed bottom-36 right-3 z-50 w-11 h-11 rounded-full bg-amber-400 hover:bg-amber-300 text-black flex items-center justify-center shadow-lg active:scale-95 transition cursor-pointer"
+          className={`fixed z-[45] min-h-[42px] px-3.5 py-2 rounded-full bg-gradient-to-r from-[#1E1B4B] via-[#3B0764] to-[#1E3A8A] border-[1.5px] border-[#00D4FF] text-white inline-flex items-center gap-1.5 shadow-[0_0_18px_rgba(0,212,255,0.6),0_6px_20px_rgba(0,0,0,0.65)] ring-1 ring-inset ring-white/25 hover:brightness-110 active:scale-95 transition cursor-pointer ${floatingPositionClass}`}
         >
-          <Sparkles className="w-5 h-5" />
+          <Sparkles className="w-4 h-4 text-[#00D4FF] drop-shadow-[0_0_6px_rgba(0,212,255,0.9)] shrink-0" />
+          <span className="text-xs font-extrabold tracking-wide text-white whitespace-nowrap">
+            AI Assistant
+          </span>
         </button>
       )}
     </>

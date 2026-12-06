@@ -1,16 +1,54 @@
-import { DramaEpisode, DramaSeries, StreakDaySpec, WeekDayKey } from './types';
+import { DramaEpisode, DramaSeries, PaystackCoinPack, StreakDaySpec, WeekDayKey } from './types';
 
 export const BRAND_NAME = 'DRAMA WIN TOURNAMENT';
-export const MONETAG_LINK = 'https://uplcm.com/4/12320047';
+export const MONETAG_LINK = 'https://uplcm.com';
 export const MONETAG_AD_URL = 'https://uplcm.com';
-export const DEFAULT_SPONSOR_URL = MONETAG_LINK;
+export const DEFAULT_SPONSOR_URL = MONETAG_AD_URL;
 export const PUBLIC_APP_SHARE_ORIGIN = 'https://watchdramawin.xyz';
+export const PAYSTACK_PUBLIC_KEY = 'pk_test_55cb2abb0fcae3b5fe95e91189f0a9be0f73edce';
+export const PAYSTACK_COIN_PACKS: PaystackCoinPack[] = [
+  {
+    id: 'starter_r20',
+    name: 'Starter Pack',
+    priceZar: 20,
+    amountKobo: 2000,
+    coins: 5000,
+    tagline: 'Instant boost for lobbies & unlocks',
+  },
+  {
+    id: 'binge_r40',
+    name: 'Binge Pack',
+    priceZar: 40,
+    amountKobo: 4000,
+    coins: 12000,
+    badge: 'POPULAR',
+    tagline: '+20% bonus coins for binge watching',
+  },
+  {
+    id: 'vip_party_r75',
+    name: 'VIP Party Pack',
+    priceZar: 75,
+    amountKobo: 7500,
+    coins: 25000,
+    badge: 'BEST VALUE',
+    tagline: 'Host Watch Parties & VIP reactions',
+  },
+  {
+    id: 'mega_sovereign_r150',
+    name: 'Mega Sovereign Pack',
+    priceZar: 150,
+    amountKobo: 15000,
+    coins: 60000,
+    badge: '2X BONUS',
+    tagline: 'Maximum sovereign coin vault',
+  },
+];
 export const REFERRAL_REWARD_COINS = 1000;
 export const WATCH_PARTY_COINS_MULTIPLIER = 1.5;
 export const WATCH_PARTY_SUPER_COST = 100;
 export const WATCH_PARTY_VOLUNTARY_AD_COINS = 200;
 export const WATCH_PARTY_ENTRY_COIN_COST = 2000;
-export const WATCH_PARTY_ENTRY_AD_SECONDS = 20;
+export const WATCH_PARTY_ENTRY_AD_SECONDS = 10;
 export const WATCH_PARTY_ENTRY_AD_COUNT = 3;
 export const WATCH_PARTY_PUBLIC_CAPACITY = 25;
 export const WATCH_PARTY_PRIVATE_CAPACITY = 8;
@@ -57,7 +95,7 @@ export const MYSTERY_ENTRY_COST = 250;
 export const MYSTERY_CYCLE_BOXES = 12;
 export const R3_MYSTERY_CYCLE_ADS = MYSTERY_CYCLE_BOXES;
 export const R3_BOOST_ZAR = 0;
-export const DEFAULT_REAL_AD_SCRIPT = `<a href="https://uplcm.com/4/12320047" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;justify-content:center;width:320px;height:50px;background:#120f08;border:1px solid rgba(212,175,55,0.45);border-radius:10px;color:#FCE7A2;font-family:sans-serif;font-size:12px;font-weight:700;text-decoration:none;">🔥 Featured Partner Offer — Visit Sponsor ↗</a>`;
+export const DEFAULT_REAL_AD_SCRIPT = `<a href="https://uplcm.com" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;justify-content:center;width:320px;height:50px;background:#120f08;border:1px solid rgba(212,175,55,0.45);border-radius:10px;color:#FCE7A2;font-family:sans-serif;font-size:12px;font-weight:700;text-decoration:none;">🔥 Featured Partner Offer — Visit Sponsor ↗</a>`;
 export const DEFAULT_LIVE_TICKER_NAMES = [
   'Thabo M.',
   'Lerato K.',

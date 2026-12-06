@@ -8,10 +8,16 @@ import { BoostTab } from './components/BoostTab';
 import { BottomAdBanner } from './components/BottomAdBanner';
 import { BottomNavBar } from './components/BottomNavBar';
 import { CheckInVaultTab } from './components/CheckInVaultTab';
+import { CoinStoreModal } from './components/CoinStoreModal';
 import { ConfettiExplosion } from './components/ConfettiExplosion';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FeaturedPartnerOfferModal } from './components/FeaturedPartnerOfferModal';
 import { ForYouTab } from './components/ForYouTab';
+import {
+  HumanVerificationModal,
+  getIsHumanVerified,
+  resetHumanVerified,
+} from './components/HumanVerificationModal';
 import { InAppBrowserBanner } from './components/InAppBrowserBanner';
 import { LuckySpinWheelModal, type SpinSliceSpec } from './components/LuckySpinWheelModal';
 import { MeTab } from './components/MeTab';
@@ -53,6 +59,7 @@ import {
   claimStreakDay,
   cleanupInvalidFirestoreVideos,
   completeBoostSponsorAdInFirestore,
+  creditCoinStorePurchaseInFirestore,
   deleteInvalidYouTubeVideoFromFirestore,
   evaluateSundayPoolRollover,
   fetchPlayerProfile,
@@ -114,6 +121,7 @@ import {
   DramaEpisode,
   LeaderboardPlayer,
   MysteryWinnerRecord,
+  PaystackCoinPack,
   PlayerPrivate,
   PrizeWinRecord,
   ToastNotice,
@@ -330,6 +338,8 @@ function DramaWinApp() {
   const [unlockedWatchPartyRoomIds, setUnlockedWatchPartyRoomIds] = useState<string[]>(() =>
     loadLocalUnlockedWatchPartyRoomIds()
   );
+  const [isHumanVerified, setIsHumanVerified] = useState<boolean>(() => getIsHumanVerified());
+  const [coinStoreOpen, setCoinStoreOpen] = useState(false);
 
   useEffect(() => {
     if (activeTab !== 'watch') {
@@ -350,6 +360,11 @@ function DramaWinApp() {
   const claimingReferralIdsRef = useRef<Set<string>>(new Set());
   const activeWatchPartyRoomRef = useRef<WatchPartyRoom | null>(activeWatchPartyRoom);
   const activeWatchPartyRoleRef = useRef<'host' | 'guest'>(activeWatchPartyRole);
+  const unlockedWatchPartyRoomIdsRef = useRef<string[]>(unlockedWatchPartyRoomIds);
+  const pendingWatchPartyEntryRef = useRef<{
+    room: WatchPartyRoom;
+    role: 'host' | 'guest';
+  } | null>(null);
 
   useEffect(() => {
     activeWatchPartyRoomRef.current = activeWatchPartyRoom;
@@ -358,6 +373,10 @@ function DramaWinApp() {
   useEffect(() => {
     activeWatchPartyRoleRef.current = activeWatchPartyRole;
   }, [activeWatchPartyRole]);
+
+  useEffect(() => {
+    unlockedWatchPartyRoomIdsRef.current = unlockedWatchPartyRoomIds;
+  }, [unlockedWatchPartyRoomIds]);
 
   useEffect(() => {
     cloudOpenedBoxesRef.current = cloudOpenedBoxes;
@@ -750,7 +769,7 @@ function DramaWinApp() {
 
   // Subtle Daily Streak Reminder once per day on first visit if today's check-in is open
   useEffect(() => {
-    if (isAdminRoute || !splashDone) return;
+    if (isAdminRoute || !splashDone || !isHumanVerified) return;
     const uid = currentPlayer.uid;
     const todayKey = getTodayDateKey();
     const currentWeek = getCurrentWeekKey();
@@ -805,7 +824,7 @@ function DramaWinApp() {
     }, 1200);
 
     return () => window.clearTimeout(timer);
-  }, [isAdminRoute, splashDone, currentPlayer.uid, privateProfile.weekKey, privateProfile.claimedDays, showToast]);
+  }, [isAdminRoute, splashDone, isHumanVerified, currentPlayer.uid, privateProfile.weekKey, privateProfile.claimedDays, showToast]);
 
   const qualificationThreshold =
     appConfig.qualificationThreshold || DEFAULT_QUALIFICATION_THRESHOLD;
@@ -1483,6 +1502,77 @@ function DramaWinApp() {
     claimBoostReward,
   ]);
 
+  const handlePaystackCoinPurchaseSuccess = useCallback(
+    async (pack: PaystackCoinPack, reference: string): Promise<void> => {
+      const {
+        isCloudMode: cloudNow,
+        currentPlayer: playerNow,
+        privateProfile: privNow,
+        appConfig: cfgNow,
+        muted: mutedNow,
+      } = latestStateRef.current;
+
+      const uid = playerNow.uid;
+      const threshold = cfgNow.qualificationThreshold || DEFAULT_QUALIFICATION_THRESHOLD;
+      const safeCoins = Math.max(1, Math.min(60000, Math.round(pack.coins)));
+
+      if (cloudNow) {
+        setCloudLeaderboard((prev) =>
+          prev.map((p) =>
+            p.uid === uid
+              ? {
+                  ...p,
+                  coins: p.coins + safeCoins,
+                }
+              : p
+          )
+        );
+        try {
+          await creditCoinStorePurchaseInFirestore(uid, safeCoins, pack.name, reference);
+        } catch (err) {
+          setCloudLeaderboard((prev) =>
+            prev.map((p) =>
+              p.uid === uid
+                ? {
+                    ...p,
+                    coins: Math.max(0, p.coins - safeCoins),
+                  }
+                : p
+            )
+          );
+          throw err;
+        }
+      } else {
+        const res = applyLocalCoinMutation({
+          player: playerNow,
+          privateProfile: privNow,
+          walletDelta: safeCoins,
+          weeklyDelta: 0,
+          qualificationThreshold: threshold,
+          txMeta: {
+            category: 'coin-store',
+            title: `${pack.name} (Paystack ${reference})`.slice(0, 100),
+          },
+        });
+        setGuestPlayer(res.player);
+        setGuestPrivate(res.privateProfile);
+        setLocalTransactions(res.transactions);
+        setLocalLeaderboard(loadLocalLeaderboard(res.player));
+      }
+
+      setConfettiActive(true);
+      playVictoryFanfare(mutedNow);
+      showToast(
+        `${pack.name} Unlocked! +${safeCoins.toLocaleString()} Coins Added to Wallet!`,
+        safeCoins,
+        'gold',
+        undefined,
+        4200
+      );
+    },
+    [showToast]
+  );
+
   const handleComplete20sSponsorAd = useCallback(async (): Promise<void> => {
     setBoostAdModalOpen(false);
     const {
@@ -1839,6 +1929,21 @@ function DramaWinApp() {
     });
   }, [claimBoostReward]);
 
+  const handleRedeemPromoCode = useCallback(
+    async (
+      code: string,
+      rewardCoins: number
+    ): Promise<{ credited: boolean; alreadyClaimed?: boolean }> => {
+      const cleanCode = code.trim().toUpperCase();
+      return claimBoostReward(`promo_${cleanCode.toLowerCase()}`, rewardCoins, {
+        oneTime: true,
+        title: `Promo Code Redeemed: ${cleanCode} (+${rewardCoins.toLocaleString()} Coins)`,
+        toastMessage: `Promo Code ${cleanCode} Redeemed! +${rewardCoins.toLocaleString()} Coins Credited!`,
+      });
+    },
+    [claimBoostReward]
+  );
+
   // Clean referral & party query params from browser address bar on entry
   useEffect(() => {
     if (
@@ -1958,7 +2063,7 @@ function DramaWinApp() {
     []
   );
 
-  const handleEnterWatchPartyRoom = useCallback(
+  const enterWatchPartyRoomImmediate = useCallback(
     (room: WatchPartyRoom, role: 'host' | 'guest') => {
       seedWatchPartyRoomCache(room);
       setActiveTab('watch');
@@ -1978,6 +2083,38 @@ function DramaWinApp() {
     },
     [showToast]
   );
+
+  const handleEnterWatchPartyRoom = useCallback(
+    (
+      room: WatchPartyRoom,
+      role: 'host' | 'guest',
+      options?: { skipCoinStorePrompt?: boolean }
+    ) => {
+      const cleanRoomId = normalizeRoomCode(room.roomId);
+      const isAlreadyUnlocked = unlockedWatchPartyRoomIdsRef.current.includes(cleanRoomId);
+      if (!options?.skipCoinStorePrompt && !isAlreadyUnlocked) {
+        pendingWatchPartyEntryRef.current = { room, role };
+        setCoinStoreOpen(true);
+        return;
+      }
+      enterWatchPartyRoomImmediate(room, role);
+    },
+    [enterWatchPartyRoomImmediate]
+  );
+
+  const handleOpenCoinStoreStandalone = useCallback(() => {
+    pendingWatchPartyEntryRef.current = null;
+    setCoinStoreOpen(true);
+  }, []);
+
+  const handleCloseCoinStore = useCallback(() => {
+    setCoinStoreOpen(false);
+    const pending = pendingWatchPartyEntryRef.current;
+    pendingWatchPartyEntryRef.current = null;
+    if (pending) {
+      enterWatchPartyRoomImmediate(pending.room, pending.role);
+    }
+  }, [enterWatchPartyRoomImmediate]);
 
   const handleLeaveWatchParty = useCallback(() => {
     const room = activeWatchPartyRoomRef.current;
@@ -2088,8 +2225,8 @@ function DramaWinApp() {
             : `You need ${safeCost.toLocaleString()} Coins for VIP Animated Reactions & Highlighted Chat.`,
           undefined,
           'error',
-          undefined,
-          2800
+          { label: 'Get Coins', onClick: handleOpenCoinStoreStandalone },
+          3500
         );
         return false;
       }
@@ -2131,7 +2268,7 @@ function DramaWinApp() {
       playCoinChime(mutedNow);
       return true;
     },
-    [showToast]
+    [showToast, handleOpenCoinStoreStandalone]
   );
 
   const handleUnlockWatchPartyWithCoins = useCallback(
@@ -2305,7 +2442,7 @@ function DramaWinApp() {
           return;
         }
         const resolvedRole: 'host' | 'guest' = isWatchPartyRoomHost(room) ? 'host' : saved.role;
-        handleEnterWatchPartyRoom(room, resolvedRole);
+        handleEnterWatchPartyRoom(room, resolvedRole, { skipCoinStorePrompt: true });
       })
       .catch(() => {});
   }, [isAdminRoute, splashDone, handleEnterWatchPartyRoom, showToast]);
@@ -2878,6 +3015,13 @@ function DramaWinApp() {
         activeTab === 'boost' ? 'bg-[#07080F]' : 'bg-[#09090b]'
       }`}
     >
+      <HumanVerificationModal
+        open={!isHumanVerified}
+        fullScreenGate
+        onVerified={() => {
+          setIsHumanVerified(true);
+        }}
+      />
 
       <ConfettiExplosion
         active={confettiActive}
@@ -2938,14 +3082,25 @@ function DramaWinApp() {
         onClose={() => setSpinModalOpen(false)}
       />
 
+      {/* Paystack Coin Store Modal Board (Starts at R20) */}
+      <CoinStoreModal
+        open={coinStoreOpen && !sponsorOffer && !boostAdModalOpen}
+        currentCoins={currentPlayer.coins}
+        playerUid={currentPlayer.uid}
+        trackingId={playerTrackingId}
+        defaultEmail={firebaseUser?.email || privateProfile.contact}
+        onPurchaseSuccess={handlePaystackCoinPurchaseSuccess}
+        onClose={handleCloseCoinStore}
+      />
+
       <InAppBrowserBanner />
 
       <TopHeader
         coins={currentPlayer.coins}
         muted={muted}
         onOpenGiftVault={handleOpenGiftVaultFromHeader}
+        onOpenCoinStore={handleOpenCoinStoreStandalone}
         onOpenSpinWheel={() => setSpinModalOpen(true)}
-        onOpenSupportChat={() => setSupportChatOpen(true)}
         onToggleMute={handleToggleMute}
         onOpenAdmin={navigateToAdmin}
       />
@@ -3082,6 +3237,7 @@ function DramaWinApp() {
             closePlayerSignal={homeReturnNonce}
             onGoToBoost={() => setActiveTab('boost')}
             onOpenSpinWheel={() => setSpinModalOpen(true)}
+            onOpenCoinStore={handleOpenCoinStoreStandalone}
             externalWatchEpisode={externalWatchEpisode}
           />
         )}
@@ -3143,6 +3299,7 @@ function DramaWinApp() {
             onInviteLinkCopied={handleInviteLinkCopied}
             onWhatsappShared={handleWhatsappShared}
             onFollowTiktok={handleFollowTiktok}
+            onOpenCoinStore={handleOpenCoinStoreStandalone}
           />
         )}
 
@@ -3167,6 +3324,7 @@ function DramaWinApp() {
             onStartSponsorReward={startSponsorRewardFlow}
             onOpenMysteryBox={handleOpenMysteryBox}
             onDismissVoucherModal={() => setMysteryVoucherModal(null)}
+            onRedeemPromoCode={handleRedeemPromoCode}
           />
         )}
 
@@ -3184,6 +3342,11 @@ function DramaWinApp() {
             onToggleMyList={handleToggleMyList}
             onGoToHome={() => setActiveTab('watch')}
             onSeriesRequestReward={handleSeriesRequestReward}
+            onOpenCoinStore={handleOpenCoinStoreStandalone}
+            onResetHumanCheck={() => {
+              resetHumanVerified();
+              setIsHumanVerified(false);
+            }}
           />
         )}
 
@@ -3213,7 +3376,7 @@ function DramaWinApp() {
         </footer>
       </main>
 
-      {/* Existing VIP Support Chat Modal (Docked cleanly in TopHeader next to Gift icon) */}
+      {/* Floating AI Assistant Pill & Support Chat Modal */}
       <SupportChatWidget
         username={currentPlayer.username}
         contact={privateProfile.contact}
@@ -3223,8 +3386,17 @@ function DramaWinApp() {
         poolPrizeZar={appConfig.poolPrizeZar || DEFAULT_POOL_PRIZE_ZAR}
         firebaseEmail={firebaseUser?.email || null}
         open={supportChatOpen}
+        onOpen={() => setSupportChatOpen(true)}
         onClose={() => setSupportChatOpen(false)}
-        hideFloatingButton
+        hideFloatingButton={Boolean(
+          (activeTab === 'watch' && watchPlayerOpen) ||
+            isWatchPartyRoomOpen(activeWatchPartyRoom)
+        )}
+        floatingPositionClass={
+          activeTab === 'foryou'
+            ? 'bottom-[calc(11.75rem+env(safe-area-inset-bottom,0px))] right-3'
+            : 'bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))] right-4'
+        }
       />
 
       {/* Sticky Adsterra 320x50px Banner Cleanly Anchored at bottom-16 Above Bottom Navigation Bar */}

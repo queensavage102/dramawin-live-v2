@@ -720,6 +720,7 @@ export function applyLocalCoinMutation(params: {
   player: LeaderboardPlayer;
   privateProfile: PlayerPrivate;
   walletDelta: number;
+  weeklyDelta?: number;
   qualificationThreshold: number;
   privateUpdates?: Partial<PlayerPrivate>;
   nextStreakCount?: number;
@@ -737,6 +738,7 @@ export function applyLocalCoinMutation(params: {
     player,
     privateProfile,
     walletDelta,
+    weeklyDelta,
     qualificationThreshold,
     privateUpdates = {},
     nextStreakCount,
@@ -747,7 +749,10 @@ export function applyLocalCoinMutation(params: {
   const today = getTodayDateKey();
   const roundedDelta = Math.round(walletDelta);
   const newCoins = Math.max(0, player.coins + roundedDelta);
-  const weeklyGain = Math.max(0, roundedDelta);
+  const weeklyGain =
+    typeof weeklyDelta === 'number'
+      ? Math.max(0, Math.round(weeklyDelta))
+      : Math.max(0, roundedDelta);
   const newWeekly = player.weeklyCoins + weeklyGain;
   const qualified = newWeekly >= qualificationThreshold;
   const streakCount =

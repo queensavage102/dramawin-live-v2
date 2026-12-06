@@ -66,6 +66,7 @@ interface WatchTabProps {
   closePlayerSignal?: number;
   onGoToBoost?: () => void;
   onOpenSpinWheel?: () => void;
+  onOpenCoinStore?: () => void;
   externalWatchEpisode?: DramaEpisode | null;
 }
 
@@ -117,6 +118,7 @@ export const WatchTab: React.FC<WatchTabProps> = ({
   closePlayerSignal,
   onGoToBoost,
   onOpenSpinWheel,
+  onOpenCoinStore,
   externalWatchEpisode = null,
 }) => {
   return (
@@ -168,6 +170,7 @@ export const WatchTab: React.FC<WatchTabProps> = ({
       closePlayerSignal={closePlayerSignal}
       onGoToBoost={onGoToBoost}
       onOpenSpinWheel={onOpenSpinWheel}
+      onOpenCoinStore={onOpenCoinStore}
       externalWatchEpisode={externalWatchEpisode}
     />
   );

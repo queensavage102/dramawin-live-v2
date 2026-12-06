@@ -1,16 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, Sparkles } from 'lucide-react';
-import { resolveSponsorLink } from '../constants';
-
-const RETURNED_EARLY_WARNING =
-  'Returned too early! Tap Visit Sponsor Page and stay for the full countdown to unlock.';
-
-function isUserAwayFromApp(): boolean {
-  if (typeof document === 'undefined') return false;
-  if (document.visibilityState === 'hidden') return true;
-  if (typeof document.hasFocus === 'function' && !document.hasFocus()) return true;
-  return false;
-}
+import { MONETAG_AD_URL } from '../constants';
 
 interface FeaturedPartnerOfferModalProps {
   open: boolean;
@@ -26,7 +16,6 @@ interface FeaturedPartnerOfferModalProps {
 
 export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps> = ({
   open,
-  sponsorUrl,
   claimLabel,
   readyHeadline,
   initialVisited = false,
@@ -38,17 +27,15 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
   const safeCountdownSeconds = Math.max(3, Math.round(countdownSeconds || 10));
 
   const [submitting, setSubmitting] = useState(false);
-  const [hasVisitedSponsor, setHasVisitedSponsor] = useState(false);
+  const [isCountingAway, setIsCountingAway] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(safeCountdownSeconds);
   const [adProgress, setAdProgress] = useState(0);
   const [isComplete, setIsComplete] = useState(false);
-  const [returnedTooEarly, setReturnedTooEarly] = useState(false);
+  const [earlyReturnWarning, setEarlyReturnWarning] = useState<string | null>(null);
 
-  const hasVisitedSponsorRef = useRef(false);
   const isCompleteRef = useRef(false);
-  const clickedAtRef = useRef<number>(0);
+  const accumulatedAwayMsRef = useRef<number>(0);
   const awayStartedAtRef = useRef<number | null>(null);
-  const everLeftAppRef = useRef<boolean>(false);
   const timerRef = useRef<number | null>(null);
   const autoClaimTriggeredRef = useRef(false);
   const onClaimRef = useRef(onClaim);
@@ -77,41 +64,28 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
     }
   }, []);
 
-  const resetToInitialLocked = useCallback(
-    (showEarlyWarning: boolean) => {
-      hasVisitedSponsorRef.current = false;
-      awayStartedAtRef.current = null;
-      everLeftAppRef.current = false;
-      clickedAtRef.current = 0;
-      setHasVisitedSponsor(false);
-      setSecondsLeft(safeCountdownSeconds);
-      setAdProgress(0);
-      setReturnedTooEarly(showEarlyWarning);
-    },
-    [safeCountdownSeconds]
-  );
-
   useEffect(() => {
     if (open) {
       autoClaimTriggeredRef.current = false;
       setSubmitting(false);
-      hasVisitedSponsorRef.current = initialVisited;
       isCompleteRef.current = initialVisited;
-      awayStartedAtRef.current = null;
-      everLeftAppRef.current = initialVisited;
-      clickedAtRef.current = 0;
-      setHasVisitedSponsor(initialVisited);
+      accumulatedAwayMsRef.current = initialVisited ? safeCountdownSeconds * 1000 : 0;
+      awayStartedAtRef.current =
+        !initialVisited && typeof document !== 'undefined' && document.hidden
+          ? Date.now()
+          : null;
+      setIsCountingAway(Boolean(awayStartedAtRef.current !== null));
       setSecondsLeft(initialVisited ? 0 : safeCountdownSeconds);
       setAdProgress(initialVisited ? 100 : 0);
       setIsComplete(initialVisited);
-      setReturnedTooEarly(false);
+      setEarlyReturnWarning(null);
     } else {
       stopTimers();
-      hasVisitedSponsorRef.current = false;
       isCompleteRef.current = false;
+      accumulatedAwayMsRef.current = 0;
       awayStartedAtRef.current = null;
-      everLeftAppRef.current = false;
-      clickedAtRef.current = 0;
+      setIsCountingAway(false);
+      setEarlyReturnWarning(null);
     }
   }, [open, initialVisited, safeCountdownSeconds, stopTimers]);
 
@@ -123,122 +97,101 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
     const completeOffer = () => {
       if (isCompleteRef.current) return;
       isCompleteRef.current = true;
-      hasVisitedSponsorRef.current = false;
+      awayStartedAtRef.current = null;
       stopTimers();
+      setIsCountingAway(false);
       setAdProgress(100);
       setSecondsLeft(0);
-      setReturnedTooEarly(false);
+      setEarlyReturnWarning(null);
       setIsComplete(true);
       if (autoClaimOnComplete) {
         void triggerClaim();
       }
     };
 
-    const evaluateCountdown = () => {
-      if (!hasVisitedSponsorRef.current || isCompleteRef.current) return;
+    const syncAwayProgress = () => {
+      if (isCompleteRef.current) return;
+      if (
+        typeof document === 'undefined' ||
+        !document.hidden ||
+        awayStartedAtRef.current === null
+      ) {
+        return;
+      }
 
-      const now = Date.now();
-      const awayNow = isUserAwayFromApp();
+      const totalAwayMs =
+        accumulatedAwayMsRef.current + Math.max(0, Date.now() - awayStartedAtRef.current);
+      const elapsedSeconds = Math.floor(totalAwayMs / 1000);
+      const remaining = Math.max(0, safeCountdownSeconds - elapsedSeconds);
+      const pct = Math.min(100, Math.max(0, (totalAwayMs / totalMs) * 100));
 
-      if (awayNow) {
+      setSecondsLeft(remaining);
+      setAdProgress(pct);
+    };
+
+    const handleVisibilityChange = () => {
+      if (isCompleteRef.current || typeof document === 'undefined') return;
+
+      if (document.hidden) {
         if (awayStartedAtRef.current === null) {
-          awayStartedAtRef.current = now;
+          awayStartedAtRef.current = Date.now();
         }
-        everLeftAppRef.current = true;
-
-        const awayElapsedMs = Math.max(0, now - awayStartedAtRef.current);
-        const pct = Math.min(100, Math.max(0, (awayElapsedMs / totalMs) * 100));
-        const remaining = Math.max(0, Math.ceil((totalMs - awayElapsedMs) / 1000));
-
-        setAdProgress(pct);
-        setSecondsLeft(remaining);
-
-        if (awayElapsedMs >= totalMs) {
-          completeOffer();
-        }
+        setIsCountingAway(true);
+        setEarlyReturnWarning(null);
+        syncAwayProgress();
         return;
       }
 
-      // User is visible and focused back inside the app.
-      // Give a brief grace window immediately after clicking the external sponsor link.
-      const sinceClickMs = now - clickedAtRef.current;
-      const inLaunchGrace = !everLeftAppRef.current && sinceClickMs < 1200;
-      if (inLaunchGrace || (everLeftAppRef.current && sinceClickMs < 450)) {
+      // User returned to our app (document.hidden === false)
+      setIsCountingAway(false);
+
+      if (awayStartedAtRef.current === null) {
         return;
       }
 
-      const awayElapsedMs =
-        awayStartedAtRef.current !== null ? Math.max(0, now - awayStartedAtRef.current) : 0;
+      const sessionAwayMs = Math.max(0, Date.now() - awayStartedAtRef.current);
+      awayStartedAtRef.current = null;
 
-      if (awayElapsedMs >= totalMs) {
+      const totalAwayMs = accumulatedAwayMsRef.current + sessionAwayMs;
+      accumulatedAwayMsRef.current = totalAwayMs;
+
+      if (totalAwayMs >= totalMs) {
         completeOffer();
         return;
       }
 
-      // Returned before full countdown elapsed away -> pause/reset immediately and show warning.
-      resetToInitialLocked(true);
-    };
-
-    const handleVisibilityChange = () => {
-      if (!hasVisitedSponsorRef.current || isCompleteRef.current) return;
-      const now = Date.now();
-      if (document.visibilityState === 'hidden') {
-        if (awayStartedAtRef.current === null) {
-          awayStartedAtRef.current = now;
-        }
-        everLeftAppRef.current = true;
-      }
-      evaluateCountdown();
-    };
-
-    const handleWindowBlur = () => {
-      if (!hasVisitedSponsorRef.current || isCompleteRef.current) return;
-      if (awayStartedAtRef.current === null) {
-        awayStartedAtRef.current = Date.now();
-      }
-      everLeftAppRef.current = true;
-    };
-
-    const handleWindowFocus = () => {
-      evaluateCountdown();
+      const elapsedSeconds = Math.floor(totalAwayMs / 1000);
+      const remainingSeconds = Math.max(1, safeCountdownSeconds - elapsedSeconds);
+      setSecondsLeft(remainingSeconds);
+      setAdProgress(Math.min(99, Math.max(0, (totalAwayMs / totalMs) * 100)));
+      setEarlyReturnWarning(
+        `You returned too early! Stay on the sponsor page for ${remainingSeconds}s more`
+      );
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('blur', handleWindowBlur);
-    window.addEventListener('focus', handleWindowFocus);
-
-    timerRef.current = window.setInterval(evaluateCountdown, 150);
+    timerRef.current = window.setInterval(syncAwayProgress, 200);
 
     return () => {
       stopTimers();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('blur', handleWindowBlur);
-      window.removeEventListener('focus', handleWindowFocus);
     };
-  }, [open, isComplete, safeCountdownSeconds, autoClaimOnComplete, stopTimers, triggerClaim, resetToInitialLocked]);
+  }, [open, isComplete, safeCountdownSeconds, autoClaimOnComplete, stopTimers, triggerClaim]);
 
   if (!open) return null;
 
-  const activeMonetagUrl = resolveSponsorLink(sponsorUrl);
+  const activeMonetagUrl = MONETAG_AD_URL;
   const topBarMessage = isComplete
     ? readyHeadline || `Sponsor Ad • Ready! ${claimLabel} Unlocked`
-    : returnedTooEarly
-      ? `Returned too early — stay ${safeCountdownSeconds}s on sponsor page`
-      : hasVisitedSponsor
+    : earlyReturnWarning
+      ? `Paused (${secondsLeft}s left) — stay on sponsor page`
+      : isCountingAway
         ? `Sponsor Countdown (${secondsLeft}s left)...`
-        : `Sponsor Countdown (${secondsLeft}s left)...`;
+        : `Sponsor Countdown (${secondsLeft}s required)`;
 
   const handleVisitSponsorClick = () => {
-    const now = Date.now();
-    const awayNow = isUserAwayFromApp();
-    clickedAtRef.current = now;
-    awayStartedAtRef.current = awayNow ? now : null;
-    everLeftAppRef.current = awayNow;
-    hasVisitedSponsorRef.current = true;
-    setReturnedTooEarly(false);
-    setSecondsLeft(safeCountdownSeconds);
-    setAdProgress(0);
-    setHasVisitedSponsor(true);
+    if (isCompleteRef.current) return;
+    setEarlyReturnWarning(null);
   };
 
   const handleClaimClick = async () => {
@@ -261,9 +214,11 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
               className={`w-2 h-2 rounded-full shrink-0 ${
                 isComplete
                   ? 'bg-emerald-400'
-                  : returnedTooEarly
+                  : earlyReturnWarning
                     ? 'bg-rose-400'
-                    : 'bg-amber-400'
+                    : isCountingAway
+                      ? 'bg-emerald-400 animate-pulse'
+                      : 'bg-amber-400'
               }`}
             />
             <span className="truncate font-mono-num">{topBarMessage}</span>
@@ -322,17 +277,17 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
               Featured Partner Offer
             </h3>
             <p className="text-xs sm:text-sm text-[#D6CEBF] leading-relaxed max-w-sm mx-auto">
-              {`Tap below to explore today's sponsor and stay on the sponsor page for the full ${safeCountdownSeconds}s countdown to unlock!`}
+              {`Tap below to explore today's sponsor and stay on the sponsor page for ${safeCountdownSeconds}s before returning to unlock!`}
             </p>
           </div>
 
-          {returnedTooEarly && !hasVisitedSponsor && !isComplete && (
+          {earlyReturnWarning && !isComplete && (
             <div
               role="alert"
               className="relative rounded-2xl bg-rose-950/80 border border-rose-400/65 px-3.5 py-2.5 text-xs font-bold text-rose-200 flex items-center gap-2 text-left shadow-[0_0_20px_rgba(244,63,94,0.25)]"
             >
               <AlertCircle className="w-4 h-4 text-rose-300 shrink-0" />
-              <span>{RETURNED_EARLY_WARNING}</span>
+              <span>{earlyReturnWarning}</span>
             </div>
           )}
 
@@ -353,9 +308,11 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
               ? autoClaimOnComplete
                 ? 'Crediting reward...'
                 : `Reward ready — tap ✕ ${claimLabel} at the top right!`
-              : hasVisitedSponsor
-                ? `Timer running - ${secondsLeft}s remaining...`
-                : `Tap Visit Sponsor Page to start ${safeCountdownSeconds}s timer`}
+              : earlyReturnWarning
+                ? `Timer paused — return to sponsor page for ${secondsLeft}s more`
+                : isCountingAway
+                  ? `Timer running while viewing sponsor page - ${secondsLeft}s left...`
+                  : `Timer only counts while viewing the sponsor page (${secondsLeft}s)`}
           </p>
 
           {onCancel && !isComplete && !submitting && (
