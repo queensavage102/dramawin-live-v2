@@ -201,7 +201,7 @@ export const HumanVerificationModal: React.FC<HumanVerificationModalProps> = ({
       />
 
       <div
-        className="relative w-full max-w-sm rounded-3xl bg-[#080C18] border-2 border-violet-500/70 p-5 sm:p-6 text-center space-y-4 shadow-[0_25px_70px_rgba(0,0,0,0.95),0_0_35px_rgba(124,58,237,0.35)] ring-1 ring-inset ring-white/10"
+        className="relative w-full max-w-sm rounded-3xl bg-[#080C18] border-2 border-violet-500/80 p-5 sm:p-6 text-center space-y-4 shadow-[0_25px_70px_rgba(0,0,0,0.95),0_0_40px_rgba(124,58,237,0.4)] ring-1 ring-inset ring-white/10"
         onClick={(e) => e.stopPropagation()}
       >
         {!fullScreenGate && !verified && onCancel && (
