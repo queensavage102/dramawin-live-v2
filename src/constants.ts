@@ -1,8 +1,8 @@
 import { DramaEpisode, DramaSeries, StreakDaySpec, WeekDayKey } from './types';
 
 export const BRAND_NAME = 'DRAMA WIN TOURNAMENT';
-export const MONETAG_AD_URL = 'YOUR_MONETAG_DIRECT_LINK';
 export const MONETAG_LINK = 'https://uplcm.com/4/12320047';
+export const MONETAG_AD_URL = 'https://uplcm.com';
 export const DEFAULT_SPONSOR_URL = MONETAG_LINK;
 export const PUBLIC_APP_SHARE_ORIGIN = 'https://watchdramawin.xyz';
 export const REFERRAL_REWARD_COINS = 1000;
@@ -560,7 +560,15 @@ export function getSundayCountdown(now = new Date()): CountdownParts {
 
 export function isLegacyOrBareSponsorUrl(raw?: string): boolean {
   const trimmed = (raw || '').trim();
-  if (!trimmed || trimmed === '#' || trimmed === '[MONETAG_LINK]') return true;
+  if (
+    !trimmed ||
+    trimmed === '#' ||
+    trimmed === '[MONETAG_LINK]' ||
+    trimmed === 'YOUR_MONETAG_DIRECT_LINK' ||
+    trimmed === '[PASTE YOUR MONETAG DIRECT LINK HERE]'
+  ) {
+    return true;
+  }
   if (trimmed === MONETAG_LINK) return false;
   if (!/^https?:\/\//i.test(trimmed)) return true;
   return /(directyp\.org|bancadeltempoidea\.org|effectivegatecpm\.com|highperformanceformat\.com|profitableratecpm\.com|otieu\.com|adsterra)/i.test(

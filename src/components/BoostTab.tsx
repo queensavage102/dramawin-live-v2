@@ -11,7 +11,11 @@ import {
   Users,
   Zap,
 } from 'lucide-react';
-import { MONETAG_AD_URL, REFERRAL_REWARD_COINS, buildPersonalInviteLink } from '../constants';
+import {
+  MONETAG_AD_URL,
+  REFERRAL_REWARD_COINS,
+  buildPersonalInviteLink,
+} from '../constants';
 import { BoostTrackerState } from '../utils/localState';
 import { ArcadeGameId, MemoryArcadeSection } from './BoostMiniGames';
 
@@ -24,6 +28,7 @@ interface BoostTabProps {
   boostState: BoostTrackerState;
   claimedTasks?: Record<string, boolean>;
   telegramClaimed?: boolean;
+  sponsorAdUrl?: string;
   onOpenWatch5AdsModal: () => void;
   onJoinTelegramChannel: () => Promise<void>;
   onClaimArcadeWin: (

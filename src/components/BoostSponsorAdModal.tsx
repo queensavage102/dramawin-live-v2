@@ -11,6 +11,7 @@ import {
 import { MONETAG_AD_URL } from '../constants';
 
 const SPONSOR_AD_DURATION_SECONDS = 20;
+const REQUIRED_AWAY_MS = SPONSOR_AD_DURATION_SECONDS * 1000;
 
 interface BoostSponsorAdModalProps {
   open: boolean;
@@ -28,8 +29,12 @@ export const BoostSponsorAdModal: React.FC<BoostSponsorAdModalProps> = ({
 }) => {
   const [timeLeft, setTimeLeft] = useState(SPONSOR_AD_DURATION_SECONDS);
   const [completing, setCompleting] = useState(false);
+  const [isCountingAway, setIsCountingAway] = useState(false);
+  const [earlyReturnWarning, setEarlyReturnWarning] = useState<string | null>(null);
 
   const settledRef = useRef(false);
+  const accumulatedAwayMsRef = useRef(0);
+  const awayStartedAtRef = useRef<number | null>(null);
   const onCompleteRef = useRef(onComplete);
   const onAbortEarlyRef = useRef(onAbortEarly);
 
@@ -44,63 +49,117 @@ export const BoostSponsorAdModal: React.FC<BoostSponsorAdModalProps> = ({
   const abortEarly = useCallback(() => {
     if (settledRef.current) return;
     settledRef.current = true;
+    awayStartedAtRef.current = null;
     onAbortEarlyRef.current();
+  }, []);
+
+  const triggerVerifiedCompletion = useCallback(() => {
+    if (settledRef.current) return;
+    settledRef.current = true;
+    awayStartedAtRef.current = null;
+    setIsCountingAway(false);
+    setEarlyReturnWarning(null);
+    setTimeLeft(0);
+    setCompleting(true);
+    void Promise.resolve(onCompleteRef.current()).finally(() => {
+      setCompleting(false);
+    });
   }, []);
 
   useEffect(() => {
     if (!open) {
       settledRef.current = false;
+      accumulatedAwayMsRef.current = 0;
+      awayStartedAtRef.current = null;
       setTimeLeft(SPONSOR_AD_DURATION_SECONDS);
       setCompleting(false);
+      setIsCountingAway(false);
+      setEarlyReturnWarning(null);
       return;
     }
 
     settledRef.current = false;
+    accumulatedAwayMsRef.current = 0;
+    awayStartedAtRef.current =
+      typeof document !== 'undefined' && document.hidden ? Date.now() : null;
     setTimeLeft(SPONSOR_AD_DURATION_SECONDS);
     setCompleting(false);
+    setIsCountingAway(Boolean(awayStartedAtRef.current !== null));
+    setEarlyReturnWarning(null);
 
-    const startedAtMs = Date.now();
-    const targetEndMs = startedAtMs + SPONSOR_AD_DURATION_SECONDS * 1000;
-
-    const evaluateCountdown = () => {
+    const syncAwayProgress = () => {
       if (settledRef.current) return;
-      const remainingMs = Math.max(0, targetEndMs - Date.now());
-      const nextSeconds = Math.ceil(remainingMs / 1000);
-      setTimeLeft(nextSeconds);
-
-      const isVisible =
-        typeof document === 'undefined' || document.visibilityState === 'visible';
-      if (nextSeconds <= 0 && isVisible) {
-        settledRef.current = true;
-        setCompleting(true);
-        void Promise.resolve(onCompleteRef.current()).finally(() => {
-          setCompleting(false);
-        });
+      if (typeof document === 'undefined' || !document.hidden || awayStartedAtRef.current === null) {
+        return;
       }
+      const totalAwayMs =
+        accumulatedAwayMsRef.current + Math.max(0, Date.now() - awayStartedAtRef.current);
+      const elapsedSeconds = Math.floor(totalAwayMs / 1000);
+      const nextRemaining = Math.max(0, SPONSOR_AD_DURATION_SECONDS - elapsedSeconds);
+      setTimeLeft(nextRemaining);
     };
 
-    const intervalId = window.setInterval(evaluateCountdown, 250);
-    const handleFocusOrVisibility = () => {
-      evaluateCountdown();
+    const handleVisibilityChange = () => {
+      if (settledRef.current || typeof document === 'undefined') return;
+
+      if (document.hidden) {
+        if (awayStartedAtRef.current === null) {
+          awayStartedAtRef.current = Date.now();
+        }
+        setIsCountingAway(true);
+        setEarlyReturnWarning(null);
+        syncAwayProgress();
+        return;
+      }
+
+      // User returned to the app (document.hidden === false)
+      setIsCountingAway(false);
+
+      if (awayStartedAtRef.current === null) {
+        return;
+      }
+
+      const sessionAwayMs = Math.max(0, Date.now() - awayStartedAtRef.current);
+      awayStartedAtRef.current = null;
+
+      const totalAwayMs = accumulatedAwayMsRef.current + sessionAwayMs;
+      accumulatedAwayMsRef.current = totalAwayMs;
+
+      if (totalAwayMs >= REQUIRED_AWAY_MS) {
+        triggerVerifiedCompletion();
+        return;
+      }
+
+      const elapsedSeconds = Math.floor(totalAwayMs / 1000);
+      const remainingSeconds = Math.max(1, SPONSOR_AD_DURATION_SECONDS - elapsedSeconds);
+      setTimeLeft(remainingSeconds);
+      setEarlyReturnWarning(
+        `You returned too early! Stay on the sponsor page for ${remainingSeconds}s more`
+      );
     };
 
-    document.addEventListener('visibilitychange', handleFocusOrVisibility);
-    window.addEventListener('focus', handleFocusOrVisibility);
+    const intervalId = window.setInterval(syncAwayProgress, 250);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       window.clearInterval(intervalId);
-      document.removeEventListener('visibilitychange', handleFocusOrVisibility);
-      window.removeEventListener('focus', handleFocusOrVisibility);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [open]);
+  }, [open, triggerVerifiedCompletion]);
 
   if (!open) return null;
 
+  const activePartnerUrl = MONETAG_AD_URL;
   const progressPct = Math.min(
     100,
     Math.max(0, ((SPONSOR_AD_DURATION_SECONDS - timeLeft) / SPONSOR_AD_DURATION_SECONDS) * 100)
   );
   const nextStepNumber = Math.min(5, Math.max(1, adWatchCount + 1));
+
+  const handlePartnerOfferClick = () => {
+    if (settledRef.current) return;
+    setEarlyReturnWarning(null);
+  };
 
   return (
     <div
@@ -113,13 +172,23 @@ export const BoostSponsorAdModal: React.FC<BoostSponsorAdModalProps> = ({
       <header className="shrink-0 w-full bg-[#111322] border-b border-indigo-500/30 shadow-xl shadow-black/60">
         <div className="px-3.5 py-2.5 flex items-center justify-between gap-2.5 max-w-2xl mx-auto">
           <div className="min-w-0 flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-indigo-400 animate-pulse shrink-0" />
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                earlyReturnWarning
+                  ? 'bg-amber-400'
+                  : isCountingAway
+                    ? 'bg-emerald-400 animate-pulse'
+                    : 'bg-indigo-400 animate-pulse'
+              }`}
+            />
             <span className="text-xs sm:text-sm font-bold text-white font-mono-num truncate">
               {completing
                 ? 'Verifying Ad...'
-                : timeLeft === 0
-                  ? `Sponsor Ad (${nextStepNumber}/5) · Return to Verify`
-                  : `Sponsor Ad (${nextStepNumber}/5) · ${timeLeft}s left`}
+                : earlyReturnWarning
+                  ? `Paused (${timeLeft}s left) · Open Offer`
+                  : isCountingAway
+                    ? `Sponsor Ad (${nextStepNumber}/5) · ${timeLeft}s left`
+                    : `Sponsor Ad (${nextStepNumber}/5) · ${timeLeft}s required`}
             </span>
           </div>
 
@@ -164,12 +233,22 @@ export const BoostSponsorAdModal: React.FC<BoostSponsorAdModalProps> = ({
               Watch 5 Ads Challenge ({nextStepNumber}/5)
             </h2>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Check out the partner offer in the new tab, then return to this screen once the{' '}
-              <strong className="text-white">20s</strong> countdown finishes to credit{' '}
+              Open the partner offer and stay on the sponsor page for{' '}
+              <strong className="text-white">20s</strong> before returning to credit{' '}
               <strong className="text-indigo-300">+1 / 5</strong> toward your{' '}
               <strong className="text-white">+2,000 Coins</strong> bonus.
             </p>
           </div>
+
+          {earlyReturnWarning && (
+            <div
+              role="alert"
+              className="rounded-xl bg-amber-950/60 border border-amber-400/60 px-3 py-2.5 text-xs font-semibold text-amber-200 flex items-center gap-2 text-left"
+            >
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>{earlyReturnWarning}</span>
+            </div>
+          )}
 
           <div className="rounded-xl bg-[#07080F] border border-indigo-500/30 p-3.5 space-y-2">
             <div className="flex items-center justify-center gap-2 font-mono-num">
@@ -180,17 +259,20 @@ export const BoostSponsorAdModal: React.FC<BoostSponsorAdModalProps> = ({
             </div>
             <div className="text-[11px] text-slate-400">
               {completing
-                ? 'Crediting progress...'
-                : timeLeft === 0
-                  ? 'Viewing app verified — completing...'
-                  : 'Timer keeps running while you view the partner tab'}
+                ? '20s verified — crediting progress...'
+                : earlyReturnWarning
+                  ? `Timer paused — return to the sponsor tab for ${timeLeft}s more`
+                  : isCountingAway
+                    ? 'Timer running while you view the sponsor page...'
+                    : 'Timer only counts while viewing the sponsor page'}
             </div>
           </div>
 
           <a
-            href={MONETAG_AD_URL}
+            href={activePartnerUrl}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={handlePartnerOfferClick}
             className="w-full min-h-[44px] px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-110 active:scale-[0.98] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/25 transition-all"
           >
             <ExternalLink className="w-4 h-4 shrink-0" />
@@ -199,12 +281,12 @@ export const BoostSponsorAdModal: React.FC<BoostSponsorAdModalProps> = ({
 
           <div className="rounded-xl bg-rose-950/35 border border-rose-500/30 px-3 py-2 text-[11px] text-rose-200 flex items-center gap-2 text-left">
             <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
-            <span>Tapping Exit Early before 0s cancels this view without credit.</span>
+            <span>Tapping Exit Early before 20s cancels this view without credit.</span>
           </div>
 
           <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400 pt-1">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Active-return verified 20s timer</span>
+            <span>Active-away verified 20s timer</span>
           </div>
         </div>
       </main>

@@ -3134,6 +3134,7 @@ function DramaWinApp() {
                 boostState.claimedTasks?.tg_join ||
                 boostState.telegramClaimed
             )}
+            sponsorAdUrl={appConfig.sponsorAdUrl}
             onOpenWatch5AdsModal={() => setBoostAdModalOpen(true)}
             onJoinTelegramChannel={handleJoinTelegramChannel}
             onClaimArcadeWin={handleClaimArcadeWin}
