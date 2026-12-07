@@ -34,6 +34,7 @@ interface WatchTabProps {
   ) => Promise<WatchPartyRoom | null>;
   onLeaveWatchParty?: () => void;
   onEndWatchParty?: () => Promise<void> | void;
+  onFinishWatchParty?: (finalTime?: number) => Promise<void> | void;
   onStartWatchParty?: () => Promise<void>;
   onToggleWatchPartyReady?: (isReady: boolean) => Promise<void>;
   onSyncHostPlayback?: (playback: { isPlaying: boolean; currentTime: number; basePosition?: number; startedAt?: number }) => void;
@@ -96,6 +97,7 @@ export const WatchTab: React.FC<WatchTabProps> = ({
   onCreateAndShareLobby,
   onLeaveWatchParty,
   onEndWatchParty,
+  onFinishWatchParty,
   onStartWatchParty,
   onToggleWatchPartyReady,
   onSyncHostPlayback,
@@ -148,6 +150,7 @@ export const WatchTab: React.FC<WatchTabProps> = ({
       onCreateAndShareLobby={onCreateAndShareLobby}
       onLeaveWatchParty={onLeaveWatchParty}
       onEndWatchParty={onEndWatchParty}
+      onFinishWatchParty={onFinishWatchParty}
       onStartWatchParty={onStartWatchParty}
       onToggleWatchPartyReady={onToggleWatchPartyReady}
       onSyncHostPlayback={onSyncHostPlayback}

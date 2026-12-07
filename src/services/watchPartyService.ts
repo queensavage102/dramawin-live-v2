@@ -43,6 +43,7 @@ export type Unsubscribe = () => void;
 const WATCH_LOBBIES_COLLECTION = 'lobbies';
 const PARTY_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ACTIVE_WATCH_PARTY_STORAGE_KEY = 'dramawin_active_watch_party_v2';
+const WATCH_PARTY_PLAYBACK_SNAPSHOT_KEY = 'dramawin_wp_playback_v1';
 const DRAMAWIN_USER_ID_STORAGE_KEY = 'dramawin_user_id';
 const UNLOCKED_WATCH_PARTY_STORAGE_KEY = 'dramawin_unlocked_watch_party_rooms_v1';
 const PARTICIPANT_STALE_MS = 180_000;
@@ -254,6 +255,89 @@ export async function loadRestorableWatchPartySession(): Promise<StoredWatchPart
   return loadLocalActiveSession();
 }
 
+export interface WatchPartyPlaybackSnapshot {
+  roomId: string;
+  episodeId: string;
+  currentTime: number;
+  isPlaying: boolean;
+  savedAtMs: number;
+}
+
+export function saveLocalWatchPartyPlaybackSnapshot(
+  roomId: string,
+  episodeId: string,
+  currentTime: number,
+  isPlaying: boolean
+): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  const cleanId = normalizeRoomCode(roomId);
+  if (cleanId.length < 4 || !episodeId) return;
+  const safeTime = Math.max(0, Math.min(86400, Number.isFinite(currentTime) ? currentTime : 0));
+  try {
+    const payload: WatchPartyPlaybackSnapshot = {
+      roomId: cleanId,
+      episodeId: String(episodeId).slice(0, 128),
+      currentTime: safeTime,
+      isPlaying: Boolean(isPlaying),
+      savedAtMs: Date.now(),
+    };
+    window.localStorage.setItem(WATCH_PARTY_PLAYBACK_SNAPSHOT_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function getLocalWatchPartyPlaybackSnapshot(
+  roomId: string,
+  episodeId?: string | null
+): WatchPartyPlaybackSnapshot | null {
+  if (typeof window === 'undefined' || !window.localStorage) return null;
+  const cleanId = normalizeRoomCode(roomId);
+  if (cleanId.length < 4) return null;
+  try {
+    const raw = window.localStorage.getItem(WATCH_PARTY_PLAYBACK_SNAPSHOT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<WatchPartyPlaybackSnapshot>;
+    if (normalizeRoomCode(parsed.roomId || '') !== cleanId) return null;
+    if (episodeId && parsed.episodeId && parsed.episodeId !== episodeId) return null;
+    const savedAtMs = typeof parsed.savedAtMs === 'number' ? parsed.savedAtMs : 0;
+    if (savedAtMs > 0 && Date.now() - savedAtMs > LOBBY_MAX_AGE_MS) {
+      window.localStorage.removeItem(WATCH_PARTY_PLAYBACK_SNAPSHOT_KEY);
+      return null;
+    }
+    const currentTime =
+      typeof parsed.currentTime === 'number' && Number.isFinite(parsed.currentTime)
+        ? Math.max(0, Math.min(86400, parsed.currentTime))
+        : 0;
+    return {
+      roomId: cleanId,
+      episodeId: String(parsed.episodeId || ''),
+      currentTime,
+      isPlaying: Boolean(parsed.isPlaying),
+      savedAtMs,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function clearLocalWatchPartyPlaybackSnapshot(roomId?: string): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    if (roomId) {
+      const cleanId = normalizeRoomCode(roomId);
+      const raw = window.localStorage.getItem(WATCH_PARTY_PLAYBACK_SNAPSHOT_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<WatchPartyPlaybackSnapshot>;
+        if (normalizeRoomCode(parsed.roomId || '') !== cleanId) return;
+      }
+    }
+    window.localStorage.removeItem(WATCH_PARTY_PLAYBACK_SNAPSHOT_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 function sanitizeUsername(raw: string): string {
   const clean = (raw || '').trim().replace(/\s+/g, ' ').slice(0, 32);
   return clean.length >= 2 ? clean : 'Player';
@@ -453,6 +537,13 @@ export function isWatchPartyRoomOpen(room: Partial<WatchPartyRoom> | null | unde
     return false;
   }
   return true;
+}
+
+export function isWatchPartyRoomActiveOrEnded(
+  room: Partial<WatchPartyRoom> | null | undefined
+): boolean {
+  if (!room) return false;
+  return room.status === 'ended' || isWatchPartyRoomOpen(room);
 }
 
 export function isWatchPartyPrivate(room: WatchPartyRoom | null | undefined): boolean {
@@ -726,6 +817,11 @@ export function subscribeWatchPartyRoom(
         return;
       }
       const room = normalizeWatchLobbyDoc(snap.id, snap.data() as Record<string, unknown>);
+      if (room.status === 'ended') {
+        seededRooms.delete(cleanCode);
+        onData(room);
+        return;
+      }
       if (!isWatchPartyRoomOpen(room)) {
         seededRooms.delete(cleanCode);
         onData(null);
@@ -1027,6 +1123,15 @@ export async function syncWatchPartyPlayback(
       : nowMs;
 
   const docPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}`;
+  const seeded = seededRooms.get(cleanId);
+  if (seeded?.room) {
+    saveLocalWatchPartyPlaybackSnapshot(
+      cleanId,
+      seeded.room.episodeId,
+      safeCurrentTime,
+      Boolean(playback.isPlaying)
+    );
+  }
   try {
     await updateDoc(doc(db, WATCH_LOBBIES_COLLECTION, cleanId), {
       isPlaying: Boolean(playback.isPlaying),
@@ -1104,16 +1209,22 @@ export async function switchWatchPartyEpisode(
   }
 }
 
-export async function endWatchPartyRoom(roomId: string): Promise<void> {
+export async function endWatchPartyRoom(roomId: string, finalTime?: number): Promise<void> {
   const cleanId = normalizeRoomCode(roomId);
   seededRooms.delete(cleanId);
+  clearLocalWatchPartyPlaybackSnapshot(cleanId);
   if (cleanId.length < 4 || !auth.currentUser?.uid) return;
   const docPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}`;
+  const hasFinalTime = typeof finalTime === 'number' && Number.isFinite(finalTime) && finalTime >= 0;
+  const clampedFinalTime = hasFinalTime ? Math.max(0, Math.min(86400, finalTime)) : undefined;
   try {
     await updateDoc(doc(db, WATCH_LOBBIES_COLLECTION, cleanId), {
       status: 'ended',
       isPlaying: false,
       isPublic: false,
+      ...(clampedFinalTime !== undefined
+        ? { currentTime: clampedFinalTime, basePosition: clampedFinalTime }
+        : {}),
       playbackUpdatedAtMs: Date.now(),
       updatedAt: serverTimestamp(),
     });

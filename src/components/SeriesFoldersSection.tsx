@@ -29,7 +29,7 @@ import {
   sanitizePosterUrl,
   toSeriesId,
 } from '../constants';
-import { episodeFromWatchPartyRoom, isWatchPartyRoomOpen } from '../services/watchPartyService';
+import { episodeFromWatchPartyRoom, isWatchPartyRoomActiveOrEnded } from '../services/watchPartyService';
 import { DramaEpisode, DramaSeries, PlayerPrivate, WatchPartyParticipant, WatchPartyRoom } from '../types';
 import {
   MODERN_GENRES,
@@ -77,6 +77,7 @@ interface SeriesFoldersSectionProps {
   ) => Promise<WatchPartyRoom | null>;
   onLeaveWatchParty?: () => void;
   onEndWatchParty?: () => Promise<void> | void;
+  onFinishWatchParty?: (finalTime?: number) => Promise<void> | void;
   onStartWatchParty?: () => Promise<void>;
   onToggleWatchPartyReady?: (isReady: boolean) => Promise<void>;
   onSyncHostPlayback?: (playback: { isPlaying: boolean; currentTime: number; basePosition?: number; startedAt?: number }) => void;
@@ -342,6 +343,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   onCreateAndShareLobby,
   onLeaveWatchParty,
   onEndWatchParty,
+  onFinishWatchParty,
   onStartWatchParty,
   onToggleWatchPartyReady,
   onSyncHostPlayback,
@@ -452,20 +454,51 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
 
   const unlockedSet = useMemo(() => new Set(unlockedMovieIds), [unlockedMovieIds]);
 
+  const wpActiveOrEnded = isWatchPartyRoomActiveOrEnded(watchPartyRoom);
+  const wpEpisodeMetaKey = watchPartyRoom
+    ? [
+        watchPartyRoom.roomId,
+        watchPartyRoom.episodeId,
+        watchPartyRoom.title,
+        watchPartyRoom.episodeTitle,
+        watchPartyRoom.seriesId,
+        watchPartyRoom.seriesTitle,
+        watchPartyRoom.episodeLabel,
+        watchPartyRoom.episodeNumber,
+        watchPartyRoom.episodeIndex,
+        watchPartyRoom.category,
+        watchPartyRoom.youtubeVideoId,
+        watchPartyRoom.youtubeId,
+        watchPartyRoom.dmId,
+        watchPartyRoom.dailymotionId,
+        watchPartyRoom.videoUrl,
+        watchPartyRoom.coverImage,
+        watchPartyRoom.archiveIdentifier,
+        watchPartyRoom.hostName,
+      ].join('|')
+    : '';
+
+  const watchPartyDerivedEpisode = useMemo(() => {
+    if (!wpActiveOrEnded || !watchPartyRoom) return null;
+    return episodeFromWatchPartyRoom(watchPartyRoom);
+    // Recompute only when room media/identity metadata changes, never on playback timestamp heartbeats
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wpActiveOrEnded, wpEpisodeMetaKey]);
+
   const effectivePlayerEpisode = useMemo(() => {
-    if (isWatchPartyRoomOpen(watchPartyRoom)) {
-      return episodeFromWatchPartyRoom(watchPartyRoom!);
+    if (watchPartyDerivedEpisode) {
+      return watchPartyDerivedEpisode;
     }
     return activePlayerEpisode;
-  }, [watchPartyRoom, activePlayerEpisode]);
+  }, [watchPartyDerivedEpisode, activePlayerEpisode]);
 
   useEffect(() => {
-    if (isWatchPartyRoomOpen(watchPartyRoom)) {
+    if (wpActiveOrEnded) {
       setSelectedSeriesId(null);
       setPreviewShow(null);
       setSovereignPlayerOpen(false);
     }
-  }, [watchPartyRoom]);
+  }, [wpActiveOrEnded]);
 
   useEffect(() => {
     onPlayerOpenChange?.(Boolean(effectivePlayerEpisode || sovereignPlayerOpen || previewShow));
@@ -1411,8 +1444,8 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
       {effectivePlayerEpisode && (
         <EpisodeWatchScreen
           key={
-            isWatchPartyRoomOpen(watchPartyRoom)
-              ? `party-${watchPartyRoom!.roomId}`
+            wpActiveOrEnded && watchPartyRoom
+              ? `party-${watchPartyRoom.roomId}`
               : effectivePlayerEpisode.id
           }
           episode={(() => {
@@ -1420,7 +1453,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
               return effectivePlayerEpisode;
             }
             const matched = combinedEpisodesForPlayer.find((ep) => ep.id === effectivePlayerEpisode.id);
-            if (isWatchPartyRoomOpen(watchPartyRoom)) {
+            if (wpActiveOrEnded) {
               return {
                 ...effectivePlayerEpisode,
                 startTime: 0,
@@ -1458,6 +1491,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           onCreateAndShareLobby={onCreateAndShareLobby}
           onLeaveWatchParty={onLeaveWatchParty}
           onEndWatchParty={onEndWatchParty}
+          onFinishWatchParty={onFinishWatchParty}
           onStartWatchParty={onStartWatchParty}
           onToggleWatchPartyReady={onToggleWatchPartyReady}
           onSyncHostPlayback={onSyncHostPlayback}

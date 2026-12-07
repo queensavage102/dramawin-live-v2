@@ -290,7 +290,7 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
       {floatingChatPills.length > 0 && (
         <div
           aria-live="polite"
-          className="pointer-events-none absolute bottom-[max(4.5rem,calc(env(safe-area-inset-bottom)+3.75rem))] left-3 sm:left-4 z-25 max-w-[min(76vw,340px)] flex flex-col items-start gap-1.5"
+          className="pointer-events-none absolute bottom-[max(7.75rem,calc(env(safe-area-inset-bottom)+7.25rem))] left-3 sm:left-4 z-25 max-w-[min(76vw,340px)] flex flex-col items-start gap-1.5"
         >
           {floatingChatPills.slice(-4).map(({ localKey, message }) => (
             <div
@@ -324,7 +324,7 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
           burst.isSuper ? (
             <div
               key={burst.localKey}
-              className="watch-party-vip-float absolute bottom-[max(4.5rem,calc(env(safe-area-inset-bottom)+3.75rem))] flex flex-col items-end gap-1"
+              className="watch-party-vip-float absolute bottom-[max(7.75rem,calc(env(safe-area-inset-bottom)+7.25rem))] flex flex-col items-end gap-1"
               style={{ right: `${burst.rightPx}px` }}
             >
               <span className="text-5xl sm:text-6xl drop-shadow-[0_0_24px_rgba(251,191,36,0.95)]">
@@ -337,7 +337,7 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
           ) : (
             <div
               key={burst.localKey}
-              className="watch-party-float absolute bottom-[max(4.25rem,calc(env(safe-area-inset-bottom)+3.5rem))] flex flex-col items-center"
+              className="watch-party-float absolute bottom-[max(7.5rem,calc(env(safe-area-inset-bottom)+7rem))] flex flex-col items-center"
               style={{ right: `${burst.rightPx}px` }}
             >
               <span className="text-3xl sm:text-4xl drop-shadow-[0_4px_14px_rgba(0,0,0,0.9)]">

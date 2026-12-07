@@ -119,7 +119,7 @@ export const IsolatedHtml5Video = React.memo<IsolatedHtml5VideoProps>(
         preload={preload}
         crossOrigin={crossOrigin}
         autoPlay={autoPlay}
-        loop={loop}
+        loop={loop ? true : undefined}
         muted={muted}
         style={{
           width: '100%',

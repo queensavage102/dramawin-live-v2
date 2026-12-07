@@ -14,6 +14,7 @@ import {
   Play,
   Power,
   Radio,
+  RefreshCw,
   RotateCcw,
   Scan,
   SkipForward,
@@ -50,8 +51,10 @@ import {
 import {
   computeWatchPartyLiveTime,
   fetchWatchPartyRoom,
+  getLocalWatchPartyPlaybackSnapshot,
   getWatchPartyClientUid,
-  isWatchPartyRoomOpen,
+  isWatchPartyRoomActiveOrEnded,
+  saveLocalWatchPartyPlaybackSnapshot,
 } from '../services/watchPartyService';
 import { DramaEpisode, WatchPartyParticipant, WatchPartyRoom } from '../types';
 import {
@@ -115,6 +118,7 @@ interface EpisodeWatchScreenProps {
   ) => Promise<WatchPartyRoom | null>;
   onLeaveWatchParty?: () => void;
   onEndWatchParty?: () => Promise<void> | void;
+  onFinishWatchParty?: (finalTime?: number) => Promise<void> | void;
   onStartWatchParty?: () => Promise<void>;
   onToggleWatchPartyReady?: (isReady: boolean) => Promise<void>;
   onSyncHostPlayback?: (playback: { isPlaying: boolean; currentTime: number; basePosition?: number; startedAt?: number }) => void;
@@ -238,6 +242,7 @@ interface WatchVideoStageProps {
   onPreviewLimitReached?: () => void;
   onSliceEndReached?: () => void;
   onPlayingChange?: (playing: boolean) => void;
+  onNativePause?: (pausedAtTime: number) => void;
   onVideoEnded?: () => void;
   onStallStateChange?: (stalledOver5s: boolean) => void;
   onFallbackNextEpisode?: (failedVideoId?: string) => void;
@@ -267,6 +272,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     onPreviewLimitReached,
     onSliceEndReached,
     onPlayingChange,
+    onNativePause,
     onVideoEnded,
     onStallStateChange,
     onFallbackNextEpisode,
@@ -352,6 +358,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     latestWpVideoIdRef.current = resolvedWatchPartyYoutubeId;
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const onPlayingChangeRef = useRef(onPlayingChange);
+    const onNativePauseRef = useRef(onNativePause);
     const onVideoEndedRef = useRef(onVideoEnded);
     const onStallStateChangeRef = useRef(onStallStateChange);
     const onPreviewLimitReachedRef = useRef(onPreviewLimitReached);
@@ -487,8 +494,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
 
     const prevWpYtIdRef = useRef(resolvedWatchPartyYoutubeId);
     const prevRawVideoUrlRef = useRef(rawVideoUrl);
-    const prevStageEpisodeIdRef = useRef(episode.id);
-    const prevStageInWpRef = useRef(inWatchParty);
+    const loadedMediaKeyRef = useRef('');
 
     useEffect(() => {
       if (!playerTimeGetterRef) return;
@@ -510,12 +516,6 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     useEffect(() => {
       clearRecoveryTimers();
       clearStallPill();
-      const isInitialStageMount =
-        prevStageEpisodeIdRef.current === episode.id &&
-        prevStageInWpRef.current === inWatchParty &&
-        prevWpYtIdRef.current === resolvedWatchPartyYoutubeId &&
-        prevRawVideoUrlRef.current === rawVideoUrl;
-
       const chapterStart =
         typeof episode.startTime === 'number' && Number.isFinite(episode.startTime)
           ? Math.max(0, Math.floor(episode.startTime))
@@ -525,18 +525,29 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         Boolean(resolvedWatchPartyYoutubeId) &&
         prevWpYtIdRef.current === resolvedWatchPartyYoutubeId;
       const sameRawUrl = prevRawVideoUrlRef.current === rawVideoUrl;
+      const mediaResetKey = `${episode.id}::${rawVideoUrl}::${chapterStart}::${inWatchParty ? 1 : 0}::${resolvedWatchPartyYoutubeId}`;
+      const isFirstLoad = loadedMediaKeyRef.current === '';
+      const isSameMedia = loadedMediaKeyRef.current === mediaResetKey;
 
-      prevStageEpisodeIdRef.current = episode.id;
-      prevStageInWpRef.current = inWatchParty;
+      loadedMediaKeyRef.current = mediaResetKey;
       prevWpYtIdRef.current = resolvedWatchPartyYoutubeId;
       prevRawVideoUrlRef.current = rawVideoUrl;
 
-      if (isInitialStageMount && inWatchParty) {
-        savedTimeRef.current = Math.max(chapterStart, latestWatchPartyTimeRef.current);
-        pendingSeekRef.current = null;
+      if (isSameMedia) {
+        // Never wipe saved playback position when re-evaluating unchanged episode/media props
+        return () => {
+          clearRecoveryTimers();
+          clearStallPill();
+        };
+      }
+
+      if (isFirstLoad && inWatchParty) {
+        const initialSec = Math.max(chapterStart, latestWatchPartyTimeRef.current);
+        savedTimeRef.current = initialSec;
+        pendingSeekRef.current = initialSec > 0.5 ? initialSec : null;
       } else {
         savedTimeRef.current = chapterStart;
-        pendingSeekRef.current = chapterStart;
+        pendingSeekRef.current = chapterStart > 0.5 ? chapterStart : null;
         if (wpSameIframe && isYtPlayerReadyRef.current && ytPlayerRef.current && (videoSource.kind === 'youtube' || resolvedWatchPartyYoutubeId)) {
           try {
             ytPlayerRef.current.seekTo?.(chapterStart, true);
@@ -574,6 +585,10 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     useEffect(() => {
       onPlayingChangeRef.current = onPlayingChange;
     }, [onPlayingChange]);
+
+    useEffect(() => {
+      onNativePauseRef.current = onNativePause;
+    }, [onNativePause]);
 
     useEffect(() => {
       onVideoEndedRef.current = onVideoEnded;
@@ -649,6 +664,9 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       } else if (videoSource.kind === 'vimeo') {
         postVimeoCommand(iframeRef.current, 'setCurrentTime', target);
         postVimeoCommand(iframeRef.current, pausedRef.current ? 'pause' : 'play');
+      } else if (videoSource.kind === 'dailymotion') {
+        postDailymotionCommand(iframeRef.current, 'seek', [target]);
+        postDailymotionCommand(iframeRef.current, pausedRef.current ? 'pause' : 'play');
       }
       if (videoRef.current) {
         try {
@@ -730,6 +748,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         scheduleStallPill();
         retryDelayTimerRef.current = window.setTimeout(() => {
           retryDelayTimerRef.current = null;
+          if (pausedRef.current || inWatchParty) return;
           if (isDirect && videoRef.current) {
             try {
               videoRef.current.load();
@@ -855,10 +874,22 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           clearRecoveryTimers();
           clearStallPill();
         } else {
-          if (
-            savedTimeRef.current > 0.5 &&
-            Math.abs(videoRef.current.currentTime - savedTimeRef.current) > 0.75
-          ) {
+          const currentElTime = Number.isFinite(videoRef.current.currentTime)
+            ? videoRef.current.currentTime
+            : 0;
+          const explicitSeek = pendingSeekRef.current;
+          if (explicitSeek !== null) {
+            const maxTime = Number.isFinite(videoRef.current.duration) && videoRef.current.duration > 0
+              ? Math.max(0, videoRef.current.duration - 0.5)
+              : explicitSeek;
+            try {
+              videoRef.current.currentTime = Math.min(explicitSeek, maxTime);
+              savedTimeRef.current = Math.min(explicitSeek, maxTime);
+              pendingSeekRef.current = null;
+            } catch {
+              // Ignore seek errors before readyState
+            }
+          } else if (currentElTime < 0.25 && savedTimeRef.current > 0.5) {
             const maxTime = Number.isFinite(videoRef.current.duration) && videoRef.current.duration > 0
               ? Math.max(0, videoRef.current.duration - 0.5)
               : savedTimeRef.current;
@@ -867,6 +898,8 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
             } catch {
               // Ignore seek errors before readyState
             }
+          } else if (currentElTime >= 0.25) {
+            savedTimeRef.current = currentElTime;
           }
           attemptDirectVideoPlay(videoRef.current);
         }
@@ -1704,21 +1737,36 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         e.currentTarget.muted = autoplayMutedFallbackRef.current || mutedRef.current;
         e.currentTarget.volume = 1;
         e.currentTarget.playbackRate = playbackRateRef.current;
-        const targetSeek = pendingSeekRef.current ?? savedTimeRef.current;
+        const explicitPending = pendingSeekRef.current;
+        const currentElTime = Number.isFinite(e.currentTarget.currentTime)
+          ? e.currentTarget.currentTime
+          : 0;
+        const targetSeek =
+          explicitPending !== null
+            ? explicitPending
+            : currentElTime < 0.25 && savedTimeRef.current > 0.5
+              ? savedTimeRef.current
+              : null;
         if (
+          targetSeek !== null &&
           targetSeek > 0.5 &&
-          Math.abs(e.currentTarget.currentTime - targetSeek) > 1.2 &&
+          Math.abs(currentElTime - targetSeek) > 1.0 &&
           Number.isFinite(e.currentTarget.duration)
         ) {
           try {
-            e.currentTarget.currentTime = Math.min(
+            const clamped = Math.min(
               targetSeek,
               Math.max(0, e.currentTarget.duration - 0.5)
             );
+            e.currentTarget.currentTime = clamped;
+            savedTimeRef.current = clamped;
             pendingSeekRef.current = null;
           } catch {
             // Ignore seek errors
           }
+        } else if (currentElTime >= 0.25) {
+          savedTimeRef.current = currentElTime;
+          pendingSeekRef.current = null;
         }
         clearRecoveryTimers();
         clearStallPill();
@@ -1845,13 +1893,22 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
 
     const handleVideoPause = useCallback(
       (e: React.SyntheticEvent<HTMLVideoElement>) => {
-        if (e.currentTarget.currentTime > 0) {
-          savedTimeRef.current = e.currentTarget.currentTime;
+        const currentElTime = e.currentTarget.currentTime;
+        const pausedAt =
+          Number.isFinite(currentElTime) && currentElTime > 0
+            ? currentElTime
+            : savedTimeRef.current;
+        if (pausedAt > 0) {
+          savedTimeRef.current = pausedAt;
         }
+        pendingSeekRef.current = null;
         clearRecoveryTimers();
         clearStallPill();
         setIsDirectBuffering(false);
         onPlayingChangeRef.current?.(false);
+        if (!e.currentTarget.ended && !pausedRef.current) {
+          onNativePauseRef.current?.(pausedAt);
+        }
       },
       [clearRecoveryTimers, clearStallPill]
     );
@@ -2110,6 +2167,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   onCreateAndShareLobby,
   onLeaveWatchParty,
   onEndWatchParty,
+  onFinishWatchParty,
   onStartWatchParty,
   onToggleWatchPartyReady,
   onSyncHostPlayback,
@@ -2131,11 +2189,12 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   onMarkEpisodeWatched,
   onClose,
 }) => {
-  const inWatchParty = Boolean(watchPartyRoom && isWatchPartyRoomOpen(watchPartyRoom));
+  const inWatchParty = Boolean(watchPartyRoom && isWatchPartyRoomActiveOrEnded(watchPartyRoom));
+  const isPartyEndedStatus = Boolean(inWatchParty && watchPartyRoom?.status === 'ended');
   const isWaitingRoom = Boolean(inWatchParty && watchPartyRoom?.status === 'waiting');
   const isPartyEntryUnlocked = !inWatchParty || isWatchPartyEntryUnlocked;
   const showUnifiedLobbyCard = Boolean(
-    inWatchParty && watchPartyRoom && !isPartyEntryUnlocked
+    inWatchParty && watchPartyRoom && !isPartyEntryUnlocked && !isPartyEndedStatus
   );
   const isPrivateLobby =
     inWatchParty && Boolean(watchPartyRoom?.isPrivate === true || watchPartyRoom?.isPublic === false);
@@ -2159,20 +2218,38 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     const raw = sanitizeMediaUrl((episode.videoUrl || episode.youtubeUrl || '').trim());
     return resolveVideoSource(raw).kind === 'direct' || (episode.videoUrl || '').startsWith('media://');
   }, [episode.videoUrl, episode.youtubeUrl]);
-  const initialPartyLiveSec = useMemo(
-    () =>
-      inWatchParty && watchPartyRoom && watchPartyRoom.status !== 'waiting'
-        ? computeWatchPartyLiveTime(watchPartyRoom)
-        : 0,
+  const initialPartyLiveSec = useMemo(() => {
+    if (!inWatchParty || !watchPartyRoom || watchPartyRoom.status === 'waiting') {
+      return 0;
+    }
+    const roomLive = computeWatchPartyLiveTime(watchPartyRoom);
+    const snap = getLocalWatchPartyPlaybackSnapshot(
+      watchPartyRoom.roomId,
+      watchPartyRoom.episodeId
+    );
+    if (
+      snap &&
+      watchPartyRole === 'host' &&
+      Date.now() - snap.savedAtMs < 10 * 60 * 1000 &&
+      snap.currentTime > 0 &&
+      snap.savedAtMs > (watchPartyRoom.playbackUpdatedAtMs || 0) + 1000
+    ) {
+      return snap.currentTime;
+    }
+    return roomLive;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
-  );
+  }, []);
   const [userPaused, setUserPaused] = useState(
     () =>
       inWatchParty && watchPartyRoom
-        ? watchPartyRoom.status === 'waiting' || !isPartyEntryUnlocked || !watchPartyRoom.isPlaying
+        ? watchPartyRoom.status === 'waiting' ||
+          watchPartyRoom.status === 'ended' ||
+          !isPartyEntryUnlocked ||
+          !watchPartyRoom.isPlaying
         : false
   );
+  const [guestLocalPaused, setGuestLocalPaused] = useState(false);
+  const [syncingGuest, setSyncingGuest] = useState(false);
   const [startingWatchParty, setStartingWatchParty] = useState(false);
   const [togglingReady, setTogglingReady] = useState(false);
   const [spendingPartyCoins, setSpendingPartyCoins] = useState(false);
@@ -2187,6 +2264,8 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   const [partyTapToUnmute, setPartyTapToUnmute] = useState<boolean>(false);
   const [inviteCopied, setInviteCopied] = useState(false);
   const [partyMovieFinished, setPartyMovieFinished] = useState(false);
+  const [partyEndedOverlayOpen, setPartyEndedOverlayOpen] = useState(() => isPartyEndedStatus);
+  const [guestEndCountdownSec, setGuestEndCountdownSec] = useState(5);
   const [outroCountdownSec, setOutroCountdownSec] = useState(5);
   const [sponsorBreakOpen, setSponsorBreakOpen] = useState(false);
   const [sponsorBreakSecondsLeft, setSponsorBreakSecondsLeft] = useState(5);
@@ -2195,8 +2274,10 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   const topOverlayHideTimerRef = useRef<number | null>(null);
   const effectiveDurationSecRef = useRef<number>(0);
   const partyMovieFinishedRef = useRef(false);
+  const partyEndedOverlayOpenRef = useRef(isPartyEndedStatus);
   const sponsorBreakOpenRef = useRef(false);
   const replayIgnoreUntilRef = useRef(0);
+  const lastLocalSnapshotWriteRef = useRef(0);
 
   const [localPartyOfferOpen, setLocalPartyOfferOpen] = useState(false);
   const [partyAdEarlyError, setPartyAdEarlyError] = useState<string | null>(null);
@@ -2214,6 +2295,10 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   useEffect(() => {
     partyMovieFinishedRef.current = partyMovieFinished;
   }, [partyMovieFinished]);
+
+  useEffect(() => {
+    partyEndedOverlayOpenRef.current = partyEndedOverlayOpen;
+  }, [partyEndedOverlayOpen]);
 
   const handleToggleBrowserFullscreen = useCallback(() => {
     try {
@@ -2244,13 +2329,17 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     setPartyTapToUnmute(false);
     setPartyMovieFinished(false);
     setOutroCountdownSec(5);
+    setGuestLocalPaused(false);
+    if (!isPartyEndedStatus) {
+      setPartyEndedOverlayOpen(false);
+    }
     setSponsorBreakOpen(false);
     setSponsorBreakSecondsLeft(5);
     setPendingSponsorNextAction(null);
     setNextEpUnlockOpen(false);
     setStartingWatchParty(false);
     setTopOverlayVisible(true);
-  }, [inWatchParty, watchPartyRoom?.roomId, episode.id, watchPartyRole]);
+  }, [inWatchParty, watchPartyRoom?.roomId, episode.id, watchPartyRole, isPartyEndedStatus]);
 
   const effectiveMuted = partyTapToUnmute || muted;
 
@@ -2298,6 +2387,8 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   const onRecordWatchSecondsRef = useRef(onRecordWatchSeconds);
   const onRecordEpisodeCompletedRef = useRef(onRecordEpisodeCompleted);
   const onSyncHostPlaybackRef = useRef(onSyncHostPlayback);
+  const onFinishWatchPartyRef = useRef(onFinishWatchParty);
+  const onLeaveWatchPartyRef = useRef(onLeaveWatchParty);
   const episodeRef = useRef(episode);
   const isVideoPlayingRef = useRef(false);
 
@@ -2310,6 +2401,14 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   useEffect(() => {
     onSyncHostPlaybackRef.current = onSyncHostPlayback;
   }, [onSyncHostPlayback]);
+
+  useEffect(() => {
+    onFinishWatchPartyRef.current = onFinishWatchParty;
+  }, [onFinishWatchParty]);
+
+  useEffect(() => {
+    onLeaveWatchPartyRef.current = onLeaveWatchParty;
+  }, [onLeaveWatchParty]);
 
   useEffect(() => {
     onAwardRef.current = onAwardCoinPot;
@@ -2342,12 +2441,20 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
   const syncGuestToRoomState = useCallback(
     (room: WatchPartyRoom | null | undefined, forceSeek = false) => {
-      if (!room || !isWatchPartyRoomOpen(room)) return;
+      if (!room || !isWatchPartyRoomActiveOrEnded(room)) return;
+      if (room.status === 'ended') {
+        setUserPaused(true);
+        userPausedRef.current = true;
+        isVideoPlayingRef.current = false;
+        setGuestLocalPaused(false);
+        return;
+      }
       if (
         rewardModalOpenRef.current ||
         previewLockOpenRef.current ||
         nextEpUnlockOpenRef.current ||
-        sponsorBreakOpenRef.current
+        sponsorBreakOpenRef.current ||
+        partyEndedOverlayOpenRef.current
       )
         return;
 
@@ -2362,9 +2469,15 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       const hostPlaying = Boolean(room.isPlaying);
       setUserPaused(!hostPlaying);
       isVideoPlayingRef.current = hostPlaying;
+      if (forceSeek) {
+        setGuestLocalPaused(false);
+      }
 
       const episodeChanged = prevGuestEpisodeIdRef.current !== room.episodeId;
       prevGuestEpisodeIdRef.current = room.episodeId;
+      if (episodeChanged) {
+        setGuestLocalPaused(false);
+      }
 
       const targetTime = computeWatchPartyLiveTime(room);
       const playerLocalTime = playerTimeGetterRef.current?.();
@@ -2384,13 +2497,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         });
       }
 
-      const durLimit = effectiveDurationSecRef.current;
-      if (!hostPlaying && durLimit > 10 && targetTime >= durLimit - 6) {
-        if (!partyMovieFinishedRef.current) {
-          setOutroCountdownSec(5);
-        }
-        setPartyMovieFinished(true);
-      } else if (hostPlaying && (!durLimit || targetTime < durLimit - 6)) {
+      if (hostPlaying) {
         setPartyMovieFinished(false);
       }
     },
@@ -2425,13 +2532,20 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     }
   }, [inWatchParty, watchPartyRole, startingWatchParty, onStartWatchParty, muted]);
 
-  const { seriesEpNumber, seriesEpTotal, resolvedNextEpisode, isFinalSeriesEpisode } = useMemo(() => {
+  const {
+    seriesEpNumber,
+    seriesEpTotal,
+    resolvedNextEpisode,
+    watchPartyQueueNextEpisode,
+    isFinalSeriesEpisode,
+  } = useMemo(() => {
     const list = episodes || [];
     if (list.length === 0) {
       return {
         seriesEpNumber: 1,
         seriesEpTotal: 1,
         resolvedNextEpisode: null as DramaEpisode | null,
+        watchPartyQueueNextEpisode: null as DramaEpisode | null,
         isFinalSeriesEpisode: true,
       };
     }
@@ -2472,6 +2586,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     const total = Math.max(pool.length, epNum);
 
     let nextEp: DramaEpisode | null = null;
+    let wpNextEp: DramaEpisode | null = null;
     let finalInSeries = false;
     if (idxInPool >= 0 && idxInPool + 1 < pool.length) {
       nextEp = pool[idxInPool + 1];
@@ -2490,10 +2605,40 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     if (nextEp && nextEp.id === episode.id) {
       nextEp = null;
     }
+
+    // Watch Party plays full un-sliced movies, so deduplicate 5-minute preview slices sharing the same video key
+    const wpUniqueQueue: DramaEpisode[] = [];
+    const seenWpVideoKeys = new Set<string>();
+    for (const candidate of sameSeries) {
+      const cKey =
+        getCanonicalVideoKey(candidate.videoUrl || candidate.youtubeUrl) || candidate.id;
+      if (seenWpVideoKeys.has(cKey)) continue;
+      seenWpVideoKeys.add(cKey);
+      wpUniqueQueue.push(candidate);
+    }
+    const wpCurIdx = wpUniqueQueue.findIndex((e) => {
+      if (e.id === episode.id) return true;
+      const vKey = getCanonicalVideoKey(e.videoUrl || e.youtubeUrl);
+      return Boolean(activeVKey && vKey && vKey === activeVKey);
+    });
+    if (wpCurIdx >= 0 && wpCurIdx + 1 < wpUniqueQueue.length) {
+      wpNextEp = wpUniqueQueue[wpCurIdx + 1];
+    } else if (wpCurIdx < 0) {
+      wpNextEp =
+        wpUniqueQueue.find(
+          (e) =>
+            e.id !== episode.id &&
+            (!activeVKey ||
+              getCanonicalVideoKey(e.videoUrl || e.youtubeUrl) !== activeVKey) &&
+            (e.sortOrder || 0) > (episode.sortOrder || 0)
+        ) || null;
+    }
+
     return {
       seriesEpNumber: epNum,
       seriesEpTotal: total,
       resolvedNextEpisode: nextEp,
+      watchPartyQueueNextEpisode: wpNextEp,
       isFinalSeriesEpisode: finalInSeries,
     };
   }, [episodes, episode, watchPartyRoom?.seriesId, watchPartyRoom?.episodeIndex]);
@@ -2569,27 +2714,65 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     ]
   );
 
+  const handleTriggerWatchPartyEnded = useCallback(() => {
+    const liveTime = playerTimeGetterRef.current?.();
+    const finalTime =
+      typeof liveTime === 'number' && Number.isFinite(liveTime) && liveTime >= 0
+        ? liveTime
+        : currentTimeSecRef.current;
+    currentTimeSecRef.current = finalTime;
+    setCurrentTimeSec(finalTime);
+    setUserPaused(true);
+    userPausedRef.current = true;
+    isVideoPlayingRef.current = false;
+    setGuestLocalPaused(false);
+    setPartyMovieFinished(false);
+    setSponsorBreakOpen(false);
+    setPartySwitcherOpen(false);
+    partyEndedOverlayOpenRef.current = true;
+    setPartyEndedOverlayOpen(true);
+    setGuestEndCountdownSec(5);
+    if (inWatchParty && watchPartyRole === 'host') {
+      void onFinishWatchPartyRef.current?.(finalTime);
+    }
+  }, [inWatchParty, watchPartyRole]);
+
   const handleSliceBoundaryReached = useCallback(() => {
     if (effectiveArchiveLocked) return;
-    if (nextEpUnlockOpenRef.current || partyMovieFinishedRef.current || sponsorBreakOpenRef.current) {
+    if (
+      nextEpUnlockOpenRef.current ||
+      partyMovieFinishedRef.current ||
+      partyEndedOverlayOpenRef.current ||
+      sponsorBreakOpenRef.current
+    ) {
       return;
     }
     markEpisodeFullyCompleted();
     setUserPaused(true);
+    userPausedRef.current = true;
     isVideoPlayingRef.current = false;
 
-    const boundarySec = episodeSliceEndRef.current || currentTimeSecRef.current;
-    if (inWatchParty && watchPartyRole === 'host') {
-      onSyncHostPlaybackRef.current?.({
-        isPlaying: false,
-        currentTime: boundarySec,
-        basePosition: boundarySec,
-        startedAt: Date.now(),
-      });
+    if (inWatchParty) {
+      if (!watchPartyQueueNextEpisode || watchPartyRoomRef.current?.status === 'ended') {
+        handleTriggerWatchPartyEnded();
+        return;
+      }
+      const boundarySec = currentTimeSecRef.current;
+      if (watchPartyRole === 'host') {
+        onSyncHostPlaybackRef.current?.({
+          isPlaying: false,
+          currentTime: boundarySec,
+          basePosition: boundarySec,
+          startedAt: Date.now(),
+        });
+      }
+      setOutroCountdownSec(5);
+      setPartyMovieFinished(true);
+      return;
     }
 
+    const boundarySec = episodeSliceEndRef.current || currentTimeSecRef.current;
     if (
-      !inWatchParty &&
       resolvedNextEpisode &&
       !unlockedSet.has(resolvedNextEpisode.id) &&
       (onUnlockArchiveMovie || onUnlockArchiveMovieWithAd)
@@ -2601,11 +2784,14 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
     setOutroCountdownSec(5);
     setPartyMovieFinished(true);
+    void boundarySec;
   }, [
     effectiveArchiveLocked,
     markEpisodeFullyCompleted,
     inWatchParty,
     watchPartyRole,
+    watchPartyQueueNextEpisode,
+    handleTriggerWatchPartyEnded,
     resolvedNextEpisode,
     unlockedSet,
     onUnlockArchiveMovie,
@@ -2617,38 +2803,59 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     handleSliceBoundaryReachedRef.current = handleSliceBoundaryReached;
   }, [handleSliceBoundaryReached]);
 
-  // 5-second 'Episode Complete' countdown timer (Watch Party auto-advance only; Solo requires confirmation/unlock)
+  // Sync Watch Party Ended state from Firestore so all connected clients see the Indigo & Black Ended overlay
   useEffect(() => {
-    if (!inWatchParty || !partyMovieFinished || sponsorBreakOpen || partySwitcherOpen || !resolvedNextEpisode) {
+    if (!isPartyEndedStatus) return;
+    setUserPaused(true);
+    userPausedRef.current = true;
+    isVideoPlayingRef.current = false;
+    setGuestLocalPaused(false);
+    setPartyMovieFinished(false);
+    setSponsorBreakOpen(false);
+    setPartySwitcherOpen(false);
+    if (!partyEndedOverlayOpenRef.current) {
+      partyEndedOverlayOpenRef.current = true;
+      setPartyEndedOverlayOpen(true);
+      setGuestEndCountdownSec(5);
+    }
+  }, [isPartyEndedStatus]);
+
+  // Automatically close/disconnect guests from a finished Watch Party room after 5 seconds
+  useEffect(() => {
+    if (!partyEndedOverlayOpen || !inWatchParty || watchPartyRole !== 'guest') return;
+    setGuestEndCountdownSec(5);
+    const interval = window.setInterval(() => {
+      setGuestEndCountdownSec((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(interval);
+          onLeaveWatchPartyRef.current?.();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [partyEndedOverlayOpen, inWatchParty, watchPartyRole]);
+
+  // 5-second 'Episode Complete' countdown timer (Watch Party queued series episode advance only)
+  useEffect(() => {
+    if (
+      !inWatchParty ||
+      !partyMovieFinished ||
+      partyEndedOverlayOpen ||
+      sponsorBreakOpen ||
+      partySwitcherOpen ||
+      !watchPartyQueueNextEpisode
+    ) {
       return;
     }
     const timer = window.setInterval(() => {
       setOutroCountdownSec((prev) => {
         if (prev <= 1) {
           window.clearInterval(timer);
-          if (!inWatchParty && onNextEpisode) {
+          if (watchPartyRole === 'host' && onSwitchWatchPartyEpisode) {
             setPartyMovieFinished(false);
-            if (
-              resolvedNextEpisode &&
-              !unlockedSet.has(resolvedNextEpisode.id) &&
-              onUnlockArchiveMovieWithAd
-            ) {
-              void onUnlockArchiveMovieWithAd(
-                resolvedNextEpisode.id,
-                formatEpisodeDisplayTitle(
-                  resolvedNextEpisode.series,
-                  resolvedNextEpisode.episodeLabel,
-                  resolvedNextEpisode.title
-                )
-              );
-            }
-            if (onSelectEpisode && resolvedNextEpisode) {
-              onSelectEpisode(resolvedNextEpisode);
-            }
-            onNextEpisode(undefined, resolvedNextEpisode);
-          } else if (inWatchParty && watchPartyRole === 'host' && onSwitchWatchPartyEpisode) {
-            setPartyMovieFinished(false);
-            void handleHostRequestSwitchEpisode(resolvedNextEpisode);
+            void handleHostRequestSwitchEpisode(watchPartyQueueNextEpisode);
           }
           return 0;
         }
@@ -2658,15 +2865,12 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     return () => window.clearInterval(timer);
   }, [
     partyMovieFinished,
+    partyEndedOverlayOpen,
     sponsorBreakOpen,
     partySwitcherOpen,
-    resolvedNextEpisode,
+    watchPartyQueueNextEpisode,
     inWatchParty,
     watchPartyRole,
-    unlockedSet,
-    onUnlockArchiveMovieWithAd,
-    onSelectEpisode,
-    onNextEpisode,
     onSwitchWatchPartyEpisode,
     handleHostRequestSwitchEpisode,
   ]);
@@ -2723,6 +2927,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         !nextEpUnlockOpenRef.current &&
         !soloMonetagOpenRef.current &&
         !partyMovieFinishedRef.current &&
+        !partyEndedOverlayOpenRef.current &&
         !sponsorBreakOpenRef.current
       ) {
         isVideoPlayingRef.current = playing;
@@ -2734,11 +2939,13 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   const shouldKeepTopOverlayVisible =
     inWatchParty ||
     userPaused ||
+    guestLocalPaused ||
     showUnifiedLobbyCard ||
     rewardModalOpen ||
     previewLockOpen ||
     nextEpUnlockOpen ||
     partyMovieFinished ||
+    partyEndedOverlayOpen ||
     sponsorBreakOpen;
 
   const scheduleTopOverlayAutoHide = useCallback(() => {
@@ -2777,9 +2984,88 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     };
   }, [shouldKeepTopOverlayVisible, scheduleTopOverlayAutoHide, episode.id]);
 
+  const handleGuestSyncToHostClick = useCallback(async () => {
+    if (!inWatchParty || watchPartyRole !== 'guest' || !watchPartyRoom?.roomId) return;
+    setSyncingGuest(true);
+    setGuestLocalPaused(false);
+    try {
+      const latestRoom = await fetchWatchPartyRoom(watchPartyRoom.roomId);
+      const targetRoom = latestRoom || watchPartyRoomRef.current;
+      if (targetRoom) {
+        syncGuestToRoomState(targetRoom, true);
+        onNotifyWatchParty?.(
+          `Synced to Host (${targetRoom.hostName || 'Host'}) at ${formatPlaybackClock(computeWatchPartyLiveTime(targetRoom))}`,
+          'gold'
+        );
+      }
+    } catch {
+      const fallbackRoom = watchPartyRoomRef.current;
+      if (fallbackRoom) {
+        syncGuestToRoomState(fallbackRoom, true);
+      }
+    } finally {
+      setSyncingGuest(false);
+    }
+  }, [inWatchParty, watchPartyRole, watchPartyRoom?.roomId, syncGuestToRoomState, onNotifyWatchParty]);
+
+  const handleHostNextButtonClick = useCallback(() => {
+    if (!inWatchParty || watchPartyRole !== 'host') return;
+    if (watchPartyQueueNextEpisode && onSwitchWatchPartyEpisode) {
+      setPartyMovieFinished(false);
+      void handleHostRequestSwitchEpisode(watchPartyQueueNextEpisode);
+      return;
+    }
+    handleTriggerWatchPartyEnded();
+  }, [
+    inWatchParty,
+    watchPartyRole,
+    watchPartyQueueNextEpisode,
+    onSwitchWatchPartyEpisode,
+    handleHostRequestSwitchEpisode,
+    handleTriggerWatchPartyEnded,
+  ]);
+
+  const handleStageNativePause = useCallback(
+    (pausedAtTime: number) => {
+      const exactTime =
+        Number.isFinite(pausedAtTime) && pausedAtTime > 0
+          ? pausedAtTime
+          : currentTimeSecRef.current;
+      if (exactTime > 0) {
+        currentTimeSecRef.current = exactTime;
+        setCurrentTimeSec(exactTime);
+      }
+      isVideoPlayingRef.current = false;
+
+      if (inWatchParty && watchPartyRole === 'guest') {
+        setGuestLocalPaused(true);
+        return;
+      }
+
+      setUserPaused(true);
+      userPausedRef.current = true;
+
+      if (inWatchParty && watchPartyRole === 'host' && watchPartyRoomRef.current) {
+        saveLocalWatchPartyPlaybackSnapshot(
+          watchPartyRoomRef.current.roomId,
+          watchPartyRoomRef.current.episodeId,
+          exactTime,
+          false
+        );
+        onSyncHostPlaybackRef.current?.({
+          isPlaying: false,
+          currentTime: exactTime,
+          basePosition: exactTime,
+          startedAt: Date.now(),
+        });
+      }
+    },
+    [inWatchParty, watchPartyRole]
+  );
+
   const handleTogglePlayPause = useCallback(() => {
     revealTopOverlay();
-    if (showUnifiedLobbyCard) return;
+    if (showUnifiedLobbyCard || partyEndedOverlayOpenRef.current) return;
     if (
       rewardModalOpenRef.current ||
       previewLockOpenRef.current ||
@@ -2789,6 +3075,10 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     )
       return;
     if (inWatchParty && watchPartyRole === 'guest') {
+      if (guestLocalPaused) {
+        void handleGuestSyncToHostClick();
+        return;
+      }
       onNotifyWatchParty?.(
         `Synced to Host (${watchPartyRoom?.hostName || 'Host'})`,
         'neutral'
@@ -2797,15 +3087,25 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     }
     const nextPaused = !userPaused;
     const nowMs = Date.now();
+    const liveTime = playerTimeGetterRef.current?.();
+    const syncPos =
+      typeof liveTime === 'number' && Number.isFinite(liveTime) && liveTime >= 0
+        ? liveTime
+        : currentTimeSecRef.current;
+    currentTimeSecRef.current = syncPos;
+    setCurrentTimeSec(syncPos);
     setUserPaused(nextPaused);
+    userPausedRef.current = nextPaused;
     isVideoPlayingRef.current = !nextPaused;
     if (inWatchParty && watchPartyRole === 'host') {
-      const liveTime = playerTimeGetterRef.current?.();
-      const syncPos =
-        typeof liveTime === 'number' && Number.isFinite(liveTime)
-          ? liveTime
-          : currentTimeSecRef.current;
-      currentTimeSecRef.current = syncPos;
+      if (watchPartyRoomRef.current) {
+        saveLocalWatchPartyPlaybackSnapshot(
+          watchPartyRoomRef.current.roomId,
+          watchPartyRoomRef.current.episodeId,
+          syncPos,
+          !nextPaused
+        );
+      }
       onSyncHostPlaybackRef.current?.({
         isPlaying: !nextPaused,
         currentTime: syncPos,
@@ -2821,7 +3121,17 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       tapFeedbackTimerRef.current = null;
       setTapFeedback(null);
     }, 650);
-  }, [revealTopOverlay, showUnifiedLobbyCard, inWatchParty, watchPartyRole, watchPartyRoom?.hostName, userPaused, onNotifyWatchParty]);
+  }, [
+    revealTopOverlay,
+    showUnifiedLobbyCard,
+    inWatchParty,
+    watchPartyRole,
+    watchPartyRoom?.hostName,
+    guestLocalPaused,
+    handleGuestSyncToHostClick,
+    userPaused,
+    onNotifyWatchParty,
+  ]);
 
   const handleVideoEnded = useCallback(() => {
     handleSliceBoundaryReachedRef.current();
@@ -2841,12 +3151,31 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
           !previewLockOpenRef.current &&
           !nextEpUnlockOpenRef.current &&
           !partyMovieFinishedRef.current &&
+          !partyEndedOverlayOpenRef.current &&
           !sponsorBreakOpenRef.current
         ) {
           isVideoPlayingRef.current = true;
         }
         currentTimeSecRef.current = timeSec;
         setCurrentTimeSec(timeSec);
+
+        if (
+          inWatchParty &&
+          watchPartyRole === 'host' &&
+          watchPartyRoomRef.current &&
+          !partyEndedOverlayOpenRef.current
+        ) {
+          const nowMs = Date.now();
+          if (nowMs - lastLocalSnapshotWriteRef.current >= 1000) {
+            lastLocalSnapshotWriteRef.current = nowMs;
+            saveLocalWatchPartyPlaybackSnapshot(
+              watchPartyRoomRef.current.roomId,
+              watchPartyRoomRef.current.episodeId,
+              timeSec,
+              !userPausedRef.current
+            );
+          }
+        }
       }
       if (Number.isFinite(durSec) && durSec > 0) {
         setDurationSec(durSec);
@@ -2869,12 +3198,12 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         if (timeSec >= durSec * 0.85) {
           markEpisodeFullyCompleted();
         }
-        if (timeSec >= durSec - 5) {
+        if (!inWatchParty && timeSec >= durSec - 5) {
           handleSliceBoundaryReachedRef.current();
         }
       }
     },
-    [effectiveArchiveLocked, episodeStartSec, markEpisodeFullyCompleted]
+    [effectiveArchiveLocked, episodeStartSec, inWatchParty, watchPartyRole, markEpisodeFullyCompleted]
   );
 
   const handleScrubSeek = useCallback(
@@ -2914,8 +3243,16 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       previewElapsedMsRef.current = Math.min(target, PREVIEW_FREE_SECONDS) * 1000;
       setSeekRequest({ time: target, nonce: nowMs, force: true });
       if (inWatchParty && watchPartyRole === 'host') {
+        if (watchPartyRoomRef.current) {
+          saveLocalWatchPartyPlaybackSnapshot(
+            watchPartyRoomRef.current.roomId,
+            watchPartyRoomRef.current.episodeId,
+            target,
+            !userPausedRef.current
+          );
+        }
         onSyncHostPlaybackRef.current?.({
-          isPlaying: !userPaused,
+          isPlaying: !userPausedRef.current,
           currentTime: target,
           basePosition: target,
           startedAt: nowMs,
@@ -3083,28 +3420,57 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     };
   }, [inWatchParty, watchPartyRole, watchPartyRoom?.roomId, syncGuestToRoomState]);
 
-  // Host periodic playback sync heartbeat every 5 seconds (disabled while status === 'waiting')
+  // Host periodic playback sync heartbeat every 2 seconds + pagehide/visibility persistence
   useEffect(() => {
-    if (!inWatchParty || watchPartyRole !== 'host' || isWaitingRoom) return;
+    if (!inWatchParty || watchPartyRole !== 'host' || isWaitingRoom || isPartyEndedStatus) return;
     const emitSync = () => {
-      if (watchPartyRoomRef.current?.status === 'waiting') return;
+      if (
+        watchPartyRoomRef.current?.status === 'waiting' ||
+        watchPartyRoomRef.current?.status === 'ended' ||
+        partyEndedOverlayOpenRef.current
+      )
+        return;
       if (rewardModalOpenRef.current || previewLockOpenRef.current || nextEpUnlockOpenRef.current) return;
       const liveTime = playerTimeGetterRef.current?.();
       const syncPos =
-        typeof liveTime === 'number' && Number.isFinite(liveTime)
+        typeof liveTime === 'number' && Number.isFinite(liveTime) && liveTime >= 0
           ? liveTime
           : currentTimeSecRef.current;
       currentTimeSecRef.current = syncPos;
+      const playingNow = !userPausedRef.current;
+      if (watchPartyRoomRef.current) {
+        saveLocalWatchPartyPlaybackSnapshot(
+          watchPartyRoomRef.current.roomId,
+          watchPartyRoomRef.current.episodeId,
+          syncPos,
+          playingNow
+        );
+      }
       onSyncHostPlaybackRef.current?.({
-        isPlaying: !userPaused,
+        isPlaying: playingNow,
         currentTime: syncPos,
         basePosition: syncPos,
         startedAt: Date.now(),
       });
     };
-    const timer = window.setInterval(emitSync, 5000);
-    return () => window.clearInterval(timer);
-  }, [inWatchParty, watchPartyRole, isWaitingRoom, userPaused, episode.id]);
+    const handleVisibilityOrHide = () => {
+      if (document.visibilityState === 'hidden') {
+        emitSync();
+      }
+    };
+    const timer = window.setInterval(() => {
+      if (!userPausedRef.current) {
+        emitSync();
+      }
+    }, 2000);
+    document.addEventListener('visibilitychange', handleVisibilityOrHide);
+    window.addEventListener('pagehide', emitSync);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibilityOrHide);
+      window.removeEventListener('pagehide', emitSync);
+    };
+  }, [inWatchParty, watchPartyRole, isWaitingRoom, isPartyEndedStatus, episode.id]);
 
   const prevResetKeyRef = useRef<string>('');
   useEffect(() => {
@@ -3115,18 +3481,33 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     const activeRoom = watchPartyRoomRef.current;
     const initialPartyPaused =
       inWatchParty && activeRoom
-        ? activeRoom.status === 'waiting' || !isWatchPartyEntryUnlocked || !activeRoom.isPlaying
+        ? activeRoom.status === 'waiting' ||
+          activeRoom.status === 'ended' ||
+          !isWatchPartyEntryUnlocked ||
+          !activeRoom.isPlaying
         : false;
     const episodeChapterStart =
       typeof episode.startTime === 'number' && Number.isFinite(episode.startTime)
         ? Math.max(0, Math.floor(episode.startTime))
         : 0;
-    const initialPartyTime =
+    let initialPartyTime =
       inWatchParty && activeRoom
         ? activeRoom.status === 'waiting'
           ? 0
           : computeWatchPartyLiveTime(activeRoom)
         : episodeChapterStart;
+
+    if (inWatchParty && activeRoom && watchPartyRole === 'host' && activeRoom.status !== 'waiting') {
+      const snap = getLocalWatchPartyPlaybackSnapshot(activeRoom.roomId, activeRoom.episodeId);
+      if (
+        snap &&
+        Date.now() - snap.savedAtMs < 10 * 60 * 1000 &&
+        snap.currentTime > 0 &&
+        snap.savedAtMs > (activeRoom.playbackUpdatedAtMs || 0) + 1000
+      ) {
+        initialPartyTime = snap.currentTime;
+      }
+    }
 
     isVideoPlayingRef.current = false;
     rewardModalOpenRef.current = false;
@@ -3140,6 +3521,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     activeEpisodeWatchMsRef.current = 0;
     setPartyMovieFinished(false);
     setOutroCountdownSec(5);
+    setGuestLocalPaused(false);
     setSponsorBreakOpen(false);
     setSponsorBreakSecondsLeft(5);
     setPendingSponsorNextAction(null);
@@ -3199,7 +3581,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
           const next = prev + delta / 1000;
           const durLimit = effectiveDurationSecRef.current;
           const outroTrigger = durLimit >= 15 ? durLimit - 5 : durLimit;
-          if (!effectiveArchiveLocked && durLimit > 10 && next >= outroTrigger) {
+          if (!effectiveArchiveLocked && !inWatchParty && durLimit > 10 && next >= outroTrigger) {
             currentTimeSecRef.current = next;
             handleSliceBoundaryReachedRef.current();
             return next;
@@ -3494,11 +3876,14 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             fitMode={isFitMode}
             paused={
               userPaused ||
+              (inWatchParty && watchPartyRole === 'guest' && guestLocalPaused) ||
               showUnifiedLobbyCard ||
               rewardModalOpen ||
               previewLockOpen ||
               nextEpUnlockOpen ||
               partyMovieFinished ||
+              partyEndedOverlayOpen ||
+              isPartyEndedStatus ||
               sponsorBreakOpen
             }
             muted={effectiveMuted}
@@ -3519,6 +3904,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             onPreviewLimitReached={handleStagePreviewLimitReached}
             onSliceEndReached={handleSliceBoundaryReached}
             onPlayingChange={handlePlayingChange}
+            onNativePause={handleStageNativePause}
             onVideoEnded={handleVideoEnded}
             onStallStateChange={setIsVideoStalledOver5s}
             onFallbackNextEpisode={
@@ -3539,12 +3925,24 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
               style={{ position: 'absolute', inset: 0, zIndex: 10 }}
               className="pointer-events-auto w-full h-full bg-transparent flex items-center justify-center"
             >
-              {userPaused && !showUnifiedLobbyCard && !previewLockOpen && !nextEpUnlockOpen && !rewardModalOpen && (
+              {guestLocalPaused && !userPaused && !showUnifiedLobbyCard && !partyEndedOverlayOpen ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleGuestSyncToHostClick();
+                  }}
+                  className="px-4 py-2.5 rounded-full bg-[#090B16]/90 backdrop-blur-md border border-indigo-400/70 text-indigo-100 text-xs font-extrabold inline-flex items-center gap-2 shadow-[0_0_24px_rgba(99,102,241,0.45)] cursor-pointer active:scale-95 transition"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current text-indigo-300" />
+                  <span>Audio Paused · Tap to Sync to Host</span>
+                </button>
+              ) : userPaused && !showUnifiedLobbyCard && !previewLockOpen && !nextEpUnlockOpen && !rewardModalOpen && !partyEndedOverlayOpen ? (
                 <div className="px-4 py-2 rounded-full bg-black/75 backdrop-blur-md border border-emerald-400/50 text-emerald-200 text-xs font-extrabold inline-flex items-center gap-2 shadow-xl">
                   <Radio className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
                   <span>Paused by Host · Synced with Host</span>
                 </div>
-              )}
+              ) : null}
             </div>
           ) : (
             <div
@@ -3972,6 +4370,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             !nextEpUnlockOpen &&
             !rewardModalOpen &&
             !partyMovieFinished &&
+            !partyEndedOverlayOpen &&
             !sponsorBreakOpen && (
             <div className="pointer-events-none absolute inset-0 z-[26] flex items-center justify-center px-4 bg-transparent">
               <button
@@ -4447,7 +4846,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
           )}
 
           {/* Active Watch Party Full-Screen Overlay: 5s Floating Chat Bubbles, Right-Side Reactions & Compact Translucent Input */}
-          {inWatchParty && watchPartyRoom && !showUnifiedLobbyCard && (
+          {inWatchParty && watchPartyRoom && !showUnifiedLobbyCard && !partyEndedOverlayOpen && (
             <WatchPartyOverlay
               room={watchPartyRoom}
               role={watchPartyRole}
@@ -4460,8 +4859,168 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             />
           )}
 
-          {/* End-of-Episode Overlay (Solo & Watch Party): Dark-gold 'Episode Complete' card covering YouTube end-screens */}
-          {partyMovieFinished && !sponsorBreakOpen && !effectiveArchiveLocked && (
+          {/* Active Watch Party Timeline Scrubber (Host) + Next & Guest Sync to Host Bar */}
+          {inWatchParty &&
+            watchPartyRoom &&
+            !showUnifiedLobbyCard &&
+            !isWaitingRoom &&
+            !partyEndedOverlayOpen && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="pointer-events-none absolute inset-x-0 bottom-[max(3.6rem,calc(env(safe-area-inset-bottom)+3.25rem))] z-30 px-3 sm:px-4"
+              >
+                <div className="pointer-events-auto w-full rounded-2xl bg-[#090B16]/85 backdrop-blur-md border border-indigo-500/35 px-2.5 py-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.65)] flex items-center gap-2">
+                  {watchPartyRole === 'host' ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleTogglePlayPause}
+                        aria-label={userPaused ? 'Play Watch Party video' : 'Pause Watch Party video'}
+                        className="w-8 h-8 rounded-full bg-indigo-600/90 hover:bg-indigo-500 border border-indigo-300/50 text-white flex items-center justify-center shrink-0 cursor-pointer shadow-md active:scale-95 transition"
+                      >
+                        {userPaused ? (
+                          <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
+                        ) : (
+                          <Pause className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+
+                      <div className="group/wpscrub relative flex-1 flex items-center h-6 touch-none">
+                        <div className="pointer-events-none relative w-full h-1.5 group-hover/wpscrub:h-2 rounded-full bg-white/15 overflow-hidden transition-all duration-150">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-400 shadow-[0_0_10px_rgba(129,140,248,0.85)] transition-[width] duration-150 ease-linear"
+                            style={{ width: `${scrubFillPct}%` }}
+                          />
+                        </div>
+                        <input
+                          type="range"
+                          aria-label="Seek Watch Party playback"
+                          min={0}
+                          max={Math.max(1, effectiveDurationSec)}
+                          step={1}
+                          value={Math.min(
+                            Math.max(1, effectiveDurationSec),
+                            Math.max(0, Math.floor(currentTimeSec))
+                          )}
+                          onChange={(e) => handleScrubSeek(Number(e.target.value))}
+                          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-indigo-200 border border-indigo-950 shadow-[0_0_10px_rgba(129,140,248,0.95)] transition-all duration-150"
+                          style={{ left: `${scrubFillPct}%` }}
+                        />
+                      </div>
+
+                      <span className="font-mono-num text-[10px] sm:text-[11px] font-bold text-indigo-100 tabular-nums shrink-0">
+                        {formatPlaybackClock(displayElapsedSec)} / {formatPlaybackClock(sliceSpanSec)}
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={handleHostNextButtonClick}
+                        aria-label={watchPartyQueueNextEpisode ? 'Play next episode' : 'Next'}
+                        className="min-h-[30px] px-2.5 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-110 border border-indigo-400/50 text-white text-[10px] sm:text-[11px] font-black inline-flex items-center gap-1 whitespace-nowrap shrink-0 shadow-[0_0_12px_rgba(99,102,241,0.45)] cursor-pointer active:scale-95 transition"
+                      >
+                        <span>Next</span>
+                        <SkipForward className="w-3 h-3 fill-current shrink-0" />
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <div className="relative flex-1 flex items-center h-2 rounded-full bg-white/15 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-400 transition-[width] duration-150 ease-linear"
+                          style={{ width: `${scrubFillPct}%` }}
+                        />
+                      </div>
+
+                      <span className="font-mono-num text-[10px] sm:text-[11px] font-semibold text-indigo-200/90 tabular-nums shrink-0">
+                        {formatPlaybackClock(displayElapsedSec)} / {formatPlaybackClock(sliceSpanSec)}
+                      </span>
+
+                      <button
+                        type="button"
+                        disabled={syncingGuest}
+                        onClick={() => void handleGuestSyncToHostClick()}
+                        className="min-h-[30px] px-2.5 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-110 border border-indigo-400/50 text-white text-[10px] sm:text-[11px] font-black inline-flex items-center gap-1 whitespace-nowrap shrink-0 shadow-[0_0_14px_rgba(99,102,241,0.5)] cursor-pointer active:scale-95 disabled:opacity-60 transition"
+                      >
+                        <RefreshCw
+                          className={`w-3 h-3 shrink-0 ${syncingGuest ? 'animate-spin' : ''}`}
+                        />
+                        <span>{syncingGuest ? 'Syncing...' : 'Sync to Host'}</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+
+          {/* Indigo & Black Watch Party Ended Overlay */}
+          {inWatchParty && partyEndedOverlayOpen && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Watch Party Ended — Thanks for Watching!"
+              onClick={(e) => e.stopPropagation()}
+              className="fixed inset-0 z-[70] bg-black/92 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 animate-in fade-in zoom-in-95 duration-200"
+            >
+              <div className="relative w-full max-w-sm rounded-3xl bg-[#090A14] border border-indigo-500/60 p-6 shadow-[0_24px_80px_rgba(0,0,0,0.95),0_0_50px_rgba(99,102,241,0.35)] ring-1 ring-inset ring-indigo-400/15 flex flex-col items-center text-center gap-4">
+                <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center text-white shadow-[0_0_24px_rgba(99,102,241,0.55)]">
+                  <Sparkles className="w-7 h-7" />
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="inline-flex items-center gap-1 px-3 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-indigo-500/20 text-indigo-200 border border-indigo-400/45">
+                    Room Finished
+                  </span>
+                  <h3 className="text-lg sm:text-xl font-display font-extrabold text-white leading-snug">
+                    Watch Party Ended — Thanks for Watching!
+                  </h3>
+                  <p className="text-xs text-slate-300 line-clamp-2">
+                    {sanitizeVideoTitle(episode.title)}
+                  </p>
+                  {watchPartyRole === 'guest' && (
+                    <p className="font-mono-num text-xs font-extrabold text-indigo-300 pt-1">
+                      Closing room in {guestEndCountdownSec}s...
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-col w-full gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onLeaveWatchPartyRef.current?.();
+                      onOpenWatchPartyLobby?.(episode, { tab: 'create' });
+                    }}
+                    className="w-full min-h-[48px] px-4 rounded-2xl bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-500 hover:brightness-110 active:scale-[0.98] text-white text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_28px_rgba(99,102,241,0.45)] cursor-pointer transition"
+                  >
+                    <Users className="w-4 h-4 shrink-0" />
+                    <span>Create New Lobby</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onLeaveWatchPartyRef.current) {
+                        onLeaveWatchPartyRef.current();
+                      } else {
+                        handleClose();
+                      }
+                    }}
+                    className="w-full min-h-[44px] px-4 rounded-2xl border border-indigo-500/35 bg-white/[0.04] hover:bg-white/[0.09] text-indigo-200 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 active:scale-[0.98] transition cursor-pointer"
+                  >
+                    <ArrowLeft className="w-4 h-4 shrink-0" />
+                    <span>Back to Home</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* End-of-Episode Overlay (Solo & Multi-Episode Watch Party Queue): Dark-gold 'Episode Complete' card */}
+          {partyMovieFinished && !partyEndedOverlayOpen && !sponsorBreakOpen && !effectiveArchiveLocked && (
             <div
               role="dialog"
               aria-modal="true"
@@ -4481,10 +5040,15 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                   <h3 className="text-base sm:text-lg font-display font-extrabold text-[#FFF8E7] leading-tight line-clamp-2">
                     {sanitizeVideoTitle(episode.title)}
                   </h3>
-                  {resolvedNextEpisode ? (
+                  {(inWatchParty ? watchPartyQueueNextEpisode : resolvedNextEpisode) ? (
                     <div className="space-y-1 pt-0.5">
                       <p className="text-xs font-semibold text-zinc-300 line-clamp-1">
-                        Up next: {formatEpisodeDisplayTitle(resolvedNextEpisode.series, resolvedNextEpisode.episodeLabel, resolvedNextEpisode.title)}
+                        Up next:{' '}
+                        {formatEpisodeDisplayTitle(
+                          (inWatchParty ? watchPartyQueueNextEpisode : resolvedNextEpisode)!.series,
+                          (inWatchParty ? watchPartyQueueNextEpisode : resolvedNextEpisode)!.episodeLabel,
+                          (inWatchParty ? watchPartyQueueNextEpisode : resolvedNextEpisode)!.title
+                        )}
                       </p>
                       <p className="font-mono-num text-xs font-extrabold text-[#FBBF24]">
                         {inWatchParty
@@ -4502,12 +5066,15 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                 </div>
 
                 <div className="flex flex-col w-full gap-2 pt-1">
-                  {inWatchParty && watchPartyRole === 'host' && resolvedNextEpisode && onSwitchWatchPartyEpisode ? (
+                  {inWatchParty &&
+                  watchPartyRole === 'host' &&
+                  watchPartyQueueNextEpisode &&
+                  onSwitchWatchPartyEpisode ? (
                     <button
                       type="button"
                       onClick={() => {
                         setPartyMovieFinished(false);
-                        void handleHostRequestSwitchEpisode(resolvedNextEpisode);
+                        void handleHostRequestSwitchEpisode(watchPartyQueueNextEpisode);
                       }}
                       className="w-full min-h-[46px] px-4 rounded-xl gold-gradient-bg text-[#181307] text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(251,191,36,0.45)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer"
                     >

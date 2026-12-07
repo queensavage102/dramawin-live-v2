@@ -89,11 +89,13 @@ import {
 } from './services/dramawinService';
 import {
   clearActiveWatchPartySessionState,
+  clearLocalWatchPartyPlaybackSnapshot,
   createWatchPartyRoom,
   endWatchPartyRoom,
   fetchWatchPartyRoom,
   getOrCreateDramawinUserId,
   heartbeatWatchPartyParticipant,
+  isWatchPartyRoomActiveOrEnded,
   isWatchPartyRoomFull,
   isWatchPartyRoomHost,
   isWatchPartyRoomOpen,
@@ -1337,7 +1339,7 @@ function DramaWinApp() {
       isAdminRoute ||
       activeTab !== 'watch' ||
       watchPlayerOpen ||
-      isWatchPartyRoomOpen(activeWatchPartyRoom) ||
+      isWatchPartyRoomActiveOrEnded(activeWatchPartyRoom) ||
       coinStoreOpen ||
       spinModalOpen ||
       Boolean(sponsorOffer) ||
@@ -2236,6 +2238,7 @@ function DramaWinApp() {
     setWatchPartyViewerCount(1);
     setWatchPartyParticipants([]);
     void clearActiveWatchPartySessionState();
+    clearLocalWatchPartyPlaybackSnapshot(roomId);
     if (role !== 'host') {
       void leaveWatchPartyRoom(roomId);
     }
@@ -2249,9 +2252,37 @@ function DramaWinApp() {
     setWatchPartyViewerCount(1);
     setWatchPartyParticipants([]);
     void clearActiveWatchPartySessionState();
+    clearLocalWatchPartyPlaybackSnapshot(roomId);
     await endWatchPartyRoom(roomId);
     showToast('Watch Party ended.', undefined, 'neutral', undefined, 2500);
   }, [showToast]);
+
+  const handleFinishWatchPartyMovie = useCallback(async (finalTime?: number) => {
+    const room = activeWatchPartyRoomRef.current;
+    if (!room) return;
+    const roomId = room.roomId;
+    const safeTime =
+      typeof finalTime === 'number' && Number.isFinite(finalTime) && finalTime >= 0
+        ? finalTime
+        : room.currentTime || 0;
+    setActiveWatchPartyRoom((prev) =>
+      prev && prev.roomId === roomId
+        ? {
+            ...prev,
+            status: 'ended',
+            isPlaying: false,
+            isPublic: false,
+            currentTime: safeTime,
+            basePosition: safeTime,
+          }
+        : prev
+    );
+    void clearActiveWatchPartySessionState();
+    clearLocalWatchPartyPlaybackSnapshot(roomId);
+    if (activeWatchPartyRoleRef.current === 'host') {
+      await endWatchPartyRoom(roomId, safeTime);
+    }
+  }, []);
 
   const handleStartWatchParty = useCallback(async (): Promise<void> => {
     const room = activeWatchPartyRoomRef.current;
@@ -2571,10 +2602,23 @@ function DramaWinApp() {
     const unsubRoom = subscribeWatchPartyRoom(
       activePartyRoomId,
       (nextRoom) => {
-        if (!nextRoom || !isWatchPartyRoomOpen(nextRoom)) {
+        if (!nextRoom) {
           if (activeWatchPartyRoleRef.current === 'guest') {
             showToast('Watch Party ended by Host.', undefined, 'neutral', undefined, 3000);
           }
+          setActiveWatchPartyRoom(null);
+          setWatchPartyViewerCount(1);
+          setWatchPartyParticipants([]);
+          void clearActiveWatchPartySessionState();
+          return;
+        }
+        if (nextRoom.status === 'ended') {
+          setActiveWatchPartyRoom(nextRoom);
+          void clearActiveWatchPartySessionState();
+          clearLocalWatchPartyPlaybackSnapshot(nextRoom.roomId);
+          return;
+        }
+        if (!isWatchPartyRoomOpen(nextRoom)) {
           setActiveWatchPartyRoom(null);
           setWatchPartyViewerCount(1);
           setWatchPartyParticipants([]);
@@ -3224,7 +3268,7 @@ function DramaWinApp() {
       />
 
       {/* Bright Animated Floating Coin Earned Toast / Daily Streak Reminder / Warning (Hidden in Watch Party) */}
-      {toast && !isWatchPartyRoomOpen(activeWatchPartyRoom) && (
+      {toast && !isWatchPartyRoomActiveOrEnded(activeWatchPartyRoom) && (
         <div className="fixed top-4 sm:top-5 left-1/2 -translate-x-1/2 z-[2147483640] px-4 w-full max-w-md pointer-events-none">
           <div
             role="status"
@@ -3334,6 +3378,7 @@ function DramaWinApp() {
             onCreateAndShareLobby={handleCreateAndShareLobbyForEpisode}
             onLeaveWatchParty={handleLeaveWatchParty}
             onEndWatchParty={handleEndWatchParty}
+            onFinishWatchParty={handleFinishWatchPartyMovie}
             onStartWatchParty={handleStartWatchParty}
             onToggleWatchPartyReady={handleToggleWatchPartyReady}
             onSyncHostPlayback={handleSyncHostPlayback}
@@ -3508,7 +3553,7 @@ function DramaWinApp() {
         onClose={() => setSupportChatOpen(false)}
         hideFloatingButton={Boolean(
           (activeTab === 'watch' && watchPlayerOpen) ||
-            isWatchPartyRoomOpen(activeWatchPartyRoom)
+            isWatchPartyRoomActiveOrEnded(activeWatchPartyRoom)
         )}
         floatingPositionClass={
           activeTab === 'foryou'
@@ -3520,7 +3565,7 @@ function DramaWinApp() {
       {/* Sticky Adsterra 320x50px Banner Cleanly Anchored at bottom-16 Above Bottom Navigation Bar */}
       {activeTab !== 'foryou' &&
         !(activeTab === 'watch' && watchPlayerOpen) &&
-        !isWatchPartyRoomOpen(activeWatchPartyRoom) && (
+        !isWatchPartyRoomActiveOrEnded(activeWatchPartyRoom) && (
           <div
             aria-label="Sponsored banner"
             className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-30 bg-[#09090b]/95 backdrop-blur-md border-t border-white/[0.08] flex items-center justify-center"
@@ -3530,7 +3575,7 @@ function DramaWinApp() {
         )}
 
       {/* Fixed 5-Tab Bottom Navigation Bar (Hidden while watching an episode full-screen or inside a Watch Party room) */}
-      {!isWatchPartyRoomOpen(activeWatchPartyRoom) && !(activeTab === 'watch' && watchPlayerOpen) && (
+      {!isWatchPartyRoomActiveOrEnded(activeWatchPartyRoom) && !(activeTab === 'watch' && watchPlayerOpen) && (
         <BottomNavBar
           activeTab={activeTab}
           onSelectTab={(tab) => {
