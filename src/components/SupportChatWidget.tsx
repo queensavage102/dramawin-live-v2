@@ -454,6 +454,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
       ) : hideFloatingButton ? null : (
         <button
           type="button"
+          data-tour-id="tour-ai-assistant"
           onClick={() => setOpen(true)}
           aria-label="AI Assistant"
           title="AI Assistant"

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Coins,
   Gift,
+  HelpCircle,
   Shield,
   Volume2,
   VolumeX,
@@ -15,6 +16,7 @@ interface TopHeaderProps {
   onOpenSpinWheel?: () => void;
   onToggleMute: () => void;
   onOpenAdmin: () => void;
+  onReplayTour?: () => void;
 }
 
 export const TopHeader: React.FC<TopHeaderProps> = ({
@@ -25,6 +27,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onOpenSpinWheel,
   onToggleMute,
   onOpenAdmin,
+  onReplayTour,
 }) => {
   const [displayCoins, setDisplayCoins] = useState(coins);
   const [glowActive, setGlowActive] = useState(false);
@@ -109,6 +112,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           {onOpenSpinWheel && (
             <button
               type="button"
+              data-tour-id="tour-spin-wheel"
               onClick={onOpenSpinWheel}
               aria-label="Open Lucky Spin Wheel"
               title="Lucky Spin Wheel"
@@ -129,6 +133,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 
           <button
             type="button"
+            data-tour-id="tour-daily-vault"
             onClick={onOpenGiftVault}
             aria-label="Open Gift Box Vault"
             title="Secret Mystery Gift Vault"
@@ -142,6 +147,18 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               FREE
             </span>
           </button>
+
+          {onReplayTour && (
+            <button
+              type="button"
+              onClick={onReplayTour}
+              aria-label="Replay App Walkthrough Tour"
+              title="App Tour"
+              className="w-[32px] h-[32px] sm:w-[34px] sm:h-[34px] rounded-xl bg-indigo-950/70 border border-indigo-400/40 text-indigo-300 hover:text-white hover:border-indigo-400 hover:bg-indigo-900/60 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
+          )}
 
           <button
             type="button"

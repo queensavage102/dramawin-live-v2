@@ -1023,6 +1023,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           <div className="pt-1 pb-1.5">
             <button
               type="button"
+              data-tour-id="tour-watch-party"
               onClick={() => onOpenWatchPartyLobby(null)}
               className="group relative w-full min-h-[92px] sm:min-h-[104px] rounded-2xl overflow-hidden text-left cursor-pointer px-3.5 sm:px-5 py-3 flex items-center justify-between gap-3 sm:gap-4 bg-[linear-gradient(135deg,#240B36_0%,#4A148C_52%,#1A237E_100%)] border border-[#00F5D4]/75 watch-party-banner-glow active:scale-[0.995] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00F5D4]"
             >

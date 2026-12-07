@@ -23,6 +23,10 @@ import { LuckySpinWheelModal, type SpinSliceSpec } from './components/LuckySpinW
 import { MeTab } from './components/MeTab';
 import { MysteryRevealState, MysteryVaultCard } from './components/MysteryVaultCard';
 import { RealisticGoldCoin } from './components/RealisticGoldCoin';
+import {
+  SpotlightWalkthrough,
+  hasCompletedWalkthrough,
+} from './components/SpotlightWalkthrough';
 import { SupportChatWidget } from './components/SupportChatWidget';
 import { TopHeader } from './components/TopHeader';
 import { VipSplashScreen } from './components/VipSplashScreen';
@@ -1313,6 +1317,113 @@ function DramaWinApp() {
   );
   const [spinModalOpen, setSpinModalOpen] = useState(false);
   const [supportChatOpen, setSupportChatOpen] = useState(false);
+  const [walkthroughOpen, setWalkthroughOpen] = useState(false);
+  const walkthroughAutoTriggeredRef = useRef<boolean>(false);
+  const walkthroughReplayTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (walkthroughReplayTimerRef.current !== null) {
+        window.clearTimeout(walkthroughReplayTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (walkthroughAutoTriggeredRef.current) return;
+    if (
+      !splashDone ||
+      !isHumanVerified ||
+      isAdminRoute ||
+      activeTab !== 'watch' ||
+      watchPlayerOpen ||
+      isWatchPartyRoomOpen(activeWatchPartyRoom) ||
+      coinStoreOpen ||
+      spinModalOpen ||
+      Boolean(sponsorOffer) ||
+      boostAdModalOpen ||
+      supportChatOpen ||
+      giftVaultModalOpen ||
+      watchPartyModalOpen ||
+      legalModalOpen ||
+      hasCompletedWalkthrough()
+    ) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      if (walkthroughAutoTriggeredRef.current || hasCompletedWalkthrough()) return;
+      walkthroughAutoTriggeredRef.current = true;
+      setWalkthroughOpen(true);
+    }, 450);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    activeTab,
+    activeWatchPartyRoom,
+    boostAdModalOpen,
+    coinStoreOpen,
+    giftVaultModalOpen,
+    isAdminRoute,
+    isHumanVerified,
+    legalModalOpen,
+    spinModalOpen,
+    splashDone,
+    sponsorOffer,
+    supportChatOpen,
+    watchPartyModalOpen,
+    watchPlayerOpen,
+  ]);
+
+  const handleReplayWalkthrough = useCallback(() => {
+    if (walkthroughReplayTimerRef.current !== null) {
+      window.clearTimeout(walkthroughReplayTimerRef.current);
+      walkthroughReplayTimerRef.current = null;
+    }
+
+    const needsHomeSwitch =
+      activeTab !== 'watch' ||
+      watchPlayerOpen ||
+      supportChatOpen ||
+      coinStoreOpen ||
+      spinModalOpen ||
+      giftVaultModalOpen ||
+      watchPartyModalOpen ||
+      legalModalOpen;
+
+    setSupportChatOpen(false);
+    setCoinStoreOpen(false);
+    setSpinModalOpen(false);
+    setGiftVaultModalOpen(false);
+    setWatchPartyModalOpen(false);
+    setLegalModalOpen(false);
+
+    if (activeTab !== 'watch') {
+      setActiveTab('watch');
+    }
+    if (watchPlayerOpen) {
+      setWatchPlayerOpen(false);
+      setHomeReturnNonce((prev) => prev + 1);
+    }
+
+    if (needsHomeSwitch) {
+      walkthroughReplayTimerRef.current = window.setTimeout(() => {
+        walkthroughReplayTimerRef.current = null;
+        setWalkthroughOpen(true);
+      }, 140);
+    } else {
+      setWalkthroughOpen(true);
+    }
+  }, [
+    activeTab,
+    coinStoreOpen,
+    giftVaultModalOpen,
+    legalModalOpen,
+    spinModalOpen,
+    supportChatOpen,
+    watchPartyModalOpen,
+    watchPlayerOpen,
+  ]);
 
   useEffect(() => {
     setSpinState(loadDailySpinState(currentPlayer.uid));
@@ -3109,6 +3220,7 @@ function DramaWinApp() {
         onOpenSpinWheel={() => setSpinModalOpen(true)}
         onToggleMute={handleToggleMute}
         onOpenAdmin={navigateToAdmin}
+        onReplayTour={handleReplayWalkthrough}
       />
 
       {/* Bright Animated Floating Coin Earned Toast / Daily Streak Reminder / Warning (Hidden in Watch Party) */}
@@ -3567,6 +3679,11 @@ function DramaWinApp() {
           </div>
         </div>
       )}
+      {/* 4-Step First-Time User Spotlight Walkthrough */}
+      <SpotlightWalkthrough
+        open={walkthroughOpen}
+        onClose={() => setWalkthroughOpen(false)}
+      />
     </div>
   );
 }
