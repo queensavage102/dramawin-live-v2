@@ -20,6 +20,7 @@ import {
   inferEpisodeCategory,
   isLegacyBrokenEpisode,
   isLegacyOrBareSponsorUrl,
+  normalizeCreatorHandle,
   normalizeEpisodeStartSeconds,
   sanitizeExternalUrl,
   sanitizeMediaUrl,
@@ -594,6 +595,7 @@ export function addLocalEpisode(input: {
   coverImage: string;
   thumbnailUrl?: string;
   synopsis: string;
+  creatorHandle?: string;
   sponsorUrl: string;
   youtubeUrl?: string;
   videoUrl?: string;
@@ -631,6 +633,7 @@ export function addLocalEpisode(input: {
     coverImage: finalCover || 'none',
     thumbnailUrl: finalCover,
     synopsis: input.synopsis.trim().slice(0, 240) || `${cleanSeries} episode.`,
+    creatorHandle: normalizeCreatorHandle(input.creatorHandle),
     sponsorUrl: input.sponsorUrl.trim() ? sanitizeExternalUrl(input.sponsorUrl).slice(0, 500) : '',
     youtubeUrl: cleanVideo,
     videoUrl: cleanVideo,
@@ -658,6 +661,7 @@ export function updateLocalEpisode(
     coverImage: string;
     thumbnailUrl?: string;
     synopsis: string;
+    creatorHandle?: string;
     sponsorUrl: string;
     youtubeUrl?: string;
     videoUrl?: string;
@@ -696,6 +700,10 @@ export function updateLocalEpisode(
       coverImage: finalCover || 'none',
       thumbnailUrl: finalCover,
       synopsis: input.synopsis.trim().slice(0, 240) || ep.synopsis,
+      creatorHandle:
+        input.creatorHandle !== undefined
+          ? normalizeCreatorHandle(input.creatorHandle)
+          : ep.creatorHandle,
       sponsorUrl: input.sponsorUrl.trim() ? sanitizeExternalUrl(input.sponsorUrl).slice(0, 500) : '',
       youtubeUrl: cleanVideo,
       videoUrl: cleanVideo,

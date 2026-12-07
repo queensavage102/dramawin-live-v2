@@ -175,6 +175,7 @@
         "posterUrl": { "type": "string", "maxLength": 2000 },
         "coverImage": { "type": "string", "minLength": 1, "maxLength": 2000 },
         "synopsis": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "creatorHandle": { "type": "string", "maxLength": 64 },
         "episodeIds": { "type": "array" },
         "sortOrder": { "type": "number" },
         "isPublic": { "type": "boolean" },
@@ -210,6 +211,7 @@
         "coverImage": { "type": "string", "minLength": 1, "maxLength": 2000 },
         "thumbnailUrl": { "type": "string", "maxLength": 2000 },
         "synopsis": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "creatorHandle": { "type": "string", "maxLength": 64 },
         "sponsorUrl": { "type": "string", "maxLength": 500 },
         "youtubeUrl": { "type": "string", "maxLength": 2000 },
         "videoUrl": { "type": "string", "maxLength": 2000 },
@@ -724,6 +726,46 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "CreatorSubmission": {
+      "title": "CreatorSubmission",
+      "description": "Creator Partner Portal series submission awaiting admin review.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "creatorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "socialHandle": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "seriesTitle": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "genre": {
+          "type": "string",
+          "enum": ["Drama", "Romance", "Horror", "Thriller", "Anime"]
+        },
+        "videoUrl": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "rightsConfirmed": { "type": "boolean" },
+        "approvalStatus": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "creatorName",
+        "socialHandle",
+        "email",
+        "seriesTitle",
+        "genre",
+        "videoUrl",
+        "rightsConfirmed",
+        "approvalStatus",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -826,6 +868,10 @@
     "/lobbies/{lobbyId}/reactions/{reactionId}": {
       "schema": { "$ref": "#/entities/WatchPartyReaction" },
       "description": "Real-time floating emoji reactions and paid Gold Super-Reactions in a lobbies room."
+    },
+    "/creator_submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/CreatorSubmission" },
+      "description": "Creator Partner Portal video submissions awaiting admin approval."
     }
   }
 }

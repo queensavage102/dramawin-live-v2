@@ -44,6 +44,7 @@ import {
   getYouTubeThumbnailUrl,
   inferEpisodeCategory,
   isLegacyBrokenEpisode,
+  normalizeCreatorHandle,
   normalizeEpisodeStartSeconds,
   sanitizeExternalUrl,
   sanitizePosterUrl,
@@ -2175,6 +2176,7 @@ export async function upsertDramaSeries(input: {
   posterUrl?: string;
   coverImage?: string;
   synopsis?: string;
+  creatorHandle?: string;
   episodeIdToAdd?: string;
   sortOrder?: number;
   forcePosterUpdate?: boolean;
@@ -2186,6 +2188,8 @@ export async function upsertDramaSeries(input: {
   const posterUrl = sanitizePosterUrl(input.posterUrl || input.coverImage || '').slice(0, 2000);
   const coverImage = (posterUrl || 'none').slice(0, 2000);
   const synopsis = (input.synopsis?.trim() || `${cleanTitle} drama series.`).slice(0, 240);
+  const hasCreatorHandleInput = input.creatorHandle !== undefined;
+  const cleanCreatorHandle = normalizeCreatorHandle(input.creatorHandle);
 
   try {
     const docRef = doc(db, 'series', seriesId);
@@ -2198,6 +2202,7 @@ export async function upsertDramaSeries(input: {
         posterUrl,
         coverImage,
         synopsis,
+        creatorHandle: cleanCreatorHandle,
         episodeIds: input.episodeIdToAdd ? [input.episodeIdToAdd] : [],
         sortOrder: Math.max(0, Math.min(10000, Math.round(input.sortOrder ?? 1))),
         isPublic: true,
@@ -2221,6 +2226,9 @@ export async function upsertDramaSeries(input: {
       }
       if (input.synopsis?.trim()) {
         updates.synopsis = synopsis;
+      }
+      if (hasCreatorHandleInput) {
+        updates.creatorHandle = cleanCreatorHandle;
       }
       if (input.episodeIdToAdd) {
         updates.episodeIds = arrayUnion(input.episodeIdToAdd);
@@ -2285,6 +2293,7 @@ export async function addDramaEpisode(input: {
   coverImage: string;
   thumbnailUrl?: string;
   synopsis: string;
+  creatorHandle?: string;
   sponsorUrl: string;
   youtubeUrl?: string;
   videoUrl?: string;
@@ -2310,6 +2319,7 @@ export async function addDramaEpisode(input: {
   const seriesId = getEpisodeSeriesId({ series: cleanSeries, seriesId: input.seriesId }).slice(0, 80);
   const category = inferEpisodeCategory(cleanSeries, cleanTitle, input.category).slice(0, 32);
   const cleanSynopsis = (input.synopsis.trim() || `${cleanSeries} series.`).slice(0, 240);
+  const cleanCreatorHandle = normalizeCreatorHandle(input.creatorHandle);
   const safeStartTime = normalizeEpisodeStartSeconds(input.startTime);
   const episodeNumber =
     typeof input.episodeNumber === 'number' && Number.isFinite(input.episodeNumber)
@@ -2330,6 +2340,7 @@ export async function addDramaEpisode(input: {
       coverImage: finalCover,
       thumbnailUrl: finalPoster,
       synopsis: cleanSynopsis,
+      creatorHandle: cleanCreatorHandle,
       sponsorUrl: input.sponsorUrl.trim() ? sanitizeExternalUrl(input.sponsorUrl).slice(0, 500) : '',
       youtubeUrl: cleanVideo,
       videoUrl: cleanVideo,
@@ -2351,6 +2362,7 @@ export async function addDramaEpisode(input: {
     posterUrl: finalPoster,
     coverImage: finalCover,
     synopsis: cleanSynopsis,
+    creatorHandle: input.creatorHandle !== undefined ? cleanCreatorHandle : undefined,
     episodeIdToAdd: id,
     sortOrder: input.sortOrder,
   });
@@ -2371,6 +2383,7 @@ export async function updateDramaEpisode(
     coverImage: string;
     thumbnailUrl?: string;
     synopsis: string;
+    creatorHandle?: string;
     sponsorUrl: string;
     youtubeUrl?: string;
     videoUrl?: string;
@@ -2395,6 +2408,7 @@ export async function updateDramaEpisode(
   const cleanSeries = (input.series.trim() || 'Featured Series').slice(0, 60);
   const seriesId = getEpisodeSeriesId({ series: cleanSeries, seriesId: input.seriesId }).slice(0, 80);
   const category = inferEpisodeCategory(cleanSeries, cleanTitle, input.category).slice(0, 32);
+  const cleanCreatorHandle = normalizeCreatorHandle(input.creatorHandle);
   const episodeNumber =
     typeof input.episodeNumber === 'number' && Number.isFinite(input.episodeNumber)
       ? Math.max(1, Math.round(input.episodeNumber))
@@ -2413,6 +2427,7 @@ export async function updateDramaEpisode(
     coverImage: finalCover,
     thumbnailUrl: finalPoster,
     synopsis: (input.synopsis.trim() || `${cleanSeries} series.`).slice(0, 240),
+    creatorHandle: cleanCreatorHandle,
     sponsorUrl: input.sponsorUrl.trim() ? sanitizeExternalUrl(input.sponsorUrl).slice(0, 500) : '',
     youtubeUrl: cleanVideo,
     videoUrl: cleanVideo,
@@ -2458,6 +2473,7 @@ export async function updateDramaEpisode(
     posterUrl: finalPoster,
     coverImage: finalCover,
     synopsis: fields.synopsis,
+    creatorHandle: input.creatorHandle !== undefined ? cleanCreatorHandle : undefined,
     episodeIdToAdd: episodeId,
     sortOrder: input.sortOrder,
     forcePosterUpdate: Boolean(finalPoster),

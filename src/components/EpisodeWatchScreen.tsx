@@ -42,6 +42,7 @@ import {
   getCleanDailymotionId,
   getEpisodeSeriesId,
   isValidDailymotionId,
+  normalizeCreatorHandle,
   resolveVideoSource,
   sanitizeMediaUrl,
   sanitizePosterUrl,
@@ -3648,6 +3649,13 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                     <h2 className="text-base sm:text-lg font-display font-extrabold text-white line-clamp-2 pt-0.5">
                       {formatEpisodeDisplayTitle(episode.series, episode.episodeLabel, episode.title)}
                     </h2>
+                    {normalizeCreatorHandle(episode.creatorHandle) && (
+                      <div className="pt-0.5">
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-950/85 border border-indigo-400/50 text-[11px] font-semibold tracking-wide text-indigo-200 shadow-[0_0_12px_rgba(99,102,241,0.35)] backdrop-blur-md">
+                          Created by {normalizeCreatorHandle(episode.creatorHandle)}
+                        </span>
+                      </div>
+                    )}
                     <p className="text-[11px] font-medium text-zinc-400">
                       {isPrivateLobby ? 'Private Screening Room' : 'Public Watch Party Room'} · Synced Playback
                     </p>
@@ -4047,9 +4055,16 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                       </span>
                     </div>
                   ) : (
-                    <h1 className="min-w-0 text-[11px] sm:text-xs font-display font-extrabold uppercase tracking-wide text-[#FFF8E7] drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)] truncate">
-                      {formatEpisodeDisplayTitle(episode.series, episode.episodeLabel, episode.title)}
-                    </h1>
+                    <div className="min-w-0 flex-1 flex flex-col items-start gap-0.5">
+                      <h1 className="w-full min-w-0 text-[11px] sm:text-xs font-display font-extrabold uppercase tracking-wide text-[#FFF8E7] drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)] truncate">
+                        {formatEpisodeDisplayTitle(episode.series, episode.episodeLabel, episode.title)}
+                      </h1>
+                      {normalizeCreatorHandle(episode.creatorHandle) && (
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-950/85 border border-indigo-400/50 text-[10px] sm:text-[11px] font-semibold tracking-wide text-indigo-200 shadow-[0_0_12px_rgba(99,102,241,0.35)] backdrop-blur-md">
+                          Created by {normalizeCreatorHandle(episode.creatorHandle)}
+                        </span>
+                      )}
+                    </div>
                   )}
                 </div>
 
@@ -4250,7 +4265,13 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
           {/* Floating Preview Pill on Solo Watch Player */}
           {!inWatchParty && !watchPartyRoom && !previewLockOpen && !rewardModalOpen && (
-            <div className="absolute top-[max(4rem,calc(env(safe-area-inset-top)+3.25rem))] left-3.5 z-25 pointer-events-auto">
+            <div
+              className={`absolute left-3.5 z-25 pointer-events-auto ${
+                normalizeCreatorHandle(episode.creatorHandle)
+                  ? 'top-[max(4.85rem,calc(env(safe-area-inset-top)+4.1rem))]'
+                  : 'top-[max(4rem,calc(env(safe-area-inset-top)+3.25rem))]'
+              }`}
+            >
               <button
                 type="button"
                 onClick={() => onOpenWatchPartyLobby?.(episode, { tab: 'create' })}

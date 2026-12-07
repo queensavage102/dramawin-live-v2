@@ -80,13 +80,14 @@ service cloud.firestore {
 
     function isValidSeries(data) {
       return data.keys().hasAll(['seriesId', 'title', 'category', 'coverImage', 'synopsis', 'episodeIds', 'sortOrder', 'isPublic', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['seriesId', 'title', 'category', 'posterUrl', 'coverImage', 'synopsis', 'episodeIds', 'sortOrder', 'isPublic', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['seriesId', 'title', 'category', 'posterUrl', 'coverImage', 'synopsis', 'creatorHandle', 'episodeIds', 'sortOrder', 'isPublic', 'createdAt', 'updatedAt'])
         && data.seriesId is string && data.seriesId.size() >= 1 && data.seriesId.size() <= 80 && data.seriesId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 60
         && data.category is string && data.category.size() >= 1 && data.category.size() <= 32
         && (!('posterUrl' in data) || (data.posterUrl is string && data.posterUrl.size() <= 2000))
         && data.coverImage is string && data.coverImage.size() >= 1 && data.coverImage.size() <= 2000
         && data.synopsis is string && data.synopsis.size() >= 1 && data.synopsis.size() <= 240
+        && (!('creatorHandle' in data) || (data.creatorHandle is string && data.creatorHandle.size() <= 64))
         && data.episodeIds is list && data.episodeIds.size() <= 100 && (data.episodeIds.size() == 0 || data.episodeIds[0] is string)
         && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000
         && data.isPublic is bool && data.isPublic == true
@@ -96,7 +97,7 @@ service cloud.firestore {
 
     function isValidEpisode(data) {
       return data.keys().hasAll(['title', 'series', 'episodeLabel', 'duration', 'rewardCoins', 'coverImage', 'synopsis', 'sponsorUrl', 'sortOrder', 'isPublic', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['title', 'series', 'seriesId', 'category', 'episodeLabel', 'episodeNumber', 'duration', 'rewardCoins', 'posterUrl', 'coverImage', 'thumbnailUrl', 'synopsis', 'sponsorUrl', 'youtubeUrl', 'videoUrl', 'startTime', 'sortOrder', 'isPublic', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'series', 'seriesId', 'category', 'episodeLabel', 'episodeNumber', 'duration', 'rewardCoins', 'posterUrl', 'coverImage', 'thumbnailUrl', 'synopsis', 'creatorHandle', 'sponsorUrl', 'youtubeUrl', 'videoUrl', 'startTime', 'sortOrder', 'isPublic', 'createdAt', 'updatedAt'])
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
         && data.series is string && data.series.size() >= 1 && data.series.size() <= 60
         && (!('seriesId' in data) || (data.seriesId is string && data.seriesId.size() >= 1 && data.seriesId.size() <= 80))
@@ -109,6 +110,7 @@ service cloud.firestore {
         && data.coverImage is string && data.coverImage.size() >= 1 && data.coverImage.size() <= 2000
         && (!('thumbnailUrl' in data) || (data.thumbnailUrl is string && data.thumbnailUrl.size() <= 2000))
         && data.synopsis is string && data.synopsis.size() >= 1 && data.synopsis.size() <= 240
+        && (!('creatorHandle' in data) || (data.creatorHandle is string && data.creatorHandle.size() <= 64))
         && data.sponsorUrl is string && data.sponsorUrl.size() <= 500
         && (!('youtubeUrl' in data) || (data.youtubeUrl is string && data.youtubeUrl.size() <= 2000))
         && (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 2000))
@@ -417,6 +419,21 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidCreatorSubmission(data) {
+      return data.keys().hasAll(['uid', 'creatorName', 'socialHandle', 'email', 'seriesTitle', 'genre', 'videoUrl', 'rightsConfirmed', 'approvalStatus', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'creatorName', 'socialHandle', 'email', 'seriesTitle', 'genre', 'videoUrl', 'rightsConfirmed', 'approvalStatus', 'createdAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 80
+        && data.socialHandle is string && data.socialHandle.size() >= 1 && data.socialHandle.size() <= 80
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.seriesTitle is string && data.seriesTitle.size() >= 1 && data.seriesTitle.size() <= 100
+        && data.genre in ['Drama', 'Romance', 'Horror', 'Thriller', 'Anime']
+        && data.videoUrl is string && data.videoUrl.size() >= 5 && data.videoUrl.size() <= 2000
+        && data.rightsConfirmed is bool && data.rightsConfirmed == true
+        && data.approvalStatus in ['pending', 'approved', 'rejected']
+        && data.createdAt is timestamp;
+    }
+
     // Public leaderboard (no PII)
     match /leaderboard/{playerId} {
       allow get: if isSignedIn() && isValidId(playerId) && (resource == null || existing().isPublic == true);
@@ -549,7 +566,7 @@ service cloud.firestore {
         && incoming().seriesId == existing().seriesId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'posterUrl', 'coverImage', 'synopsis', 'episodeIds', 'sortOrder', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'posterUrl', 'coverImage', 'synopsis', 'creatorHandle', 'episodeIds', 'sortOrder', 'updatedAt']);
       allow delete: if isAdmin() && isValidId(seriesId);
     }
 
@@ -892,6 +909,25 @@ service cloud.firestore {
       match /{allSubpaths=**} {
         allow read, write: if request.auth != null;
       }
+    }
+
+    // Creator Partner Portal submissions (contains creator email PII; owner or admin only)
+    match /creator_submissions/{submissionId} {
+      allow get: if isValidId(submissionId) && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(submissionId)
+        && isValidCreatorSubmission(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().approvalStatus == 'pending'
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(submissionId)
+        && isValidCreatorSubmission(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['approvalStatus']);
+      allow delete: if isAdmin() && isValidId(submissionId);
     }
   }
 }

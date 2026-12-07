@@ -53,6 +53,7 @@ import {
   getYouTubeFallbackThumbnailUrl,
   getYouTubeThumbnailUrl,
   inferEpisodeCategory,
+  normalizeCreatorHandle,
   normalizeEpisodeStartSeconds,
   resolveVideoSource,
   resolveYouTubeAutoPosterUrl,
@@ -83,6 +84,7 @@ export interface AdminEpisodeFormInput {
   coverImage: string;
   thumbnailUrl?: string;
   synopsis: string;
+  creatorHandle?: string;
   sponsorUrl: string;
   youtubeUrl?: string;
   videoUrl?: string;
@@ -132,7 +134,8 @@ interface AdminBoardPageProps {
     seriesName: string,
     posterUrl: string,
     category?: string,
-    synopsis?: string
+    synopsis?: string,
+    creatorHandle?: string
   ) => Promise<void>;
   onRestoreDefaultEpisodes: () => Promise<void>;
   onAdjustPlayerCoins: (
@@ -432,17 +435,25 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
         ? inferEpisodeCategory(seriesName, lead.title, lead.category)
         : inferEpisodeCategory(seriesName);
       const nextNum = computeNextEpisodeNumber(seriesEps);
+      const cloudSeriesMatch = cloudSeries.find(
+        (s) => s.seriesId === sId || s.title === seriesName
+      );
+      const creatorHandle =
+        normalizeCreatorHandle(cloudSeriesMatch?.creatorHandle) ||
+        normalizeCreatorHandle(lead?.creatorHandle) ||
+        '';
       return {
         seriesId: sId,
         seriesName,
         episodes: seriesEps,
         episodeCount: seriesEps.length,
         category,
+        creatorHandle,
         nextEpNumber: nextNum,
         nextEpLabel: formatEpisodeLabel(nextNum),
       };
     });
-  }, [sections, optimisticSections, episodes]);
+  }, [sections, optimisticSections, episodes, cloudSeries]);
 
   const existingSeriesList = useMemo(
     () => existingSeriesCatalog.map((item) => item.seriesName),
@@ -469,6 +480,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
   const [epReward, setEpReward] = useState('150');
   const [epStartTime, setEpStartTime] = useState(String(DEFAULT_VIDEO_START_SECONDS));
   const [epSynopsis, setEpSynopsis] = useState('');
+  const [epCreatorHandle, setEpCreatorHandle] = useState(
+    () => existingSeriesCatalog[0]?.creatorHandle || ''
+  );
   const [epSponsorUrl, setEpSponsorUrl] = useState('');
   const [uploadingThumb, setUploadingThumb] = useState(false);
   const [uploadingVideo, setUploadingVideo] = useState(false);
@@ -505,6 +519,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
   const [wsThumbUrl, setWsThumbUrl] = useState('');
   const [wsVideoUrl, setWsVideoUrl] = useState('');
   const [wsDescription, setWsDescription] = useState('');
+  const [wsCreatorHandle, setWsCreatorHandle] = useState('');
   const [wsUploadingThumb, setWsUploadingThumb] = useState(false);
   const [wsUploadingSeries, setWsUploadingSeries] = useState<string | null>(null);
   const [wsAdding, setWsAdding] = useState(false);
@@ -517,6 +532,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
         posterUrl: string;
         videoUrl: string;
         description: string;
+        creatorHandle: string;
       }
     >
   >({});
@@ -665,6 +681,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     setSeriesSelect(nextSeriesValue);
     if (nextSeriesValue === NEW_SERIES_OPTION) {
       setEpLabel('EP 01');
+      setEpCreatorHandle('');
       if (!epCategoryManual) {
         setEpCategory(inferEpisodeCategory(customSeriesName, epTitle));
       }
@@ -677,6 +694,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       setCustomSeriesName('');
       setEpCategory(found.category);
       setEpCategoryManual(false);
+      setEpCreatorHandle(found.creatorHandle || '');
       if (!editingEpisodeId) {
         setEpLabel(found.nextEpLabel);
       }
@@ -708,11 +726,17 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     setEpReward('150');
     setEpStartTime(String(DEFAULT_VIDEO_START_SECONDS));
     setEpSynopsis('');
+    setEpCreatorHandle(matched?.creatorHandle || '');
     setEpSponsorUrl('');
   };
 
   const handleStartEditEpisode = (ep: DramaEpisode) => {
     setEditingEpisodeId(ep.id);
+    const matchedSeries = existingSeriesCatalog.find(
+      (item) => item.seriesId === getEpisodeSeriesId(ep) || item.seriesName === ep.series
+    );
+    const resolvedHandle =
+      normalizeCreatorHandle(ep.creatorHandle) || matchedSeries?.creatorHandle || '';
     if (ep.isLobbyMovie) {
       setAdminContentType('lobby_movie');
       setEpTitle(ep.title);
@@ -722,6 +746,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       setEpVideoUrl((ep.videoUrl || ep.youtubeUrl || '').trim());
       setEpReward(String(ep.rewardCoins || 150));
       setEpSynopsis(ep.synopsis || '');
+      setEpCreatorHandle(resolvedHandle);
       setEpSponsorUrl(ep.sponsorUrl || '');
       setStatusMessage(null);
       episodeFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -745,6 +770,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     setEpReward(String(ep.rewardCoins));
     setEpStartTime(String(normalizeEpisodeStartSeconds(ep.startTime)));
     setEpSynopsis(ep.synopsis);
+    setEpCreatorHandle(resolvedHandle);
     setEpSponsorUrl(ep.sponsorUrl || '');
     setStatusMessage(null);
     episodeFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -767,6 +793,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     setEpReward('150');
     setEpStartTime(String(DEFAULT_VIDEO_START_SECONDS));
     setEpSynopsis('');
+    setEpCreatorHandle(matched?.creatorHandle || '');
     setEpSponsorUrl('');
     setStatusMessage(
       `Ready to add ${matched ? matched.nextEpLabel : 'next episode'} inside "${seriesName}".`
@@ -1167,6 +1194,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       synopsis:
         epSynopsis.trim() ||
         (isLobbyMovieMode ? 'Feature length lobby movie for watch parties.' : `${resolvedSeriesName} exclusive short-drama episode.`),
+      creatorHandle: normalizeCreatorHandle(epCreatorHandle),
       sponsorUrl: epSponsorUrl.trim(),
       youtubeUrl: cleanVideo,
       videoUrl: cleanVideo,
@@ -1288,6 +1316,10 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       const desc = lead
         ? lead.synopsis || lead.episodeLabel || `${seriesEps.length} Episode(s)`
         : cloudMeta?.synopsis || '0 Episodes';
+      const creatorHandle =
+        normalizeCreatorHandle(cloudMeta?.creatorHandle) ||
+        normalizeCreatorHandle(lead?.creatorHandle) ||
+        '';
       return {
         seriesId: catalogItem.seriesId,
         seriesName: catalogItem.seriesName,
@@ -1298,6 +1330,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
         posterUrl,
         videoUrl: rawVid,
         description: desc,
+        creatorHandle,
       };
     });
   }, [existingSeriesCatalog, cloudSeriesById]);
@@ -1371,6 +1404,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       posterUrl: string;
       videoUrl: string;
       description: string;
+      creatorHandle: string;
     },
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
@@ -1429,6 +1463,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       const targetSeriesId = toSeriesId(cleanTitle);
       const targetCategory = wsCategory.trim() || inferEpisodeCategory(cleanTitle);
 
+      const cleanCreatorHandle = normalizeCreatorHandle(wsCreatorHandle);
       setOptimisticSections((prev) => (prev.includes(cleanTitle) ? prev : [...prev, cleanTitle]));
       await onCreateSection(cleanTitle);
       await onAddEpisode({
@@ -1443,13 +1478,20 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
         coverImage: finalThumb,
         thumbnailUrl: finalThumb,
         synopsis: cleanDesc.slice(0, 240),
+        creatorHandle: cleanCreatorHandle,
         sponsorUrl: '',
         youtubeUrl: cleanVideo,
         videoUrl: cleanVideo,
         startTime: DEFAULT_VIDEO_START_SECONDS,
         sortOrder: episodes.length + 1,
       });
-      await onUpdateSeriesPoster?.(cleanTitle, finalThumb, targetCategory, cleanDesc.slice(0, 240));
+      await onUpdateSeriesPoster?.(
+        cleanTitle,
+        finalThumb,
+        targetCategory,
+        cleanDesc.slice(0, 240),
+        cleanCreatorHandle
+      );
 
       setWsDrafts((prev) => {
         const next = { ...prev };
@@ -1458,6 +1500,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       });
       setSeriesSelect(cleanTitle);
       setEpCategory(targetCategory);
+      setEpCreatorHandle(cleanCreatorHandle);
       setEpLabel('EP 02');
       setWsTitle('');
       setWsCategory('Drama');
@@ -1465,6 +1508,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       setWsThumbUrl('');
       setWsVideoUrl('');
       setWsDescription('');
+      setWsCreatorHandle('');
       setAdminError(null);
       showAdminToast(`Added "${cleanTitle}" (${targetCategory}) to Firebase Firestore!`);
     } catch (err) {
@@ -1491,6 +1535,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       posterUrl: string;
       videoUrl: string;
       description: string;
+      creatorHandle: string;
     },
     draft: {
       title: string;
@@ -1498,6 +1543,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       posterUrl: string;
       videoUrl: string;
       description: string;
+      creatorHandle: string;
     }
   ) => {
     const cleanSeriesTitle = draft.title.trim().slice(0, 60);
@@ -1525,6 +1571,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
           '';
       }
       const cleanDesc = draft.description.trim() || `${targetSeries} drama series.`;
+      const cleanCreatorHandle = normalizeCreatorHandle(draft.creatorHandle);
 
       const incomingWsVideoKey = getCanonicalVideoKey(cleanVideo);
       if (incomingWsVideoKey) {
@@ -1554,15 +1601,20 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
           coverImage: finalThumb,
           thumbnailUrl: finalThumb,
           synopsis: cleanDesc.slice(0, 240),
+          creatorHandle: cleanCreatorHandle,
           sponsorUrl: row.leadEpisode.sponsorUrl || '',
           youtubeUrl: cleanVideo,
           videoUrl: cleanVideo,
           startTime: row.leadEpisode.startTime,
         });
 
-        // Keep sibling episodes in the same series aligned with the updated series genre
+        // Keep sibling episodes in the same series aligned with the updated series genre & creator handle
         for (const sibling of row.episodes) {
-          if (sibling.id !== row.leadEpisode.id && sibling.category !== targetCategory) {
+          if (
+            sibling.id !== row.leadEpisode.id &&
+            (sibling.category !== targetCategory ||
+              normalizeCreatorHandle(sibling.creatorHandle) !== cleanCreatorHandle)
+          ) {
             await onUpdateEpisode(sibling.id, {
               title: sibling.title,
               series: targetSeries,
@@ -1575,6 +1627,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
               coverImage: sibling.coverImage,
               thumbnailUrl: sibling.thumbnailUrl,
               synopsis: sibling.synopsis,
+              creatorHandle: cleanCreatorHandle,
               sponsorUrl: sibling.sponsorUrl || '',
               youtubeUrl: sibling.youtubeUrl,
               videoUrl: sibling.videoUrl,
@@ -1595,6 +1648,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
           coverImage: finalThumb,
           thumbnailUrl: finalThumb,
           synopsis: cleanDesc.slice(0, 240),
+          creatorHandle: cleanCreatorHandle,
           sponsorUrl: '',
           youtubeUrl: cleanVideo,
           videoUrl: cleanVideo,
@@ -1603,7 +1657,13 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
         });
       }
 
-      await onUpdateSeriesPoster?.(targetSeries, finalThumb, targetCategory, cleanDesc.slice(0, 240));
+      await onUpdateSeriesPoster?.(
+        targetSeries,
+        finalThumb,
+        targetCategory,
+        cleanDesc.slice(0, 240),
+        cleanCreatorHandle
+      );
 
       setWsDrafts((prev) => {
         const next = { ...prev };
@@ -1916,7 +1976,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                     </div>
                   </div>
 
-                  <div className="md:col-span-2 space-y-1">
+                  <div className="md:col-span-4 space-y-1">
                     <label className="text-[11px] text-[#A69F91]">EP 01 Video URL (YT / DM / Vimeo / IA / MP4)</label>
                     <input
                       type="text"
@@ -1927,7 +1987,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                     />
                   </div>
 
-                  <div className="md:col-span-2 space-y-1">
+                  <div className="md:col-span-7 space-y-1">
                     <label className="text-[11px] text-[#A69F91]">Description</label>
                     <input
                       type="text"
@@ -1935,6 +1995,20 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                       onChange={(e) => setWsDescription(e.target.value)}
                       placeholder="Short hook..."
                       className="w-full min-h-[42px] px-3 rounded-lg bg-[#070709] border border-white/[0.12] text-xs text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                    />
+                  </div>
+
+                  <div className="md:col-span-5 space-y-1">
+                    <label className="text-[11px] text-indigo-300 font-medium">
+                      Creator Handle (optional)
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={64}
+                      value={wsCreatorHandle}
+                      onChange={(e) => setWsCreatorHandle(e.target.value)}
+                      placeholder="e.g. @CreatorName"
+                      className="w-full min-h-[42px] px-3 rounded-lg bg-[#070709] border border-indigo-500/35 text-xs text-[#F6F2E9] placeholder:text-indigo-200/40 focus:outline-none focus:border-indigo-400"
                     />
                   </div>
                 </div>
@@ -1964,7 +2038,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
 
               {/* Spreadsheet Table Rows */}
               <div className="overflow-x-auto rounded-xl border border-white/[0.08] bg-[#070709]">
-                <table className="w-full text-left border-collapse min-w-[960px]">
+                <table className="w-full text-left border-collapse min-w-[1080px]">
                   <thead>
                     <tr className="border-b border-white/[0.08] bg-[#0D0D13] text-[11px] font-semibold uppercase tracking-wider text-[#A69F91]">
                       <th className="py-2.5 px-3 w-20">Order</th>
@@ -1973,6 +2047,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                       <th className="py-2.5 px-3">Poster (posterUrl · 2:3)</th>
                       <th className="py-2.5 px-3">Lead Video URL</th>
                       <th className="py-2.5 px-3">Description</th>
+                      <th className="py-2.5 px-3 w-36 text-indigo-300">Creator Handle</th>
                       <th className="py-2.5 px-3 text-right w-52">Actions</th>
                     </tr>
                   </thead>
@@ -1984,6 +2059,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                         posterUrl: row.posterUrl,
                         videoUrl: row.videoUrl,
                         description: row.description,
+                        creatorHandle: row.creatorHandle,
                       };
                       const updateDraft = (patch: Partial<typeof draft>) => {
                         setWsDrafts((prev) => ({
@@ -2103,6 +2179,17 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                               onChange={(e) => updateDraft({ description: e.target.value })}
                               placeholder="Episodes / description"
                               className="w-full min-h-[36px] px-2.5 rounded-lg bg-[#0D0D13] border border-white/[0.1] text-xs text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                            />
+                          </td>
+
+                          <td className="py-2.5 px-3">
+                            <input
+                              type="text"
+                              maxLength={64}
+                              value={draft.creatorHandle}
+                              onChange={(e) => updateDraft({ creatorHandle: e.target.value })}
+                              placeholder="@CreatorName"
+                              className="w-full min-h-[36px] px-2.5 rounded-lg bg-[#0D0D13] border border-indigo-500/35 text-xs text-indigo-200 placeholder:text-indigo-200/35 focus:outline-none focus:border-indigo-400"
                             />
                           </td>
 
@@ -2753,15 +2840,31 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                   </div>
                 </div>
 
-                <div className="sm:col-span-2 space-y-1">
-                  <label className="text-[11px] text-[#A69F91]">Short Synopsis</label>
-                  <input
-                    type="text"
-                    value={epSynopsis}
-                    onChange={(e) => setEpSynopsis(e.target.value)}
-                    placeholder="Brief dramatic hook for viewers"
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-white/[0.1] text-sm text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
-                  />
+                <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label htmlFor="ep-creator-handle" className="text-[11px] font-medium text-indigo-300">
+                      Creator Handle (optional)
+                    </label>
+                    <input
+                      id="ep-creator-handle"
+                      type="text"
+                      maxLength={64}
+                      value={epCreatorHandle}
+                      onChange={(e) => setEpCreatorHandle(e.target.value)}
+                      placeholder="e.g. @CreatorName"
+                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-indigo-500/35 text-sm text-[#F6F2E9] placeholder:text-indigo-200/40 focus:outline-none focus:border-indigo-400"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-[#A69F91]">Short Synopsis</label>
+                    <input
+                      type="text"
+                      value={epSynopsis}
+                      onChange={(e) => setEpSynopsis(e.target.value)}
+                      placeholder="Brief dramatic hook for viewers"
+                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-white/[0.1] text-sm text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                    />
+                  </div>
                 </div>
 
                 {/* Instant Visual Preview Before Publishing (Thumbnail + Playable Video) */}

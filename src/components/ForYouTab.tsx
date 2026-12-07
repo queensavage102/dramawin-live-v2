@@ -29,6 +29,7 @@ import {
   MONETAG_AD_URL,
   extractYouTubeId,
   getCleanDailymotionId,
+  normalizeCreatorHandle,
   resolveVideoSource,
   sanitizeMediaUrl,
   sanitizePosterUrl,
@@ -2230,33 +2231,40 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                 <ArrowLeft className="w-4 h-4" />
               </button>
 
-              {(currentEpisode.category || '').trim().toLowerCase() === 'anime' ||
-              (currentEpisode.category || '').trim().toLowerCase() === 'horror' ||
-              (currentEpisode.category || '').trim().toLowerCase() === 'romance' ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sovereignBigScreenOpenRef.current = true;
-                    activePlaybackConfirmedRef.current = false;
-                    setIsPlaying(false);
-                    isPlayingRef.current = false;
-                    videoRef.current?.pause();
-                    setSovereignBigScreenOpen(true);
-                  }}
-                  className="flex-1 min-w-0 text-left flex items-center gap-2 cursor-pointer group"
-                >
-                  <span className="text-xs sm:text-sm font-display font-extrabold uppercase tracking-wide text-[#FFF8E7] drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] truncate group-hover:text-[#FBBF24] transition">
+              <div className="flex-1 min-w-0 flex flex-col items-start gap-0.5">
+                {(currentEpisode.category || '').trim().toLowerCase() === 'anime' ||
+                (currentEpisode.category || '').trim().toLowerCase() === 'horror' ||
+                (currentEpisode.category || '').trim().toLowerCase() === 'romance' ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sovereignBigScreenOpenRef.current = true;
+                      activePlaybackConfirmedRef.current = false;
+                      setIsPlaying(false);
+                      isPlayingRef.current = false;
+                      videoRef.current?.pause();
+                      setSovereignBigScreenOpen(true);
+                    }}
+                    className="w-full min-w-0 text-left flex items-center gap-2 cursor-pointer group"
+                  >
+                    <span className="text-xs sm:text-sm font-display font-extrabold uppercase tracking-wide text-[#FFF8E7] drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] truncate group-hover:text-[#FBBF24] transition">
+                      {sanitizeVideoTitle(currentEpisode.series)} · {sanitizeVideoTitle(currentEpisode.episodeLabel)}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-[#D4AF37]/25 border border-[#D4AF37]/60 text-[10px] font-bold text-[#FCE7A2] shrink-0">
+                      Episodes
+                    </span>
+                  </button>
+                ) : (
+                  <h1 className="w-full min-w-0 text-xs sm:text-sm font-display font-extrabold uppercase tracking-wide text-[#FFF8E7] drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] truncate">
                     {sanitizeVideoTitle(currentEpisode.series)} · {sanitizeVideoTitle(currentEpisode.episodeLabel)}
+                  </h1>
+                )}
+                {normalizeCreatorHandle(currentEpisode.creatorHandle) && (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-950/85 border border-indigo-400/50 text-[10px] sm:text-[11px] font-semibold tracking-wide text-indigo-200 shadow-[0_0_12px_rgba(99,102,241,0.35)] backdrop-blur-md">
+                    Created by {normalizeCreatorHandle(currentEpisode.creatorHandle)}
                   </span>
-                  <span className="px-2 py-0.5 rounded-full bg-[#D4AF37]/25 border border-[#D4AF37]/60 text-[10px] font-bold text-[#FCE7A2] shrink-0">
-                    Episodes
-                  </span>
-                </button>
-              ) : (
-                <h1 className="flex-1 min-w-0 text-xs sm:text-sm font-display font-extrabold uppercase tracking-wide text-[#FFF8E7] drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] truncate">
-                  {sanitizeVideoTitle(currentEpisode.series)} · {sanitizeVideoTitle(currentEpisode.episodeLabel)}
-                </h1>
-              )}
+                )}
+              </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
                 <button

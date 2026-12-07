@@ -22,6 +22,7 @@ import {
 } from '../constants';
 import { DramaEpisode, LeaderboardPlayer, PlayerPrivate } from '../types';
 import { BoostTrackerState } from '../utils/localState';
+import CreatorSubmissionForm from './CreatorSubmissionForm';
 
 const SERIES_REQUEST_WEB3FORMS_ENDPOINT = 'https://api.web3forms.com/submit';
 const SERIES_REQUEST_ACCESS_KEY = '1cf6a6bd-bbe1-44ae-94ca-5ee93136033e';
@@ -263,6 +264,9 @@ export const MeTab: React.FC<MeTabProps> = ({
           <p className="text-[11px] text-emerald-300 font-medium">{requestStatusMsg}</p>
         )}
       </section>
+
+      {/* Creator Partner Portal Section */}
+      <CreatorSubmissionForm />
 
       {/* Player Tracking ID Card (Offerwall & Support Tracking) */}
       <section className="obsidian-card rounded-2xl p-5 sm:p-6 border border-[#D4AF37]/45 bg-gradient-to-br from-[#14110A] via-[#0D0D12] to-[#0A0A0E] shadow-[0_12px_36px_-18px_rgba(212,175,55,0.4)] space-y-3.5">

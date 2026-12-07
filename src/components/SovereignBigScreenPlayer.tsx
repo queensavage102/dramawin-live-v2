@@ -19,6 +19,7 @@ import {
   DEFAULT_SPONSOR_URL,
   extractYouTubeId,
   getCleanDailymotionId,
+  normalizeCreatorHandle,
   resolveVideoSource,
   sanitizeMediaUrl,
   sanitizePosterUrl,
@@ -1258,6 +1259,13 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
           <h1 className="text-lg sm:text-xl font-display font-black uppercase tracking-wide text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
             {sanitizeVideoTitle(currentEpisode.series || currentEpisode.title || 'DRAMAWIN ORIGINAL')}
           </h1>
+          {normalizeCreatorHandle(currentEpisode.creatorHandle) && (
+            <div>
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-950/85 border border-indigo-400/50 text-[11px] font-semibold tracking-wide text-indigo-200 shadow-[0_0_12px_rgba(99,102,241,0.35)] backdrop-blur-md">
+                Created by {normalizeCreatorHandle(currentEpisode.creatorHandle)}
+              </span>
+            </div>
+          )}
 
           <button
             type="button"

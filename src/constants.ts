@@ -1534,4 +1534,13 @@ export function resolveVideoSource(
   return { kind: 'iframe', url: cleaned, rawUrl: cleaned };
 }
 
+export function normalizeCreatorHandle(raw?: string | null): string {
+  const trimmed = (raw || '').trim().replace(/\s+/g, '');
+  if (!trimmed) return '';
+  const stripped = trimmed.replace(/^@+/, '');
+  if (!stripped) return '';
+  return `@${stripped}`.slice(0, 64);
+}
+
+
 

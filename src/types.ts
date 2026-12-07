@@ -33,6 +33,7 @@ export interface DramaSeries {
   posterUrl?: string;
   coverImage: string;
   synopsis: string;
+  creatorHandle?: string;
   episodeIds: string[];
   sortOrder: number;
   isPublic: boolean;
@@ -77,6 +78,7 @@ export interface DramaEpisode {
   coverImage: string;
   thumbnailUrl?: string;
   synopsis: string;
+  creatorHandle?: string;
   sponsorUrl: string;
   youtubeUrl?: string;
   videoUrl?: string;

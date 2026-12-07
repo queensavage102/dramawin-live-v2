@@ -24,6 +24,7 @@ import {
   inferEpisodeCategory,
   isLegacyBrokenEpisode,
   isStrayGojoOrAnimeInWrongSeries,
+  normalizeCreatorHandle,
   resolveVideoSource,
   sanitizePosterUrl,
   toSeriesId,
@@ -1261,6 +1262,19 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                 <h2 className="text-base sm:text-xl font-display font-bold text-white truncate">
                   {activeSeriesGroup.seriesName}
                 </h2>
+                {(() => {
+                  const seriesCreator = normalizeCreatorHandle(
+                    activeSeriesGroup.episodes.find((ep) => ep.creatorHandle)?.creatorHandle ||
+                      cloudSeries.find((s) => s.seriesId === activeSeriesGroup.seriesId)?.creatorHandle
+                  );
+                  return seriesCreator ? (
+                    <div className="pt-1">
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-950/85 border border-indigo-400/50 text-[11px] font-semibold tracking-wide text-indigo-200 shadow-[0_0_12px_rgba(99,102,241,0.35)]">
+                        Created by {seriesCreator}
+                      </span>
+                    </div>
+                  ) : null;
+                })()}
               </div>
 
               <button
