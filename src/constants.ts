@@ -237,6 +237,161 @@ export function getEpisodeSeriesId(
   return toSeriesId(ep.series?.trim() || 'Featured Series');
 }
 
+export function extractSeriesEpisodeSuffixNumber(rawTitle?: string): number {
+  let clean = (rawTitle || '').trim().replace(/\s+/g, ' ');
+  if (!clean) return 0;
+  if (clean.includes('_') && !clean.includes(' ')) {
+    clean = clean.replace(/_+/g, ' ');
+  }
+  clean = clean
+    .replace(/\.(?:mp4|mov|m4v|webm|mkv|avi|flv|wmv|ts)\s*$/i, '')
+    .trim();
+  const patterns: RegExp[] = [
+    /(?:\s*[-:|·–—/]\s*|\s+)~\s*(\d+)\s*$/i,
+    /~\s*(\d+)\s*$/i,
+    /\s*[\[(]\s*(?:(?:ep(?:isode)?|part|pt|ch(?:apter)?)\.?\s*#?)?(\d+)\s*[\])]\s*$/i,
+    /(?:\s*[-:|·–—/]\s*|\s+)(?:ep(?:isode)?|part|pt|ch(?:apter)?)\.?\s*#?(\d+)\b(?:\s*[-:|·–—/]\s*.*)?$/i,
+    /(?:\s*[-:|·–—/]\s*|\s+)#(\d+)\s*$/i,
+    /\s+[-:|·–—~]\s*(\d+)\s*$/i,
+  ];
+  for (const rx of patterns) {
+    const match = clean.match(rx);
+    if (match && match[1]) {
+      const parsed = Number.parseInt(match[1], 10);
+      if (Number.isFinite(parsed) && parsed > 0) {
+        return parsed;
+      }
+    }
+  }
+  return 0;
+}
+
+const SERIES_LOWERCASE_WORDS = new Set([
+  'a',
+  'an',
+  'and',
+  'as',
+  'at',
+  'by',
+  'for',
+  'from',
+  'in',
+  'into',
+  'nor',
+  'of',
+  'on',
+  'onto',
+  'or',
+  'the',
+  'to',
+  'via',
+  'with',
+]);
+
+function formatCleanSeriesTitleCase(raw: string): string {
+  const words = raw.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return '';
+  return words
+    .map((word, idx) => {
+      const isEdge = idx === 0 || idx === words.length - 1;
+      if (/^[A-Z0-9]{2,}(?:'[sS])?$/.test(word)) {
+        return word;
+      }
+      const lower = word.toLowerCase();
+      if (!isEdge && SERIES_LOWERCASE_WORDS.has(lower)) {
+        return lower;
+      }
+      if (/^[^a-z]*[A-Z]/.test(word)) {
+        return word;
+      }
+      return word.replace(/(^|[-–—])([a-z])/g, (_m, sep, ch) => `${sep}${ch.toUpperCase()}`);
+    })
+    .join(' ');
+}
+
+export function normalizeSeriesTitle(rawTitle?: string): string {
+  let clean = (rawTitle || '').trim().replace(/\s+/g, ' ');
+  if (!clean) return 'Featured Series';
+  if (clean.includes('_') && !clean.includes(' ')) {
+    clean = clean.replace(/_+/g, ' ').trim();
+  }
+  let prev = '';
+  while (clean !== prev) {
+    prev = clean;
+    clean = clean
+      .replace(/\.(?:mp4|mov|m4v|webm|mkv|avi|flv|wmv|ts)\s*$/i, '')
+      .replace(
+        /\s*[\[(]\s*(?:(?:ep(?:isode)?|part|pt|ch(?:apter)?)\.?\s*#?)?\d+\s*[\])]\s*$/i,
+        ''
+      )
+      .replace(/(?:\s*[-:|·–—/]\s*|\s+)~\s*\d+\s*$/i, '')
+      .replace(/\s*~\s*\d+\s*$/i, '')
+      .replace(
+        /(?:\s*[-:|·–—/]\s*|\s+)(?:ep(?:isode)?|part|pt|ch(?:apter)?)\.?\s*#?\d+\b(?:\s*[-:|·–—/]\s*.*)?$/i,
+        ''
+      )
+      .replace(/(?:\s*[-:|·–—/]\s*|\s+)#\d+\s*$/i, '')
+      .replace(/\s+[-:|·–—~]\s*\d+\s*$/i, '')
+      .trim();
+  }
+  const finalTitle =
+    clean || (rawTitle || '').trim().replace(/\s+/g, ' ') || 'Featured Series';
+  return formatCleanSeriesTitleCase(finalTitle) || finalTitle;
+}
+
+export function normalizeSeriesGroupingKey(
+  seriesName?: string,
+  seriesId?: string
+): string {
+  const rawName = (seriesName || '').trim().replace(/\s+/g, ' ');
+  const normalizedName = rawName ? normalizeSeriesTitle(rawName) : '';
+  const isGenericFeatured =
+    !normalizedName ||
+    normalizedName.toLowerCase() === 'featured series' ||
+    normalizedName.toLowerCase() === 'featured';
+
+  if (!isGenericFeatured) {
+    return toSeriesId(normalizedName);
+  }
+
+  const rawId = (seriesId || '').trim().toLowerCase();
+  if (rawId) {
+    const strippedId = rawId
+      .replace(/(?:-(?:mp4|mov|m4v|webm|mkv|avi))?(?:-(?:ep(?:isode)?|part|pt|ch(?:apter)?))?-\d+$/i, '')
+      .replace(/(?:-(?:mp4|mov|m4v|webm|mkv|avi))$/i, '')
+      .replace(/^-+|-+$/g, '');
+    if (strippedId) {
+      return strippedId.startsWith('series-') ? strippedId : `series-${strippedId}`;
+    }
+    return rawId;
+  }
+
+  return toSeriesId(normalizedName || 'Featured Series');
+}
+
+export function getEffectiveEpisodeNumber(
+  ep: Pick<Partial<DramaEpisode>, 'episodeNumber' | 'sortOrder' | 'series' | 'episodeLabel' | 'title'>,
+  fallbackIndex = 0
+): number {
+  const explicitNum =
+    typeof ep.episodeNumber === 'number' && Number.isFinite(ep.episodeNumber) && ep.episodeNumber > 0
+      ? Math.floor(ep.episodeNumber)
+      : 0;
+  const suffixFromSeries = extractSeriesEpisodeSuffixNumber(ep.series);
+  const suffixFromLabel = extractSeriesEpisodeSuffixNumber(ep.episodeLabel);
+  const suffixFromTitle = extractSeriesEpisodeSuffixNumber(ep.title);
+
+  if (explicitNum > 1) return explicitNum;
+  if (suffixFromSeries > 1) return suffixFromSeries;
+  if (suffixFromLabel > 1) return suffixFromLabel;
+  if (suffixFromTitle > 1) return suffixFromTitle;
+  if (explicitNum >= 1) return explicitNum;
+  if (typeof ep.sortOrder === 'number' && Number.isFinite(ep.sortOrder) && ep.sortOrder > 0) {
+    return Math.floor(ep.sortOrder);
+  }
+  return fallbackIndex + 1;
+}
+
 export function inferEpisodeCategory(
   series?: string,
   title?: string,

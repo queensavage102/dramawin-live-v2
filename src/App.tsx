@@ -367,10 +367,6 @@ function DramaWinApp() {
   const activeWatchPartyRoomRef = useRef<WatchPartyRoom | null>(activeWatchPartyRoom);
   const activeWatchPartyRoleRef = useRef<'host' | 'guest'>(activeWatchPartyRole);
   const unlockedWatchPartyRoomIdsRef = useRef<string[]>(unlockedWatchPartyRoomIds);
-  const pendingWatchPartyEntryRef = useRef<{
-    room: WatchPartyRoom;
-    role: 'host' | 'guest';
-  } | null>(null);
 
   useEffect(() => {
     activeWatchPartyRoomRef.current = activeWatchPartyRoom;
@@ -2201,33 +2197,20 @@ function DramaWinApp() {
     (
       room: WatchPartyRoom,
       role: 'host' | 'guest',
-      options?: { skipCoinStorePrompt?: boolean }
+      _options?: { skipCoinStorePrompt?: boolean }
     ) => {
-      const cleanRoomId = normalizeRoomCode(room.roomId);
-      const isAlreadyUnlocked = unlockedWatchPartyRoomIdsRef.current.includes(cleanRoomId);
-      if (!options?.skipCoinStorePrompt && !isAlreadyUnlocked) {
-        pendingWatchPartyEntryRef.current = { room, role };
-        setCoinStoreOpen(true);
-        return;
-      }
       enterWatchPartyRoomImmediate(room, role);
     },
     [enterWatchPartyRoomImmediate]
   );
 
   const handleOpenCoinStoreStandalone = useCallback(() => {
-    pendingWatchPartyEntryRef.current = null;
     setCoinStoreOpen(true);
   }, []);
 
   const handleCloseCoinStore = useCallback(() => {
     setCoinStoreOpen(false);
-    const pending = pendingWatchPartyEntryRef.current;
-    pendingWatchPartyEntryRef.current = null;
-    if (pending) {
-      enterWatchPartyRoomImmediate(pending.room, pending.role);
-    }
-  }, [enterWatchPartyRoomImmediate]);
+  }, []);
 
   const handleLeaveWatchParty = useCallback(() => {
     const room = activeWatchPartyRoomRef.current;
@@ -3189,9 +3172,13 @@ function DramaWinApp() {
         onComplete={() => setConfettiActive(false)}
       />
 
-      {/* Unified Dark-and-Gold Pause-on-Return Featured Partner Offer Modal */}
+      {/* Unified Dark-and-Gold Pause-on-Return Featured Partner Offer Modal (Never inside Watch Party) */}
       <FeaturedPartnerOfferModal
-        open={Boolean(sponsorOffer)}
+        open={
+          Boolean(sponsorOffer) &&
+          !isWatchPartyRoomActiveOrEnded(activeWatchPartyRoom) &&
+          !watchPartyModalOpen
+        }
         sponsorUrl={appConfig.sponsorAdUrl}
         claimLabel={sponsorOffer?.claimLabel || 'Claim Reward'}
         readyHeadline={sponsorOffer?.readyHeadline}
@@ -3217,9 +3204,13 @@ function DramaWinApp() {
         }}
       />
 
-      {/* Strict 20s Anti-Cheat Sponsor Ad Modal for Watch 5 Ads (+2,000 Coins) */}
+      {/* Strict 20s Anti-Cheat Sponsor Ad Modal for Watch 5 Ads (+2,000 Coins, Never inside Watch Party) */}
       <BoostSponsorAdModal
-        open={boostAdModalOpen}
+        open={
+          boostAdModalOpen &&
+          !isWatchPartyRoomActiveOrEnded(activeWatchPartyRoom) &&
+          !watchPartyModalOpen
+        }
         adWatchCount={Math.min(
           5,
           Math.max(
@@ -3368,10 +3359,7 @@ function DramaWinApp() {
             watchPartyViewerCount={watchPartyViewerCount}
             watchPartyParticipants={watchPartyParticipants}
             watchPartyUsername={currentPlayer.username}
-            isWatchPartyEntryUnlocked={Boolean(
-              activeWatchPartyRoom &&
-                unlockedWatchPartyRoomIds.includes(normalizeRoomCode(activeWatchPartyRoom.roomId))
-            )}
+            isWatchPartyEntryUnlocked={true}
             onUnlockWatchPartyWithAd={handleUnlockWatchPartyWithAd}
             onUnlockWatchPartyWithCoins={handleUnlockWatchPartyWithCoins}
             onOpenWatchPartyLobby={handleOpenWatchPartyLobby}
@@ -3562,10 +3550,11 @@ function DramaWinApp() {
         }
       />
 
-      {/* Sticky Adsterra 320x50px Banner Cleanly Anchored at bottom-16 Above Bottom Navigation Bar */}
+      {/* Sticky Adsterra 320x50px Banner Cleanly Anchored at bottom-16 Above Bottom Navigation Bar (Never in Watch Party/Lobby) */}
       {activeTab !== 'foryou' &&
         !(activeTab === 'watch' && watchPlayerOpen) &&
-        !isWatchPartyRoomActiveOrEnded(activeWatchPartyRoom) && (
+        !isWatchPartyRoomActiveOrEnded(activeWatchPartyRoom) &&
+        !watchPartyModalOpen && (
           <div
             aria-label="Sponsored banner"
             className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-30 bg-[#09090b]/95 backdrop-blur-md border-t border-white/[0.08] flex items-center justify-center"

@@ -117,19 +117,78 @@ function stripUnclosedBrackets(text: string): string {
     .join('');
 }
 
+const LOWERCASE_TITLE_WORDS = new Set([
+  'a',
+  'an',
+  'and',
+  'as',
+  'at',
+  'by',
+  'for',
+  'from',
+  'in',
+  'into',
+  'nor',
+  'of',
+  'on',
+  'onto',
+  'or',
+  'the',
+  'to',
+  'via',
+  'with',
+]);
+
+export function toCleanTitleCase(text: string): string {
+  const words = (text || '').trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return '';
+  return words
+    .map((word, idx) => {
+      const isEdge = idx === 0 || idx === words.length - 1;
+      if (/^[A-Z0-9]{2,}(?:'[sS])?$/.test(word)) {
+        return word;
+      }
+      const lower = word.toLowerCase();
+      if (!isEdge && LOWERCASE_TITLE_WORDS.has(lower)) {
+        return lower;
+      }
+      // Preserve intentional mixed/Pascal capitalization (e.g. DramaWin, TikTok) while fixing lowercase words
+      if (/^[^a-z]*[A-Z]/.test(word)) {
+        return word;
+      }
+      return word.replace(/(^|[-–—])([a-z])/g, (_m, sep, ch) => `${sep}${ch.toUpperCase()}`);
+    })
+    .join(' ');
+}
+
 export function sanitizeVideoTitle(rawTitle: string): string {
   if (!rawTitle) return '';
-  const decoded = decodeXmlEntities(rawTitle)
+  let decoded = decodeXmlEntities(rawTitle)
     .replace(/#\S+/g, ' ')
     .replace(/\[\s*\]|\(\s*\)/g, ' ');
 
-  return stripUnclosedBrackets(decoded)
+  if (decoded.includes('_') && !decoded.includes(' ')) {
+    decoded = decoded.replace(/_+/g, ' ');
+  }
+
+  let prev = '';
+  while (decoded !== prev) {
+    prev = decoded;
+    decoded = decoded
+      .replace(/\.(?:mp4|mov|m4v|webm|mkv|avi|flv|wmv|ts)(?=$|\s|[)\]])/gi, '')
+      .replace(/(?:\s*[-:|·–—/]\s*|\s*)~\s*\d+(?=$|\s|[)\]])/gi, '')
+      .trim();
+  }
+
+  const cleaned = stripUnclosedBrackets(decoded)
     .replace(/\s*\|\s*$/g, '')
     .replace(/^\s*\|\s*/g, '')
     .replace(/\s*·\s*/g, ' · ')
-    .replace(/^[\s\-–—|:]+|[\s\-–—|:]+$/g, '')
+    .replace(/^[\s\-–—|:~]+|[\s\-–—|:~]+$/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+
+  return toCleanTitleCase(cleaned);
 }
 
 export function formatEpisodeDisplayTitle(

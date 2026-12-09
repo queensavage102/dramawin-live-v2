@@ -571,6 +571,30 @@
   animation: cardShimmerSweep 3.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
+@keyframes seriesEqBounce {
+  0%, 100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.series-eq-bar-1 {
+  transform-origin: bottom;
+  animation: seriesEqBounce 0.72s ease-in-out infinite;
+}
+
+.series-eq-bar-2 {
+  transform-origin: bottom;
+  animation: seriesEqBounce 0.62s ease-in-out 0.18s infinite;
+}
+
+.series-eq-bar-3 {
+  transform-origin: bottom;
+  animation: seriesEqBounce 0.78s ease-in-out 0.34s infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .coin-store-pop-in,
   .mystery-box-shimmer,
@@ -595,7 +619,10 @@
   .watch-party-banner-glow,
   .watch-party-banner-shimmer,
   .watch-party-icon-ring,
-  .watch-party-btn-shine {
+  .watch-party-btn-shine,
+  .series-eq-bar-1,
+  .series-eq-bar-2,
+  .series-eq-bar-3 {
     animation: none;
   }
 }

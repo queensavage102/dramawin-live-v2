@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Sparkles, Zap } from 'lucide-react';
-import { COIN_POT_BASE_REWARD } from '../constants';
+import { COIN_POT_BASE_REWARD, DEFAULT_SPONSOR_URL } from '../constants';
 import { FeaturedPartnerOfferModal } from './FeaturedPartnerOfferModal';
 
 interface DoubleRewardModalProps {
@@ -8,6 +8,8 @@ interface DoubleRewardModalProps {
   baseCoins?: number;
   sponsorUrl?: string;
   episodeTitle?: string;
+  baseClaimLabel?: string;
+  directAdOpenOnClaim?: boolean;
   onStartSponsorTimer?: () => void;
   onStartSponsorReward?: (
     rewardAction?: () => Promise<void>,
@@ -138,6 +140,8 @@ export const DoubleRewardModal: React.FC<DoubleRewardModalProps> = ({
   baseCoins = COIN_POT_BASE_REWARD,
   sponsorUrl,
   episodeTitle,
+  baseClaimLabel,
+  directAdOpenOnClaim = false,
   onStartSponsorReward,
   onClaimDouble,
   onContinueAfterAd,
@@ -187,6 +191,12 @@ export const DoubleRewardModal: React.FC<DoubleRewardModalProps> = ({
 
   const handleOpenDoubleOffer = () => {
     if (submitting || claimLockRef.current) return;
+    if (directAdOpenOnClaim) {
+      const targetUrl = (sponsorUrl || DEFAULT_SPONSOR_URL).trim() || DEFAULT_SPONSOR_URL;
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+      void runDoubleClaim();
+      return;
+    }
     if (onStartSponsorReward) {
       onStartSponsorReward(runDoubleClaim, {
         claimLabel: `Claim +${doubledCoins.toLocaleString()}`,
@@ -235,9 +245,12 @@ export const DoubleRewardModal: React.FC<DoubleRewardModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Congratulations! Episode Reward Unlocked"
+        onClick={(e) => e.stopPropagation()}
+        onTouchStart={(e) => e.stopPropagation()}
+        onTouchEnd={(e) => e.stopPropagation()}
         className="fixed inset-0 z-[95] bg-black/82 backdrop-blur-md flex items-center justify-center p-4"
       >
-        <div className="relative w-full max-w-sm rounded-3xl bg-gradient-to-b from-[#17121E] via-[#0F0D14] to-[#09090b] border border-amber-400/40 shadow-[0_0_70px_rgba(245,158,11,0.35)] p-6 text-center space-y-5 overflow-hidden">
+        <div className="relative w-full max-w-sm rounded-3xl bg-gradient-to-b from-[#201038] via-[#0D0A1A] to-[#050508] border border-violet-500/50 shadow-[0_0_75px_rgba(139,92,246,0.42)] p-6 text-center space-y-5 overflow-hidden">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-64 h-44 rounded-full bg-gradient-to-b from-amber-400/25 via-fuchsia-500/15 to-transparent blur-2xl"
@@ -292,7 +305,7 @@ export const DoubleRewardModal: React.FC<DoubleRewardModalProps> = ({
               onClick={() => void handleBaseClaimClick()}
               className="w-full min-h-[44px] text-xs font-semibold text-zinc-400 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
             >
-              {submitting === 'base' ? 'Claiming...' : `Claim +${baseCoins}`}
+              {submitting === 'base' ? 'Claiming...' : baseClaimLabel || `Claim +${baseCoins}`}
             </button>
 
             {onWatchMovieInLobby && (

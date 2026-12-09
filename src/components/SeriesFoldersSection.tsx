@@ -5,11 +5,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Eye,
   Film,
-  Heart,
   Layers,
-  Lock,
   Play,
   Unlock,
   Users,
@@ -18,6 +15,7 @@ import {
 import {
   extractYouTubeId,
   getCanonicalVideoKey,
+  getEffectiveEpisodeNumber,
   getEpisodeSeriesId,
   getYouTubeFallbackThumbnailUrl,
   getYouTubeThumbnailUrl,
@@ -25,9 +23,10 @@ import {
   isLegacyBrokenEpisode,
   isStrayGojoOrAnimeInWrongSeries,
   normalizeCreatorHandle,
+  normalizeSeriesGroupingKey,
+  normalizeSeriesTitle,
   resolveVideoSource,
   sanitizePosterUrl,
-  toSeriesId,
 } from '../constants';
 import { episodeFromWatchPartyRoom, isWatchPartyRoomActiveOrEnded } from '../services/watchPartyService';
 import { DramaEpisode, DramaSeries, PlayerPrivate, WatchPartyParticipant, WatchPartyRoom } from '../types';
@@ -268,19 +267,14 @@ const ModernShowPosterCard: React.FC<{
           {show.genre}
         </span>
 
-        {!hasArchiveLock ? (
-          <span className="px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-md border border-[#D4AF37]/45 font-mono-num text-[10px] font-bold text-[#FCE7A2] shadow-sm">
-            HD
-          </span>
-        ) : isUnlocked ? (
+        {isUnlocked && hasArchiveLock ? (
           <span className="px-2 py-0.5 rounded-md bg-emerald-950/85 backdrop-blur-md border border-emerald-400/50 text-[10px] font-bold text-emerald-200 inline-flex items-center gap-1 shadow-sm">
             <Unlock className="w-2.5 h-2.5" />
             <span>Unlocked</span>
           </span>
         ) : (
-          <span className="px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-md border border-[#D4AF37]/45 font-mono-num text-[10px] font-bold text-[#FCE7A2] inline-flex items-center gap-1 shadow-sm">
-            <Lock className="w-2.5 h-2.5 text-[#FBBF24]" />
-            <span>5m Free</span>
+          <span className="px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-md border border-indigo-400/45 font-mono-num text-[10px] font-bold text-indigo-100 shadow-sm">
+            HD
           </span>
         )}
       </div>
@@ -371,7 +365,6 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [selectedSeriesId, setSelectedSeriesId] = useState<string | null>(null);
   const [previewShow, setPreviewShow] = useState<ModernShowItem | null>(null);
-  const [previewLikesMap, setPreviewLikesMap] = useState<Record<string, boolean>>({});
   const [activePlayerEpisode, setActivePlayerEpisode] = useState<DramaEpisode | null>(null);
   const [sovereignPlayerOpen, setSovereignPlayerOpen] = useState(false);
   const [sovereignInitialIndex, setSovereignInitialIndex] = useState(0);
@@ -386,17 +379,25 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
 
   useEffect(() => {
     if (externalWatchEpisode) {
-      const targetSeriesId = getEpisodeSeriesId(externalWatchEpisode);
-      if (isVerticalBigScreenSeries(targetSeriesId, externalWatchEpisode.category)) {
+      const targetGroupKey = normalizeSeriesGroupingKey(
+        externalWatchEpisode.series,
+        externalWatchEpisode.seriesId
+      );
+      if (isVerticalBigScreenSeries(targetGroupKey, externalWatchEpisode.category)) {
         setActivePlayerEpisode(null);
         const seriesEps = combinedEpisodesForPlayerRef.current
-          .filter((ep) => getEpisodeSeriesId(ep) === targetSeriesId)
-          .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+          .filter(
+            (ep) => normalizeSeriesGroupingKey(ep.series, ep.seriesId) === targetGroupKey
+          )
+          .sort((a, b) => {
+            const diff = getEffectiveEpisodeNumber(a) - getEffectiveEpisodeNumber(b);
+            return diff !== 0 ? diff : (a.sortOrder || 0) - (b.sortOrder || 0);
+          });
         const list = seriesEps.length > 0 ? seriesEps : [externalWatchEpisode];
         const idx = list.findIndex((ep) => ep.id === externalWatchEpisode.id);
         setBigScreenEpisodes(list);
         setSovereignInitialIndex(
-          idx >= 0 ? idx : Math.max(0, (externalWatchEpisode.sortOrder || 1) - 1)
+          idx >= 0 ? idx : Math.max(0, getEffectiveEpisodeNumber(externalWatchEpisode) - 1)
         );
         setSovereignPlayerOpen(true);
       } else {
@@ -577,45 +578,29 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
     combinedEpisodesForPlayerRef.current = combinedEpisodesForPlayer;
   }, [combinedEpisodesForPlayer]);
 
-  const launchModernShowPlayback = (show: ModernShowItem) => {
+  const launchModernShowPlayback = (show: ModernShowItem, startEpisodeIndex = 0) => {
     const targetSeriesId = show.seriesId || show.id;
+    const epList =
+      show.episodes && show.episodes.length > 0
+        ? show.episodes
+        : [buildModernPlayerEpisode(show)];
+    const safeIdx = Math.max(0, Math.min(startEpisodeIndex, epList.length - 1));
     setPreviewShow(null);
     if (isVerticalBigScreenSeries(targetSeriesId, show.genre)) {
       setSelectedSeriesId(null);
       setActivePlayerEpisode(null);
       setActivePlayerProviderShow(show);
-      setBigScreenEpisodes(
-        show.episodes && show.episodes.length > 0 ? show.episodes : [buildModernPlayerEpisode(show)]
-      );
-      setSovereignInitialIndex(0);
+      setBigScreenEpisodes(epList);
+      setSovereignInitialIndex(safeIdx);
       setSovereignPlayerOpen(true);
       return;
     }
     setSelectedSeriesId(null);
-    setActivePlayerEpisode(
-      show.episodes && show.episodes.length > 0 ? show.episodes[0] : buildModernPlayerEpisode(show)
-    );
+    setActivePlayerEpisode(epList[safeIdx] || epList[0]);
   };
 
   const handleWatchModernShow = (show: ModernShowItem) => {
-    setPreviewShow(show);
-  };
-
-  const getShowPreviewMetrics = (show: ModernShowItem) => {
-    let hash = 0;
-    const key = show.id || show.title;
-    for (let i = 0; i < key.length; i += 1) {
-      hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
-    }
-    const baseViews = 42000 + (hash % 280000);
-    const liked = Boolean(previewLikesMap[show.id]);
-    const baseLikes = Math.round(baseViews * 0.14) + (liked ? 1 : 0);
-    const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K` : String(n));
-    return {
-      viewsLabel: `${fmt(baseViews)} views`,
-      likesLabel: fmt(baseLikes),
-      liked,
-    };
+    launchModernShowPlayback(show, 0);
   };
 
   const watchedEpisodeIdSet = useMemo(() => {
@@ -630,16 +615,17 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
     return set;
   }, [privateState?.watchedEpisodeIds]);
 
-  // Build deduplicated distinct custom /admin Series folders with genuinely playable episodes
+  // Build deduplicated distinct Series folders grouped by normalized Series Title / Key
   const seriesGroups: SeriesFolderGroup[] = useMemo(() => {
     const map = new Map<string, { displayName: string; episodes: DramaEpisode[] }>();
 
     sections.forEach((secName) => {
-      const clean = secName.trim().replace(/\s+/g, ' ');
-      if (!clean || containsJjkGojoRef(clean)) return;
-      const sId = toSeriesId(clean);
+      const rawClean = secName.trim().replace(/\s+/g, ' ');
+      if (!rawClean || containsJjkGojoRef(rawClean)) return;
+      const cleanName = normalizeSeriesTitle(rawClean);
+      const sId = normalizeSeriesGroupingKey(rawClean);
       if (!map.has(sId)) {
-        map.set(sId, { displayName: clean, episodes: [] });
+        map.set(sId, { displayName: cleanName, episodes: [] });
       }
     });
 
@@ -647,70 +633,48 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
       if (!ep?.id || isStrayJjkGojoEpisodeForSeries(ep)) return;
       const resolved = resolveVideoSource((ep.videoUrl || ep.youtubeUrl || '').trim());
       if (resolved.kind === 'empty') return;
-      const clean = (ep.series || '').trim().replace(/\s+/g, ' ') || 'Featured Series';
-      const sId = getEpisodeSeriesId({ series: clean, seriesId: ep.seriesId });
-      const entry = map.get(sId) || { displayName: clean, episodes: [] };
+      const rawSeries = (ep.series || '').trim().replace(/\s+/g, ' ') || 'Featured Series';
+      const cleanName = normalizeSeriesTitle(rawSeries);
+      const sId = normalizeSeriesGroupingKey(rawSeries, ep.seriesId);
+      const entry = map.get(sId) || { displayName: cleanName, episodes: [] };
 
-      const epVideoKey = getCanonicalVideoKey(ep.videoUrl || ep.youtubeUrl);
-      const epStartSec =
-        typeof ep.startTime === 'number' && Number.isFinite(ep.startTime) ? Math.floor(ep.startTime) : 0;
-      const epSig = `${(ep.episodeLabel || '').trim().toLowerCase()}::${(
-        ep.videoUrl ||
-        ep.youtubeUrl ||
-        ep.title ||
-        ''
-      )
-        .trim()
-        .toLowerCase()}::${epStartSec}`;
+      if (
+        cleanName &&
+        cleanName.toLowerCase() !== 'featured series' &&
+        (entry.displayName.toLowerCase() === 'featured series' ||
+          cleanName.length < entry.displayName.length)
+      ) {
+        entry.displayName = cleanName;
+      }
 
-      const alreadyHas = entry.episodes.some((existing) => {
-        if (existing.id === ep.id) return true;
-        const exStartSec =
-          typeof existing.startTime === 'number' && Number.isFinite(existing.startTime)
-            ? Math.floor(existing.startTime)
-            : 0;
-        if (
-          epVideoKey &&
-          getCanonicalVideoKey(existing.videoUrl || existing.youtubeUrl) === epVideoKey &&
-          exStartSec === epStartSec
-        ) {
-          return true;
-        }
-        const exSig = `${(existing.episodeLabel || '').trim().toLowerCase()}::${(
-          existing.videoUrl ||
-          existing.youtubeUrl ||
-          existing.title ||
-          ''
-        )
-          .trim()
-          .toLowerCase()}`;
-        return epSig !== '::' && exSig === epSig;
-      });
-
-      if (!alreadyHas) {
+      if (!entry.episodes.some((existing) => existing.id === ep.id)) {
         entry.episodes.push(ep);
       }
       map.set(sId, entry);
     });
 
     const cloudSeriesById = new Map<string, DramaSeries>();
+    const cloudSeriesByNormalizedKey = new Map<string, DramaSeries>();
     cloudSeries.forEach((s) => {
       if (s?.seriesId) {
         cloudSeriesById.set(s.seriesId, s);
+      }
+      const normKey = normalizeSeriesGroupingKey(s?.title, s?.seriesId);
+      if (normKey && !cloudSeriesByNormalizedKey.has(normKey)) {
+        cloudSeriesByNormalizedKey.set(normKey, s);
       }
     });
 
     return Array.from(map.entries()).map(([seriesId, { displayName, episodes: groupEps }], idx) => {
       const filteredEps = groupEps
-        .filter((ep) => {
-          return (
-            getEpisodeSeriesId(ep) === seriesId &&
-            !isStrayJjkGojoEpisodeForSeries(ep)
-          );
-        })
-        .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+        .filter((ep) => !isStrayJjkGojoEpisodeForSeries(ep))
+        .sort((a, b) => {
+          const diff = getEffectiveEpisodeNumber(a) - getEffectiveEpisodeNumber(b);
+          return diff !== 0 ? diff : (a.sortOrder || 0) - (b.sortOrder || 0);
+        });
 
-      const cloudMeta = cloudSeriesById.get(seriesId);
+      const cloudMeta =
+        cloudSeriesById.get(seriesId) || cloudSeriesByNormalizedKey.get(seriesId);
       const lead = filteredEps[0];
       const explicitCategory =
         filteredEps.map((ep) => ep.category?.trim()).find(Boolean) ||
@@ -758,33 +722,34 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
 
   const activeSeriesGroup = useMemo(() => {
     if (!selectedSeriesId) return null;
-    const baseGroup = seriesGroups.find((g) => g.seriesId === selectedSeriesId) || null;
+    const normalizedSelectedKey = normalizeSeriesGroupingKey(undefined, selectedSeriesId);
+    const baseGroup =
+      seriesGroups.find(
+        (g) => g.seriesId === selectedSeriesId || g.seriesId === normalizedSelectedKey
+      ) || null;
     if (baseGroup) {
       const seenIds = new Set<string>();
-      const seenVideoKeys = new Set<string>();
       const strictlyFiltered = episodes
         .filter((ep) => {
           if (!ep?.id || seenIds.has(ep.id)) return false;
-          if (getEpisodeSeriesId(ep) !== baseGroup.seriesId) return false;
-          if (isStrayJjkGojoEpisodeForSeries(ep)) return false;
-          const vKey = getCanonicalVideoKey(ep.videoUrl || ep.youtubeUrl);
-          const startSec =
-            typeof ep.startTime === 'number' && Number.isFinite(ep.startTime)
-              ? Math.floor(ep.startTime)
-              : 0;
-          const chapterSig = vKey ? `${vKey}::${startSec}` : '';
-          if (chapterSig) {
-            if (seenVideoKeys.has(chapterSig)) return false;
-            seenVideoKeys.add(chapterSig);
+          if (
+            normalizeSeriesGroupingKey(ep.series, ep.seriesId) !== baseGroup.seriesId &&
+            getEpisodeSeriesId(ep) !== selectedSeriesId
+          ) {
+            return false;
           }
+          if (isStrayJjkGojoEpisodeForSeries(ep)) return false;
           seenIds.add(ep.id);
           return true;
         })
-        .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+        .sort((a, b) => {
+          const diff = getEffectiveEpisodeNumber(a) - getEffectiveEpisodeNumber(b);
+          return diff !== 0 ? diff : (a.sortOrder || 0) - (b.sortOrder || 0);
+        });
 
       return {
         ...baseGroup,
-        episodes: strictlyFiltered,
+        episodes: strictlyFiltered.length > 0 ? strictlyFiltered : baseGroup.episodes,
       };
     }
 
@@ -794,7 +759,10 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
     if (!modernMatch) return null;
     const modernEps =
       modernMatch.episodes && modernMatch.episodes.length > 0
-        ? [...modernMatch.episodes].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
+        ? [...modernMatch.episodes].sort((a, b) => {
+            const diff = getEffectiveEpisodeNumber(a) - getEffectiveEpisodeNumber(b);
+            return diff !== 0 ? diff : (a.sortOrder || 0) - (b.sortOrder || 0);
+          })
         : [buildModernPlayerEpisode(modernMatch)];
     return {
       seriesId: modernMatch.seriesId || modernMatch.id,
@@ -846,10 +814,16 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
 
   const nextEpisodeForActivePlayer = useMemo(() => {
     if (!activePlayerEpisode || activePlayerEpisode.archiveIdentifier) return null;
-    const activeSeriesId = getEpisodeSeriesId(activePlayerEpisode);
+    const activeGroupKey = normalizeSeriesGroupingKey(
+      activePlayerEpisode.series,
+      activePlayerEpisode.seriesId
+    );
     const sameSeries = combinedEpisodesForPlayer
-      .filter((ep) => getEpisodeSeriesId(ep) === activeSeriesId)
-      .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+      .filter((ep) => normalizeSeriesGroupingKey(ep.series, ep.seriesId) === activeGroupKey)
+      .sort((a, b) => {
+        const diff = getEffectiveEpisodeNumber(a) - getEffectiveEpisodeNumber(b);
+        return diff !== 0 ? diff : (a.sortOrder || 0) - (b.sortOrder || 0);
+      });
     if (sameSeries.length > 1) {
       const activeVKey = getCanonicalVideoKey(activePlayerEpisode.videoUrl || activePlayerEpisode.youtubeUrl);
       const sIdx = sameSeries.findIndex((ep) => {
@@ -865,15 +839,16 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
       if (sIdx >= 0 && sIdx + 1 < sameSeries.length) {
         return sameSeries[sIdx + 1];
       }
-      const nextBySortOrder = sameSeries.find(
-        (ep) => (ep.sortOrder || 0) > (activePlayerEpisode.sortOrder || 0)
+      const currEpNum = getEffectiveEpisodeNumber(activePlayerEpisode);
+      const nextByOrder = sameSeries.find(
+        (ep) => getEffectiveEpisodeNumber(ep) > currEpNum
       );
-      if (nextBySortOrder) {
-        return nextBySortOrder;
+      if (nextByOrder) {
+        return nextByOrder;
       }
     }
     const otherSeries = combinedEpisodesForPlayer.filter(
-      (ep) => getEpisodeSeriesId(ep) !== activeSeriesId
+      (ep) => normalizeSeriesGroupingKey(ep.series, ep.seriesId) !== activeGroupKey
     );
     if (otherSeries.length > 0) {
       return otherSeries[0];
@@ -1157,126 +1132,157 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
         </div>
       </section>
 
-      {/* Full-Screen Cover Preview Modal (opens before video playback) */}
+      {/* Universal Indigo & Black Series Detail Landing Page */}
       {previewShow && !effectivePlayerEpisode && !sovereignPlayerOpen && (() => {
-        const { viewsLabel, likesLabel, liked } = getShowPreviewMetrics(previewShow);
-        const epCount = previewShow.episodes?.length || 0;
+        const activePreviewShow =
+          liveShows.find((s) => s.id === previewShow.id) || previewShow;
+        const seriesEpisodes =
+          activePreviewShow.episodes && activePreviewShow.episodes.length > 0
+            ? activePreviewShow.episodes
+            : [buildModernPlayerEpisode(activePreviewShow)];
+        const epCount = seriesEpisodes.length;
+        const targetSeriesKey = activePreviewShow.seriesId || activePreviewShow.id;
+        const seriesCloudMeta = cloudSeries.find(
+          (s) =>
+            s.seriesId === targetSeriesKey ||
+            normalizeSeriesGroupingKey(s.title, s.seriesId) === targetSeriesKey
+        );
+        const seriesCreatorHandle = normalizeCreatorHandle(
+          seriesEpisodes.find((ep) => ep.creatorHandle)?.creatorHandle ||
+            seriesCloudMeta?.creatorHandle
+        );
         return (
           <div
             role="dialog"
             aria-modal="true"
-            aria-label={sanitizeVideoTitle(previewShow.title)}
-            className="fixed inset-0 z-[52] w-screen h-[100dvh] bg-black overflow-hidden flex flex-col justify-between"
+            aria-label={sanitizeVideoTitle(activePreviewShow.title)}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setPreviewShow(null);
+            }}
+            className="fixed inset-0 z-[52] w-screen h-[100dvh] bg-[#03040A]/95 backdrop-blur-md flex items-center justify-center sm:p-6 overflow-hidden"
           >
-            {/* Full-bleed poster artwork */}
-            <div className="absolute inset-0 w-full h-full bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c]">
-              <EpisodeCover
-                src={previewShow.coverUrl}
-                fallbackSrc={getYouTubeFallbackThumbnailUrl(previewShow.coverUrl) || ''}
-                alt={sanitizeVideoTitle(previewShow.title)}
-                className="w-full h-full object-cover object-top"
-              />
-            </div>
-
-            {/* Translucent top scrim + deep bottom vignette for readable metadata */}
-            <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/80 via-black/35 to-transparent" />
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[72%] bg-gradient-to-t from-black via-black/90 to-transparent" />
-
-            {/* Top Floating Back Button & Genre Pill */}
-            <div className="relative z-10 px-4 pt-[max(1rem,env(safe-area-inset-top))] flex items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={() => setPreviewShow(null)}
-                aria-label="Back to Home"
-                className="min-h-[44px] px-3.5 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-white text-xs font-bold inline-flex items-center gap-1.5 hover:border-amber-400/60 active:scale-95 transition cursor-pointer shadow-lg"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Back</span>
-              </button>
-
-              <div className="flex items-center gap-2">
-                <span className="px-3 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/20 text-[11px] font-bold uppercase tracking-wider text-white shadow">
-                  {previewShow.genre}
-                </span>
-                <span className="px-3 py-1 rounded-full bg-black/65 backdrop-blur-md border border-[#D4AF37]/50 text-[11px] font-mono-num font-bold text-[#FCE7A2] shadow">
-                  {previewShow.episodesLabel}
-                </span>
-              </div>
-            </div>
-
-            {/* Bottom Metadata & Gold Watch Now CTA */}
-            <div className="relative z-10 px-5 sm:px-8 pb-[max(1.75rem,env(safe-area-inset-bottom))] max-w-2xl w-full mx-auto space-y-4">
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-zinc-200">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-md border border-white/15">
-                    <Eye className="w-3.5 h-3.5 text-amber-300" />
-                    <span className="font-mono-num">{viewsLabel}</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPreviewLikesMap((prev) => ({
-                        ...prev,
-                        [previewShow.id]: !prev[previewShow.id],
-                      }))
-                    }
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full backdrop-blur-md border transition cursor-pointer ${
-                      liked
-                        ? 'bg-rose-500/25 border-rose-400/60 text-rose-200'
-                        : 'bg-black/55 border-white/15 text-zinc-200 hover:border-rose-400/45'
-                    }`}
-                  >
-                    <Heart className={`w-3.5 h-3.5 ${liked ? 'fill-rose-400 text-rose-400' : 'text-rose-300'}`} />
-                    <span className="font-mono-num">{likesLabel}</span>
-                  </button>
-                </div>
-
-                <h1 className="text-2xl sm:text-4xl font-display font-extrabold text-white leading-tight drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)]">
-                  {sanitizeVideoTitle(previewShow.title)}
-                </h1>
-
-                <p className="text-sm sm:text-base text-zinc-200 leading-relaxed line-clamp-4 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]">
-                  {previewShow.description || previewShow.tagline}
-                </p>
+            <div className="relative w-full max-w-xl h-full sm:h-[min(92dvh,800px)] sm:rounded-[28px] sm:border sm:border-indigo-500/30 bg-[#05060E] overflow-hidden flex flex-col justify-between shadow-[0_32px_90px_rgba(0,0,0,0.96),0_0_65px_rgba(79,70,229,0.22)]">
+              {/* Full-Bleed Hero Poster */}
+              <div className="absolute inset-0 w-full h-full bg-gradient-to-br from-[#141229] via-[#0B0D1D] to-[#03040A]">
+                <EpisodeCover
+                  src={activePreviewShow.coverUrl}
+                  fallbackSrc={getYouTubeFallbackThumbnailUrl(activePreviewShow.coverUrl) || ''}
+                  alt={sanitizeVideoTitle(activePreviewShow.title)}
+                  className="w-full h-full object-cover object-top"
+                />
               </div>
 
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
+              {/* Seamless Top Vignette & Dark-Indigo-to-Black Bottom Gradient */}
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#04050D]/80 via-[#07091B]/35 to-transparent" />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[68%] bg-gradient-to-t from-[#03040A] via-[#0B0D24]/92 to-transparent" />
+
+              {/* Frosted-Glass Top Pills: Back, Genre Badge, Dynamic Episode Count */}
+              <div className="relative z-10 px-4 pt-[max(1rem,env(safe-area-inset-top))] flex items-center justify-between gap-2">
                 <button
                   type="button"
-                  onClick={() => launchModernShowPlayback(previewShow)}
-                  className="flex-1 min-h-[54px] px-6 rounded-2xl gold-gradient-bg text-[#181307] text-base font-black inline-flex items-center justify-center gap-2 shadow-[0_12px_32px_rgba(212,175,55,0.5)] hover:brightness-105 active:scale-[0.98] transition cursor-pointer"
+                  onClick={() => setPreviewShow(null)}
+                  aria-label="Back to Home"
+                  className="min-h-[44px] px-3.5 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-white text-xs font-semibold inline-flex items-center gap-1.5 hover:border-indigo-400/75 hover:bg-indigo-950/60 active:scale-95 transition cursor-pointer shadow-lg shrink-0"
                 >
-                  <Play className="w-5 h-5 fill-current" />
-                  <span>Watch Now</span>
+                  <ArrowLeft className="w-4 h-4 shrink-0" />
+                  <span>Back</span>
                 </button>
 
-                {epCount > 1 && (
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="px-3 py-1.5 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-[11px] font-bold uppercase tracking-wider text-indigo-100 whitespace-nowrap">
+                    {activePreviewShow.genre}
+                  </span>
+                  <span className="px-3 py-1.5 rounded-full bg-indigo-950/70 backdrop-blur-md border border-indigo-400/45 font-mono-num text-[11px] font-bold text-indigo-200 whitespace-nowrap">
+                    {epCount} {epCount === 1 ? 'Episode' : 'Episodes'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Higher Docked Content: Title, Synopsis, Side-by-Side Watch Now + Episodes, Dynamic EP Pills */}
+              <div className="relative z-10 px-5 pt-10 pb-[max(2rem,calc(env(safe-area-inset-bottom)+1.5rem))] space-y-4">
+                <div className="space-y-2">
+                  {seriesCreatorHandle && (
+                    <div>
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-950/85 border border-indigo-400/50 text-[11px] font-semibold tracking-wide text-indigo-200 shadow-[0_0_12px_rgba(99,102,241,0.35)]">
+                        Created by {seriesCreatorHandle}
+                      </span>
+                    </div>
+                  )}
+
+                  <h1 className="text-2xl sm:text-3xl font-display font-extrabold text-white tracking-tight leading-[1.12] text-balance drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)]">
+                    {sanitizeVideoTitle(activePreviewShow.title)}
+                  </h1>
+
+                  <p className="text-xs sm:text-sm text-indigo-100/80 leading-relaxed line-clamp-2">
+                    {activePreviewShow.description || activePreviewShow.tagline}
+                  </p>
+                </div>
+
+                {/* Higher Side-by-Side Indigo-to-Violet Watch Now Pill + Frosted Episodes Button */}
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => launchModernShowPlayback(activePreviewShow, 0)}
+                    className="flex-1 min-h-[50px] px-5 rounded-full bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-500 text-white text-sm sm:text-base font-black inline-flex items-center justify-center gap-2 shadow-[0_12px_32px_rgba(99,102,241,0.48)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer whitespace-nowrap"
+                  >
+                    <Play className="w-4 h-4 fill-current shrink-0" />
+                    <span>Watch Now</span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => {
-                      const targetId = previewShow.seriesId || previewShow.id;
                       setPreviewShow(null);
-                      setSelectedSeriesId(targetId);
+                      setSelectedSeriesId(targetSeriesKey);
                     }}
-                    className="min-h-[54px] px-5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 text-white text-sm font-bold inline-flex items-center justify-center gap-2 hover:border-amber-400/60 active:scale-[0.98] transition cursor-pointer"
+                    aria-label={`Episodes (${epCount})`}
+                    className="min-h-[50px] px-5 rounded-full bg-white/10 backdrop-blur-md border border-indigo-400/35 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 hover:border-indigo-300/70 hover:bg-indigo-500/20 active:scale-[0.98] transition cursor-pointer shrink-0 whitespace-nowrap"
                   >
-                    <Layers className="w-4 h-4 text-amber-300" />
-                    <span>All Episodes ({epCount})</span>
+                    <Layers className="w-4 h-4 text-indigo-300 shrink-0" />
+                    <span>Episodes</span>
                   </button>
-                )}
+                </div>
+
+                {/* Dynamic Clickable Episode Pills (EP 01, EP 02, EP 03, ...) Generated from Firestore Episodes */}
+                <div
+                  aria-label="Choose episode"
+                  className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-0.5"
+                >
+                  {seriesEpisodes.map((ep, idx) => {
+                    const epNum = idx + 1;
+                    const pillLabel = `EP ${String(epNum).padStart(2, '0')}`;
+                    const isWatched = watchedEpisodeIdSet.has(ep.id);
+                    return (
+                      <button
+                        key={ep.id || `${targetSeriesKey}-ep-${idx}`}
+                        type="button"
+                        onClick={() => launchModernShowPlayback(activePreviewShow, idx)}
+                        className={`min-h-[44px] px-4 rounded-full font-mono-num text-xs font-bold whitespace-nowrap shrink-0 border transition cursor-pointer active:scale-95 ${
+                          idx === 0
+                            ? 'bg-gradient-to-r from-indigo-600/50 to-violet-600/50 border-indigo-400/75 text-white shadow-[0_0_16px_rgba(99,102,241,0.35)] hover:brightness-110'
+                            : isWatched
+                              ? 'bg-emerald-950/55 border-emerald-400/45 text-emerald-200 hover:border-indigo-400/70'
+                              : 'bg-white/[0.08] backdrop-blur-md border-indigo-400/30 text-indigo-100 hover:bg-indigo-500/25 hover:border-indigo-300/70'
+                        }`}
+                      >
+                        {pillLabel}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </div>
         );
       })()}
 
-      {/* Episode Selection Modal (Strictly filtered by exact seriesId; hidden when player active) */}
+      {/* Episode Selection Modal (Indigo & Black Theme; strictly filtered by exact seriesId) */}
       {activeSeriesGroup && !effectivePlayerEpisode && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label={activeSeriesGroup.seriesName}
-          className="fixed inset-0 z-[55] bg-black/80 backdrop-blur-sm flex items-center justify-center px-3.5 py-4 pb-20 sm:p-6 overscroll-none"
+          className="fixed inset-0 z-[55] bg-[#03040A]/85 backdrop-blur-md flex items-center justify-center px-3.5 py-4 pb-20 sm:p-6 overscroll-none"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setSelectedSeriesId(null);
@@ -1285,13 +1291,13 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
         >
           <div
             key={activeSeriesGroup.seriesId}
-            className="w-full max-w-2xl max-h-[84dvh] sm:max-h-[82dvh] bg-[#0B0B0F] border border-amber-400/35 rounded-2xl flex flex-col overflow-hidden shadow-[0_24px_64px_rgba(0,0,0,0.92)]"
+            className="w-full max-w-2xl max-h-[84dvh] sm:max-h-[82dvh] bg-[#070812] border border-indigo-500/35 rounded-2xl flex flex-col overflow-hidden shadow-[0_24px_70px_rgba(0,0,0,0.95),0_0_45px_rgba(79,70,229,0.2)]"
           >
-            <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/[0.08] flex items-center justify-between gap-3 shrink-0 bg-[#0D0D13]">
+            <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-indigo-500/20 flex items-center justify-between gap-3 shrink-0 bg-[#0B0D1D]">
               <div className="min-w-0">
-                <p className="text-[11px] sm:text-xs font-mono-num text-amber-300">
+                <p className="text-[11px] sm:text-xs font-mono-num text-indigo-300">
                   {activeSeriesGroup.category} · {activeSeriesGroup.episodes.length}{' '}
-                  {activeSeriesGroup.episodes.length === 1 ? 'Episode' : 'Episodes'} · Watch &amp; earn +300/+600 Coins
+                  {activeSeriesGroup.episodes.length === 1 ? 'Episode' : 'Episodes'} · Watch &amp; earn +1,000/+2,000 Coins
                 </p>
                 <h2 className="text-base sm:text-xl font-display font-bold text-white truncate">
                   {activeSeriesGroup.seriesName}
@@ -1299,7 +1305,12 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                 {(() => {
                   const seriesCreator = normalizeCreatorHandle(
                     activeSeriesGroup.episodes.find((ep) => ep.creatorHandle)?.creatorHandle ||
-                      cloudSeries.find((s) => s.seriesId === activeSeriesGroup.seriesId)?.creatorHandle
+                      cloudSeries.find(
+                        (s) =>
+                          s.seriesId === activeSeriesGroup.seriesId ||
+                          normalizeSeriesGroupingKey(s.title, s.seriesId) ===
+                            activeSeriesGroup.seriesId
+                      )?.creatorHandle
                   );
                   return seriesCreator ? (
                     <div className="pt-1">
@@ -1315,7 +1326,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                 type="button"
                 onClick={() => setSelectedSeriesId(null)}
                 aria-label="Close series drawer"
-                className="min-h-[42px] min-w-[42px] rounded-xl border border-white/[0.12] flex items-center justify-center text-zinc-400 hover:text-white hover:border-amber-400/45 shrink-0 transition-colors cursor-pointer"
+                className="min-h-[42px] min-w-[42px] rounded-xl border border-indigo-400/25 flex items-center justify-center text-indigo-200 hover:text-white hover:border-indigo-400/70 shrink-0 transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1323,7 +1334,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
 
             {activeSeriesGroup.episodes.length === 0 ? (
               <div className="p-6 sm:p-8 text-center space-y-2">
-                <Film className="w-8 h-8 text-amber-400/60 mx-auto" />
+                <Film className="w-8 h-8 text-indigo-400/70 mx-auto" />
                 <p className="text-sm font-semibold text-white">No episodes in this folder yet</p>
                 <p className="text-xs text-zinc-400">
                   Open /admin and select &ldquo;{activeSeriesGroup.seriesName}&rdquo; to publish episodes here.
@@ -1372,11 +1383,11 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                         setSelectedSeriesId(null);
                         setActivePlayerEpisode(episode);
                       }}
-                      className={`w-full text-left group p-3 sm:p-3.5 rounded-xl bg-[#121218] border hover:border-amber-400/45 hover:bg-[#16161E] active:scale-[0.995] flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 transition-all cursor-pointer ${
-                        isWatched ? 'border-emerald-500/25' : 'border-white/[0.08]'
+                      className={`w-full text-left group p-3 sm:p-3.5 rounded-xl bg-[#0C0E1B] border hover:border-indigo-400/60 hover:bg-[#111428] active:scale-[0.995] flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 transition-all cursor-pointer ${
+                        isWatched ? 'border-emerald-500/35' : 'border-indigo-500/20'
                       }`}
                     >
-                      <div className="relative w-full sm:w-40 aspect-video rounded-lg overflow-hidden bg-[#08080C] border border-white/[0.08] shrink-0">
+                      <div className="relative w-full sm:w-40 aspect-video rounded-lg overflow-hidden bg-[#060711] border border-indigo-500/20 shrink-0">
                         <EpisodeCover
                           key={`${episode.id}::${coverSrc}::${ytFallback}`}
                           src={coverSrc}
@@ -1396,7 +1407,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                           </span>
                         )}
                         <div className="absolute inset-0 bg-black/25 flex items-center justify-center">
-                          <span className="w-9 h-9 rounded-full bg-black/70 border border-amber-400/60 flex items-center justify-center text-amber-300">
+                          <span className="w-9 h-9 rounded-full bg-indigo-950/85 border border-indigo-400/65 flex items-center justify-center text-indigo-200 shadow-[0_0_16px_rgba(99,102,241,0.4)]">
                             <Play className="w-4 h-4 fill-current ml-0.5" />
                           </span>
                         </div>
@@ -1404,15 +1415,15 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
 
                       <div className="flex-1 min-w-0 space-y-1.5">
                         <div className="flex items-center justify-between gap-2 text-xs">
-                          <span className="font-mono-num font-semibold text-amber-300 truncate">
+                          <span className="font-mono-num font-semibold text-indigo-300 truncate">
                             {episode.episodeLabel}
                           </span>
-                          <span className="font-mono-num font-bold text-amber-200 shrink-0">
+                          <span className="font-mono-num font-bold text-indigo-200 shrink-0">
                             +1,000 / +2,000 Coins
                           </span>
                         </div>
 
-                        <h3 className="text-sm sm:text-base font-display font-bold text-white group-hover:text-amber-300 transition-colors line-clamp-1">
+                        <h3 className="text-sm sm:text-base font-display font-bold text-white group-hover:text-indigo-300 transition-colors line-clamp-1">
                           {sanitizeVideoTitle(episode.title)}
                         </h3>
 
@@ -1420,12 +1431,12 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                           {episode.synopsis}
                         </p>
 
-                        <div className="pt-1 flex items-center justify-between text-[11px] text-zinc-500">
+                        <div className="pt-1 flex items-center justify-between text-[11px] text-zinc-400">
                           <span className="inline-flex items-center gap-1 font-mono-num">
-                            <Clock className="w-3.5 h-3.5 text-amber-400" />
+                            <Clock className="w-3.5 h-3.5 text-indigo-400" />
                             {episode.duration}
                           </span>
-                          <span className="inline-flex items-center gap-1 font-semibold text-amber-300">
+                          <span className="inline-flex items-center gap-1 font-semibold text-indigo-300">
                             <span>Watch Now</span>
                             <ChevronRight className="w-3.5 h-3.5" />
                           </span>

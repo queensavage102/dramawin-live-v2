@@ -25,12 +25,13 @@ export { formatEpisodeDisplayTitle, sanitizeVideoTitle };
 import {
   COIN_POT_BASE_REWARD,
   DEFAULT_SPONSOR_URL,
-  getEpisodeSeriesId,
+  getEffectiveEpisodeNumber,
   getYouTubeThumbnailUrl,
   inferEpisodeCategory,
+  normalizeSeriesGroupingKey,
+  normalizeSeriesTitle,
   resolveVideoSource,
   sanitizePosterUrl,
-  toSeriesId,
 } from '../constants';
 import { DramaEpisode, DramaSeries } from '../types';
 
@@ -142,54 +143,88 @@ export function buildLiveShowsFromCatalog(
   sections: string[] = []
 ): ModernShowItem[] {
   const cloudById = new Map<string, DramaSeries>();
+  const cloudByNormalizedKey = new Map<string, DramaSeries>();
   cloudSeries.forEach((s) => {
-    if (s?.seriesId) cloudById.set(s.seriesId, s);
+    if (s?.seriesId) {
+      cloudById.set(s.seriesId, s);
+    }
+    const normKey = normalizeSeriesGroupingKey(s?.title, s?.seriesId);
+    if (normKey && !cloudByNormalizedKey.has(normKey)) {
+      cloudByNormalizedKey.set(normKey, s);
+    }
   });
 
-  const grouped = new Map<string, { title: string; episodes: DramaEpisode[] }>();
+  const grouped = new Map<string, { title: string; rawSeriesIds: Set<string>; episodes: DramaEpisode[] }>();
+
+  const upsertGroup = (rawTitle: string, explicitSeriesId?: string) => {
+    const cleanTitle = normalizeSeriesTitle(rawTitle);
+    const groupKey = normalizeSeriesGroupingKey(rawTitle, explicitSeriesId);
+    const existing = grouped.get(groupKey);
+    if (!existing) {
+      const ids = new Set<string>();
+      if (explicitSeriesId?.trim()) ids.add(explicitSeriesId.trim());
+      grouped.set(groupKey, { title: cleanTitle, rawSeriesIds: ids, episodes: [] });
+      return grouped.get(groupKey)!;
+    }
+    if (explicitSeriesId?.trim()) {
+      existing.rawSeriesIds.add(explicitSeriesId.trim());
+    }
+    if (
+      cleanTitle &&
+      cleanTitle.toLowerCase() !== 'featured series' &&
+      (existing.title.toLowerCase() === 'featured series' || cleanTitle.length < existing.title.length)
+    ) {
+      existing.title = cleanTitle;
+    }
+    return existing;
+  };
 
   sections.forEach((sec) => {
     const clean = (sec || '').trim().replace(/\s+/g, ' ');
     if (!clean) return;
-    const sId = toSeriesId(clean);
-    if (!grouped.has(sId)) {
-      grouped.set(sId, { title: clean, episodes: [] });
-    }
+    upsertGroup(clean);
   });
 
   cloudSeries.forEach((s) => {
     const clean = (s.title || '').trim().replace(/\s+/g, ' ');
-    if (!clean) return;
-    const sId = s.seriesId || toSeriesId(clean);
-    if (!grouped.has(sId)) {
-      grouped.set(sId, { title: clean, episodes: [] });
-    }
+    if (!clean && !s.seriesId) return;
+    upsertGroup(clean || 'Featured Series', s.seriesId);
   });
 
   episodes.forEach((ep) => {
     if (!ep?.id) return;
     const rawUrl = (ep.videoUrl || ep.youtubeUrl || '').trim();
     if (!rawUrl || resolveVideoSource(rawUrl).kind === 'empty') return;
-    const cleanSeries = (ep.series || '').trim().replace(/\s+/g, ' ') || 'Featured Series';
-    const sId = getEpisodeSeriesId({ series: cleanSeries, seriesId: ep.seriesId });
-    const entry = grouped.get(sId) || { title: cleanSeries, episodes: [] };
-    entry.episodes.push(ep);
-    grouped.set(sId, entry);
+    const rawSeries = (ep.series || '').trim().replace(/\s+/g, ' ') || 'Featured Series';
+    const entry = upsertGroup(rawSeries, ep.seriesId);
+    if (!entry.episodes.some((existing) => existing.id === ep.id)) {
+      entry.episodes.push(ep);
+    }
   });
 
   const shows: ModernShowItem[] = [];
 
-  for (const [seriesId, { title, episodes: eps }] of grouped.entries()) {
+  for (const [seriesId, { title, rawSeriesIds, episodes: eps }] of grouped.entries()) {
     if (eps.length === 0) continue;
     const sortedEps = [...eps].sort((a, b) => {
-      const numA = typeof a.episodeNumber === 'number' ? a.episodeNumber : a.sortOrder || 0;
-      const numB = typeof b.episodeNumber === 'number' ? b.episodeNumber : b.sortOrder || 0;
+      const numA = getEffectiveEpisodeNumber(a);
+      const numB = getEffectiveEpisodeNumber(b);
       if (numA !== numB) return numA - numB;
       return (a.sortOrder || 0) - (b.sortOrder || 0);
     });
 
     const lead = sortedEps[0];
-    const cloudMeta = cloudById.get(seriesId);
+    let cloudMeta: DramaSeries | undefined =
+      cloudById.get(seriesId) || cloudByNormalizedKey.get(seriesId);
+    if (!cloudMeta) {
+      for (const rawId of rawSeriesIds) {
+        const hit = cloudById.get(rawId);
+        if (hit) {
+          cloudMeta = hit;
+          break;
+        }
+      }
+    }
     const rawCategory =
       sortedEps.map((e) => e.category?.trim()).find(Boolean) ||
       cloudMeta?.category?.trim() ||
