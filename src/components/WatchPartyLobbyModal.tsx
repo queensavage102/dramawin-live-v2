@@ -605,8 +605,8 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                               {poster ? (
                                 <img
                                   src={poster}
-                                  alt={movie.title}
-                                  className="w-full h-full object-cover"
+                                  alt={sanitizeVideoTitle(movie.title)}
+                                  className="w-full h-full object-cover brightness-110 contrast-105 saturate-110"
                                   referrerPolicy="no-referrer"
                                 />
                               ) : (
@@ -621,7 +621,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                               )}
                             </div>
                             <div className="min-w-0 space-y-0.5">
-                              <p className="text-xs font-bold text-white truncate">{movie.title}</p>
+                              <p className="text-xs font-bold text-white truncate">{sanitizeVideoTitle(movie.title)}</p>
                               <p className="text-[10px] font-mono-num text-zinc-400">{movie.duration || '1h 45m'}</p>
                             </div>
                           </button>
@@ -694,7 +694,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                     onError={(e) => {
                                       e.currentTarget.style.display = 'none';
                                     }}
-                                    className="w-full h-full object-cover"
+                                    className="w-full h-full object-cover brightness-110 contrast-105 saturate-110"
                                   />
                                 ) : (
                                   <div className="w-full h-full flex items-center justify-center">
@@ -828,7 +828,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                   onError={(e) => {
                                     e.currentTarget.style.display = 'none';
                                   }}
-                                  className="w-full h-full object-cover"
+                                  className="w-full h-full object-cover brightness-110 contrast-105 saturate-110"
                                 />
                               ) : (
                                 <div className="w-full h-full flex items-center justify-center">

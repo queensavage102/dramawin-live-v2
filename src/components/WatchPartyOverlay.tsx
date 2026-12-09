@@ -505,7 +505,7 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
                               onError={(e) => {
                                 e.currentTarget.style.display = 'none';
                               }}
-                              className="w-full h-full object-cover"
+                              className="w-full h-full object-cover brightness-110 contrast-105 saturate-110"
                             />
                           ) : (
                             <div className="w-full h-full flex items-center justify-center">

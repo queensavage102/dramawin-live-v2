@@ -165,7 +165,7 @@ const EpisodeCover: React.FC<{
   src,
   fallbackSrc = '',
   alt,
-  className = 'w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]',
+  className = 'w-full h-full object-cover brightness-110 contrast-105 saturate-110 transition-transform duration-300 group-hover:scale-[1.04]',
 }) => {
   const cleanSrc = sanitizePosterUrl(src);
   const cleanFallback =
@@ -253,13 +253,12 @@ const ModernShowPosterCard: React.FC<{
           onError={(e) => {
             e.currentTarget.style.display = 'none';
           }}
-          className="absolute inset-0 w-full h-full object-cover object-top brightness-105 saturate-115 transition-transform duration-500 group-hover:scale-[1.05]"
+          className="absolute inset-0 w-full h-full object-cover object-top brightness-110 contrast-105 saturate-110 transition-transform duration-500 group-hover:scale-[1.05]"
         />
       ) : null}
 
-      {/* Measured Dark Gradient Scrim + Strong Bottom Backdrop for Poster Readability */}
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black via-black/45 to-black/25" />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-black via-black/85 to-transparent" />
+      {/* Light Bottom-Only Scrim so Dark Posters Remain Vivid & Sharp */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[46%] bg-gradient-to-t from-black/88 via-black/42 to-transparent" />
 
       {/* Top Badges: Genre + Unlock Status */}
       <div className="relative z-10 p-2.5 flex items-center justify-between gap-1.5">
@@ -280,7 +279,7 @@ const ModernShowPosterCard: React.FC<{
       </div>
 
       {/* Bottom Title + Watch CTA */}
-      <div className="relative z-10 p-2.5 sm:p-3 pt-6 bg-gradient-to-t from-black via-black/85 to-transparent space-y-2">
+      <div className="relative z-10 p-2.5 sm:p-3 pt-6 bg-gradient-to-t from-black/80 via-black/35 to-transparent space-y-2">
         <div className="space-y-1">
           <div className="flex items-center justify-between gap-1.5">
             <span className="text-[10px] font-mono-num font-bold text-amber-300 drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
@@ -900,7 +899,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                         src={slide.show.coverUrl}
                         fallbackSrc={getYouTubeFallbackThumbnailUrl(slide.show.coverUrl) || ''}
                         alt=""
-                        className="w-full h-full object-cover object-top opacity-100 brightness-105 contrast-105 saturate-115"
+                        className="w-full h-full object-cover object-top opacity-100 brightness-110 contrast-105 saturate-110"
                       />
                     </div>
 
@@ -911,7 +910,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                       }}
                       className="relative z-10 w-full h-full text-left block cursor-pointer group bg-transparent"
                     >
-                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-black/95 via-black/55 to-transparent" />
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[48%] bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
                       <div className="absolute bottom-3 left-3.5 right-3.5 sm:bottom-4 sm:left-6 sm:right-6 flex items-end justify-between gap-3">
                         <div className="min-w-0 max-w-2xl space-y-1">
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -1406,7 +1405,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                             </span>
                           </span>
                         )}
-                        <div className="absolute inset-0 bg-black/25 flex items-center justify-center">
+                        <div className="absolute inset-0 bg-black/10 flex items-center justify-center">
                           <span className="w-9 h-9 rounded-full bg-indigo-950/85 border border-indigo-400/65 flex items-center justify-center text-indigo-200 shadow-[0_0_16px_rgba(99,102,241,0.4)]">
                             <Play className="w-4 h-4 fill-current ml-0.5" />
                           </span>
