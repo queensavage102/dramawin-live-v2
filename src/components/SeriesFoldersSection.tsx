@@ -44,6 +44,8 @@ import { useResolvedMediaUrl } from '../utils/mediaStore';
 import { EpisodeWatchScreen } from './EpisodeWatchScreen';
 import { SovereignBigScreenPlayer } from './SovereignBigScreenPlayer';
 
+const HOME_GENRE_PILLS = ['All', 'Drama', 'Anime', 'Horror'] as const;
+
 interface SeriesFoldersSectionProps {
   sections: string[];
   episodes: DramaEpisode[];
@@ -518,28 +520,6 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
     }
   }, [closePlayerSignal]);
 
-  const availableCategories = useMemo(() => {
-    const seen = new Set<string>(['all']);
-    const list: string[] = ['All'];
-    for (const genre of MODERN_GENRES) {
-      const key = genre.toLowerCase();
-      if (!seen.has(key)) {
-        seen.add(key);
-        list.push(genre);
-      }
-    }
-    for (const show of liveShows) {
-      const rawCat = (show.category || show.genre || '').trim();
-      if (!rawCat) continue;
-      const key = rawCat.toLowerCase();
-      if (!seen.has(key)) {
-        seen.add(key);
-        list.push(rawCat);
-      }
-    }
-    return list;
-  }, [liveShows]);
-
   const modernShows = useMemo(
     () =>
       getOfficialDramaShowsByGenre(selectedCategory as ModernGenre, liveShows).filter(
@@ -547,21 +527,6 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
       ),
     [selectedCategory, liveShows]
   );
-
-  const groupedCategoryRows = useMemo(() => {
-    const map = new Map<string, { category: string; shows: ModernShowItem[] }>();
-    for (const show of modernShows) {
-      const rawLabel = (show.category || show.genre || 'Drama').trim() || 'Drama';
-      const normalizedKey = rawLabel.toLowerCase();
-      const existing = map.get(normalizedKey);
-      if (existing) {
-        existing.shows.push(show);
-      } else {
-        map.set(normalizedKey, { category: rawLabel, shows: [show] });
-      }
-    }
-    return Array.from(map.values());
-  }, [modernShows]);
 
   const combinedEpisodesForPlayer = useMemo(() => {
     const map = new Map<string, DramaEpisode>();
@@ -997,34 +962,6 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           </div>
         ) : null}
 
-        {/* 2. Top Genre Filter Pills (All + Available Categories) */}
-        <div
-          role="tablist"
-          aria-label="Filter shows by genre"
-          className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar"
-        >
-          {availableCategories.map((genre) => {
-            const isSelected = selectedCategory.toLowerCase() === genre.toLowerCase();
-            return (
-              <button
-                key={genre}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                onClick={() => setSelectedCategory(genre)}
-                className={`min-h-[40px] px-4 rounded-full border text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer inline-flex items-center gap-1.5 ${
-                  isSelected
-                    ? 'bg-gradient-to-r from-amber-400 to-yellow-500 border-amber-200 text-zinc-950 shadow-[0_0_16px_rgba(251,191,36,0.35)]'
-                    : 'bg-white/[0.05] border-white/[0.1] text-zinc-300 hover:text-white hover:border-amber-400/40'
-                }`}
-              >
-                {genre === 'All' && <Layers className="w-3.5 h-3.5" />}
-                <span>{genre}</span>
-              </button>
-            );
-          })}
-        </div>
-
         {/* 3. Standout Watch Party Lobby Banner (Below Category Pills) */}
         {onOpenWatchPartyLobby && (
           <div className="pt-1 pb-1.5">
@@ -1096,45 +1033,58 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           </div>
         )}
 
-        {/* 4. Sideways-Scrolling Category Rows */}
-        <div className="space-y-5 sm:space-y-6">
-          {groupedCategoryRows.length === 0 ? (
-            <div className="py-12 px-4 text-center rounded-2xl bg-[#0D0D13] border border-white/[0.08] max-w-xl mx-auto space-y-2.5 shadow-2xl">
-              <Film className="w-9 h-9 text-amber-400/70 mx-auto" />
-              <p className="text-base font-semibold text-white font-display">
-                No {selectedCategory === 'All' ? '' : `${selectedCategory} `}series available yet
-              </p>
-              <p className="text-xs text-zinc-400 max-w-md mx-auto leading-relaxed">
-                Add episodes in Admin or switch genre tabs above to keep watching DramaWin Originals.
-              </p>
-            </div>
-          ) : (
-            groupedCategoryRows.map((group) => (
-              <div key={`cat-row-${group.category}`} className="space-y-2.5">
-                <div className="flex items-baseline justify-between gap-2 px-1">
-                  <h2 className="text-base sm:text-lg font-display font-extrabold bg-gradient-to-r from-[#FFF3B0] via-[#FBBF24] to-[#D4AF37] bg-clip-text text-transparent tracking-tight">
-                    {group.category}
-                  </h2>
-                  <span className="font-mono-num text-[11px] font-semibold text-amber-300/80">
-                    {group.shows.length} {group.shows.length === 1 ? 'Title' : 'Titles'}
-                  </span>
-                </div>
-
-                <div className="flex overflow-x-auto snap-x snap-mandatory gap-3 pb-2 no-scrollbar">
-                  {group.shows.map((show) => (
-                    <ModernShowPosterCard
-                      key={`${group.category}-${show.id}`}
-                      show={show}
-                      scrollable
-                      isUnlocked={unlockedSet.has(show.id)}
-                      onWatch={handleWatchModernShow}
-                    />
-                  ))}
-                </div>
-              </div>
-            ))
-          )}
+        {/* Category Filter Pills (All, Drama, Anime, Horror) */}
+        <div
+          role="tablist"
+          aria-label="Filter shows by genre"
+          className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar pt-1"
+        >
+          {HOME_GENRE_PILLS.map((genre) => {
+            const isSelected = selectedCategory.toLowerCase() === genre.toLowerCase();
+            return (
+              <button
+                key={genre}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => setSelectedCategory(genre)}
+                className={`min-h-[40px] px-4 rounded-full border text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                  isSelected
+                    ? 'bg-gradient-to-r from-amber-400 to-yellow-500 border-amber-200 text-zinc-950 shadow-[0_0_16px_rgba(251,191,36,0.35)]'
+                    : 'bg-white/[0.05] border-white/[0.1] text-zinc-300 hover:text-white hover:border-amber-400/40'
+                }`}
+              >
+                {genre === 'All' && <Layers className="w-3.5 h-3.5" />}
+                <span>{genre}</span>
+              </button>
+            );
+          })}
         </div>
+
+        {/* 2-Column Vertical Grid of Series Cards */}
+        {modernShows.length === 0 ? (
+          <div className="py-12 px-4 text-center rounded-2xl bg-[#0D0D13] border border-white/[0.08] max-w-xl mx-auto space-y-2.5 shadow-2xl">
+            <Film className="w-9 h-9 text-amber-400/70 mx-auto" />
+            <p className="text-base font-semibold text-white font-display">
+              No {selectedCategory === 'All' ? '' : `${selectedCategory} `}series available yet
+            </p>
+            <p className="text-xs text-zinc-400 max-w-md mx-auto leading-relaxed">
+              Add episodes in Admin or switch genre tabs above to keep watching DramaWin Originals.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-3 pb-6">
+            {modernShows.map((show) => (
+              <ModernShowPosterCard
+                key={show.id}
+                show={show}
+                scrollable={false}
+                isUnlocked={unlockedSet.has(show.id)}
+                onWatch={handleWatchModernShow}
+              />
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Universal Indigo & Black Series Detail Landing Page */}
