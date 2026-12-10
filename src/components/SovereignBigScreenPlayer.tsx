@@ -1,10 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  Eye,
   Film,
-  Heart,
-  LayoutGrid,
   Loader2,
   Pause,
   Play,
@@ -17,7 +14,6 @@ import {
   DEFAULT_SPONSOR_URL,
   extractYouTubeId,
   getCleanDailymotionId,
-  normalizeCreatorHandle,
   normalizeSeriesTitle,
   resolveVideoSource,
   sanitizeMediaUrl,
@@ -37,7 +33,6 @@ import {
 } from '../utils/youtubeIframeApi';
 import { BrandWatermarkOverlay } from './BrandWatermarkOverlay';
 import { DoubleRewardModal } from './DoubleRewardModal';
-import { GoldenCoinPotWidget } from './GoldenCoinPotWidget';
 import { IsolatedYouTubeIframe } from './IsolatedYouTubeIframe';
 import { LuckySpinFloatingButton } from './LuckySpinFloatingButton';
 import { RealisticGoldCoin } from './RealisticGoldCoin';
@@ -76,10 +71,6 @@ interface SovereignBigScreenPlayerProps {
   onClose: () => void;
 }
 
-const DEFAULT_SOVEREIGN_SYNOPSIS =
-  'Betrayed by his own bloodline and stripped of his sight, a fallen sovereign awakens an ancient forbidden power to reclaim his throne.';
-
-const COIN_RING_CYCLE_MS = 120_000;
 const SOVEREIGN_IFRAME_ALLOW =
   'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen';
 
@@ -138,7 +129,6 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   unlockedMovieIds = [],
   sponsorAdUrl,
   onAwardCoinPot,
-  onStartSponsorReward,
   onUnlockArchiveMovieWithAd,
   onRecordWatchSeconds,
   onMarkEpisodeWatched,
@@ -149,10 +139,6 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   const [activeIndex, setActiveIndex] = useState(initialEpisodeIndex);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [isVideoPlaying, setIsVideoPlaying] = useState(false);
-  const [synopsisExpanded, setSynopsisExpanded] = useState(false);
-  const [likedEpisodes, setLikedEpisodes] = useState<Record<string, boolean>>({});
-  const [ringProgress, setRingProgress] = useState(0);
-  const [rewardModalOpen, setRewardModalOpen] = useState(false);
   const [nextEpUnlockOpen, setNextEpUnlockOpen] = useState(false);
   const [flyingBurst, setFlyingBurst] = useState<{ id: number; amount: number } | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
@@ -178,11 +164,8 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   const currentTimeRef = useRef(0);
   const knownDurationRef = useRef(0);
   const watchSecondsBufferRef = useRef(0);
-  const ringElapsedMsRef = useRef(0);
-  const rewardModalOpenRef = useRef(false);
   const nextEpUnlockOpenRef = useRef(false);
   const isVideoPlayingRef = useRef(false);
-  const rewardClaimedThisCycleRef = useRef(false);
   const completedEpisodesRef = useRef<Set<string>>(new Set());
 
   const onAwardCoinPotRef = useRef(onAwardCoinPot);
@@ -213,10 +196,6 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   }, [isVideoPlaying]);
 
   useEffect(() => {
-    rewardModalOpenRef.current = rewardModalOpen;
-  }, [rewardModalOpen]);
-
-  useEffect(() => {
     nextEpUnlockOpenRef.current = nextEpUnlockOpen;
   }, [nextEpUnlockOpen]);
 
@@ -240,7 +219,6 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
     lastSeriesKeyRef.current = seriesGroupKey;
     setActiveIndex(clamped);
     setDrawerOpen(false);
-    setSynopsisExpanded(false);
     setNextEpUnlockOpen(false);
     nextEpUnlockOpenRef.current = false;
     if (openedFresh || seriesChanged) {
@@ -251,7 +229,6 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   }, [open, initialEpisodeIndex, episodes.length, seriesGroupKey]);
 
   useEffect(() => {
-    setSynopsisExpanded(false);
     setNextEpUnlockOpen(false);
     setCurrentTime(0);
     setDuration(0);
@@ -279,7 +256,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
       if (e.key === 'Escape') {
         if (drawerOpen) {
           setDrawerOpen(false);
-        } else if (!rewardModalOpenRef.current && !nextEpUnlockOpenRef.current) {
+        } else if (!nextEpUnlockOpenRef.current) {
           onClose();
         }
       }
@@ -356,16 +333,9 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
     }
   }, [videoSource.kind]);
 
-  // Floating Animated Coin Ring + Watch Seconds Tracker
+  // Watch Seconds Tracker (no mid-clip timer modal)
   useEffect(() => {
-    if (!open) {
-      ringElapsedMsRef.current = 0;
-      setRingProgress(0);
-      setRewardModalOpen(false);
-      rewardModalOpenRef.current = false;
-      rewardClaimedThisCycleRef.current = false;
-      return;
-    }
+    if (!open) return;
 
     let lastTick = Date.now();
     const timer = window.setInterval(() => {
@@ -377,7 +347,6 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         !heroCoverDismissedRef.current ||
         document.visibilityState !== 'visible' ||
         !isVideoPlayingRef.current ||
-        rewardModalOpenRef.current ||
         nextEpUnlockOpenRef.current
       ) {
         return;
@@ -389,25 +358,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         watchSecondsBufferRef.current -= wholeSeconds * 1000;
         onRecordWatchSecondsRef.current?.(wholeSeconds);
       }
-
-      ringElapsedMsRef.current += delta;
-      const pct = Math.min(100, (ringElapsedMsRef.current / COIN_RING_CYCLE_MS) * 100);
-      setRingProgress(pct);
-
-      if (pct >= 100 && !rewardModalOpenRef.current) {
-        ringElapsedMsRef.current = 0;
-        setRingProgress(100);
-        videoRef.current?.pause();
-        ytPlayerRef.current?.pauseVideo?.();
-        postYouTubeCommand(iframeRef.current, 'pauseVideo');
-        postVimeoCommand(iframeRef.current, 'pause');
-        setIsVideoPlaying(false);
-        isVideoPlayingRef.current = false;
-        rewardClaimedThisCycleRef.current = false;
-        rewardModalOpenRef.current = true;
-        setRewardModalOpen(true);
-      }
-    }, 200);
+    }, 500);
 
     return () => {
       window.clearInterval(timer);
@@ -427,6 +378,10 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   }, []);
 
   const handleWatchNextEpisode = useCallback(() => {
+    nextEpUnlockOpenRef.current = false;
+    setNextEpUnlockOpen(false);
+    setDrawerOpen(false);
+    userPausedRef.current = false;
     if (episodes.length <= 1) {
       if (videoRef.current) {
         try {
@@ -440,15 +395,17 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         ytPlayerRef.current?.playVideo?.();
         postYouTubeCommand(iframeRef.current, 'seekTo', [0, true]);
         postYouTubeCommand(iframeRef.current, 'playVideo');
+      } else if (videoSource.kind === 'vimeo') {
+        postVimeoCommand(iframeRef.current, 'setCurrentTime', 0);
+        postVimeoCommand(iframeRef.current, 'play');
       }
       return;
     }
-    setDrawerOpen(false);
-    setNextEpUnlockOpen(false);
     setActiveIndex((prev) => (prev + 1) % episodes.length);
   }, [episodes.length, videoSource.kind]);
 
   const handleVideoEnded = useCallback(() => {
+    userPausedRef.current = true;
     pauseCurrentPlayback();
     markEpisodeDone(currentEpisodeRef.current);
     nextEpUnlockOpenRef.current = true;
@@ -496,7 +453,6 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         if (
           state === 1 &&
           !userPausedRef.current &&
-          !rewardModalOpenRef.current &&
           !nextEpUnlockOpenRef.current
         ) {
           setVideoError(null);
@@ -653,7 +609,6 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
           if (
             !userPausedRef.current &&
             infoObj.currentTime > currentTimeRef.current + 0.05 &&
-            !rewardModalOpenRef.current &&
             !nextEpUnlockOpenRef.current
           ) {
             setIsVideoPlaying(true);
@@ -675,7 +630,6 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
       if (
         playerState === 1 &&
         !userPausedRef.current &&
-        !rewardModalOpenRef.current &&
         !nextEpUnlockOpenRef.current
       ) {
         setIsVideoPlaying(true);
@@ -701,7 +655,6 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
       if (ytTime !== null && ytTime >= 0) {
         if (
           !userPausedRef.current &&
-          !rewardModalOpenRef.current &&
           !nextEpUnlockOpenRef.current &&
           (ytPlayerRef.current.getPlayerState?.() === 1 || ytTime > currentTimeRef.current + 0.05)
         ) {
@@ -719,50 +672,8 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
     };
   }, [open, heroCoverDismissed, videoSource.kind]);
 
-  const handleAwardCoinsAndContinue = useCallback(async (amount: number) => {
-    if (rewardClaimedThisCycleRef.current) return;
-    rewardClaimedThisCycleRef.current = true;
-    const ep = currentEpisodeRef.current;
-    if (ep) {
-      await onAwardCoinPotRef.current?.(ep, amount);
-    }
-    const burstId = Date.now();
-    setFlyingBurst({ id: burstId, amount });
-    window.setTimeout(() => {
-      setFlyingBurst((curr) => (curr?.id === burstId ? null : curr));
-    }, 1250);
-  }, []);
-
-  const handleCloseRewardModal = useCallback(() => {
-    ringElapsedMsRef.current = 0;
-    rewardClaimedThisCycleRef.current = false;
-    setRingProgress(0);
-    setRewardModalOpen(false);
-    rewardModalOpenRef.current = false;
-    if (!nextEpUnlockOpenRef.current) {
-      userPausedRef.current = false;
-      if (videoRef.current) {
-        void videoRef.current.play().catch((err: unknown) => {
-          if (err instanceof DOMException && err.name === 'NotAllowedError' && videoRef.current) {
-            videoRef.current.muted = true;
-            setTapToUnmute(true);
-            void videoRef.current.play().catch(() => {});
-          }
-        });
-      } else if (videoSource.kind === 'youtube') {
-        ytPlayerRef.current?.playVideo?.();
-        postYouTubeCommand(iframeRef.current, 'playVideo');
-        setIsVideoPlaying(true);
-        isVideoPlayingRef.current = true;
-      } else if (videoSource.kind === 'vimeo') {
-        postVimeoCommand(iframeRef.current, 'play');
-        setIsVideoPlaying(true);
-        isVideoPlayingRef.current = true;
-      }
-    }
-  }, [videoSource.kind]);
-
   const handleTogglePlayPause = useCallback(() => {
+    if (nextEpUnlockOpenRef.current) return;
     if (videoSource.kind === 'youtube') {
       const nextPaused = !userPausedRef.current && isVideoPlayingRef.current;
       userPausedRef.current = nextPaused;
@@ -827,22 +738,9 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   const posterUrl = sanitizedPoster && sanitizedPoster !== 'none' ? sanitizedPoster : undefined;
   const currentEpLabel =
     currentEpisode.episodeLabel || `EP ${String(activeIndex + 1).padStart(2, '0')}`;
-  const rawSynopsis = (currentEpisode.synopsis || '').trim();
-  const normalizedCategory = (currentEpisode.category || '').trim().toLowerCase();
-  const fallbackSynopsis =
-    normalizedCategory === 'horror'
-      ? 'Step into the chilling world of this DramaWin Horror original — watch every tense moment in full-screen.'
-      : normalizedCategory === 'romance'
-        ? 'Secrets, rivalry, and unexpected passion collide in this DramaWin Romance original.'
-        : DEFAULT_SOVEREIGN_SYNOPSIS;
-  const synopsisText = rawSynopsis.length > 0 ? rawSynopsis : fallbackSynopsis;
   const playerSeriesTitle = normalizeSeriesTitle(
     currentEpisode.series || currentEpisode.title || 'DramaWin Original'
   );
-  const isLiked = Boolean(likedEpisodes[currentEpisode.id]);
-  const viewsCount = `${(142.8 - activeIndex * 11.4).toFixed(1)}K`;
-  const baseLikes = 24800 - activeIndex * 1900;
-  const likesCount = `${((baseLikes + (isLiked ? 1 : 0)) / 1000).toFixed(1)}K`;
 
   if (!heroCoverDismissed) {
     return (
@@ -891,20 +789,6 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
       aria-label={`${playerSeriesTitle} Player`}
       className="fixed inset-0 z-50 w-screen h-[100dvh] bg-black overflow-hidden"
     >
-      {/* Top Coin Pot Progress Bar */}
-      <div
-        role="progressbar"
-        aria-label="Coin Pot progress"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(ringProgress)}
-        className="fixed top-0 inset-x-0 z-[55] h-1 bg-white/10 pointer-events-none"
-      >
-        <div
-          className="h-full bg-gradient-to-r from-[#FF5E00] via-[#FF2A6D] to-[#FBBF24] shadow-[0_0_12px_rgba(255,42,109,0.75)] transition-[width] duration-150 ease-linear"
-          style={{ width: `${Math.min(100, Math.max(0, ringProgress))}%` }}
-        />
-      </div>
 
       {/* Edge-to-Edge Full-Screen Video Stage (Supports R2 .mp4 + YouTube/Vimeo/Dailymotion) */}
       {videoSource.kind === 'dailymotion' && videoSource.dailymotionId ? (
@@ -1110,7 +994,6 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
           videoRef.current.readyState >= 2
         ) &&
         !videoError &&
-        !rewardModalOpen &&
         !nextEpUnlockOpen && (
         <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
           <div className="w-12 h-12 rounded-full bg-black/70 backdrop-blur-md border border-[#D4AF37]/60 flex items-center justify-center shadow-[0_8px_28px_rgba(0,0,0,0.75)]">
@@ -1157,7 +1040,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
       )}
 
       {/* Centered Pause Indicator or Muted Autoplay Pill */}
-      {!isVideoPlaying && !isBuffering && !videoError && !rewardModalOpen && !nextEpUnlockOpen && !drawerOpen && (
+      {!isVideoPlaying && !isBuffering && !videoError && !nextEpUnlockOpen && !drawerOpen && (
         <button
           type="button"
           onClick={handleTogglePlayPause}
@@ -1168,7 +1051,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         </button>
       )}
 
-      {tapToUnmute && !videoError && !rewardModalOpen && !nextEpUnlockOpen && (
+      {tapToUnmute && !videoError && !nextEpUnlockOpen && (
         <div className="pointer-events-none absolute inset-0 z-[26] flex items-center justify-center px-4">
           <button
             type="button"
@@ -1210,17 +1093,12 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         </span>
       </header>
 
-      {/* Floating Right Action Stack: Coin Pot + SPIN + Interactive Series Toggle */}
+      {/* Floating Right Action Stack: SPIN + Interactive Series Toggle */}
       <div
-        className={`pointer-events-none fixed right-3 bottom-44 z-20 flex flex-col items-center gap-3 transition-opacity duration-200 ${
+        className={`pointer-events-none fixed right-3 bottom-20 z-20 flex flex-col items-center gap-3 transition-opacity duration-200 ${
           drawerOpen ? 'opacity-0' : 'opacity-100'
         }`}
       >
-        <GoldenCoinPotWidget
-          progress={ringProgress}
-          rewardAmount={COIN_POT_BASE_REWARD}
-          isActive={isVideoPlaying && !rewardModalOpen && !nextEpUnlockOpen && !drawerOpen}
-        />
         {onOpenSpinWheel && <LuckySpinFloatingButton onClick={onOpenSpinWheel} />}
         <div className="invisible pointer-events-none" aria-hidden="true">
           <SeriesRightBarButton onClick={() => {}} episodeCount={episodes.length} />
@@ -1230,8 +1108,8 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
       <div
         className={`pointer-events-none fixed right-3 transition-all duration-200 ${
           drawerOpen
-            ? 'bottom-[calc(48dvh+0.75rem)] sm:bottom-44 z-[80]'
-            : 'bottom-44 z-20'
+            ? 'bottom-[calc(48dvh+0.75rem)] sm:bottom-20 z-[80]'
+            : 'bottom-20 z-20'
         }`}
       >
         <SeriesRightBarButton
@@ -1254,19 +1132,18 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         </div>
       )}
 
-      {/* Floating Bottom Gradient Overlay (Interactive Scrubber + Title/Details + CTA Row) */}
-      <div className="absolute inset-x-0 bottom-0 z-20 pointer-events-none bg-gradient-to-t from-black/95 via-black/75 to-transparent px-4 sm:px-6 pt-10 pb-[max(0.9rem,env(safe-area-inset-bottom))] space-y-2">
-        {/* Sleek Interactive Video Timeline Scrubber */}
+      {/* Slim, Clean Bottom Playback Bar (Play/Pause, Scrubber, Timestamp Only — Subtitles Uncovered) */}
+      <div className="absolute inset-x-0 bottom-0 z-20 pointer-events-none bg-gradient-to-t from-black/85 via-black/40 to-transparent px-3 sm:px-5 pt-4 pb-[max(0.65rem,env(safe-area-inset-bottom))]">
         {(() => {
           const safeDur = duration > 0 ? duration : Math.max(1, Math.ceil(currentTime));
           const scrubPct = Math.min(100, Math.max(0, (currentTime / safeDur) * 100));
           return (
-            <div className="pointer-events-auto max-w-xl pr-20 flex items-center gap-2.5 pb-0.5">
+            <div className="pointer-events-auto w-full max-w-2xl mx-auto flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={handleTogglePlayPause}
                 aria-label={isVideoPlaying ? 'Pause episode' : 'Play episode'}
-                className="w-7 h-7 rounded-full bg-black/60 hover:bg-black/80 border border-white/20 text-white flex items-center justify-center shrink-0 transition cursor-pointer"
+                className="w-7 h-7 rounded-full bg-black/65 hover:bg-black/85 border border-white/20 text-white flex items-center justify-center shrink-0 transition cursor-pointer"
               >
                 {isVideoPlaying ? (
                   <Pause className="w-3.5 h-3.5" />
@@ -1305,103 +1182,20 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
             </div>
           );
         })()}
-
-        <div className="max-w-xl pr-20 space-y-1.5">
-          <h1 className="text-lg sm:text-xl font-display font-extrabold tracking-wide text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
-            {playerSeriesTitle}
-          </h1>
-          {normalizeCreatorHandle(currentEpisode.creatorHandle) && (
-            <div>
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-950/85 border border-indigo-400/50 text-[11px] font-semibold tracking-wide text-indigo-200 shadow-[0_0_12px_rgba(99,102,241,0.35)] backdrop-blur-md">
-                Created by {normalizeCreatorHandle(currentEpisode.creatorHandle)}
-              </span>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setSynopsisExpanded((prev) => !prev)}
-            aria-expanded={synopsisExpanded}
-            className="pointer-events-auto block w-full text-left cursor-pointer focus:outline-none"
-          >
-            <p
-              className={`border-l-2 border-amber-400/80 pl-2.5 text-xs text-zinc-200/95 leading-snug ${
-                synopsisExpanded ? '' : 'line-clamp-1'
-              }`}
-            >
-              {synopsisText}
-            </p>
-          </button>
-
-          <div className="flex items-center gap-4 text-[11px] font-mono-num text-zinc-300">
-            <span className="inline-flex items-center gap-1.5">
-              <Eye className="w-3.5 h-3.5 text-zinc-300" />
-              <span>{viewsCount}</span>
-            </span>
-
-            <button
-              type="button"
-              onClick={() =>
-                setLikedEpisodes((prev) => ({
-                  ...prev,
-                  [currentEpisode.id]: !prev[currentEpisode.id],
-                }))
-              }
-              aria-pressed={isLiked}
-              className="pointer-events-auto inline-flex items-center gap-1.5 hover:text-white transition cursor-pointer"
-            >
-              <Heart
-                className={`w-3.5 h-3.5 transition ${
-                  isLiked ? 'text-rose-400 fill-rose-400' : 'text-zinc-300'
-                }`}
-              />
-              <span>{likesCount}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Bottom CTA Row: Neon Orange -> Neon Pink Next Episode + Square Episodes Drawer Button */}
-        <div className="pointer-events-auto flex items-center gap-2.5 pt-0.5 max-w-xl pr-20">
-          <button
-            type="button"
-            onClick={handleWatchNextEpisode}
-            className="flex-1 h-12 px-4 rounded-xl bg-gradient-to-r from-[#FF5E00] via-[#FF2A6D] to-[#FF007F] text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(255,42,109,0.55)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer"
-          >
-            <Play className="w-4 h-4 fill-current shrink-0" />
-            <span>Next Episode</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(true)}
-            aria-label="Open episodes drawer"
-            className="w-12 h-12 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/20 text-white flex items-center justify-center shrink-0 transition cursor-pointer"
-          >
-            <LayoutGrid className="w-5 h-5 text-[#FF8FB8]" />
-          </button>
-        </div>
       </div>
 
-      {/* Episode Finish -> Coin Ring Complete Reward Card (Congratulations! +1,000 / AD Double Rewards x2 +2000) */}
+      {/* Episode Finish -> Congratulations! +1,000 / AD Double Rewards (x2) / Claim +1000 & Continue */}
       <DoubleRewardModal
         open={nextEpUnlockOpen}
         baseCoins={COIN_POT_BASE_REWARD}
         baseClaimLabel="Claim +1000 & Continue"
         directAdOpenOnClaim
         sponsorUrl={currentEpisode.sponsorUrl || sponsorAdUrl || DEFAULT_SPONSOR_URL}
-        episodeTitle={
-          nextEpisode
-            ? `Up Next: ${formatEpisodeDisplayTitle(
-                nextEpisode.series,
-                nextEpisode.episodeLabel,
-                nextEpisode.title
-              )}`
-            : formatEpisodeDisplayTitle(
-                currentEpisode.series,
-                currentEpisode.episodeLabel,
-                currentEpisode.title
-              )
-        }
+        episodeTitle={formatEpisodeDisplayTitle(
+          normalizeSeriesTitle(currentEpisode.series),
+          currentEpisode.episodeLabel,
+          currentEpisode.title
+        )}
         onClaimDouble={async () => {
           if (nextEpisode && onUnlockArchiveMovieWithAd) {
             const nextTitle = formatEpisodeDisplayTitle(
@@ -1471,22 +1265,6 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
           setDrawerOpen(false);
         }}
         onClose={() => setDrawerOpen(false)}
-      />
-
-      {/* Celebratory Coin Ring Complete (+1,000 / AD Double Rewards x2 +2,000) Modal */}
-      <DoubleRewardModal
-        open={rewardModalOpen}
-        baseCoins={COIN_POT_BASE_REWARD}
-        sponsorUrl={currentEpisode.sponsorUrl || sponsorAdUrl || DEFAULT_SPONSOR_URL}
-        episodeTitle={`${currentEpisode.series} — ${currentEpisode.episodeLabel}`}
-        onStartSponsorReward={onStartSponsorReward}
-        onClaimDouble={() => handleAwardCoinsAndContinue(COIN_POT_BASE_REWARD * 2)}
-        onContinueAfterAd={handleCloseRewardModal}
-        onCancelAd={handleCloseRewardModal}
-        onClaimBase={async () => {
-          await handleAwardCoinsAndContinue(COIN_POT_BASE_REWARD);
-          handleCloseRewardModal();
-        }}
       />
     </div>
   );

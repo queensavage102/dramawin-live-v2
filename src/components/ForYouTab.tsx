@@ -4,7 +4,6 @@ import {
   ChevronDown,
   ChevronUp,
   Coins,
-  ExternalLink,
   Film,
   Loader2,
   Maximize2,
@@ -16,7 +15,6 @@ import {
   SkipForward,
   Sparkles,
   Trophy,
-  Unlock,
   Volume2,
   VolumeX,
   ZoomIn,
@@ -51,10 +49,8 @@ import {
   YTPlayerInstance,
 } from '../utils/youtubeIframeApi';
 import { useResolvedMediaUrl } from '../utils/mediaStore';
-import { BottomAdBanner } from './BottomAdBanner';
 import { BrandWatermarkOverlay } from './BrandWatermarkOverlay';
 import { DoubleRewardModal } from './DoubleRewardModal';
-import { GoldenCoinPotWidget } from './GoldenCoinPotWidget';
 import { IsolatedHtml5Video, IsolatedYouTubeIframe } from './IsolatedYouTubeIframe';
 import { LuckySpinFloatingButton } from './LuckySpinFloatingButton';
 import { RealisticGoldCoin } from './RealisticGoldCoin';
@@ -186,8 +182,6 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   const [tapFeedback, setTapFeedback] = useState<'play' | 'pause' | null>(null);
   const [hudExpanded, setHudExpanded] = useState(false);
   const [isExpandedFull, setIsExpandedFull] = useState(false);
-  const [ringProgress, setRingProgress] = useState(0);
-  const [rewardModalOpen, setRewardModalOpen] = useState(false);
   const [nextEpUnlockOpen, setNextEpUnlockOpen] = useState(false);
   const [seriesDrawerOpen, setSeriesDrawerOpen] = useState(false);
   const [flyingBurst, setFlyingBurst] = useState<{ id: number; amount: number } | null>(null);
@@ -209,14 +203,12 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const touchStartYRef = useRef<number | null>(null);
-  const elapsedMsRef = useRef(0);
   const previewElapsedMsRef = useRef(0);
   const watchSecondsBufferRef = useRef(0);
   const isPlayingRef = useRef(true);
   const autoplayMutedFallbackRef = useRef(false);
   const directCacheBustRef = useRef<string | null>(null);
   directCacheBustRef.current = directCacheBustToken;
-  const rewardModalOpenRef = useRef(false);
   const previewLockOpenRef = useRef(false);
   const nextEpUnlockOpenRef = useRef(false);
   const sovereignBigScreenOpenRef = useRef(false);
@@ -224,7 +216,6 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   const isCurrentArchiveLockedRef = useRef(false);
   const episodeSliceEndSecRef = useRef(0);
   const onAwardRef = useRef(onAwardCoinPot);
-  const onStartSponsorRewardRef = useRef(onStartSponsorReward);
   const onMarkEpisodeWatchedRef = useRef(onMarkEpisodeWatched);
   const onRecordWatchSecondsRef = useRef(onRecordWatchSeconds);
   const onRecordEpisodeCompletedRef = useRef(onRecordEpisodeCompleted);
@@ -237,10 +228,6 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   const lastRemoteTimeUpdateRef = useRef<number>(0);
   const activeEpisodeWatchMsRef = useRef<number>(0);
   const episodeCompletedFiredRef = useRef<boolean>(false);
-  const monetagElapsedMsRef = useRef<number>(0);
-  const monetagOpenRef = useRef<boolean>(false);
-  const rewardCreditedViaOfferRef = useRef<boolean>(false);
-  const rewardClaimedThisCycleRef = useRef<boolean>(false);
   const activePlaybackConfirmedRef = useRef<boolean>(false);
   const topOverlayHideTimerRef = useRef<number | null>(null);
   const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
@@ -251,10 +238,6 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   useEffect(() => {
     onAwardRef.current = onAwardCoinPot;
   }, [onAwardCoinPot]);
-
-  useEffect(() => {
-    onStartSponsorRewardRef.current = onStartSponsorReward;
-  }, [onStartSponsorReward]);
 
   useEffect(() => {
     onMarkEpisodeWatchedRef.current = onMarkEpisodeWatched;
@@ -298,11 +281,11 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   }, []);
 
   const scheduleStallPill = useCallback(() => {
-    if (!isPlayingRef.current || rewardModalOpenRef.current) return;
+    if (!isPlayingRef.current || nextEpUnlockOpenRef.current) return;
     if (stallPillTimerRef.current !== null) return;
     stallPillTimerRef.current = window.setTimeout(() => {
       stallPillTimerRef.current = null;
-      if (isPlayingRef.current && !rewardModalOpenRef.current) {
+      if (isPlayingRef.current && !nextEpUnlockOpenRef.current) {
         setIsStalledOver5s(true);
       }
     }, 5200);
@@ -321,7 +304,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
 
   const triggerAutoRecover = useCallback(
     (isDirect: boolean) => {
-      if (!isPlayingRef.current || rewardModalOpenRef.current) return;
+      if (!isPlayingRef.current || nextEpUnlockOpenRef.current) return;
       if (stallTimerRef.current !== null) {
         window.clearTimeout(stallTimerRef.current);
         stallTimerRef.current = null;
@@ -477,16 +460,10 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     isPlayingRef.current = true;
     activePlaybackConfirmedRef.current = false;
     introSkippedKeyRef.current = '';
-    monetagOpenRef.current = false;
-    rewardCreditedViaOfferRef.current = false;
-    setRewardModalOpen(false);
-    rewardModalOpenRef.current = false;
     previewLockOpenRef.current = false;
     setNextEpUnlockOpen(false);
     nextEpUnlockOpenRef.current = false;
-    elapsedMsRef.current = 0;
     previewElapsedMsRef.current = 0;
-    setRingProgress(0);
     setCurrentTimeSec(customStartSeconds);
     setDurationSec(0);
     setSeekRequest({ time: customStartSeconds, nonce: Date.now() });
@@ -494,7 +471,6 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     setIsFitMode(true);
     setTopOverlayVisible(true);
     setTapFeedback(null);
-    rewardClaimedThisCycleRef.current = false;
     return () => {
       clearRecoveryTimers();
       clearStallPill();
@@ -502,7 +478,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   }, [currentEpisode?.id, customStartSeconds, clearRecoveryTimers, clearStallPill]);
 
   useEffect(() => {
-    if (!isPlaying || rewardModalOpen || videoSource.kind === 'empty') {
+    if (!isPlaying || nextEpUnlockOpen || videoSource.kind === 'empty') {
       clearStallPill();
       return;
     }
@@ -518,7 +494,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     videoSource.kind,
     resolvedMediaUrl,
     isPlaying,
-    rewardModalOpen,
+    nextEpUnlockOpen,
     scheduleStallPill,
     clearStallPill,
   ]);
@@ -653,12 +629,11 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         setDurationSec(durSec);
       }
       const sliceEnd = episodeSliceEndSecRef.current;
-      if (!isCurrentArchiveLockedRef.current && sliceEnd > 0) {
+      if (!isCurrentArchiveLockedRef.current && sliceEnd > 0 && (!durSec || sliceEnd < durSec - 1)) {
         if (timeSec >= Math.max(sliceEnd - 45, sliceEnd * 0.85)) {
           markEpisodeFullyCompleted();
         }
-        const sliceTriggerSec =
-          !durSec || sliceEnd >= durSec - 5 ? Math.max(1, sliceEnd - 5) : sliceEnd - 0.25;
+        const sliceTriggerSec = sliceEnd - 0.25;
         if (timeSec >= sliceTriggerSec) {
           savedTimeRef.current = sliceEnd;
           setCurrentTimeSec(sliceEnd);
@@ -668,9 +643,6 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       } else if (!isCurrentArchiveLockedRef.current && Number.isFinite(durSec) && durSec >= 10) {
         if (timeSec >= durSec * 0.85) {
           markEpisodeFullyCompleted();
-        }
-        if (timeSec >= durSec - 5) {
-          handleSliceEndReachedRef.current();
         }
       }
     },
@@ -1036,12 +1008,68 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   useEffect(() => {
     if (
       videoSource.kind !== 'youtube' &&
-      videoSource.kind !== 'vimeo'
+      videoSource.kind !== 'vimeo' &&
+      videoSource.kind !== 'dailymotion'
     ) {
       return;
     }
     const handleMessage = (event: MessageEvent) => {
       const origin = typeof event.origin === 'string' ? event.origin.toLowerCase() : '';
+
+      if (videoSource.kind === 'dailymotion') {
+        if (!origin.includes('dailymotion.com')) return;
+        let dmEvent = '';
+        let dmTime: number | null = null;
+        let dmDur: number | null = null;
+        if (typeof event.data === 'string') {
+          try {
+            const p = JSON.parse(event.data) as Record<string, unknown>;
+            dmEvent = String(p.event || p.type || '');
+            if (typeof p.time === 'number') dmTime = p.time;
+            if (typeof p.duration === 'number') dmDur = p.duration;
+          } catch {
+            return;
+          }
+        } else if (event.data && typeof event.data === 'object') {
+          const p = event.data as Record<string, unknown>;
+          dmEvent = String(p.event || p.type || '');
+          if (typeof p.time === 'number') dmTime = p.time;
+          if (typeof p.duration === 'number') dmDur = p.duration;
+        }
+        if (dmDur && dmDur > 0) knownDurationRef.current = dmDur;
+        if (dmTime !== null && dmTime >= 0) {
+          if (isPlayingRef.current && dmTime > savedTimeRef.current + 0.05) {
+            clearRecoveryTimers();
+            clearStallPill();
+            setIsRecovering(false);
+            setRecoveryFailed(false);
+            activePlaybackConfirmedRef.current = true;
+          }
+          savedTimeRef.current = dmTime;
+          handleTimeProgress(dmTime, knownDurationRef.current);
+        }
+        if ((dmEvent === 'playing' || dmEvent === 'play') && !nextEpUnlockOpenRef.current) {
+          clearRecoveryTimers();
+          clearStallPill();
+          setIsPlaying(true);
+          isPlayingRef.current = true;
+          activePlaybackConfirmedRef.current = true;
+        } else if (dmEvent === 'pause') {
+          setIsPlaying(false);
+          isPlayingRef.current = false;
+        } else if (
+          dmEvent === 'video_end' ||
+          dmEvent === 'ended' ||
+          dmEvent === 'end' ||
+          dmEvent === 'playback_complete'
+        ) {
+          clearRecoveryTimers();
+          clearStallPill();
+          activePlaybackConfirmedRef.current = false;
+          handleSliceEndReachedRef.current();
+        }
+        return;
+      }
 
       if (videoSource.kind === 'vimeo') {
         if (origin && !origin.includes('vimeo.com')) return;
@@ -1081,7 +1109,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
           }
           savedTimeRef.current = sec;
           handleTimeProgress(sec, knownDurationRef.current);
-        } else if (vimeoPayload.event === 'play' && !rewardModalOpenRef.current) {
+        } else if (vimeoPayload.event === 'play' && !nextEpUnlockOpenRef.current) {
           clearRecoveryTimers();
           clearStallPill();
           setIsPlaying(true);
@@ -1148,7 +1176,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         }
         if (typeof infoObj.currentTime === 'number' && Number.isFinite(infoObj.currentTime) && infoObj.currentTime >= 0) {
           const ytTime = infoObj.currentTime;
-          if (isPlayingRef.current && !rewardModalOpenRef.current && ytTime > savedTimeRef.current + 0.05) {
+          if (isPlayingRef.current && !nextEpUnlockOpenRef.current && ytTime > savedTimeRef.current + 0.05) {
             clearRecoveryTimers();
             clearStallPill();
             setIsRecovering(false);
@@ -1171,7 +1199,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
             ? (payload.info as { playerState: number }).playerState
             : null;
 
-      if (playerState === 1 && !rewardModalOpenRef.current) {
+      if (playerState === 1 && !nextEpUnlockOpenRef.current) {
         clearRecoveryTimers();
         clearStallPill();
         setIsRecovering(false);
@@ -1255,7 +1283,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
             player.seekTo?.(sec, true);
           });
           player.playVideo?.();
-          if (player.getPlayerState?.() === 1 && !rewardModalOpenRef.current) {
+          if (player.getPlayerState?.() === 1 && !nextEpUnlockOpenRef.current) {
             clearRecoveryTimers();
             clearStallPill();
             activePlaybackConfirmedRef.current = true;
@@ -1268,7 +1296,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         ytPlayerRef.current = player;
         const ytDur = getYouTubePlayerDuration(player);
         if (ytDur && ytDur > 0) knownDurationRef.current = ytDur;
-        if (state === 1 && !rewardModalOpenRef.current) {
+        if (state === 1 && !nextEpUnlockOpenRef.current) {
           clearRecoveryTimers();
           clearStallPill();
           setIsRecovering(false);
@@ -1334,7 +1362,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       if (ytTime === null || ytTime < 0) return;
       if (
         isPlayingRef.current &&
-        !rewardModalOpenRef.current &&
+        !nextEpUnlockOpenRef.current &&
         (ytPlayerRef.current.getPlayerState?.() === 1 || ytTime > savedTimeRef.current + 0.05)
       ) {
         clearRecoveryTimers();
@@ -1351,10 +1379,9 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
 
   const isFeaturedPreviewSlide = false;
 
-  // Unified 120-second (2-minute) Active Playback Coin Ring -> Directly Opens DoubleRewardModal
+  // Watch Seconds Analytics Tracker (no mid-clip timer modal)
   useEffect(() => {
     if (!currentEpisode) return;
-    const cycleMs = 120_000;
     let lastTick = Date.now();
 
     const interval = window.setInterval(() => {
@@ -1366,39 +1393,20 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         document.visibilityState !== 'visible' ||
         !isPlayingRef.current ||
         !activePlaybackConfirmedRef.current ||
-        rewardModalOpenRef.current ||
         previewLockOpenRef.current ||
         nextEpUnlockOpenRef.current ||
-        sovereignBigScreenOpenRef.current ||
-        monetagOpenRef.current
+        sovereignBigScreenOpenRef.current
       ) {
         return;
       }
 
-      elapsedMsRef.current += delta;
       watchSecondsBufferRef.current += delta;
       if (watchSecondsBufferRef.current >= 5000) {
         const wholeSeconds = Math.floor(watchSecondsBufferRef.current / 1000);
         watchSecondsBufferRef.current -= wholeSeconds * 1000;
         onRecordWatchSecondsRef.current?.(wholeSeconds);
       }
-
-      const pct = Math.min(100, (elapsedMsRef.current / cycleMs) * 100);
-      setRingProgress(pct);
-
-      if (pct >= 100 && !monetagOpenRef.current && !rewardModalOpenRef.current) {
-        elapsedMsRef.current = 0;
-        monetagElapsedMsRef.current = 0;
-        setRingProgress(100);
-        setIsPlaying(false);
-        isPlayingRef.current = false;
-        activePlaybackConfirmedRef.current = false;
-        rewardCreditedViaOfferRef.current = false;
-        rewardClaimedThisCycleRef.current = false;
-        rewardModalOpenRef.current = true;
-        setRewardModalOpen(true);
-      }
-    }, 200);
+    }, 500);
 
     return () => {
       window.clearInterval(interval);
@@ -1408,12 +1416,9 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         onRecordWatchSecondsRef.current?.(wholeSeconds);
       }
     };
-  }, [currentEpisode?.id, isFeaturedPreviewSlide]);
+  }, [currentEpisode?.id]);
 
-  const shouldKeepTopOverlayVisible =
-    !isPlaying ||
-    rewardModalOpen ||
-    nextEpUnlockOpen;
+  const shouldKeepTopOverlayVisible = !isPlaying || nextEpUnlockOpen;
 
   const scheduleTopOverlayAutoHide = useCallback(() => {
     if (topOverlayHideTimerRef.current !== null) {
@@ -1463,11 +1468,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
 
   const handleTogglePlayPause = useCallback(() => {
     revealTopOverlay();
-    if (
-      previewLockOpenRef.current ||
-      nextEpUnlockOpenRef.current ||
-      rewardModalOpenRef.current
-    ) {
+    if (previewLockOpenRef.current || nextEpUnlockOpenRef.current) {
       return;
     }
     setIsPlaying((prev) => {
@@ -1533,51 +1534,6 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   useEffect(() => {
     handleNextRef.current = handleNext;
   }, [handleNext]);
-
-  const handleAwardDoubleCoinsOnly = async (amount: number) => {
-    if (!currentEpisode || rewardClaimedThisCycleRef.current) return;
-    rewardClaimedThisCycleRef.current = true;
-    await onAwardRef.current(currentEpisode, amount);
-    const burstId = Date.now();
-    setFlyingBurst({ id: burstId, amount });
-    window.setTimeout(() => {
-      setFlyingBurst((curr) => (curr?.id === burstId ? null : curr));
-    }, 1250);
-  };
-
-  const handleContinueAfterAd = () => {
-    elapsedMsRef.current = 0;
-    monetagElapsedMsRef.current = 0;
-    rewardCreditedViaOfferRef.current = false;
-    rewardClaimedThisCycleRef.current = false;
-    setRingProgress(0);
-    setRewardModalOpen(false);
-    rewardModalOpenRef.current = false;
-    setIsPlaying(true);
-    isPlayingRef.current = true;
-  };
-
-  const handleClaimReward = async (amount: number) => {
-    if (!currentEpisode || rewardClaimedThisCycleRef.current) {
-      handleContinueAfterAd();
-      return;
-    }
-    rewardClaimedThisCycleRef.current = true;
-    try {
-      if (rewardCreditedViaOfferRef.current) {
-        rewardCreditedViaOfferRef.current = false;
-      } else {
-        await onAwardRef.current(currentEpisode, amount);
-        const burstId = Date.now();
-        setFlyingBurst({ id: burstId, amount });
-        window.setTimeout(() => {
-          setFlyingBurst((curr) => (curr?.id === burstId ? null : curr));
-        }, 1250);
-      }
-    } finally {
-      handleContinueAfterAd();
-    }
-  };
 
   const sameSeriesEpisodes = useMemo(() => {
     if (!currentEpisode) return [];
@@ -1694,7 +1650,14 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         onTouchEnd={(e) => {
           const startY = touchStartYRef.current;
           touchStartYRef.current = null;
-          if (startY === null) return;
+          if (
+            startY === null ||
+            nextEpUnlockOpenRef.current ||
+            sovereignBigScreenOpenRef.current ||
+            seriesDrawerOpen
+          ) {
+            return;
+          }
           const endY = e.changedTouches[0]?.clientY ?? startY;
           const diff = startY - endY;
           if (diff > 55) handleNext();
@@ -1704,20 +1667,6 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
           isExpandedFull ? 'h-[100dvh] z-[75]' : 'h-[calc(100dvh-64px)] z-[35]'
         }`}
       >
-        {/* Top Coin Pot Progress Bar (For You Feed Only) */}
-        <div
-          role="progressbar"
-          aria-label="Coin Pot progress"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(ringProgress)}
-          className="fixed top-0 inset-x-0 z-40 h-1 bg-white/10 pointer-events-none"
-        >
-          <div
-            className="h-full bg-gradient-to-r from-[#FF5E00] via-[#FF2A6D] to-[#FBBF24] shadow-[0_0_12px_rgba(255,42,109,0.75)] transition-[width] duration-150 ease-linear"
-            style={{ width: `${Math.min(100, Math.max(0, ringProgress))}%` }}
-          />
-        </div>
 
         {/* 1. True Full-Screen Video Stage Above Bottom Nav Bar */}
         <div
@@ -1937,7 +1886,6 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
           {!isFeaturedPreviewSlide &&
             tapToUnmute &&
             !recoveryFailed &&
-            !rewardModalOpen &&
             !nextEpUnlockOpen && (
             <div className="pointer-events-none absolute inset-0 z-[26] flex items-center justify-center px-4">
               <button
@@ -1983,7 +1931,6 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
             >
               {!isPlaying &&
               !nextEpUnlockOpen &&
-              !rewardModalOpen &&
               videoSource.kind !== 'empty' ? (
                 <span className="w-16 h-16 rounded-full bg-black/75 backdrop-blur-md border-2 border-[#D4AF37] text-[#FCE7A2] flex items-center justify-center shadow-[0_0_28px_rgba(212,175,55,0.45)]">
                   <Play className="w-7 h-7 fill-current ml-1" />
@@ -1996,40 +1943,15 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
             </div>
           )}
 
-          {/* External Show Link (Clear above Bottom Overlay) */}
-          {!isFeaturedPreviewSlide && currentEpisode.externalWatchUrl && (
-            <div className="pointer-events-none absolute left-3 bottom-32 z-20 flex items-center gap-2">
-              <a
-                href={currentEpisode.externalWatchUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="pointer-events-auto min-h-[34px] px-3 rounded-full gold-gradient-bg text-[#181307] text-[11px] font-extrabold inline-flex items-center gap-1 shadow-[0_4px_16px_rgba(212,175,55,0.35)] hover:brightness-105 transition"
-              >
-                <span>Watch Full Series</span>
-                <ExternalLink className="w-3 h-3 shrink-0" />
-              </a>
-            </div>
-          )}
-
           {/* Brand Watermark Overlay Alternating Upper-Left / Upper-Right Every 20s */}
           <BrandWatermarkOverlay topClassName="top-[max(6.25rem,calc(env(safe-area-inset-top)+5.5rem))]" />
 
-          {/* Floating Right Action Stack: Coin Pot + SPIN + Interactive Series Toggle */}
+          {/* Floating Right Action Stack: SPIN + Interactive Series Toggle */}
           <div
-            className={`pointer-events-none absolute right-3 bottom-48 z-30 flex flex-col items-center gap-3 transition-opacity duration-200 ${
+            className={`pointer-events-none absolute right-3 bottom-20 z-30 flex flex-col items-center gap-3 transition-opacity duration-200 ${
               seriesDrawerOpen ? 'opacity-0' : 'opacity-100'
             }`}
           >
-            <GoldenCoinPotWidget
-              progress={ringProgress}
-              rewardAmount={COIN_POT_BASE_REWARD}
-              isActive={
-                isPlaying &&
-                !rewardModalOpen &&
-                !nextEpUnlockOpen &&
-                !seriesDrawerOpen
-              }
-            />
             {onOpenSpinWheel && <LuckySpinFloatingButton onClick={onOpenSpinWheel} />}
             <div className="invisible pointer-events-none" aria-hidden="true">
               <SeriesRightBarButton onClick={() => {}} episodeCount={sameSeriesEpisodes.length} />
@@ -2039,8 +1961,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
           <div
             className={`pointer-events-none absolute right-3 transition-all duration-200 ${
               seriesDrawerOpen
-                ? 'bottom-[calc(48dvh+0.75rem)] sm:bottom-48 z-[80]'
-                : 'bottom-48 z-30'
+                ? 'bottom-[calc(48dvh+0.75rem)] sm:bottom-20 z-[80]'
+                : 'bottom-20 z-30'
             }`}
           >
             <SeriesRightBarButton
@@ -2235,14 +2157,13 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
             </div>
           )}
 
-          {/* Episode-End Reward & Next-Ep Advance modal rendered outside swipe section */}
-          {/* 3. Floating Bottom Dark-Gradient Overlay: Progress Scrubber + Next Ep + BottomAdBanner */}
+          {/* 3. Slim, Clean Bottom Playback Bar (Play/Pause, Scrubber, Timestamp Only — Subtitles Uncovered) */}
           <div
             onClick={(e) => e.stopPropagation()}
-            className="absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-black/95 via-black/75 to-transparent pt-6 pb-1 px-2.5 sm:px-4 flex flex-col gap-1"
+            className="absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-black/85 via-black/40 to-transparent pt-4 pb-2 px-3 sm:px-5"
           >
             {!isFeaturedPreviewSlide && (
-              <div className="w-full flex items-center gap-2">
+              <div className="w-full max-w-2xl mx-auto flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={handleTogglePlayPause}
@@ -2255,10 +2176,6 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                     <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
                   )}
                 </button>
-
-                <span className="font-mono-num text-[10px] sm:text-[11px] font-bold text-[#FCE7A2] tabular-nums shrink-0">
-                  {formatPlaybackClock(displayElapsedSec)}
-                </span>
 
                 <div className="relative flex-1 flex items-center h-6">
                   <div className="pointer-events-none relative w-full h-1.5 rounded-full bg-white/15 overflow-hidden">
@@ -2295,77 +2212,27 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                   />
                 </div>
 
-                <span className="font-mono-num text-[10px] sm:text-[11px] font-semibold text-zinc-400 tabular-nums shrink-0">
-                  {formatPlaybackClock(sliceSpanSec)}
+                <span className="font-mono-num text-[10px] sm:text-[11px] font-semibold text-zinc-200 tabular-nums shrink-0">
+                  {formatPlaybackClock(displayElapsedSec)} / {formatPlaybackClock(sliceSpanSec)}
                 </span>
-
-                {feedEpisodes.length > 1 ? (
-                  <button
-                    type="button"
-                    onClick={handleNext}
-                    className="min-h-[28px] px-2.5 rounded-full gold-gradient-bg text-[#181307] text-[10px] sm:text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 shadow-[0_0_12px_rgba(251,191,36,0.4)] cursor-pointer"
-                  >
-                    <span>Next Ep</span>
-                    <SkipForward className="w-3 h-3 fill-current shrink-0" />
-                  </button>
-                ) : currentArchiveId ? (
-                  <span className="min-h-[26px] px-2 rounded-full bg-emerald-950/85 border border-emerald-400/45 text-emerald-200 text-[10px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0">
-                    <Unlock className="w-3 h-3 shrink-0" />
-                    <span>Unlocked</span>
-                  </span>
-                ) : null}
               </div>
             )}
-
-            <div className="w-full flex flex-col items-center justify-center">
-              <BottomAdBanner />
-              <p className="text-[9px] text-zinc-400 text-center mt-0.5 leading-tight px-2">
-                18+ Only • Winners know when to stop • National Responsible Gambling: 0800 006 008
-              </p>
-            </div>
           </div>
         </div>
       </section>
 
-      {/* Congratulations! Double-Reward Modal */}
-      <DoubleRewardModal
-        open={rewardModalOpen}
-        baseCoins={COIN_POT_BASE_REWARD}
-        sponsorUrl={currentEpisode.sponsorUrl || sponsorAdUrl || DEFAULT_SPONSOR_URL}
-        episodeTitle={`${currentEpisode.series} — ${currentEpisode.episodeLabel}`}
-        onStartSponsorReward={onStartSponsorReward}
-        onClaimDouble={() => {
-          if (rewardCreditedViaOfferRef.current) {
-            rewardCreditedViaOfferRef.current = false;
-            return handleAwardDoubleCoinsOnly(COIN_POT_BASE_REWARD);
-          }
-          return handleAwardDoubleCoinsOnly(COIN_POT_BASE_REWARD * 2);
-        }}
-        onContinueAfterAd={handleContinueAfterAd}
-        onCancelAd={handleContinueAfterAd}
-        onClaimBase={() => handleClaimReward(COIN_POT_BASE_REWARD)}
-      />
-
-      {/* Episode Finish -> Coin Ring Complete Reward Card (Congratulations! +1,000 / AD Double Rewards x2 +2000) */}
+      {/* Episode Finish -> Congratulations! (+1,000 / AD Double Rewards x2 +2000 / Claim +1000 & Continue) */}
       <DoubleRewardModal
         open={nextEpUnlockOpen}
         baseCoins={COIN_POT_BASE_REWARD}
         baseClaimLabel="Claim +1000 & Continue"
         directAdOpenOnClaim
         sponsorUrl={currentEpisode.sponsorUrl || sponsorAdUrl || DEFAULT_SPONSOR_URL}
-        episodeTitle={
-          nextFeedEpisode
-            ? `Up Next: ${formatEpisodeDisplayTitle(
-                nextFeedEpisode.series,
-                nextFeedEpisode.episodeLabel,
-                nextFeedEpisode.title
-              )}`
-            : formatEpisodeDisplayTitle(
-                currentEpisode.series,
-                currentEpisode.episodeLabel,
-                currentEpisode.title
-              )
-        }
+        episodeTitle={formatEpisodeDisplayTitle(
+          normalizeSeriesTitle(currentEpisode.series),
+          currentEpisode.episodeLabel,
+          currentEpisode.title
+        )}
         onClaimDouble={async () => {
           if (nextFeedEpisode && onUnlockArchiveMovieWithAd) {
             const nextTitle = formatEpisodeDisplayTitle(
