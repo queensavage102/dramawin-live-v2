@@ -258,7 +258,7 @@ service cloud.firestore {
 
     function isValidWatchPartyRoom(data) {
       return data.keys().hasAll(['roomId', 'hostUid', 'hostName', 'episodeId', 'episodeTitle', 'seriesTitle', 'episodeLabel', 'category', 'dailymotionId', 'videoUrl', 'isPlaying', 'currentTime', 'playbackUpdatedAtMs', 'status', 'isPublic', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['roomId', 'roomCode', 'hostUid', 'hostId', 'hostName', 'episodeId', 'seriesId', 'episodeIndex', 'title', 'episodeTitle', 'seriesTitle', 'episodeLabel', 'category', 'youtubeVideoId', 'youtubeId', 'dmId', 'dailymotionId', 'videoUrl', 'coverImage', 'archiveIdentifier', 'isPlaying', 'currentTime', 'basePosition', 'startedAt', 'playbackUpdatedAtMs', 'status', 'isPublic', 'isPrivate', 'maxCapacity', 'viewerCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['roomId', 'roomCode', 'hostUid', 'hostId', 'hostName', 'episodeId', 'seriesId', 'episodeIndex', 'title', 'episodeTitle', 'seriesTitle', 'episodeLabel', 'category', 'youtubeVideoId', 'youtubeId', 'dmId', 'dailymotionId', 'videoUrl', 'coverImage', 'archiveIdentifier', 'isPlaying', 'currentTime', 'basePosition', 'startedAt', 'playbackUpdatedAtMs', 'status', 'isPublic', 'isPrivate', 'maxCapacity', 'viewerCount', 'episodeDurations', 'createdAt', 'updatedAt'])
         && data.roomId is string && data.roomId.size() >= 4 && data.roomId.size() <= 64 && data.roomId.matches('^[a-zA-Z0-9_\\-]+$')
         && (!('roomCode' in data) || (data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 64 && data.roomCode == data.roomId))
         && data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 && data.hostUid.matches('^[a-zA-Z0-9_\\-]+$')
@@ -282,13 +282,14 @@ service cloud.firestore {
         && data.isPlaying is bool
         && data.currentTime is number && data.currentTime >= 0 && data.currentTime <= 86400
         && (!('basePosition' in data) || (data.basePosition is number && data.basePosition >= 0 && data.basePosition <= 86400))
-        && (!('startedAt' in data) || (data.startedAt is number && data.startedAt >= 0))
+        && (!('startedAt' in data) || data.startedAt is timestamp || (data.startedAt is number && data.startedAt >= 0))
         && data.playbackUpdatedAtMs is number && data.playbackUpdatedAtMs >= 0
         && data.status in ['waiting', 'playing', 'active', 'ended']
         && data.isPublic is bool
         && (!('isPrivate' in data) || (data.isPrivate is bool && data.isPrivate == !data.isPublic))
         && (!('maxCapacity' in data) || (data.maxCapacity is number && ((data.isPublic == true && data.maxCapacity == 25) || (data.isPublic == false && data.maxCapacity == 8))))
         && (!('viewerCount' in data) || (data.viewerCount is number && data.viewerCount >= 1 && data.viewerCount <= 25))
+        && (!('episodeDurations' in data) || (data.episodeDurations is map && data.episodeDurations.size() <= 200))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -380,6 +381,7 @@ service cloud.firestore {
           'status',
           'maxCapacity',
           'viewerCount',
+          'episodeDurations',
           'createdAt',
           'updatedAt'
         ])
@@ -410,11 +412,12 @@ service cloud.firestore {
         && data.isPlaying is bool
         && data.currentTime is number && data.currentTime >= 0 && data.currentTime <= 86400
         && (!('basePosition' in data) || (data.basePosition is number && data.basePosition >= 0 && data.basePosition <= 86400))
-        && (!('startedAt' in data) || (data.startedAt is number && data.startedAt >= 0))
+        && (!('startedAt' in data) || data.startedAt is timestamp || (data.startedAt is number && data.startedAt >= 0))
         && (!('playbackUpdatedAtMs' in data) || (data.playbackUpdatedAtMs is number && data.playbackUpdatedAtMs >= 0))
         && (!('status' in data) || (data.status in ['waiting', 'playing', 'active', 'ended']))
         && (!('maxCapacity' in data) || (data.maxCapacity is number && ((data.isPublic == true && data.maxCapacity == 25) || (data.isPublic == false && data.maxCapacity == 8))))
         && (!('viewerCount' in data) || (data.viewerCount is number && data.viewerCount >= 1 && data.viewerCount <= 25))
+        && (!('episodeDurations' in data) || (data.episodeDurations is map && data.episodeDurations.size() <= 200))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -781,6 +784,7 @@ service cloud.firestore {
           'startedAt',
           'playbackUpdatedAtMs',
           'viewerCount',
+          'episodeDurations',
           'status',
           'updatedAt'
         ]);

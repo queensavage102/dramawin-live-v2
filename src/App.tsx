@@ -91,10 +91,12 @@ import {
 import {
   clearActiveWatchPartySessionState,
   clearLocalWatchPartyPlaybackSnapshot,
+  clearWatchPartyRoomUnlocked,
   createWatchPartyRoom,
   endWatchPartyRoom,
   fetchWatchPartyRoom,
   getOrCreateDramawinUserId,
+  getWatchPartySeriesQueue,
   heartbeatWatchPartyParticipant,
   isWatchPartyRoomActiveOrEnded,
   isWatchPartyRoomFull,
@@ -106,6 +108,7 @@ import {
   loadRestorableWatchPartySession,
   markWatchPartyRoomUnlocked,
   normalizeRoomCode,
+  parseDurationLabelToSeconds,
   saveWatchPartySessionState,
   seedWatchPartyRoomCache,
   setWatchPartyParticipantReady,
@@ -2239,15 +2242,22 @@ function DramaWinApp() {
     if (!room) return;
     const role = activeWatchPartyRoleRef.current;
     const roomId = room.roomId;
+    const wasEnded = room.status === 'ended';
     setActiveWatchPartyRoom(null);
     setWatchPartyViewerCount(1);
     setWatchPartyParticipants([]);
     void clearActiveWatchPartySessionState();
     clearLocalWatchPartyPlaybackSnapshot(roomId);
+    if (wasEnded) {
+      const remainingUnlocked = clearWatchPartyRoomUnlocked(roomId);
+      setUnlockedWatchPartyRoomIds(remainingUnlocked);
+      unlockedWatchPartyRoomIdsRef.current = remainingUnlocked;
+      showToast('Watch Party has ended', undefined, 'neutral', undefined, 3000);
+    }
     if (role !== 'host') {
       void leaveWatchPartyRoom(roomId);
     }
-  }, []);
+  }, [showToast]);
 
   const handleEndWatchParty = useCallback(async () => {
     const room = activeWatchPartyRoomRef.current;
@@ -2258,8 +2268,11 @@ function DramaWinApp() {
     setWatchPartyParticipants([]);
     void clearActiveWatchPartySessionState();
     clearLocalWatchPartyPlaybackSnapshot(roomId);
+    const remainingUnlocked = clearWatchPartyRoomUnlocked(roomId);
+    setUnlockedWatchPartyRoomIds(remainingUnlocked);
+    unlockedWatchPartyRoomIdsRef.current = remainingUnlocked;
     await endWatchPartyRoom(roomId);
-    showToast('Watch Party ended.', undefined, 'neutral', undefined, 2500);
+    showToast('Watch Party has ended', undefined, 'neutral', undefined, 3000);
   }, [showToast]);
 
   const handleFinishWatchPartyMovie = useCallback(async (finalTime?: number) => {
@@ -2284,9 +2297,10 @@ function DramaWinApp() {
     );
     void clearActiveWatchPartySessionState();
     clearLocalWatchPartyPlaybackSnapshot(roomId);
-    if (activeWatchPartyRoleRef.current === 'host') {
-      await endWatchPartyRoom(roomId, safeTime);
-    }
+    const remainingUnlocked = clearWatchPartyRoomUnlocked(roomId);
+    setUnlockedWatchPartyRoomIds(remainingUnlocked);
+    unlockedWatchPartyRoomIdsRef.current = remainingUnlocked;
+    await endWatchPartyRoom(roomId, safeTime);
   }, []);
 
   const handleStartWatchParty = useCallback(async (): Promise<void> => {
@@ -2436,6 +2450,34 @@ function DramaWinApp() {
     [handleSpendWatchPartyCoins]
   );
 
+  const buildInitialEpisodeDurations = useCallback(
+    (episode: DramaEpisode): Record<string, number> => {
+      const queue = getWatchPartySeriesQueue(
+        episodes,
+        { seriesId: episode.seriesId, seriesTitle: episode.series },
+        episode
+      );
+      const map: Record<string, number> = {};
+      for (const ep of queue) {
+        if (!ep?.id) continue;
+        if (
+          typeof ep.totalDurationSeconds === 'number' &&
+          Number.isFinite(ep.totalDurationSeconds) &&
+          ep.totalDurationSeconds > 0
+        ) {
+          map[ep.id] = Math.round(ep.totalDurationSeconds);
+          continue;
+        }
+        const parsed = parseDurationLabelToSeconds(ep.duration);
+        if (parsed > 0) {
+          map[ep.id] = parsed;
+        }
+      }
+      return map;
+    },
+    [episodes]
+  );
+
   const handleCreateFreeWatchPartyRoom = useCallback(
     async (episode: DramaEpisode, isPublic: boolean): Promise<WatchPartyRoom | null> => {
       try {
@@ -2443,6 +2485,7 @@ function DramaWinApp() {
           episode,
           hostName: latestStateRef.current.currentPlayer.username,
           isPublic,
+          episodeDurations: buildInitialEpisodeDurations(episode),
         });
         return created;
       } catch (err) {
@@ -2452,7 +2495,7 @@ function DramaWinApp() {
         throw err instanceof Error ? err : new Error(message);
       }
     },
-    [showToast]
+    [showToast, buildInitialEpisodeDurations]
   );
 
   const handleCreateAndShareLobbyForEpisode = useCallback(
@@ -2462,6 +2505,7 @@ function DramaWinApp() {
           episode,
           hostName: latestStateRef.current.currentPlayer.username,
           isPublic,
+          episodeDurations: buildInitialEpisodeDurations(episode),
         });
         if (created) {
           setWatchPartyModalInitialEpisode(episode);
@@ -2481,7 +2525,7 @@ function DramaWinApp() {
       setWatchPartyModalOpen(true);
       return null;
     },
-    [showToast]
+    [showToast, buildInitialEpisodeDurations]
   );
 
   const handleEnterCreatedWatchPartyRoom = useCallback(
@@ -2607,9 +2651,10 @@ function DramaWinApp() {
       activePartyRoomId,
       (nextRoom) => {
         if (!nextRoom) {
-          if (activeWatchPartyRoleRef.current === 'guest') {
-            showToast('Watch Party ended by Host.', undefined, 'neutral', undefined, 3000);
-          }
+          const remainingUnlocked = clearWatchPartyRoomUnlocked(activePartyRoomId);
+          setUnlockedWatchPartyRoomIds(remainingUnlocked);
+          unlockedWatchPartyRoomIdsRef.current = remainingUnlocked;
+          showToast('Watch Party has ended', undefined, 'neutral', undefined, 3000);
           setActiveWatchPartyRoom(null);
           setWatchPartyViewerCount(1);
           setWatchPartyParticipants([]);
@@ -2617,12 +2662,18 @@ function DramaWinApp() {
           return;
         }
         if (nextRoom.status === 'ended') {
+          const remainingUnlocked = clearWatchPartyRoomUnlocked(nextRoom.roomId);
+          setUnlockedWatchPartyRoomIds(remainingUnlocked);
+          unlockedWatchPartyRoomIdsRef.current = remainingUnlocked;
           setActiveWatchPartyRoom(nextRoom);
           void clearActiveWatchPartySessionState();
           clearLocalWatchPartyPlaybackSnapshot(nextRoom.roomId);
           return;
         }
         if (!isWatchPartyRoomOpen(nextRoom)) {
+          const remainingUnlocked = clearWatchPartyRoomUnlocked(nextRoom.roomId);
+          setUnlockedWatchPartyRoomIds(remainingUnlocked);
+          unlockedWatchPartyRoomIdsRef.current = remainingUnlocked;
           setActiveWatchPartyRoom(null);
           setWatchPartyViewerCount(1);
           setWatchPartyParticipants([]);
@@ -2662,6 +2713,15 @@ function DramaWinApp() {
       );
       void fetchWatchPartyRoom(activePartyRoomId)
         .then((latestRoom) => {
+          if (latestRoom?.status === 'ended') {
+            const remainingUnlocked = clearWatchPartyRoomUnlocked(latestRoom.roomId);
+            setUnlockedWatchPartyRoomIds(remainingUnlocked);
+            unlockedWatchPartyRoomIdsRef.current = remainingUnlocked;
+            setActiveWatchPartyRoom(latestRoom);
+            void clearActiveWatchPartySessionState();
+            clearLocalWatchPartyPlaybackSnapshot(latestRoom.roomId);
+            return;
+          }
           if (latestRoom && isWatchPartyRoomOpen(latestRoom)) {
             setActiveWatchPartyRoom(latestRoom);
           }

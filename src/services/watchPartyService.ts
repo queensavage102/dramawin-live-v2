@@ -20,9 +20,13 @@ import {
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
   extractYouTubeId,
+  getCanonicalVideoKey,
   getCleanDailymotionId,
+  getEffectiveEpisodeNumber,
+  getEpisodeSeriesId,
   isDirectVideoStreamUrl,
   isValidDailymotionId,
+  normalizeSeriesGroupingKey,
   sanitizeMediaUrl,
   sanitizePosterUrl,
   toSeriesId,
@@ -238,6 +242,24 @@ export async function markWatchPartyRoomUnlocked(roomId: string): Promise<string
   return nextLocal;
 }
 
+export function clearWatchPartyRoomUnlocked(roomId?: string): string[] {
+  const cleanId = roomId ? normalizeRoomCode(roomId) : '';
+  const current = loadLocalUnlockedWatchPartyRoomIds();
+  const nextLocal = cleanId ? current.filter((id) => id !== cleanId) : [];
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      if (nextLocal.length === 0) {
+        window.localStorage.removeItem(UNLOCKED_WATCH_PARTY_STORAGE_KEY);
+      } else {
+        window.localStorage.setItem(UNLOCKED_WATCH_PARTY_STORAGE_KEY, JSON.stringify(nextLocal));
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return nextLocal;
+}
+
 export async function saveWatchPartySessionState(
   roomId: string,
   role: 'host' | 'guest'
@@ -347,7 +369,20 @@ export function computeWatchPartyLiveTime(
   room: Partial<WatchPartyRoom> | null | undefined,
   nowMs = Date.now()
 ): number {
-  if (!room) return 0;
+  if (!room || room.status === 'waiting') return 0;
+  if (room.startedAt && typeof room.startedAt === 'number' && Number.isFinite(room.startedAt) && room.startedAt > 0) {
+    if (!room.isPlaying) {
+      const pausedPos =
+        typeof room.basePosition === 'number' && Number.isFinite(room.basePosition)
+          ? Math.max(0, room.basePosition)
+          : typeof room.currentTime === 'number' && Number.isFinite(room.currentTime)
+            ? Math.max(0, room.currentTime)
+            : 0;
+      return Math.min(86400, pausedPos);
+    }
+    const elapsedFromStart = Math.max(0, (nowMs - room.startedAt) / 1000);
+    return Math.min(86400, elapsedFromStart);
+  }
   const base =
     typeof room.basePosition === 'number' && Number.isFinite(room.basePosition)
       ? Math.max(0, room.basePosition)
@@ -358,13 +393,196 @@ export function computeWatchPartyLiveTime(
     return Math.min(86400, base);
   }
   const anchorMs =
-    typeof room.startedAt === 'number' && Number.isFinite(room.startedAt) && room.startedAt > 0
-      ? room.startedAt
-      : typeof room.playbackUpdatedAtMs === 'number' && Number.isFinite(room.playbackUpdatedAtMs)
-        ? room.playbackUpdatedAtMs
-        : nowMs;
+    typeof room.playbackUpdatedAtMs === 'number' && Number.isFinite(room.playbackUpdatedAtMs)
+      ? room.playbackUpdatedAtMs
+      : nowMs;
   const elapsedSec = Math.max(0, (nowMs - anchorMs) / 1000);
   return Math.min(86400, base + elapsedSec);
+}
+
+export function parseDurationLabelToSeconds(rawDuration?: string | null): number {
+  const clean = (rawDuration || '').trim().toLowerCase();
+  if (!clean) return 0;
+
+  // Match HH:MM:SS or MM:SS (e.g. "03:45", "1:05:30")
+  const colonMatch = clean.match(/\b(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?\b/);
+  if (colonMatch) {
+    const p1 = parseInt(colonMatch[1], 10);
+    const p2 = parseInt(colonMatch[2], 10);
+    const p3 = colonMatch[3] ? parseInt(colonMatch[3], 10) : null;
+    if (p3 !== null) {
+      return Math.max(0, p1 * 3600 + p2 * 60 + p3);
+    }
+    return Math.max(0, p1 * 60 + p2);
+  }
+
+  // Match "1h 45m 20s", "45m", "120s", "5 min"
+  let total = 0;
+  let matched = false;
+  const hrMatch = clean.match(/(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hour|hours)\b/);
+  if (hrMatch) {
+    total += Math.round(parseFloat(hrMatch[1]) * 3600);
+    matched = true;
+  }
+  const minMatch = clean.match(/(\d+(?:\.\d+)?)\s*(?:m|min|mins|minute|minutes)\b/);
+  if (minMatch) {
+    total += Math.round(parseFloat(minMatch[1]) * 60);
+    matched = true;
+  }
+  const secMatch = clean.match(/(\d+(?:\.\d+)?)\s*(?:s|sec|secs|second|seconds)\b/);
+  if (secMatch) {
+    total += Math.round(parseFloat(secMatch[1]));
+    matched = true;
+  }
+  return matched && Number.isFinite(total) && total > 0 ? total : 0;
+}
+
+export function parseEpisodeDurationSeconds(
+  ep: Partial<DramaEpisode> | null | undefined,
+  recordedDurations?: Record<string, number> | null,
+  fallbackSec = 180
+): number {
+  if (!ep) return fallbackSec;
+  if (ep.id && recordedDurations && typeof recordedDurations[ep.id] === 'number' && Number.isFinite(recordedDurations[ep.id]) && recordedDurations[ep.id] > 0) {
+    return Math.max(10, Math.round(recordedDurations[ep.id]));
+  }
+  if (typeof ep.totalDurationSeconds === 'number' && Number.isFinite(ep.totalDurationSeconds) && ep.totalDurationSeconds > 0) {
+    return Math.max(10, Math.round(ep.totalDurationSeconds));
+  }
+  const fromLabel = parseDurationLabelToSeconds(ep.duration);
+  if (fromLabel > 0) {
+    return Math.max(10, fromLabel);
+  }
+  if (
+    typeof ep.endTime === 'number' &&
+    Number.isFinite(ep.endTime) &&
+    typeof ep.startTime === 'number' &&
+    Number.isFinite(ep.startTime) &&
+    ep.endTime > ep.startTime
+  ) {
+    return Math.max(10, Math.round(ep.endTime - ep.startTime));
+  }
+  return ep.isLobbyMovie ? 5400 : fallbackSec;
+}
+
+export function getWatchPartySeriesQueue(
+  episodes: DramaEpisode[],
+  room: Partial<WatchPartyRoom> | null | undefined,
+  currentEpisode?: DramaEpisode | null
+): DramaEpisode[] {
+  const list = episodes || [];
+  const activeSeriesId = room?.seriesId || (currentEpisode ? getEpisodeSeriesId(currentEpisode) : '');
+  const activeGroupKey = normalizeSeriesGroupingKey(
+    room?.seriesTitle || currentEpisode?.series,
+    activeSeriesId
+  );
+
+  const sameSeries = list
+    .filter(
+      (e) =>
+        normalizeSeriesGroupingKey(e.series, e.seriesId) === activeGroupKey ||
+        (activeSeriesId && getEpisodeSeriesId(e) === activeSeriesId)
+    )
+    .sort((a, b) => {
+      const diff = getEffectiveEpisodeNumber(a) - getEffectiveEpisodeNumber(b);
+      return diff !== 0 ? diff : (a.sortOrder || 0) - (b.sortOrder || 0);
+    });
+
+  const uniqueQueue: DramaEpisode[] = [];
+  const seenKeys = new Set<string>();
+  for (const candidate of sameSeries) {
+    const cKey = getCanonicalVideoKey(candidate.videoUrl || candidate.youtubeUrl) || candidate.id;
+    if (seenKeys.has(cKey)) continue;
+    seenKeys.add(cKey);
+    uniqueQueue.push(candidate);
+  }
+
+  if (uniqueQueue.length === 0 && currentEpisode) {
+    return [currentEpisode];
+  }
+  return uniqueQueue;
+}
+
+export interface WatchPartyTimelineResolution {
+  elapsedSeconds: number;
+  totalDurationSeconds: number;
+  isEnded: boolean;
+  episodeIndex: number;
+  episode: DramaEpisode | null;
+  seekSeconds: number;
+}
+
+export function resolveWatchPartyTimelinePosition(params: {
+  queue: DramaEpisode[];
+  startedAtMillis: number;
+  nowMs?: number;
+  recordedDurations?: Record<string, number> | null;
+  fallbackDurationSec?: number;
+}): WatchPartyTimelineResolution {
+  const {
+    queue,
+    startedAtMillis,
+    nowMs = Date.now(),
+    recordedDurations = null,
+    fallbackDurationSec = 180,
+  } = params;
+
+  const elapsedSeconds =
+    startedAtMillis > 0 ? Math.max(0, (nowMs - startedAtMillis) / 1000) : 0;
+
+  if (!queue || queue.length === 0) {
+    return {
+      elapsedSeconds,
+      totalDurationSeconds: 0,
+      isEnded: false,
+      episodeIndex: 0,
+      episode: null,
+      seekSeconds: elapsedSeconds,
+    };
+  }
+
+  const durations = queue.map((ep) =>
+    parseEpisodeDurationSeconds(ep, recordedDurations, fallbackDurationSec)
+  );
+  const totalDurationSeconds = durations.reduce((sum, d) => sum + d, 0);
+
+  if (totalDurationSeconds > 0 && elapsedSeconds >= totalDurationSeconds) {
+    const lastIdx = queue.length - 1;
+    return {
+      elapsedSeconds,
+      totalDurationSeconds,
+      isEnded: true,
+      episodeIndex: lastIdx,
+      episode: queue[lastIdx],
+      seekSeconds: durations[lastIdx],
+    };
+  }
+
+  let cursor = 0;
+  for (let i = 0; i < queue.length; i += 1) {
+    const epDur = durations[i];
+    if (elapsedSeconds < cursor + epDur) {
+      return {
+        elapsedSeconds,
+        totalDurationSeconds,
+        isEnded: false,
+        episodeIndex: i,
+        episode: queue[i],
+        seekSeconds: Math.max(0, elapsedSeconds - cursor),
+      };
+    }
+    cursor += epDur;
+  }
+
+  const lastIdx = queue.length - 1;
+  return {
+    elapsedSeconds,
+    totalDurationSeconds,
+    isEnded: true,
+    episodeIndex: lastIdx,
+    episode: queue[lastIdx],
+    seekSeconds: durations[lastIdx],
+  };
 }
 
 export function buildCleanDailymotionPlayerUrl(rawIdOrUrl?: string | null): string {
@@ -610,12 +828,26 @@ function normalizeWatchLobbyDoc(docId: string, raw: Record<string, unknown>): Wa
     typeof raw.basePosition === 'number' && Number.isFinite(raw.basePosition)
       ? Math.max(0, raw.basePosition)
       : currentTime;
-  const startedAt =
-    typeof raw.startedAt === 'number' && Number.isFinite(raw.startedAt) ? raw.startedAt : 0;
   const playbackUpdatedAtMs =
     typeof raw.playbackUpdatedAtMs === 'number' && Number.isFinite(raw.playbackUpdatedAtMs)
       ? raw.playbackUpdatedAtMs
       : getTimestampMillis(raw.updatedAt, Date.now());
+  const parsedStartedAt = getTimestampMillis(raw.startedAt, 0);
+  const startedAt =
+    parsedStartedAt > 0
+      ? parsedStartedAt
+      : status === 'playing' || status === 'active'
+        ? playbackUpdatedAtMs || Date.now()
+        : 0;
+
+  const episodeDurations: Record<string, number> = {};
+  if (raw.episodeDurations && typeof raw.episodeDurations === 'object' && !Array.isArray(raw.episodeDurations)) {
+    for (const [k, v] of Object.entries(raw.episodeDurations as Record<string, unknown>)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        episodeDurations[k] = Math.round(v);
+      }
+    }
+  }
 
   return {
     roomId: code,
@@ -658,6 +890,7 @@ function normalizeWatchLobbyDoc(docId: string, raw: Record<string, unknown>): Wa
       typeof raw.viewerCount === 'number' && Number.isFinite(raw.viewerCount) && raw.viewerCount >= 1
         ? Math.floor(raw.viewerCount)
         : 1,
+    ...(Object.keys(episodeDurations).length > 0 ? { episodeDurations } : {}),
     createdAt: raw.createdAt as Timestamp | undefined,
     updatedAt: raw.updatedAt as Timestamp | undefined,
   };
@@ -683,6 +916,7 @@ export async function createWatchPartyRoom(params: {
   episode: DramaEpisode;
   hostName: string;
   isPublic?: boolean;
+  episodeDurations?: Record<string, number>;
 }): Promise<WatchPartyRoom> {
   const user = await ensureWatchPartyAuth();
   let roomId = normalizeRoomCode(generateWatchPartyRoomId()).trim().toUpperCase();
@@ -708,14 +942,17 @@ export async function createWatchPartyRoom(params: {
     hostId: user.uid,
     hostUid: user.uid,
     hostName: safeHostName,
-    isPlaying: true,
+    isPlaying: false,
     currentTime: 0,
     basePosition: 0,
-    startedAt: nowMs,
+    startedAt: 0,
     playbackUpdatedAtMs: nowMs,
-    status: 'active' as const,
+    status: 'waiting' as const,
     maxCapacity,
     viewerCount: 1,
+    ...(params.episodeDurations && Object.keys(params.episodeDurations).length > 0
+      ? { episodeDurations: params.episodeDurations }
+      : {}),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
@@ -1117,10 +1354,6 @@ export async function syncWatchPartyPlayback(
         : safeCurrentTime
     )
   );
-  const safeStartedAt =
-    typeof playback.startedAt === 'number' && Number.isFinite(playback.startedAt)
-      ? Math.max(0, playback.startedAt)
-      : nowMs;
 
   const docPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}`;
   const seeded = seededRooms.get(cleanId);
@@ -1137,9 +1370,31 @@ export async function syncWatchPartyPlayback(
       isPlaying: Boolean(playback.isPlaying),
       currentTime: safeCurrentTime,
       basePosition: safeBasePosition,
-      startedAt: safeStartedAt,
       playbackUpdatedAtMs: nowMs,
-      status: 'active',
+      status: 'playing',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!/not-found|no document to update/i.test(msg)) {
+      logSnapshotFirestoreError(err, OperationType.UPDATE, docPath);
+    }
+  }
+}
+
+export async function updateWatchPartyEpisodeDuration(
+  roomId: string,
+  episodeId: string,
+  durationSeconds: number
+): Promise<void> {
+  const cleanId = normalizeRoomCode(roomId);
+  const cleanEpId = (episodeId || '').trim().slice(0, 128);
+  if (cleanId.length < 4 || !cleanEpId || !auth.currentUser?.uid) return;
+  const safeDuration = Math.max(10, Math.min(86400, Math.round(durationSeconds)));
+  const docPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}`;
+  try {
+    await updateDoc(doc(db, WATCH_LOBBIES_COLLECTION, cleanId), {
+      [`episodeDurations.${cleanEpId}`]: safeDuration,
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
@@ -1160,11 +1415,11 @@ export async function startWatchPartyPlayback(
   const docPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}`;
 
   const updatePayload: Record<string, unknown> = {
-    status: 'active',
+    status: 'playing',
     isPlaying: true,
     currentTime: 0,
     basePosition: 0,
-    startedAt: nowMs,
+    startedAt: serverTimestamp(),
     playbackUpdatedAtMs: nowMs,
     updatedAt: serverTimestamp(),
   };
@@ -1199,9 +1454,8 @@ export async function switchWatchPartyEpisode(
       isPlaying: true,
       currentTime: 0,
       basePosition: 0,
-      startedAt: nowMs,
       playbackUpdatedAtMs: nowMs,
-      status: 'active',
+      status: 'playing',
       updatedAt: serverTimestamp(),
     });
   } catch (err) {

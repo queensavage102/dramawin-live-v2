@@ -233,6 +233,7 @@ export interface WatchPartyRoom {
   isPrivate?: boolean;
   maxCapacity?: number;
   viewerCount?: number;
+  episodeDurations?: Record<string, number>;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
