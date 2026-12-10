@@ -518,6 +518,28 @@
   will-change: transform, opacity;
 }
 
+@keyframes watchPartyBorderSpin {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+.watch-party-border-beam {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 200deg,
+    #22d3ee 260deg,
+    #a855f7 310deg,
+    #fbbf24 344deg,
+    transparent 360deg
+  );
+  animation: watchPartyBorderSpin 3.8s linear infinite;
+  will-change: transform;
+}
+
 @keyframes coinStoreSpringBounce {
   0% {
     opacity: 0;
@@ -620,6 +642,7 @@
   .watch-party-banner-shimmer,
   .watch-party-icon-ring,
   .watch-party-btn-shine,
+  .watch-party-border-beam,
   .series-eq-bar-1,
   .series-eq-bar-2,
   .series-eq-bar-3 {
@@ -643,6 +666,10 @@
 body > div[style*="position: fixed"][style*="top: 0"],
 body > iframe[style*="position: fixed"][style*="top: 0"] {
   top: 14px !important;
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
 .pb-safe {

@@ -1028,65 +1028,71 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
         {/* 3. Standout Watch Party Lobby Banner (Below Category Pills) */}
         {onOpenWatchPartyLobby && (
           <div className="pt-1 pb-1.5">
-            <button
-              type="button"
-              data-tour-id="tour-watch-party"
-              onClick={() => onOpenWatchPartyLobby(null)}
-              className="group relative w-full min-h-[92px] sm:min-h-[104px] rounded-2xl overflow-hidden text-left cursor-pointer px-3.5 sm:px-5 py-3 flex items-center justify-between gap-3 sm:gap-4 bg-[linear-gradient(135deg,#240B36_0%,#4A148C_52%,#1A237E_100%)] border border-[#00F5D4]/75 watch-party-banner-glow active:scale-[0.995] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00F5D4]"
-            >
-              {/* Frosted-Glass Inner Highlight Overlay + Radial Ambient Glow */}
+            <div className="relative rounded-2xl p-[1.5px] overflow-hidden bg-cyan-400/20 shadow-[0_0_25px_rgba(34,211,238,0.35)]">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 rounded-2xl bg-white/[0.03] backdrop-blur-[2px] shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]"
+                className="watch-party-border-beam pointer-events-none absolute left-1/2 top-1/2 w-[200%] aspect-square"
               />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_12%_50%,rgba(0,245,212,0.20)_0%,transparent_44%),radial-gradient(circle_at_88%_35%,rgba(168,85,247,0.30)_0%,transparent_48%)]"
-              />
+              <button
+                type="button"
+                data-tour-id="tour-watch-party"
+                onClick={() => onOpenWatchPartyLobby(null)}
+                className="group relative z-[1] w-full min-h-[92px] sm:min-h-[104px] rounded-[calc(1rem-1.5px)] overflow-hidden text-left cursor-pointer px-3.5 sm:px-5 py-3 flex items-center justify-between gap-3 sm:gap-4 bg-gradient-to-r from-[#251b63] via-[#3b289c] to-[#1d3b7a] active:scale-[0.995] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              >
+                {/* Frosted-Glass Inner Highlight Overlay + Radial Ambient Glow */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 rounded-[calc(1rem-1.5px)] bg-white/[0.03] backdrop-blur-[2px] shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_12%_50%,rgba(0,245,212,0.20)_0%,transparent_44%),radial-gradient(circle_at_88%_35%,rgba(168,85,247,0.30)_0%,transparent_48%)]"
+                />
 
-              {/* Animated Diagonal Light-Beam Shimmer Sweep */}
-              <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
-                <div className="watch-party-banner-shimmer absolute inset-y-0 left-0 w-[65%]" />
-              </div>
+                {/* Animated Diagonal Light-Beam Shimmer Sweep */}
+                <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-[calc(1rem-1.5px)]">
+                  <div className="watch-party-banner-shimmer absolute inset-y-0 left-0 w-[65%]" />
+                </div>
 
-              {/* Left: Glowing Cyan Watch Party Icon Badge (with Pulse Ring) + Center Title & Subtitle */}
-              <div className="relative z-10 flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
-                <div className="relative shrink-0">
-                  <span
-                    aria-hidden="true"
-                    className="watch-party-icon-ring pointer-events-none absolute -inset-1 rounded-2xl border border-[#00F5D4]/70 shadow-[0_0_12px_rgba(0,245,212,0.45)]"
-                  />
-                  <div className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-[#091836]/85 border border-[#00F5D4]/80 text-[#00F5D4] flex items-center justify-center shadow-[0_0_20px_rgba(0,245,212,0.48),inset_0_1px_1px_rgba(255,255,255,0.28)] group-hover:scale-105 transition-transform">
-                    <Users className="w-5 h-5 sm:w-6 sm:h-6" />
-                    <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#00F5D4] opacity-80" />
-                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#00F5D4] border border-[#091836]" />
-                    </span>
+                {/* Left: Glowing Cyan Watch Party Icon Badge (with Pulse Ring) + Center Title & Subtitle */}
+                <div className="relative z-10 flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
+                  <div className="relative shrink-0">
+                    <span
+                      aria-hidden="true"
+                      className="watch-party-icon-ring pointer-events-none absolute -inset-1 rounded-2xl border border-[#00F5D4]/70 shadow-[0_0_12px_rgba(0,245,212,0.45)]"
+                    />
+                    <div className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-[#091836]/85 border border-[#00F5D4]/80 text-[#00F5D4] flex items-center justify-center shadow-[0_0_20px_rgba(0,245,212,0.48),inset_0_1px_1px_rgba(255,255,255,0.28)] group-hover:scale-105 transition-transform">
+                      <Users className="w-5 h-5 sm:w-6 sm:h-6" />
+                      <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#00F5D4] opacity-80" />
+                        <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#00F5D4] border border-[#091836]" />
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="min-w-0 flex-1 space-y-0.5 sm:space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-sm sm:text-base font-display font-extrabold text-white tracking-tight leading-none drop-shadow-[0_1px_6px_rgba(0,0,0,0.45)]">
+                        Watch Party
+                      </h2>
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 text-[10px] font-black uppercase tracking-wider whitespace-nowrap">
+                        WATCH TOGETHER
+                      </span>
+                    </div>
+                    <p className="text-[11px] sm:text-xs font-medium text-cyan-100/90 line-clamp-1">
+                      Watch in sync with friends, chat live &amp; earn extra coins
+                    </p>
                   </div>
                 </div>
 
-                <div className="min-w-0 flex-1 space-y-0.5 sm:space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-sm sm:text-base font-display font-extrabold text-white tracking-tight leading-none drop-shadow-[0_1px_6px_rgba(0,0,0,0.45)]">
-                      Watch Party
-                    </h2>
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#091836]/85 border border-[#00F5D4]/75 text-[10px] font-black uppercase tracking-wider text-[#7CFDF0] shadow-[0_0_14px_rgba(0,245,212,0.34),inset_0_1px_1px_rgba(255,255,255,0.2)] whitespace-nowrap">
-                      1.5X COINS
-                    </span>
-                  </div>
-                  <p className="text-[11px] sm:text-xs font-medium text-cyan-100/90 line-clamp-1">
-                    Watch in sync with friends, chat live &amp; earn extra coins
-                  </p>
-                </div>
-              </div>
-
-              {/* Right: Electric Cyan-to-Violet Host / Join Button with Glossy Shine */}
-              <span className="relative z-10 shrink-0 overflow-hidden px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full bg-gradient-to-r from-[#00F5D4] via-[#38BDF8] to-[#8B5CF6] text-[#070618] text-[11px] sm:text-xs font-black inline-flex items-center gap-1.5 whitespace-nowrap shadow-[0_0_22px_rgba(0,245,212,0.5),0_4px_16px_rgba(139,92,246,0.48),inset_0_1px_1px_rgba(255,255,255,0.65)] group-hover:brightness-110 group-hover:shadow-[0_0_28px_rgba(0,245,212,0.68),0_4px_20px_rgba(139,92,246,0.6),inset_0_1px_1px_rgba(255,255,255,0.8)] transition-all">
-                <span aria-hidden="true" className="watch-party-btn-shine pointer-events-none absolute inset-y-0 left-0 w-[70%]" />
-                <span className="relative z-10">Host / Join</span>
-                <Play className="relative z-10 w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current shrink-0" />
-              </span>
-            </button>
+                {/* Right: Cyan-to-Blue Host / Join Button with Glossy Shine */}
+                <span className="relative z-10 shrink-0 overflow-hidden px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 font-bold shadow-md shadow-cyan-500/30 text-[11px] sm:text-xs inline-flex items-center gap-1.5 whitespace-nowrap group-hover:brightness-110 transition-all">
+                  <span aria-hidden="true" className="watch-party-btn-shine pointer-events-none absolute inset-y-0 left-0 w-[70%]" />
+                  <span className="relative z-10">Host / Join</span>
+                  <Play className="relative z-10 w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current shrink-0" />
+                </span>
+              </button>
+            </div>
           </div>
         )}
 

@@ -80,6 +80,7 @@ import {
   SeriesRightBarButton,
 } from './SeriesEpisodeGridDrawer';
 import { WatchPartyOverlay } from './WatchPartyOverlay';
+import { WatchPrePlayHeroCover } from './WatchPrePlayHeroCover';
 
 interface EpisodeWatchScreenProps {
   episode: DramaEpisode;
@@ -2223,6 +2224,28 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   );
   const isPrivateLobby =
     inWatchParty && Boolean(watchPartyRoom?.isPrivate === true || watchPartyRoom?.isPublic === false);
+  const soloSeriesKey = useMemo(
+    () => normalizeSeriesGroupingKey(episode.series, episode.seriesId),
+    [episode.series, episode.seriesId]
+  );
+  const [heroCoverDismissed, setHeroCoverDismissed] = useState(
+    () => Boolean(inWatchParty || watchPartyRoom)
+  );
+  const prevSoloSeriesKeyRef = useRef(soloSeriesKey);
+  useEffect(() => {
+    if (inWatchParty || watchPartyRoom) {
+      setHeroCoverDismissed(true);
+      prevSoloSeriesKeyRef.current = soloSeriesKey;
+      return;
+    }
+    if (prevSoloSeriesKeyRef.current !== soloSeriesKey) {
+      prevSoloSeriesKeyRef.current = soloSeriesKey;
+      setHeroCoverDismissed(false);
+    }
+  }, [inWatchParty, watchPartyRoom, soloSeriesKey]);
+  const heroCoverVisible = !inWatchParty && !watchPartyRoom && !heroCoverDismissed;
+  const heroCoverVisibleRef = useRef(heroCoverVisible);
+  heroCoverVisibleRef.current = heroCoverVisible;
   // Play every episode completely without 5-minute preview locks
   const effectiveArchiveLocked = false;
   const unlockedSet = useMemo(() => new Set(unlockedMovieIds), [unlockedMovieIds]);
@@ -2289,13 +2312,13 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   const [partyMovieFinished, setPartyMovieFinished] = useState(false);
   const [partyEndedOverlayOpen, setPartyEndedOverlayOpen] = useState(() => isPartyEndedStatus);
   const [guestEndCountdownSec, setGuestEndCountdownSec] = useState(5);
-  const [outroCountdownSec, setOutroCountdownSec] = useState(5);
   const [topOverlayVisible, setTopOverlayVisible] = useState(true);
   const topOverlayHideTimerRef = useRef<number | null>(null);
   const effectiveDurationSecRef = useRef<number>(0);
   const partyMovieFinishedRef = useRef(false);
   const partyEndedOverlayOpenRef = useRef(isPartyEndedStatus);
   const replayIgnoreUntilRef = useRef(0);
+  const lastWatchPartyAdvanceAtRef = useRef(0);
   const lastLocalSnapshotWriteRef = useRef(0);
 
   useEffect(() => {
@@ -2330,7 +2353,6 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   useEffect(() => {
     setPartyTapToUnmute(false);
     setPartyMovieFinished(false);
-    setOutroCountdownSec(5);
     setGuestLocalPaused(false);
     if (!isPartyEndedStatus) {
       setPartyEndedOverlayOpen(false);
@@ -2636,6 +2658,8 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     });
     if (wpCurIdx >= 0 && wpCurIdx + 1 < wpUniqueQueue.length) {
       wpNextEp = wpUniqueQueue[wpCurIdx + 1];
+    } else if (wpCurIdx >= 0 && wpUniqueQueue.length > 0) {
+      wpNextEp = wpUniqueQueue[0];
     } else if (wpCurIdx < 0) {
       wpNextEp =
         wpUniqueQueue.find(
@@ -2644,7 +2668,9 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             (!activeVKey ||
               getCanonicalVideoKey(e.videoUrl || e.youtubeUrl) !== activeVKey) &&
             getEffectiveEpisodeNumber(e) > getEffectiveEpisodeNumber(episode)
-        ) || null;
+        ) ||
+        wpUniqueQueue[0] ||
+        null;
     }
 
     return {
@@ -2760,29 +2786,53 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       return;
     }
     markEpisodeFullyCompleted();
-    setUserPaused(true);
-    userPausedRef.current = true;
-    isVideoPlayingRef.current = false;
 
     if (inWatchParty) {
-      if (!watchPartyQueueNextEpisode || watchPartyRoomRef.current?.status === 'ended') {
+      if (watchPartyRoomRef.current?.status === 'ended') {
         handleTriggerWatchPartyEnded();
         return;
       }
-      const boundarySec = currentTimeSecRef.current;
-      if (watchPartyRole === 'host') {
-        onSyncHostPlaybackRef.current?.({
-          isPlaying: false,
-          currentTime: boundarySec,
-          basePosition: boundarySec,
-          startedAt: Date.now(),
-        });
+      const nowMs = Date.now();
+      if (nowMs - lastWatchPartyAdvanceAtRef.current < 1500) {
+        return;
       }
-      setOutroCountdownSec(5);
-      setPartyMovieFinished(true);
+      lastWatchPartyAdvanceAtRef.current = nowMs;
+      setPartyMovieFinished(false);
+      setUserPaused(false);
+      userPausedRef.current = false;
+      isVideoPlayingRef.current = true;
+
+      if (watchPartyRole === 'host') {
+        if (
+          watchPartyQueueNextEpisode &&
+          watchPartyQueueNextEpisode.id !== episode.id &&
+          onSwitchWatchPartyEpisode
+        ) {
+          void handleHostRequestSwitchEpisode(watchPartyQueueNextEpisode);
+        } else {
+          replayIgnoreUntilRef.current = nowMs + 2000;
+          setCurrentTimeSec(0);
+          currentTimeSecRef.current = 0;
+          setSeekRequest({ time: 0, nonce: nowMs, force: true });
+          onSyncHostPlaybackRef.current?.({
+            isPlaying: true,
+            currentTime: 0,
+            basePosition: 0,
+            startedAt: nowMs,
+          });
+        }
+      } else if (!watchPartyQueueNextEpisode || watchPartyQueueNextEpisode.id === episode.id) {
+        replayIgnoreUntilRef.current = nowMs + 2000;
+        setCurrentTimeSec(0);
+        currentTimeSecRef.current = 0;
+        setSeekRequest({ time: 0, nonce: nowMs, force: true });
+      }
       return;
     }
 
+    setUserPaused(true);
+    userPausedRef.current = true;
+    isVideoPlayingRef.current = false;
     nextEpUnlockOpenRef.current = true;
     setNextEpUnlockOpen(true);
   }, [
@@ -2791,6 +2841,9 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     inWatchParty,
     watchPartyRole,
     watchPartyQueueNextEpisode,
+    episode.id,
+    onSwitchWatchPartyEpisode,
+    handleHostRequestSwitchEpisode,
     handleTriggerWatchPartyEnded,
   ]);
 
@@ -2832,42 +2885,6 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     }, 1000);
     return () => window.clearInterval(interval);
   }, [partyEndedOverlayOpen, inWatchParty, watchPartyRole]);
-
-  // 5-second Watch Party queued series episode countdown timer
-  useEffect(() => {
-    if (
-      !inWatchParty ||
-      !partyMovieFinished ||
-      partyEndedOverlayOpen ||
-      partySwitcherOpen ||
-      !watchPartyQueueNextEpisode
-    ) {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setOutroCountdownSec((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(timer);
-          if (watchPartyRole === 'host' && onSwitchWatchPartyEpisode) {
-            setPartyMovieFinished(false);
-            void handleHostRequestSwitchEpisode(watchPartyQueueNextEpisode);
-          }
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [
-    partyMovieFinished,
-    partyEndedOverlayOpen,
-    partySwitcherOpen,
-    watchPartyQueueNextEpisode,
-    inWatchParty,
-    watchPartyRole,
-    onSwitchWatchPartyEpisode,
-    handleHostRequestSwitchEpisode,
-  ]);
 
   const handlePlayingChange = useCallback(
     (playing: boolean) => {
@@ -2957,19 +2974,36 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
   const handleHostNextButtonClick = useCallback(() => {
     if (!inWatchParty || watchPartyRole !== 'host') return;
-    if (watchPartyQueueNextEpisode && onSwitchWatchPartyEpisode) {
-      setPartyMovieFinished(false);
+    setPartyMovieFinished(false);
+    if (
+      watchPartyQueueNextEpisode &&
+      watchPartyQueueNextEpisode.id !== episode.id &&
+      onSwitchWatchPartyEpisode
+    ) {
       void handleHostRequestSwitchEpisode(watchPartyQueueNextEpisode);
       return;
     }
-    handleTriggerWatchPartyEnded();
+    const nowMs = Date.now();
+    replayIgnoreUntilRef.current = nowMs + 2000;
+    setCurrentTimeSec(0);
+    currentTimeSecRef.current = 0;
+    setUserPaused(false);
+    userPausedRef.current = false;
+    isVideoPlayingRef.current = true;
+    setSeekRequest({ time: 0, nonce: nowMs, force: true });
+    onSyncHostPlaybackRef.current?.({
+      isPlaying: true,
+      currentTime: 0,
+      basePosition: 0,
+      startedAt: nowMs,
+    });
   }, [
     inWatchParty,
     watchPartyRole,
     watchPartyQueueNextEpisode,
+    episode.id,
     onSwitchWatchPartyEpisode,
     handleHostRequestSwitchEpisode,
-    handleTriggerWatchPartyEnded,
   ]);
 
   const handleStageNativePause = useCallback(
@@ -3453,7 +3487,6 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     episodeCompletedFiredRef.current = false;
     activeEpisodeWatchMsRef.current = 0;
     setPartyMovieFinished(false);
-    setOutroCountdownSec(5);
     setGuestLocalPaused(false);
     setRewardModalOpen(false);
     setNextEpUnlockOpen(false);
@@ -3488,6 +3521,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       lastTick = now;
 
       if (
+        heroCoverVisibleRef.current ||
         document.visibilityState !== 'visible' ||
         !isVideoPlayingRef.current ||
         rewardModalOpenRef.current ||
@@ -3616,6 +3650,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       }
 
       if (
+        heroCoverVisibleRef.current ||
         inWatchParty ||
         Boolean(watchPartyRoomRef.current) ||
         showUnifiedLobbyCardRef.current ||
@@ -3759,10 +3794,23 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         isExpandedFull ? 'z-[75]' : 'z-50'
       }`}
     >
-      <div
-        ref={playerContainerRef}
-        className="fixed inset-0 w-screen h-[100dvh] bg-black overflow-hidden"
-      >
+      {heroCoverVisible ? (
+        <WatchPrePlayHeroCover
+          episode={episode}
+          episodes={sameSeriesEpisodes}
+          seriesTitle={normalizeSeriesTitle(episode.series || episode.title)}
+          onWatchNow={() => {
+            setHeroCoverDismissed(true);
+            setUserPaused(false);
+          }}
+          onOpenEpisodes={() => setSeriesDrawerOpen(true)}
+          onBack={handleClose}
+        />
+      ) : (
+        <div
+          ref={playerContainerRef}
+          className="fixed inset-0 w-screen h-[100dvh] bg-black overflow-hidden"
+        >
         {/* Top Coin Pot Progress Bar (Solo Watch Only) */}
         {!inWatchParty && !watchPartyRoom && (
           <div
@@ -4469,26 +4517,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             </>
           )}
 
-          {/* Watch Party Interactive Series Drawer Toggle Button */}
-          {inWatchParty &&
-            watchPartyRoom &&
-            !showUnifiedLobbyCard &&
-            !isWaitingRoom &&
-            !partyEndedOverlayOpen && (
-              <div
-                className={`pointer-events-none fixed right-3 transition-all duration-200 ${
-                  seriesDrawerOpen
-                    ? 'bottom-[calc(48dvh+0.75rem)] sm:bottom-44 z-[80]'
-                    : 'bottom-44 z-30'
-                }`}
-              >
-                <SeriesRightBarButton
-                  isOpen={seriesDrawerOpen}
-                  onClick={() => setSeriesDrawerOpen((prev) => !prev)}
-                  episodeCount={sameSeriesEpisodes.length}
-                />
-              </div>
-            )}
+          {/* Watch Party Interactive Series Drawer Toggle Button intentionally hidden in Lobby Room */}
 
           {isVideoStalledOver5s && (
             <div className="pointer-events-none absolute top-[max(3.25rem,calc(env(safe-area-inset-top)+2.9rem))] right-3 z-30">
@@ -4814,112 +4843,6 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             </div>
           )}
 
-          {/* Watch Party Multi-Episode Queue Transition Overlay (100% Ad-Free, Watch Party Only) */}
-          {inWatchParty && partyMovieFinished && !partyEndedOverlayOpen && !effectiveArchiveLocked && (
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Up Next in Watch Party"
-              onClick={(e) => e.stopPropagation()}
-              className="absolute inset-0 z-40 bg-black/95 backdrop-blur-md flex flex-col items-center justify-center p-4 sm:p-6 animate-in fade-in zoom-in-95 duration-200"
-            >
-              <div className="relative w-full max-w-sm rounded-3xl border border-indigo-500/45 bg-gradient-to-b from-[#111322] via-[#090B16] to-black p-5 sm:p-6 shadow-[0_24px_70px_rgba(0,0,0,0.95)] flex flex-col items-center text-center gap-3.5">
-                <div className="w-14 h-14 rounded-2xl bg-indigo-500/20 border border-indigo-400/50 flex items-center justify-center text-indigo-300 shadow-[0_0_24px_rgba(99,102,241,0.35)]">
-                  <Film className="w-7 h-7" />
-                </div>
-
-                <div className="space-y-1.5">
-                  <span className="inline-block px-3 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-indigo-500/20 text-indigo-200 border border-indigo-400/40">
-                    Up Next in Watch Party
-                  </span>
-                  <h3 className="text-base sm:text-lg font-display font-extrabold text-white leading-tight line-clamp-2">
-                    {sanitizeVideoTitle(episode.title)}
-                  </h3>
-                  {watchPartyQueueNextEpisode ? (
-                    <div className="space-y-1 pt-0.5">
-                      <p className="text-xs font-semibold text-zinc-300 line-clamp-1">
-                        Up next:{' '}
-                        {formatEpisodeDisplayTitle(
-                          watchPartyQueueNextEpisode.series,
-                          watchPartyQueueNextEpisode.episodeLabel,
-                          watchPartyQueueNextEpisode.title
-                        )}
-                      </p>
-                      <p className="font-mono-num text-xs font-extrabold text-indigo-300">
-                        {watchPartyRole === 'guest'
-                          ? `Next Episode starting in ${outroCountdownSec}s... (Synced with Host)`
-                          : `Next Episode starting in ${outroCountdownSec}s...`}
-                      </p>
-                    </div>
-                  ) : null}
-                </div>
-
-                <div className="flex flex-col w-full gap-2 pt-1">
-                  {watchPartyRole === 'host' &&
-                  watchPartyQueueNextEpisode &&
-                  onSwitchWatchPartyEpisode && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPartyMovieFinished(false);
-                        void handleHostRequestSwitchEpisode(watchPartyQueueNextEpisode);
-                      }}
-                      className="w-full min-h-[46px] px-4 rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-500 text-white text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(99,102,241,0.45)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer"
-                    >
-                      <SkipForward className="w-4 h-4 fill-current shrink-0" />
-                      <span>Play Next Now</span>
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={handleClose}
-                    className="w-full min-h-[44px] px-4 rounded-xl border border-white/15 bg-white/[0.07] hover:bg-white/[0.13] text-zinc-200 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 active:scale-[0.98] transition cursor-pointer"
-                  >
-                    <ArrowLeft className="w-4 h-4 shrink-0" />
-                    <span>Back to Lobby</span>
-                  </button>
-
-                  {watchPartyRole === 'host' && (
-                    <div className="flex items-center justify-center gap-2 pt-0.5">
-                      <button
-                        type="button"
-                        onClick={() => setPartySwitcherOpen(true)}
-                        className="min-h-[36px] px-3 rounded-xl border border-white/15 bg-white/[0.05] hover:bg-white/[0.1] text-zinc-200 text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Tv className="w-3.5 h-3.5 text-indigo-300" />
-                        <span>Pick Another Title</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          replayIgnoreUntilRef.current = Date.now() + 2000;
-                          setPartyMovieFinished(false);
-                          setOutroCountdownSec(5);
-                          setCurrentTimeSec(episodeStartSec);
-                          currentTimeSecRef.current = episodeStartSec;
-                          setUserPaused(false);
-                          isVideoPlayingRef.current = true;
-                          setSeekRequest({ time: episodeStartSec, nonce: Date.now(), force: true });
-                          onSyncHostPlaybackRef.current?.({
-                            isPlaying: true,
-                            currentTime: episodeStartSec,
-                            basePosition: episodeStartSec,
-                            startedAt: Date.now(),
-                          });
-                        }}
-                        className="min-h-[36px] px-3 rounded-xl text-zinc-400 hover:text-white text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        <span>Replay Episode</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
           {/* 3. Solo Watch: Floating Dark-Gradient Bottom Overlay (Scrubber + Next Ep + BottomAdBanner directly above BottomNavBar) */}
           {!inWatchParty && (
             <div
@@ -5006,6 +4929,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
           )}
         </div>
       </div>
+      )}
 
       {/* Slide-Up Dark-Indigo Series Episode Grid Drawer */}
       <SeriesEpisodeGridDrawer
@@ -5030,6 +4954,8 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             }
             return;
           }
+          setHeroCoverDismissed(true);
+          setUserPaused(false);
           if (onSelectEpisode) {
             onSelectEpisode(selectedEp);
           } else {

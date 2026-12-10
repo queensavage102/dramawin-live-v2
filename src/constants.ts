@@ -44,7 +44,7 @@ export const PAYSTACK_COIN_PACKS: PaystackCoinPack[] = [
   },
 ];
 export const REFERRAL_REWARD_COINS = 1000;
-export const WATCH_PARTY_COINS_MULTIPLIER = 1.5;
+export const WATCH_PARTY_COINS_MULTIPLIER = 1;
 export const WATCH_PARTY_SUPER_COST = 100;
 export const WATCH_PARTY_VOLUNTARY_AD_COINS = 200;
 export const WATCH_PARTY_ENTRY_COIN_COST = 2000;

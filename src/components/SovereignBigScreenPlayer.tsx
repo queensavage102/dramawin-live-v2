@@ -45,6 +45,7 @@ import {
   SeriesEpisodeGridDrawer,
   SeriesRightBarButton,
 } from './SeriesEpisodeGridDrawer';
+import { WatchPrePlayHeroCover } from './WatchPrePlayHeroCover';
 
 interface SovereignBigScreenPlayerProps {
   open: boolean;
@@ -162,13 +163,18 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   const [videoError, setVideoError] = useState<string | null>(null);
   const [iframeRetryNonce, setIframeRetryNonce] = useState(0);
 
+  const [heroCoverDismissed, setHeroCoverDismissed] = useState(false);
+  const heroCoverDismissedRef = useRef(false);
+  heroCoverDismissedRef.current = heroCoverDismissed;
+  const wasOpenRef = useRef(false);
+  const lastSeriesKeyRef = useRef('');
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
   const tapToUnmuteRef = useRef(false);
   const streamCacheBustRef = useRef<string | null>(null);
   streamCacheBustRef.current = streamCacheBustToken;
-  const userPausedRef = useRef(false);
+  const userPausedRef = useRef(true);
   const currentTimeRef = useRef(0);
   const knownDurationRef = useRef(0);
   const watchSecondsBufferRef = useRef(0);
@@ -214,17 +220,35 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
     nextEpUnlockOpenRef.current = nextEpUnlockOpen;
   }, [nextEpUnlockOpen]);
 
+  const seriesGroupKey = useMemo(() => {
+    const ep = episodes[0];
+    return ep ? ep.seriesId || normalizeSeriesTitle(ep.series || ep.title) : '';
+  }, [episodes]);
+
   useEffect(() => {
-    if (open) {
-      const clamped = Math.max(0, Math.min(initialEpisodeIndex, Math.max(0, episodes.length - 1)));
-      setActiveIndex(clamped);
-      setDrawerOpen(false);
-      setSynopsisExpanded(false);
-      setNextEpUnlockOpen(false);
-      userPausedRef.current = false;
-      nextEpUnlockOpenRef.current = false;
+    if (!open) {
+      wasOpenRef.current = false;
+      heroCoverDismissedRef.current = false;
+      setHeroCoverDismissed(false);
+      userPausedRef.current = true;
+      return;
     }
-  }, [open, initialEpisodeIndex, episodes.length]);
+    const clamped = Math.max(0, Math.min(initialEpisodeIndex, Math.max(0, episodes.length - 1)));
+    const openedFresh = !wasOpenRef.current;
+    const seriesChanged = lastSeriesKeyRef.current !== seriesGroupKey;
+    wasOpenRef.current = true;
+    lastSeriesKeyRef.current = seriesGroupKey;
+    setActiveIndex(clamped);
+    setDrawerOpen(false);
+    setSynopsisExpanded(false);
+    setNextEpUnlockOpen(false);
+    nextEpUnlockOpenRef.current = false;
+    if (openedFresh || seriesChanged) {
+      heroCoverDismissedRef.current = false;
+      setHeroCoverDismissed(false);
+      userPausedRef.current = true;
+    }
+  }, [open, initialEpisodeIndex, episodes.length, seriesGroupKey]);
 
   useEffect(() => {
     setSynopsisExpanded(false);
@@ -233,7 +257,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
     setDuration(0);
     currentTimeRef.current = 0;
     knownDurationRef.current = 0;
-    userPausedRef.current = false;
+    userPausedRef.current = !heroCoverDismissedRef.current;
     tapToUnmuteRef.current = false;
     setTapToUnmute(false);
     setIsBuffering(false);
@@ -298,13 +322,26 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   }, []);
 
   useEffect(() => {
-    if (!open || videoSource.kind !== 'direct' || !effectiveDirectStreamUrl || !videoRef.current) {
+    if (
+      !open ||
+      !heroCoverDismissed ||
+      videoSource.kind !== 'direct' ||
+      !effectiveDirectStreamUrl ||
+      !videoRef.current
+    ) {
       return;
     }
     if (!userPausedRef.current) {
       attemptDirectPlayWithFallback(videoRef.current);
     }
-  }, [open, videoSource.kind, effectiveDirectStreamUrl, currentEpisode?.id, attemptDirectPlayWithFallback]);
+  }, [
+    open,
+    heroCoverDismissed,
+    videoSource.kind,
+    effectiveDirectStreamUrl,
+    currentEpisode?.id,
+    attemptDirectPlayWithFallback,
+  ]);
 
   const pauseCurrentPlayback = useCallback(() => {
     setIsVideoPlaying(false);
@@ -337,6 +374,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
       lastTick = now;
 
       if (
+        !heroCoverDismissedRef.current ||
         document.visibilityState !== 'visible' ||
         !isVideoPlayingRef.current ||
         rewardModalOpenRef.current ||
@@ -424,7 +462,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
 
   // Official YouTube IFrame API attachment + playback state sync (for Anime/Romance/Horror YouTube series)
   useEffect(() => {
-    if (!open || videoSource.kind !== 'youtube' || !iframeRef.current) {
+    if (!open || !heroCoverDismissed || videoSource.kind !== 'youtube' || !iframeRef.current) {
       ytPlayerRef.current = null;
       return;
     }
@@ -486,12 +524,13 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
       ytPlayerRef.current = null;
       detach();
     };
-  }, [open, videoSource.kind, videoSource.url, currentYouTubeId, currentEpisode?.id, iframeRetryNonce, rawStreamUrl]);
+  }, [open, heroCoverDismissed, videoSource.kind, videoSource.url, currentYouTubeId, currentEpisode?.id, iframeRetryNonce, rawStreamUrl]);
 
   // Listen to YouTube/Vimeo/Dailymotion postMessage updates & poll YT.Player every 250ms for smooth scrubber + Coin Pot progress
   useEffect(() => {
     if (
       !open ||
+      !heroCoverDismissed ||
       (videoSource.kind !== 'youtube' &&
         videoSource.kind !== 'vimeo' &&
         videoSource.kind !== 'dailymotion')
@@ -678,7 +717,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
       window.removeEventListener('message', handleMessage);
       window.clearInterval(poll);
     };
-  }, [open, videoSource.kind]);
+  }, [open, heroCoverDismissed, videoSource.kind]);
 
   const handleAwardCoinsAndContinue = useCallback(async (amount: number) => {
     if (rewardClaimedThisCycleRef.current) return;
@@ -804,6 +843,46 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   const viewsCount = `${(142.8 - activeIndex * 11.4).toFixed(1)}K`;
   const baseLikes = 24800 - activeIndex * 1900;
   const likesCount = `${((baseLikes + (isLiked ? 1 : 0)) / 1000).toFixed(1)}K`;
+
+  if (!heroCoverDismissed) {
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${playerSeriesTitle} Preview`}
+        className="fixed inset-0 z-50 w-screen h-[100dvh] bg-[#09090b] overflow-hidden"
+      >
+        <WatchPrePlayHeroCover
+          episode={currentEpisode}
+          episodes={episodes}
+          seriesTitle={playerSeriesTitle}
+          onWatchNow={() => {
+            heroCoverDismissedRef.current = true;
+            userPausedRef.current = false;
+            setHeroCoverDismissed(true);
+          }}
+          onOpenEpisodes={() => setDrawerOpen(true)}
+          onBack={onClose}
+        />
+
+        <SeriesEpisodeGridDrawer
+          open={drawerOpen}
+          seriesTitle={playerSeriesTitle}
+          episodes={episodes}
+          activeEpisodeId={currentEpisode.id}
+          activeIndex={activeIndex}
+          onSelectEpisode={(_ep, idx) => {
+            setActiveIndex(idx);
+            heroCoverDismissedRef.current = true;
+            userPausedRef.current = false;
+            setHeroCoverDismissed(true);
+            setDrawerOpen(false);
+          }}
+          onClose={() => setDrawerOpen(false)}
+        />
+      </div>
+    );
+  }
 
   return (
     <div

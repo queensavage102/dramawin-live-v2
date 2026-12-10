@@ -30,6 +30,7 @@ import {
 import { SupportChatWidget } from './components/SupportChatWidget';
 import { TopHeader } from './components/TopHeader';
 import { VipSplashScreen } from './components/VipSplashScreen';
+import { WatchPartyEntryAdModal } from './components/WatchPartyEntryAdModal';
 import { WatchPartyLobbyModal } from './components/WatchPartyLobbyModal';
 import { WatchTab } from './components/WatchTab';
 import {
@@ -344,6 +345,10 @@ function DramaWinApp() {
   const [unlockedWatchPartyRoomIds, setUnlockedWatchPartyRoomIds] = useState<string[]>(() =>
     loadLocalUnlockedWatchPartyRoomIds()
   );
+  const [pendingWatchPartyGate, setPendingWatchPartyGate] = useState<{
+    room: WatchPartyRoom;
+    role: 'host' | 'guest';
+  } | null>(null);
   const [isHumanVerified, setIsHumanVerified] = useState<boolean>(() => getIsHumanVerified());
   const [coinStoreOpen, setCoinStoreOpen] = useState(false);
 
@@ -1343,6 +1348,7 @@ function DramaWinApp() {
       supportChatOpen ||
       giftVaultModalOpen ||
       watchPartyModalOpen ||
+      Boolean(pendingWatchPartyGate) ||
       legalModalOpen ||
       hasCompletedWalkthrough()
     ) {
@@ -1365,6 +1371,7 @@ function DramaWinApp() {
     isAdminRoute,
     isHumanVerified,
     legalModalOpen,
+    pendingWatchPartyGate,
     spinModalOpen,
     splashDone,
     sponsorOffer,
@@ -2197,9 +2204,24 @@ function DramaWinApp() {
     (
       room: WatchPartyRoom,
       role: 'host' | 'guest',
-      _options?: { skipCoinStorePrompt?: boolean }
+      options?: { skipCoinStorePrompt?: boolean; skipGate?: boolean }
     ) => {
+      const cleanId = normalizeRoomCode(room.roomId);
+      const isAlreadyUnlocked =
+        Boolean(options?.skipGate) ||
+        unlockedWatchPartyRoomIdsRef.current.includes(cleanId) ||
+        activeWatchPartyRoomRef.current?.roomId === room.roomId;
+
+      if (!isAlreadyUnlocked) {
+        seedWatchPartyRoomCache(room);
+        setPendingWatchPartyGate({ room, role });
+        return;
+      }
+
       enterWatchPartyRoomImmediate(room, role);
+      if (!options?.skipCoinStorePrompt) {
+        setCoinStoreOpen(true);
+      }
     },
     [enterWatchPartyRoomImmediate]
   );
@@ -2297,7 +2319,6 @@ function DramaWinApp() {
   const handleUnlockWatchPartyWithAd = useCallback(async (room: WatchPartyRoom) => {
     const cleanId = normalizeRoomCode(room.roomId);
     seedWatchPartyRoomCache(room);
-    setActiveWatchPartyRoom((prev) => prev || room);
     setUnlockedWatchPartyRoomIds((prev) => Array.from(new Set([...prev, cleanId])));
     const updated = await markWatchPartyRoomUnlocked(cleanId);
     if (updated.length > 0) {
@@ -3554,7 +3575,8 @@ function DramaWinApp() {
       {activeTab !== 'foryou' &&
         !(activeTab === 'watch' && watchPlayerOpen) &&
         !isWatchPartyRoomActiveOrEnded(activeWatchPartyRoom) &&
-        !watchPartyModalOpen && (
+        !watchPartyModalOpen &&
+        !pendingWatchPartyGate && (
           <div
             aria-label="Sponsored banner"
             className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-30 bg-[#09090b]/95 backdrop-blur-md border-t border-white/[0.08] flex items-center justify-center"
@@ -3628,6 +3650,44 @@ function DramaWinApp() {
           setWatchPartyModalOpen(false);
           setWatchPartyModalInitialRoom(null);
         }}
+      />
+
+      {/* Watch Party Entry Gate Modal (Option A: 2,000 Coins · Option B: 10s Anti-Cheat Ad -> Enters Lobby + Opens Coin Store) */}
+      <WatchPartyEntryAdModal
+        open={
+          Boolean(pendingWatchPartyGate) &&
+          !coinStoreOpen &&
+          !sponsorOffer &&
+          !boostAdModalOpen
+        }
+        roomCode={pendingWatchPartyGate?.room.roomCode || pendingWatchPartyGate?.room.roomId}
+        roomTitle={
+          pendingWatchPartyGate?.room.title || pendingWatchPartyGate?.room.episodeTitle
+        }
+        sponsorUrl={appConfig.sponsorAdUrl}
+        playerCoins={currentPlayer.coins}
+        entryCoinCost={WATCH_PARTY_ENTRY_COIN_COST}
+        onComplete={async () => {
+          const gate = pendingWatchPartyGate;
+          if (!gate) return;
+          await handleUnlockWatchPartyWithAd(gate.room);
+          setPendingWatchPartyGate(null);
+          enterWatchPartyRoomImmediate(gate.room, gate.role);
+          setCoinStoreOpen(true);
+        }}
+        onEnterWithCoins={async () => {
+          const gate = pendingWatchPartyGate;
+          if (!gate) return false;
+          const paid = await handleUnlockWatchPartyWithCoins(gate.room);
+          if (!paid) return false;
+          setPendingWatchPartyGate(null);
+          enterWatchPartyRoomImmediate(gate.room, gate.role);
+          setCoinStoreOpen(true);
+          return true;
+        }}
+        onOpenCoinStore={() => setCoinStoreOpen(true)}
+        onEarlyExit={(msg) => showToast(msg, undefined, 'error', undefined, 3000)}
+        onCancel={() => setPendingWatchPartyGate(null)}
       />
 
       {/* Privacy Policy & Affiliate Disclosure Modal */}
