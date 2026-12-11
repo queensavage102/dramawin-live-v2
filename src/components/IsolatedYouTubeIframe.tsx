@@ -61,7 +61,7 @@ export interface IsolatedHtml5VideoProps {
   playsInline?: boolean;
   preload?: string;
   crossOrigin?: "" | "anonymous" | "use-credentials";
-  videoRef?: React.RefObject<HTMLVideoElement | null>;
+  videoRef?: React.Ref<HTMLVideoElement>;
   onLoadStart?: () => void;
   onLoadedMetadata?: (e: React.SyntheticEvent<HTMLVideoElement>) => void;
   onLoadedData?: (e: React.SyntheticEvent<HTMLVideoElement>) => void;

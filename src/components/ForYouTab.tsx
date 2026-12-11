@@ -202,6 +202,20 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   const playerContainerRef = useRef<HTMLElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const userPausedRef = useRef<boolean>(false);
+  const videoRefsMap = useRef<Map<string, HTMLVideoElement>>(new Map());
+
+  const setVideoNodeForEpisode = useCallback((epId: string, el: HTMLVideoElement | null) => {
+    if (el) {
+      videoRefsMap.current.set(epId, el);
+    } else {
+      videoRefsMap.current.delete(epId);
+    }
+    if (currentEpisodeRef.current?.id === epId) {
+      videoRef.current = el;
+    }
+  }, []);
+
   const touchStartYRef = useRef<number | null>(null);
   const previewElapsedMsRef = useRef(0);
   const watchSecondsBufferRef = useRef(0);
@@ -281,11 +295,11 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   }, []);
 
   const scheduleStallPill = useCallback(() => {
-    if (!isPlayingRef.current || nextEpUnlockOpenRef.current) return;
+    if (!isPlayingRef.current || userPausedRef.current || nextEpUnlockOpenRef.current) return;
     if (stallPillTimerRef.current !== null) return;
     stallPillTimerRef.current = window.setTimeout(() => {
       stallPillTimerRef.current = null;
-      if (isPlayingRef.current && !nextEpUnlockOpenRef.current) {
+      if (isPlayingRef.current && !userPausedRef.current && !nextEpUnlockOpenRef.current) {
         setIsStalledOver5s(true);
       }
     }, 5200);
@@ -304,7 +318,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
 
   const triggerAutoRecover = useCallback(
     (isDirect: boolean) => {
-      if (!isPlayingRef.current || nextEpUnlockOpenRef.current) return;
+      if (!isPlayingRef.current || userPausedRef.current || nextEpUnlockOpenRef.current) return;
       if (stallTimerRef.current !== null) {
         window.clearTimeout(stallTimerRef.current);
         stallTimerRef.current = null;
@@ -327,6 +341,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         scheduleStallPill();
         retryDelayTimerRef.current = window.setTimeout(() => {
           retryDelayTimerRef.current = null;
+          if (!isPlayingRef.current || userPausedRef.current) return;
           if (isDirect && videoRef.current) {
             try {
               videoRef.current.load();
@@ -458,6 +473,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     setRecoveryFailed(false);
     setIsPlaying(true);
     isPlayingRef.current = true;
+    userPausedRef.current = false;
+    videoRef.current = currentEpisode ? videoRefsMap.current.get(currentEpisode.id) || null : null;
     activePlaybackConfirmedRef.current = false;
     introSkippedKeyRef.current = '';
     previewLockOpenRef.current = false;
@@ -687,7 +704,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   }, [episodeSliceStartSec, episodeSliceEndSec, clearRecoveryTimers, clearStallPill]);
 
   const attemptForYouVideoPlay = useCallback((vid: HTMLVideoElement | null) => {
-    if (!vid || !isPlayingRef.current) return;
+    if (!vid || !isPlayingRef.current || userPausedRef.current) return;
     vid.muted = autoplayMutedFallbackRef.current || mutedRef.current;
     vid.volume = 1;
     void vid.play().catch((err: unknown) => {
@@ -695,7 +712,9 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         autoplayMutedFallbackRef.current = true;
         vid.muted = true;
         setTapToUnmute(true);
-        void vid.play().catch(() => {});
+        if (isPlayingRef.current && !userPausedRef.current) {
+          void vid.play().catch(() => {});
+        }
       }
     });
   }, []);
@@ -715,7 +734,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         // Ignore seek errors before readyState
       }
     }
-    if (isPlayingRef.current && e.currentTarget.paused) {
+    if (isPlayingRef.current && !userPausedRef.current && e.currentTarget.paused) {
       attemptForYouVideoPlay(e.currentTarget);
     }
   }, [handleTimeProgress, attemptForYouVideoPlay]);
@@ -726,7 +745,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     setIsDirectBuffering(false);
     setIsRecovering(false);
     setRecoveryFailed(false);
-    if (videoRef.current && isPlayingRef.current && videoRef.current.paused) {
+    if (videoRef.current && isPlayingRef.current && !userPausedRef.current && videoRef.current.paused) {
       attemptForYouVideoPlay(videoRef.current);
     }
   }, [clearRecoveryTimers, clearStallPill, attemptForYouVideoPlay]);
@@ -755,6 +774,10 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
 
   const handleVideoPlay = useCallback(
     (e: React.SyntheticEvent<HTMLVideoElement>) => {
+      if (userPausedRef.current) {
+        e.currentTarget.pause();
+        return;
+      }
       e.currentTarget.muted = autoplayMutedFallbackRef.current || mutedRef.current;
       e.currentTarget.volume = 1;
       if (
@@ -777,6 +800,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       setIsRecovering(false);
       setRecoveryFailed(false);
       setIsPlaying(true);
+      isPlayingRef.current = true;
       activePlaybackConfirmedRef.current = true;
     },
     [clearRecoveryTimers, clearStallPill]
@@ -924,6 +948,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       setIsDirectBuffering(false);
       activePlaybackConfirmedRef.current = false;
       setIsPlaying(false);
+      isPlayingRef.current = false;
     },
     [clearRecoveryTimers, clearStallPill]
   );
@@ -953,32 +978,43 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         postYouTubeCommand(iframeRef.current, 'seekTo', [savedTimeRef.current, true]);
       }
       postYouTubeCommand(iframeRef.current, isPlaying ? 'playVideo' : 'pauseVideo');
+      if (ytPlayerRef.current) {
+        if (isPlaying && !userPausedRef.current) {
+          ytPlayerRef.current.playVideo?.();
+        } else {
+          ytPlayerRef.current.pauseVideo?.();
+        }
+      }
     } else if (videoSource.kind === 'vimeo') {
       postVimeoCommand(iframeRef.current, isPlaying ? 'play' : 'pause');
     }
 
-    if (videoRef.current) {
-      if (isPlaying) {
+    const activeVid =
+      videoRef.current ||
+      (currentEpisodeRef.current ? videoRefsMap.current.get(currentEpisodeRef.current.id) || null : null);
+
+    if (activeVid) {
+      if (isPlaying && !userPausedRef.current) {
         if (
           savedTimeRef.current > 0.5 &&
-          Math.abs(videoRef.current.currentTime - savedTimeRef.current) > 0.75
+          Math.abs(activeVid.currentTime - savedTimeRef.current) > 0.75
         ) {
-          const maxTime = Number.isFinite(videoRef.current.duration)
-            ? Math.max(0, videoRef.current.duration - 0.5)
+          const maxTime = Number.isFinite(activeVid.duration)
+            ? Math.max(0, activeVid.duration - 0.5)
             : savedTimeRef.current;
           try {
-            videoRef.current.currentTime = Math.min(savedTimeRef.current, maxTime);
+            activeVid.currentTime = Math.min(savedTimeRef.current, maxTime);
           } catch {
             // Ignore seek error before readyState
           }
         }
-        attemptForYouVideoPlay(videoRef.current);
+        attemptForYouVideoPlay(activeVid);
       } else {
-        if (Number.isFinite(videoRef.current.currentTime) && videoRef.current.currentTime > 0) {
-          savedTimeRef.current = videoRef.current.currentTime;
+        if (Number.isFinite(activeVid.currentTime) && activeVid.currentTime > 0) {
+          savedTimeRef.current = activeVid.currentTime;
         }
         setIsDirectBuffering(false);
-        videoRef.current.pause();
+        activeVid.pause();
         clearRecoveryTimers();
         clearStallPill();
       }
@@ -1466,33 +1502,53 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     };
   }, []);
 
-  const handleTogglePlayPause = useCallback(() => {
-    revealTopOverlay();
-    if (previewLockOpenRef.current || nextEpUnlockOpenRef.current) {
-      return;
-    }
-    setIsPlaying((prev) => {
-      const nextPlaying = !prev;
-      isPlayingRef.current = nextPlaying;
-      if (videoRef.current) {
-        if (nextPlaying) {
-          attemptForYouVideoPlay(videoRef.current);
-        } else {
-          setIsDirectBuffering(false);
-          videoRef.current.pause();
+  const handleTogglePlayPause = useCallback(
+    (e?: React.SyntheticEvent) => {
+      e?.stopPropagation();
+      revealTopOverlay();
+      if (previewLockOpenRef.current || nextEpUnlockOpenRef.current) {
+        return;
+      }
+      setIsPlaying((prev) => {
+        const nextPlaying = !prev;
+        isPlayingRef.current = nextPlaying;
+        userPausedRef.current = !nextPlaying;
+
+        if (videoSource.kind === 'youtube') {
+          postYouTubeCommand(iframeRef.current, nextPlaying ? 'playVideo' : 'pauseVideo');
+          if (nextPlaying) {
+            ytPlayerRef.current?.playVideo?.();
+          } else {
+            ytPlayerRef.current?.pauseVideo?.();
+          }
+        } else if (videoSource.kind === 'vimeo') {
+          postVimeoCommand(iframeRef.current, nextPlaying ? 'play' : 'pause');
         }
-      }
-      setTapFeedback(nextPlaying ? 'play' : 'pause');
-      if (tapFeedbackTimerRef.current !== null) {
-        window.clearTimeout(tapFeedbackTimerRef.current);
-      }
-      tapFeedbackTimerRef.current = window.setTimeout(() => {
-        tapFeedbackTimerRef.current = null;
-        setTapFeedback(null);
-      }, 650);
-      return nextPlaying;
-    });
-  }, [revealTopOverlay]);
+
+        const activeVid =
+          videoRef.current ||
+          (currentEpisodeRef.current ? videoRefsMap.current.get(currentEpisodeRef.current.id) || null : null);
+        if (activeVid) {
+          if (nextPlaying) {
+            attemptForYouVideoPlay(activeVid);
+          } else {
+            setIsDirectBuffering(false);
+            activeVid.pause();
+          }
+        }
+        setTapFeedback(nextPlaying ? 'play' : 'pause');
+        if (tapFeedbackTimerRef.current !== null) {
+          window.clearTimeout(tapFeedbackTimerRef.current);
+        }
+        tapFeedbackTimerRef.current = window.setTimeout(() => {
+          tapFeedbackTimerRef.current = null;
+          setTapFeedback(null);
+        }, 650);
+        return nextPlaying;
+      });
+    },
+    [revealTopOverlay, videoSource.kind, attemptForYouVideoPlay]
+  );
 
   const handleToggleFullscreen = async () => {
     const nextState = !isExpandedFull;
@@ -1523,11 +1579,17 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
 
   const handlePrev = useCallback(() => {
     if (feedEpisodes.length <= 1) return;
+    userPausedRef.current = false;
+    setIsPlaying(true);
+    isPlayingRef.current = true;
     setActiveIndex((prev) => (prev - 1 + feedEpisodes.length) % feedEpisodes.length);
   }, [feedEpisodes.length]);
 
   const handleNext = useCallback(() => {
     if (feedEpisodes.length <= 1) return;
+    userPausedRef.current = false;
+    setIsPlaying(true);
+    isPlayingRef.current = true;
     setActiveIndex((prev) => (prev + 1) % feedEpisodes.length);
   }, [feedEpisodes.length]);
 
@@ -1740,7 +1802,9 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                     />
                   )}
                   <IsolatedHtml5Video
-                    videoRef={videoRef}
+                    videoRef={(el: HTMLVideoElement | null) => {
+                      setVideoNodeForEpisode(currentEpisode.id, el);
+                    }}
                     videoKey={`fy-vid-${currentEpisode.id}-${effectiveDirectMediaUrl}-r${retryCount}`}
                     src={effectiveDirectMediaUrl}
                     poster={posterStr}
@@ -1918,11 +1982,15 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
             <div
               role="button"
               tabIndex={0}
-              onClick={handleTogglePlayPause}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleTogglePlayPause(e);
+              }}
               onKeyDown={(e) => {
                 if (e.key === ' ' || e.key === 'Enter') {
                   e.preventDefault();
-                  handleTogglePlayPause();
+                  e.stopPropagation();
+                  handleTogglePlayPause(e);
                 }
               }}
               aria-label={isPlaying ? 'Pause episode' : 'Play episode'}
@@ -1952,7 +2020,14 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
               seriesDrawerOpen ? 'opacity-0' : 'opacity-100'
             }`}
           >
-            {onOpenSpinWheel && <LuckySpinFloatingButton onClick={onOpenSpinWheel} />}
+            {onOpenSpinWheel && (
+              <LuckySpinFloatingButton
+                onClick={(e) => {
+                  e?.stopPropagation?.();
+                  onOpenSpinWheel();
+                }}
+              />
+            )}
             <div className="invisible pointer-events-none" aria-hidden="true">
               <SeriesRightBarButton onClick={() => {}} episodeCount={sameSeriesEpisodes.length} />
             </div>
@@ -1967,7 +2042,10 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
           >
             <SeriesRightBarButton
               isOpen={seriesDrawerOpen}
-              onClick={() => setSeriesDrawerOpen((prev) => !prev)}
+              onClick={(e) => {
+                e?.stopPropagation?.();
+                setSeriesDrawerOpen((prev) => !prev);
+              }}
               episodeCount={sameSeriesEpisodes.length}
             />
           </div>
@@ -2040,7 +2118,10 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setIsFitMode((prev) => !prev)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsFitMode((prev) => !prev);
+                  }}
                   aria-pressed={isFitMode}
                   aria-label={isFitMode ? 'Fit (contain) — tap for Fill (cover)' : 'Fill (cover) — tap for Fit (contain)'}
                   title={isFitMode ? 'Fit (contain) — tap for Fill (cover)' : 'Fill (cover) — tap for Fit (contain)'}
@@ -2060,13 +2141,16 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={(e) => {
+                    e.stopPropagation();
                     if (tapToUnmute) {
                       autoplayMutedFallbackRef.current = false;
                       setTapToUnmute(false);
                       if (videoRef.current) {
                         videoRef.current.muted = false;
-                        void videoRef.current.play().catch(() => {});
+                        if (!userPausedRef.current && isPlayingRef.current) {
+                          void videoRef.current.play().catch(() => {});
+                        }
                       }
                       if (muted) {
                         onToggleMute();
@@ -2107,7 +2191,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                     type="button"
                     role="tab"
                     aria-selected={isSelected}
-                    onClick={() => {
+                    onClick={(e) => {
+                      e.stopPropagation();
                       setSelectedGenre(genre);
                       setActiveIndex(0);
                     }}
@@ -2166,7 +2251,10 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
               <div className="w-full max-w-2xl mx-auto flex items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={handleTogglePlayPause}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleTogglePlayPause(e);
+                  }}
                   aria-label={isPlaying ? 'Pause episode' : 'Play episode'}
                   className="w-7 h-7 rounded-full bg-black/75 border border-[#D4AF37]/60 text-[#FCE7A2] flex items-center justify-center shrink-0 cursor-pointer hover:border-[#FBBF24] transition"
                 >
@@ -2202,6 +2290,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                       effectiveDurationSec,
                       Math.max(episodeSliceStartSec, Math.floor(currentTimeSec))
                     )}
+                    onClick={(e) => e.stopPropagation()}
                     onChange={(e) => handleScrubSeek(Number(e.target.value))}
                     className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                   />

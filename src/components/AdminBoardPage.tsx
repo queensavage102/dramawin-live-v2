@@ -69,6 +69,8 @@ import {
   MysteryWinnerRecord,
   PrizeWinRecord,
 } from '../types';
+import { signInAnonymously } from 'firebase/auth';
+import { auth } from '../firebase';
 import { resolveEpisodeCover } from '../utils/localState';
 import { useResolvedMediaUrl } from '../utils/mediaStore';
 
@@ -856,6 +858,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     const localPreview = URL.createObjectURL(file);
     setEpCoverUrl(localPreview);
     try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
       const r2Url = await uploadFileToR2OrFallback(file, 'image');
       setEpCoverUrl(r2Url);
       const successMsg = `Successfully uploaded poster "${file.name}" to Cloudflare R2!`;
@@ -882,6 +887,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     setStatusMessage(null);
     setAdminError(null);
     try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
       const r2Url = await uploadFileToR2OrFallback(file, 'video');
       setEpVideoUrl(r2Url);
       const successMsg = `Successfully uploaded video "${file.name}" to Cloudflare R2!`;
@@ -906,6 +914,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     setOptimisticSections((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]));
     setAdminError(null);
     try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
       await onCreateSection(trimmed);
       setSeriesSelect(trimmed);
       setCustomSeriesName('');
@@ -1228,6 +1239,10 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
         }
       }
 
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
+
       if (editingEpisodeId) {
         await onUpdateEpisode(editingEpisodeId, payload);
         const successMsg = isLobbyMovieMode
@@ -1383,6 +1398,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     const localPreview = URL.createObjectURL(file);
     setWsThumbUrl(localPreview);
     try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
       const r2Url = await uploadFileToR2OrFallback(file, 'image');
       setWsThumbUrl(r2Url);
       setStatusMessage(`Uploaded 2:3 poster "${file.name}" to Cloudflare R2.`);
@@ -1417,6 +1435,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       [seriesKey]: { ...baseDraft, posterUrl: localPreview },
     }));
     try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
       const r2Url = await uploadFileToR2OrFallback(file, 'image');
       setWsDrafts((prev) => ({
         ...prev,
@@ -1444,6 +1465,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     setStatusMessage(null);
     setAdminError(null);
     try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
       const cleanVideo = sanitizeMediaUrl(wsVideoUrl.trim());
       if (!cleanVideo) {
         const missingMsg = 'Please enter or upload an EP 01 Video URL for the new series.';
@@ -1552,6 +1576,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     setStatusMessage(null);
     setAdminError(null);
     try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
       let targetSeries = row.seriesName;
       if (cleanSeriesTitle !== row.seriesName) {
         await onRenameSection(row.seriesName, cleanSeriesTitle);

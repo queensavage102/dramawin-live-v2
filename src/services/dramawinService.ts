@@ -18,6 +18,7 @@ import {
   writeBatch,
   Unsubscribe,
 } from 'firebase/firestore';
+import { signInAnonymously } from 'firebase/auth';
 import {
   getResolvedYouTubeApiKey,
   validateYouTubeVideoIdsViaApi,
@@ -1659,12 +1660,18 @@ export async function claimMysteryBox(
   return { outcome: chosen, allBoxes, winnerRecord, newPoolPrizeZar };
 }
 
+const verifiedAdminGrantUids = new Set<string>();
+
 export async function unlockAdminAccess(uid: string, passcode: string): Promise<void> {
   if (passcode !== ADMIN_PASSCODE) {
     throw new Error('Incorrect Admin Studio password.');
   }
+  if (!auth.currentUser) {
+    await signInAnonymously(auth);
+  }
+  const targetUid = auth.currentUser?.uid || uid;
   try {
-    const adminRef = doc(db, 'admins', uid);
+    const adminRef = doc(db, 'admins', targetUid);
     const snap = await getDoc(adminRef);
     if (!snap.exists()) {
       await setDoc(adminRef, {
@@ -1673,9 +1680,26 @@ export async function unlockAdminAccess(uid: string, passcode: string): Promise<
         createdAt: serverTimestamp(),
       });
     }
+    verifiedAdminGrantUids.add(targetUid);
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `admins/${uid}`);
+    handleFirestoreError(error, OperationType.WRITE, `admins/${targetUid}`);
   }
+}
+
+export async function ensureAdminFirebaseSession(passcode = ADMIN_PASSCODE): Promise<string> {
+  if (!auth.currentUser) {
+    await signInAnonymously(auth);
+  }
+  const activeUser = auth.currentUser;
+  if (!activeUser) {
+    throw new Error('Firebase Auth session unavailable.');
+  }
+  const isPrimaryAdminEmail =
+    activeUser.emailVerified && activeUser.email === ADMIN_NOTIFICATION_EMAIL;
+  if (!isPrimaryAdminEmail && !verifiedAdminGrantUids.has(activeUser.uid)) {
+    await unlockAdminAccess(activeUser.uid, passcode);
+  }
+  return activeUser.uid;
 }
 
 function buildFirestoreEpisodeFields(ep: Omit<DramaEpisode, 'id' | 'createdAt' | 'updatedAt'>) {
@@ -1904,6 +1928,7 @@ function buildFullConfigPayload(currentConfig: AppConfig, overrides: Partial<App
 export async function updateSponsorAdUrl(newUrl: string, currentConfig: AppConfig): Promise<void> {
   const sanitized = sanitizeExternalUrl(newUrl).slice(0, 500);
   try {
+    await ensureAdminFirebaseSession();
     await setDoc(
       doc(db, 'appConfig', 'global'),
       buildFullConfigPayload(currentConfig, { sponsorAdUrl: sanitized })
@@ -1918,6 +1943,7 @@ export async function updateEmbeddedAdHtml(
   currentConfig: AppConfig
 ): Promise<void> {
   try {
+    await ensureAdminFirebaseSession();
     await setDoc(
       doc(db, 'appConfig', 'global'),
       buildFullConfigPayload(currentConfig, { embeddedAdHtml: html })
@@ -1933,6 +1959,7 @@ export async function updateLiveTickerConfig(
   liveTickerNames: string[]
 ): Promise<void> {
   try {
+    await ensureAdminFirebaseSession();
     await setDoc(
       doc(db, 'appConfig', 'global'),
       buildFullConfigPayload(currentConfig, {
@@ -1958,6 +1985,7 @@ export async function updateMysteryAndRolloverConfig(
   }
 ): Promise<void> {
   try {
+    await ensureAdminFirebaseSession();
     await setDoc(
       doc(db, 'appConfig', 'global'),
       buildFullConfigPayload(currentConfig, {
@@ -2192,6 +2220,10 @@ export async function upsertDramaSeries(input: {
   const cleanCreatorHandle = normalizeCreatorHandle(input.creatorHandle);
 
   try {
+    if (!auth.currentUser) {
+      await signInAnonymously(auth);
+    }
+    await ensureAdminFirebaseSession();
     const docRef = doc(db, 'series', seriesId);
     const snap = await getDoc(docRef);
     if (!snap.exists()) {
@@ -2249,6 +2281,10 @@ export async function deleteDramaSeriesFromFirestore(
     ? seriesNameOrId
     : toSeriesId(seriesNameOrId);
   try {
+    if (!auth.currentUser) {
+      await signInAnonymously(auth);
+    }
+    await ensureAdminFirebaseSession();
     const idsToDelete = new Set(episodeIds.filter(Boolean));
     const epSnap = await getDocs(
       query(collection(db, 'episodes'), where('isPublic', '==', true))
@@ -2327,6 +2363,10 @@ export async function addDramaEpisode(input: {
       : parseEpisodeNumberValue(input.episodeLabel, input.sortOrder);
 
   try {
+    if (!auth.currentUser) {
+      await signInAnonymously(auth);
+    }
+    await ensureAdminFirebaseSession();
     await setDoc(doc(db, 'episodes', id), {
       title: cleanTitle,
       series: cleanSeries,
@@ -2435,6 +2475,10 @@ export async function updateDramaEpisode(
   };
 
   try {
+    if (!auth.currentUser) {
+      await signInAnonymously(auth);
+    }
+    await ensureAdminFirebaseSession();
     const docRef = doc(db, 'episodes', episodeId);
     const snap = await getDoc(docRef);
     if (!snap.exists()) {
@@ -2513,6 +2557,10 @@ export async function deleteDramaEpisode(
   const path = `episodes/${episodeId}`;
   let resolvedSeriesId = seriesIdHint || '';
   try {
+    if (!auth.currentUser) {
+      await signInAnonymously(auth);
+    }
+    await ensureAdminFirebaseSession();
     const docRef = doc(db, 'episodes', episodeId);
     const snap = await getDoc(docRef);
     if (snap.exists()) {

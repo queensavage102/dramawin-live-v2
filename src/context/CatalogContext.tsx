@@ -6,7 +6,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
-import { User } from 'firebase/auth';
+import { User, signInAnonymously } from 'firebase/auth';
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import {
   ADMIN_PASSCODE,
@@ -31,6 +31,7 @@ import {
   addDramaEpisode,
   deleteDramaEpisode,
   deleteDramaSeriesFromFirestore,
+  ensureAdminFirebaseSession,
   reorderDramaEpisodes,
   restoreDefaultEpisodes,
   subscribeEpisodes,
@@ -394,14 +395,23 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
   ]);
 
   const ensureFirebaseAdminGrant = useCallback(async (): Promise<User | null> => {
-    const activeUser = auth.currentUser;
-    if (!activeUser || activeUser.isAnonymous || !activeUser.emailVerified) return null;
-    try {
-      await unlockAdminAccess(activeUser.uid, ADMIN_PASSCODE);
-    } catch {
-      // Primary admin email does not require admins/{uid} doc if email matches rule
+    if (!auth.currentUser) {
+      await signInAnonymously(auth);
     }
-    return activeUser;
+    const activeUser = auth.currentUser;
+    if (!activeUser) return null;
+    const isPrimaryAdmin =
+      activeUser.emailVerified && activeUser.email === 'gerinaicker04@gmail.com';
+    if (isPrimaryAdmin) {
+      try {
+        await unlockAdminAccess(activeUser.uid, ADMIN_PASSCODE);
+      } catch {
+        // Primary admin email does not require admins/{uid} doc if email matches rule
+      }
+    } else {
+      await ensureAdminFirebaseSession(ADMIN_PASSCODE);
+    }
+    return auth.currentUser;
   }, []);
 
   const createSection = useCallback(

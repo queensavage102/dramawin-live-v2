@@ -1,7 +1,7 @@
 import React from 'react';
 
 interface LuckySpinFloatingButtonProps {
-  onClick: () => void;
+  onClick: (e?: React.SyntheticEvent) => void;
   className?: string;
 }
 
@@ -12,7 +12,10 @@ export const LuckySpinFloatingButton: React.FC<LuckySpinFloatingButtonProps> = (
   return (
     <button
       type="button"
-      onClick={onClick}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick(e);
+      }}
       aria-label="Open Lucky Spin Wheel"
       title="Lucky Spin Wheel"
       className={`pointer-events-auto group relative flex flex-col items-center gap-1 cursor-pointer focus:outline-none ${className}`}

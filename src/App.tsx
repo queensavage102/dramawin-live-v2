@@ -66,6 +66,7 @@ import {
   completeBoostSponsorAdInFirestore,
   creditCoinStorePurchaseInFirestore,
   deleteInvalidYouTubeVideoFromFirestore,
+  ensureAdminFirebaseSession,
   evaluateSundayPoolRollover,
   fetchPlayerProfile,
   markEpisodeAsWatched,
@@ -297,6 +298,7 @@ function DramaWinApp() {
       return false;
     }
   });
+  const [adminAuthReady, setAdminAuthReady] = useState<boolean>(() => Boolean(auth.currentUser));
 
   const [activeTab, setActiveTab] = useState<AppTab>('watch');
   const [externalWatchEpisode, setExternalWatchEpisode] = useState<DramaEpisode | null>(null);
@@ -747,13 +749,39 @@ function DramaWinApp() {
   }, [firebaseUser, adminUnlocked]);
 
   useEffect(() => {
+    if (!isAdminRoute || !adminUnlocked) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        if (!auth.currentUser) {
+          const cred = await signInAnonymously(auth);
+          if (!cancelled) setFirebaseUser(cred.user);
+        }
+        await ensureAdminFirebaseSession(ADMIN_PASSCODE);
+        if (!cancelled) {
+          setAdminAuthReady(true);
+        }
+      } catch {
+        if (!cancelled) {
+          setAdminAuthReady(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdminRoute, adminUnlocked]);
+
+  useEffect(() => {
     if (!firebaseUser) return;
-    const unsubWinners = adminUnlocked
-      ? subscribeMysteryWinners(setCloudWinners, () => {})
-      : () => {};
-    const unsubPrizeWins = adminUnlocked
-      ? subscribePrizeWins(setCloudPrizeWins, () => {})
-      : () => {};
+    const unsubWinners =
+      adminUnlocked && adminAuthReady
+        ? subscribeMysteryWinners(setCloudWinners, () => {})
+        : () => {};
+    const unsubPrizeWins =
+      adminUnlocked && adminAuthReady
+        ? subscribePrizeWins(setCloudPrizeWins, () => {})
+        : () => {};
 
     if (!cloudPrivateProfile) {
       return () => {
@@ -775,7 +803,7 @@ function DramaWinApp() {
       unsubWinners();
       unsubPrizeWins();
     };
-  }, [firebaseUser, cloudPrivateProfile?.uid, adminUnlocked]);
+  }, [firebaseUser, cloudPrivateProfile?.uid, adminUnlocked, adminAuthReady]);
 
   // Subtle Daily Streak Reminder once per day on first visit if today's check-in is open
   useEffect(() => {
@@ -2947,13 +2975,13 @@ function DramaWinApp() {
   }, [adminUnlocked, isCloudMode, appConfig, leaderboard, muted, showToast]);
 
   const ensureFirebaseAdminGrant = async (): Promise<User | null> => {
-    const activeUser = firebaseUser || auth.currentUser;
-    if (!activeUser) return null;
-    try {
-      await unlockAdminAccess(activeUser.uid, ADMIN_PASSCODE);
-    } catch {
-      // Primary admin email does not require admins/{uid} doc if email matches rule
+    if (!auth.currentUser) {
+      const cred = await signInAnonymously(auth);
+      setFirebaseUser(cred.user);
     }
+    const activeUser = auth.currentUser || firebaseUser;
+    if (!activeUser) return null;
+    await ensureAdminFirebaseSession(ADMIN_PASSCODE);
     return activeUser;
   };
 
@@ -2962,26 +2990,29 @@ function DramaWinApp() {
     if (passcode !== ADMIN_PASSCODE) {
       throw new Error('Invalid password. Access denied.');
     }
+    if (!auth.currentUser) {
+      const cred = await signInAnonymously(auth);
+      setFirebaseUser(cred.user);
+    }
+    const activeUser = auth.currentUser;
+    if (!activeUser) {
+      throw new Error('Unable to establish Firebase Auth session. Please try again.');
+    }
+    await ensureAdminFirebaseSession(passcode);
     try {
       window.sessionStorage.setItem(ADMIN_SESSION_KEY, 'true');
     } catch {
       // Ignore sessionStorage restrictions
     }
+    setAdminAuthReady(true);
     setAdminUnlocked(true);
-    const activeUser = firebaseUser || auth.currentUser;
-    if (activeUser) {
-      try {
-        await unlockAdminAccess(activeUser.uid, passcode);
-      } catch {
-        // Ignore cloud sync error in local guest mode
-      }
-    }
   };
 
   const handleConnectFirebaseAdmin = async () => {
     const cred = await signInWithPopup(auth, googleProvider);
     setFirebaseUser(cred.user);
     await unlockAdminAccess(cred.user.uid, ADMIN_PASSCODE);
+    setAdminAuthReady(true);
   };
 
   const handleLockAdmin = () => {
@@ -3201,7 +3232,7 @@ function DramaWinApp() {
   if (isAdminRoute) {
     return (
       <AdminBoardPage
-        unlocked={adminUnlocked}
+        unlocked={adminUnlocked && adminAuthReady}
         firebaseUserEmail={firebaseUser?.email || null}
         appConfig={appConfig}
         sections={sections}

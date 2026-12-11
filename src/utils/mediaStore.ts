@@ -69,7 +69,7 @@ export async function uploadPosterImageToFirebaseStorage(
   }
 
   if (!auth.currentUser) {
-    await signInAnonymously(auth).catch(() => {});
+    await signInAnonymously(auth);
   }
 
   const slug =
@@ -84,6 +84,9 @@ export async function uploadPosterImageToFirebaseStorage(
   const storageRef = ref(storage, filePath);
 
   try {
+    if (!auth.currentUser) {
+      await signInAnonymously(auth);
+    }
     const snap = await uploadBytes(storageRef, blob, { contentType });
     return await getDownloadURL(snap.ref);
   } catch (err) {

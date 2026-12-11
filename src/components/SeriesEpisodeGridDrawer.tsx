@@ -4,7 +4,7 @@ import { getEffectiveEpisodeNumber, normalizeSeriesTitle } from '../constants';
 import { DramaEpisode } from '../types';
 
 export interface SeriesRightBarButtonProps {
-  onClick: () => void;
+  onClick: (e?: React.SyntheticEvent) => void;
   episodeCount?: number;
   isOpen?: boolean;
 }
@@ -19,7 +19,7 @@ export const SeriesRightBarButton: React.FC<SeriesRightBarButtonProps> = ({
       type="button"
       onClick={(e) => {
         e.stopPropagation();
-        onClick();
+        onClick(e);
       }}
       aria-expanded={isOpen}
       aria-label={

@@ -672,43 +672,51 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
     };
   }, [open, heroCoverDismissed, videoSource.kind]);
 
-  const handleTogglePlayPause = useCallback(() => {
-    if (nextEpUnlockOpenRef.current) return;
-    if (videoSource.kind === 'youtube') {
-      const nextPaused = !userPausedRef.current && isVideoPlayingRef.current;
-      userPausedRef.current = nextPaused;
-      if (nextPaused) {
-        ytPlayerRef.current?.pauseVideo?.();
-        postYouTubeCommand(iframeRef.current, 'pauseVideo');
-        setIsVideoPlaying(false);
-        isVideoPlayingRef.current = false;
-      } else {
-        ytPlayerRef.current?.playVideo?.();
-        postYouTubeCommand(iframeRef.current, 'playVideo');
+  const handleTogglePlayPause = useCallback(
+    (e?: React.SyntheticEvent) => {
+      e?.stopPropagation();
+      if (nextEpUnlockOpenRef.current) return;
+      if (videoSource.kind === 'youtube') {
+        const nextPaused = !userPausedRef.current;
+        userPausedRef.current = nextPaused;
+        if (nextPaused) {
+          ytPlayerRef.current?.pauseVideo?.();
+          postYouTubeCommand(iframeRef.current, 'pauseVideo');
+          setIsVideoPlaying(false);
+          isVideoPlayingRef.current = false;
+        } else {
+          ytPlayerRef.current?.playVideo?.();
+          postYouTubeCommand(iframeRef.current, 'playVideo');
+          setIsVideoPlaying(true);
+          isVideoPlayingRef.current = true;
+        }
+        return;
+      }
+      if (videoSource.kind === 'vimeo') {
+        const nextPaused = !userPausedRef.current;
+        userPausedRef.current = nextPaused;
+        postVimeoCommand(iframeRef.current, nextPaused ? 'pause' : 'play');
+        setIsVideoPlaying(!nextPaused);
+        isVideoPlayingRef.current = !nextPaused;
+        return;
+      }
+      const vid = videoRef.current;
+      if (!vid) return;
+      if (userPausedRef.current) {
+        userPausedRef.current = false;
         setIsVideoPlaying(true);
         isVideoPlayingRef.current = true;
+        attemptDirectPlayWithFallback(vid);
+      } else {
+        userPausedRef.current = true;
+        setIsBuffering(false);
+        setIsVideoPlaying(false);
+        isVideoPlayingRef.current = false;
+        vid.pause();
       }
-      return;
-    }
-    if (videoSource.kind === 'vimeo') {
-      const nextPaused = !userPausedRef.current && isVideoPlayingRef.current;
-      userPausedRef.current = nextPaused;
-      postVimeoCommand(iframeRef.current, nextPaused ? 'pause' : 'play');
-      setIsVideoPlaying(!nextPaused);
-      isVideoPlayingRef.current = !nextPaused;
-      return;
-    }
-    const vid = videoRef.current;
-    if (!vid) return;
-    if (vid.paused) {
-      userPausedRef.current = false;
-      attemptDirectPlayWithFallback(vid);
-    } else {
-      userPausedRef.current = true;
-      setIsBuffering(false);
-      vid.pause();
-    }
-  }, [videoSource.kind, attemptDirectPlayWithFallback]);
+    },
+    [videoSource.kind, attemptDirectPlayWithFallback]
+  );
 
   const handleScrubSeek = useCallback((nextTime: number) => {
     const vid = videoRef.current;
@@ -841,11 +849,15 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
           <div
             role="button"
             tabIndex={0}
-            onClick={handleTogglePlayPause}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleTogglePlayPause(e);
+            }}
             onKeyDown={(e) => {
               if (e.key === ' ' || e.key === 'Enter') {
                 e.preventDefault();
-                handleTogglePlayPause();
+                e.stopPropagation();
+                handleTogglePlayPause(e);
               }
             }}
             aria-label={isVideoPlaying ? 'Pause episode' : 'Play episode'}
@@ -874,7 +886,10 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
             playsInline
             preload="auto"
             controls={false}
-            onClick={handleTogglePlayPause}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleTogglePlayPause(e);
+            }}
             onLoadStart={() => {
               setVideoError(null);
               if (!userPausedRef.current) {
@@ -952,13 +967,21 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
               }
             }}
             {...({ referrerPolicy: 'no-referrer' } as React.VideoHTMLAttributes<HTMLVideoElement>)}
-            onPlay={() => {
+            onPlay={(e) => {
+              if (userPausedRef.current) {
+                e.currentTarget.pause();
+                return;
+              }
               setVideoError(null);
               setIsBuffering(false);
               setIsVideoPlaying(true);
               isVideoPlayingRef.current = true;
             }}
-            onPlaying={() => {
+            onPlaying={(e) => {
+              if (userPausedRef.current) {
+                e.currentTarget.pause();
+                return;
+              }
               setVideoError(null);
               setIsBuffering(false);
               setIsVideoPlaying(true);
@@ -1043,7 +1066,10 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
       {!isVideoPlaying && !isBuffering && !videoError && !nextEpUnlockOpen && !drawerOpen && (
         <button
           type="button"
-          onClick={handleTogglePlayPause}
+          onClick={(e) => {
+            e.stopPropagation();
+            handleTogglePlayPause(e);
+          }}
           aria-label="Play episode"
           className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 w-16 h-16 rounded-full bg-black/65 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-[0_0_28px_rgba(0,0,0,0.65)] hover:scale-105 active:scale-95 transition cursor-pointer"
         >
@@ -1055,7 +1081,8 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         <div className="pointer-events-none absolute inset-0 z-[26] flex items-center justify-center px-4">
           <button
             type="button"
-            onClick={() => {
+            onClick={(e) => {
+              e.stopPropagation();
               tapToUnmuteRef.current = false;
               setTapToUnmute(false);
               if (videoRef.current) {
@@ -1081,7 +1108,10 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
       <header className="absolute inset-x-0 top-0 z-20 pointer-events-none px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3 flex items-center justify-between">
         <button
           type="button"
-          onClick={onClose}
+          onClick={(e) => {
+            e.stopPropagation();
+            onClose();
+          }}
           aria-label="Back"
           className="pointer-events-auto w-10 h-10 rounded-full bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/20 flex items-center justify-center text-white transition cursor-pointer"
         >
@@ -1099,7 +1129,14 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
           drawerOpen ? 'opacity-0' : 'opacity-100'
         }`}
       >
-        {onOpenSpinWheel && <LuckySpinFloatingButton onClick={onOpenSpinWheel} />}
+        {onOpenSpinWheel && (
+          <LuckySpinFloatingButton
+            onClick={(e) => {
+              e?.stopPropagation?.();
+              onOpenSpinWheel();
+            }}
+          />
+        )}
         <div className="invisible pointer-events-none" aria-hidden="true">
           <SeriesRightBarButton onClick={() => {}} episodeCount={episodes.length} />
         </div>
@@ -1114,7 +1151,10 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
       >
         <SeriesRightBarButton
           isOpen={drawerOpen}
-          onClick={() => setDrawerOpen((prev) => !prev)}
+          onClick={(e) => {
+            e?.stopPropagation?.();
+            setDrawerOpen((prev) => !prev);
+          }}
           episodeCount={episodes.length}
         />
       </div>
@@ -1133,7 +1173,10 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
       )}
 
       {/* Slim, Clean Bottom Playback Bar (Play/Pause, Scrubber, Timestamp Only — Subtitles Uncovered) */}
-      <div className="absolute inset-x-0 bottom-0 z-20 pointer-events-none bg-gradient-to-t from-black/85 via-black/40 to-transparent px-3 sm:px-5 pt-4 pb-[max(0.65rem,env(safe-area-inset-bottom))]">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="absolute inset-x-0 bottom-0 z-20 pointer-events-none bg-gradient-to-t from-black/85 via-black/40 to-transparent px-3 sm:px-5 pt-4 pb-[max(0.65rem,env(safe-area-inset-bottom))]"
+      >
         {(() => {
           const safeDur = duration > 0 ? duration : Math.max(1, Math.ceil(currentTime));
           const scrubPct = Math.min(100, Math.max(0, (currentTime / safeDur) * 100));
@@ -1141,7 +1184,10 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
             <div className="pointer-events-auto w-full max-w-2xl mx-auto flex items-center gap-2.5">
               <button
                 type="button"
-                onClick={handleTogglePlayPause}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleTogglePlayPause(e);
+                }}
                 aria-label={isVideoPlaying ? 'Pause episode' : 'Play episode'}
                 className="w-7 h-7 rounded-full bg-black/65 hover:bg-black/85 border border-white/20 text-white flex items-center justify-center shrink-0 transition cursor-pointer"
               >
@@ -1166,6 +1212,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
                   max={safeDur}
                   step={0.1}
                   value={Math.min(safeDur, Math.max(0, currentTime))}
+                  onClick={(e) => e.stopPropagation()}
                   onChange={(e) => handleScrubSeek(Number(e.target.value))}
                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                 />

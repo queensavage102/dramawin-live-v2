@@ -855,8 +855,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
               postYouTubeCommand(iframeRef.current, 'seekTo', [savedTimeRef.current, true]);
             }
           }
-          const pausedActuallyChanged = prevPausedRef.current !== paused;
-          prevPausedRef.current = paused;
+          const pausedActuallyChanged = wasPaused !== paused;
 
           if (pausedActuallyChanged) {
             if (paused) {
@@ -882,8 +881,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         videoRef.current.muted = autoplayMutedFallbackRef.current || muted;
         videoRef.current.volume = 1;
         videoRef.current.playbackRate = playbackRate;
-        const pausedActuallyChanged = prevPausedRef.current !== paused;
-        prevPausedRef.current = paused;
+        const pausedActuallyChanged = wasPaused !== paused;
 
         if (paused) {
           if (pausedActuallyChanged || !videoRef.current.paused) {
@@ -3221,7 +3219,8 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     [inWatchParty, watchPartyRole]
   );
 
-  const handleTogglePlayPause = useCallback(() => {
+  const handleTogglePlayPause = useCallback((e?: React.SyntheticEvent) => {
+    e?.stopPropagation();
     revealTopOverlay();
     if (showUnifiedLobbyCard || partyEndedOverlayOpenRef.current) return;
     if (
@@ -3712,6 +3711,9 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     setNextEpUnlockOpen(false);
     setIsFitMode(!inWatchParty);
     setUserPaused(initialPartyPaused);
+    if (!inWatchParty) {
+      userPausedRef.current = false;
+    }
     setTapFeedback(null);
     setVideoReloadNonce(0);
     setIsVideoStalledOver5s(false);
@@ -4028,11 +4030,15 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             <div
               role="button"
               tabIndex={0}
-              onClick={handleTogglePlayPause}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleTogglePlayPause(e);
+              }}
               onKeyDown={(e) => {
                 if (e.key === ' ' || e.key === 'Enter') {
                   e.preventDefault();
-                  handleTogglePlayPause();
+                  e.stopPropagation();
+                  handleTogglePlayPause(e);
                 }
               }}
               aria-label={userPaused ? 'Play episode' : 'Pause episode'}
@@ -4571,7 +4577,10 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                       {onOpenWatchPartyLobby && (
                         <button
                           type="button"
-                          onClick={() => onOpenWatchPartyLobby(episode)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenWatchPartyLobby(episode);
+                          }}
                           aria-label="Open Watch Party"
                           className="h-7 px-2 rounded-full bg-gradient-to-r from-[#241A07]/95 to-black/85 border border-[#D4AF37]/70 text-[#FCE7A2] text-[10px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 hover:border-[#FBBF24] cursor-pointer transition"
                         >
@@ -4582,7 +4591,10 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
                       <button
                         type="button"
-                        onClick={() => setIsFitMode((prev) => !prev)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setIsFitMode((prev) => !prev);
+                        }}
                         aria-pressed={isFitMode}
                         aria-label={isFitMode ? 'Fit mode — tap for Fill' : 'Fill mode — tap for Fit'}
                         title={isFitMode ? 'Fit — tap for Fill' : 'Fill — tap for Fit'}
@@ -4602,7 +4614,10 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
                       <button
                         type="button"
-                        onClick={handleToggleBrowserFullscreen}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToggleBrowserFullscreen();
+                        }}
                         aria-label="Toggle Fullscreen"
                         title="Toggle Fullscreen"
                         className="h-7 w-7 rounded-full bg-black/50 backdrop-blur-md border border-white/20 text-[#FCE7A2] flex items-center justify-center hover:border-[#FBBF24] cursor-pointer shrink-0 transition"
@@ -4612,7 +4627,10 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
                       <button
                         type="button"
-                        onClick={onToggleMute}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleMute();
+                        }}
                         aria-pressed={!effectiveMuted}
                         aria-label={effectiveMuted ? 'Unmute video' : 'Mute video'}
                         className={`h-7 w-7 rounded-full border flex items-center justify-center transition cursor-pointer shrink-0 ${
@@ -4642,7 +4660,14 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                   seriesDrawerOpen ? 'opacity-0' : 'opacity-100'
                 }`}
               >
-                {onOpenSpinWheel && <LuckySpinFloatingButton onClick={onOpenSpinWheel} />}
+                {onOpenSpinWheel && (
+                  <LuckySpinFloatingButton
+                    onClick={(e) => {
+                      e?.stopPropagation?.();
+                      onOpenSpinWheel();
+                    }}
+                  />
+                )}
                 <div className="invisible pointer-events-none" aria-hidden="true">
                   <SeriesRightBarButton onClick={() => {}} episodeCount={sameSeriesEpisodes.length} />
                 </div>
@@ -4657,7 +4682,10 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
               >
                 <SeriesRightBarButton
                   isOpen={seriesDrawerOpen}
-                  onClick={() => setSeriesDrawerOpen((prev) => !prev)}
+                  onClick={(e) => {
+                    e?.stopPropagation?.();
+                    setSeriesDrawerOpen((prev) => !prev);
+                  }}
                   episodeCount={sameSeriesEpisodes.length}
                 />
               </div>
@@ -4989,7 +5017,10 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
               <div className="w-full max-w-2xl mx-auto flex items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={handleTogglePlayPause}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleTogglePlayPause(e);
+                  }}
                   aria-label={userPaused ? 'Play episode' : 'Pause episode'}
                   className="w-7 h-7 rounded-full bg-black/75 border border-[#D4AF37]/60 text-[#FCE7A2] flex items-center justify-center shrink-0 cursor-pointer hover:border-[#FBBF24] transition"
                 >
@@ -5025,6 +5056,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                       effectiveDurationSec,
                       Math.max(episodeSliceStartSec, Math.floor(currentTimeSec))
                     )}
+                    onClick={(e) => e.stopPropagation()}
                     onChange={(e) => handleScrubSeek(Number(e.target.value))}
                     className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                   />
