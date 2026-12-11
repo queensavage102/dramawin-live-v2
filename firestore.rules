@@ -33,8 +33,10 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return (isSignedIn() && isVerified() && request.auth.token.email == 'gerinaicker04@gmail.com') ||
-        (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+      return isSignedIn() && (
+        (isVerified() && request.auth.token.email == 'gerinaicker04@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
     }
 
     // Entity validation blueprints
@@ -86,7 +88,7 @@ service cloud.firestore {
         && data.coverImage is string && data.coverImage.size() >= 1 && data.coverImage.size() <= 2000
         && data.synopsis is string && data.synopsis.size() >= 1 && data.synopsis.size() <= 240
         && (!('creatorHandle' in data) || (data.creatorHandle is string && data.creatorHandle.size() <= 64))
-        && data.episodeIds is list && data.episodeIds.size() <= 100 && (data.episodeIds.size() == 0 || data.episodeIds[0] is string)
+        && data.episodeIds is list && data.episodeIds.size() <= 500 && (data.episodeIds.size() == 0 || data.episodeIds[0] is string)
         && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000
         && data.isPublic is bool && data.isPublic == true
         && data.createdAt is timestamp
@@ -564,10 +566,11 @@ service cloud.firestore {
       allow update: if isAdmin()
         && isValidId(seriesId)
         && isValidSeries(incoming())
-        && incoming().seriesId == existing().seriesId
-        && incoming().createdAt == existing().createdAt
+        && (!('seriesId' in existing()) || incoming().seriesId == existing().seriesId)
+        && incoming().seriesId == seriesId
+        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'posterUrl', 'coverImage', 'synopsis', 'creatorHandle', 'episodeIds', 'sortOrder', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['seriesId', 'title', 'category', 'posterUrl', 'coverImage', 'synopsis', 'creatorHandle', 'episodeIds', 'sortOrder', 'isPublic', 'createdAt', 'updatedAt']);
       allow delete: if isAdmin() && isValidId(seriesId);
     }
 
@@ -582,7 +585,7 @@ service cloud.firestore {
       allow update: if isAdmin()
         && isValidId(episodeId)
         && isValidEpisode(incoming())
-        && incoming().createdAt == existing().createdAt
+        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
         && incoming().updatedAt == request.time;
       allow delete: if isAdmin() && isValidId(episodeId);
     }

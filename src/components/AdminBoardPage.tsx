@@ -71,6 +71,7 @@ import {
 } from '../types';
 import { signInAnonymously } from 'firebase/auth';
 import { auth } from '../firebase';
+import { ensureAdminFirebaseSession } from '../services/dramawinService';
 import { resolveEpisodeCover } from '../utils/localState';
 import { useResolvedMediaUrl } from '../utils/mediaStore';
 
@@ -591,6 +592,28 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    if (!unlocked) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        if (!auth.currentUser) {
+          await signInAnonymously(auth);
+        }
+        await ensureAdminFirebaseSession(ADMIN_PASSCODE);
+      } catch (err) {
+        if (!cancelled) {
+          const msg =
+            err instanceof Error ? err.message : 'Unable to establish Firebase Admin session.';
+          setAdminError(msg);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [unlocked]);
+
   // Auto-resolve YouTube video OR playlist thumbnail live preview for Episode Form
   useEffect(() => {
     const cleanVid = epVideoUrl.trim();
@@ -812,6 +835,10 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     }
     setUnlocking(true);
     try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
+      await ensureAdminFirebaseSession(passwordInput);
       await onUnlock(passwordInput);
       setPasswordInput('');
     } catch (err) {
@@ -948,6 +975,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     }
     setAdminError(null);
     try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
       await onRenameSection(oldName, cleanNew);
       if (seriesSelect === oldName) {
         setSeriesSelect(cleanNew);
@@ -970,6 +1000,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     setStatusMessage(null);
     setAdminError(null);
     try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
       await onDeleteSection(name, true);
       setOptimisticSections((prev) => prev.filter((s) => s !== name && toSeriesId(s) !== toSeriesId(name)));
       if (seriesSelect === name || toSeriesId(seriesSelect) === toSeriesId(name)) {
@@ -999,6 +1032,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     setStatusMessage(null);
     setAdminError(null);
     try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
       if (editingEpisodeId === ep.id) {
         resetEpisodeForm();
       }
@@ -1028,6 +1064,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     setSavingUrl(true);
     setStatusMessage(null);
     try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
       await onUpdateSponsorUrl(sponsorUrlInput);
       showAdminToast(
         firebaseUserEmail
@@ -1046,6 +1085,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     setSavingEmbed(true);
     setStatusMessage(null);
     try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
       await onUpdateEmbeddedAdHtml(embeddedAdInput);
       showAdminToast(
         embeddedAdInput.trim()
@@ -1066,6 +1108,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     setSavingTicker(true);
     setStatusMessage(null);
     try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
       const parsedNames = tickerNamesInput
         .split(',')
         .map((n) => n.trim())
@@ -1088,6 +1133,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     setSavingVaultConfig(true);
     setStatusMessage(null);
     try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
       await onUpdateMysteryAndRollover({
         r5WinnerUsername: '',
         nextPickWinsR5: false,
@@ -1110,6 +1158,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     setSavingVaultConfig(true);
     setStatusMessage(null);
     try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
       const currentPool = Number(poolPrizeInput) || DEFAULT_POOL_PRIZE_ZAR;
       const nextPool = currentPool + DEFAULT_POOL_PRIZE_ZAR;
       await onUpdateMysteryAndRollover({
@@ -1132,6 +1183,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     setSavingVaultConfig(true);
     setStatusMessage(null);
     try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
       await onUpdateMysteryAndRollover({
         r5WinnerUsername: '',
         nextPickWinsR5: false,
@@ -1152,6 +1206,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     setSavingVaultConfig(true);
     setStatusMessage(null);
     try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
       const res = await onTriggerSundayRollover();
       setStatusMessage(
         `Sunday Reset Complete: ${res.summary} (${res.playersReset} player${res.playersReset === 1 ? '' : 's'} reset to 0 weekly coins).`
@@ -1296,6 +1353,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     setStatusMessage(null);
     setAdminError(null);
     try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
       await onRestoreDefaultEpisodes();
       resetEpisodeForm();
       showAdminToast('Synced live catalog directly from Firebase Firestore.');
@@ -1720,6 +1780,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     reordered.splice(targetIdx, 0, moved);
     setAdminError(null);
     try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
       await onReorderSeries(reordered);
       setStatusMessage(`Moved "${moved}" ${direction < 0 ? 'up' : 'down'} in Series Watch Sheet.`);
     } catch (err) {
@@ -3567,6 +3630,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                           onClick={async () => {
                             setSavingPlayerId(p.uid);
                             try {
+                              if (!auth.currentUser) {
+                                await signInAnonymously(auth);
+                              }
                               await onAdjustPlayerCoins(
                                 p,
                                 Number(draft.coins) || 0,

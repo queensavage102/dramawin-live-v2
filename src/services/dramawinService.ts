@@ -1661,35 +1661,77 @@ export async function claimMysteryBox(
 }
 
 const verifiedAdminGrantUids = new Set<string>();
+const inFlightAdminGrantPromises = new Map<string, Promise<void>>();
+
+async function signInAnonymouslySafe(): Promise<void> {
+  if (auth.currentUser) return;
+  try {
+    await signInAnonymously(auth);
+  } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code)
+        : '';
+    if (code === 'auth/operation-not-allowed' || code === 'auth/admin-restricted-operation') {
+      throw new Error(
+        'Firebase Anonymous Sign-In is disabled in Firebase Console. Enable Anonymous authentication under Authentication > Sign-in method.'
+      );
+    }
+    throw error;
+  }
+}
 
 export async function unlockAdminAccess(uid: string, passcode: string): Promise<void> {
   if (passcode !== ADMIN_PASSCODE) {
     throw new Error('Incorrect Admin Studio password.');
   }
-  if (!auth.currentUser) {
-    await signInAnonymously(auth);
-  }
+  await signInAnonymouslySafe();
   const targetUid = auth.currentUser?.uid || uid;
-  try {
-    const adminRef = doc(db, 'admins', targetUid);
-    const snap = await getDoc(adminRef);
-    if (!snap.exists()) {
-      await setDoc(adminRef, {
-        role: 'admin',
-        passcode,
-        createdAt: serverTimestamp(),
-      });
-    }
-    verifiedAdminGrantUids.add(targetUid);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `admins/${targetUid}`);
+  if (!targetUid) {
+    throw new Error('Firebase Auth session unavailable.');
   }
+  if (verifiedAdminGrantUids.has(targetUid)) {
+    return;
+  }
+
+  const existingPromise = inFlightAdminGrantPromises.get(targetUid);
+  if (existingPromise) {
+    return existingPromise;
+  }
+
+  const run = (async () => {
+    try {
+      const adminRef = doc(db, 'admins', targetUid);
+      const snap = await getDoc(adminRef);
+      if (!snap.exists()) {
+        try {
+          await setDoc(adminRef, {
+            role: 'admin',
+            passcode,
+            createdAt: serverTimestamp(),
+          });
+        } catch (writeErr) {
+          // If a concurrent request or earlier session already created admins/{uid}, re-check before failing
+          const retrySnap = await getDoc(adminRef).catch(() => null);
+          if (!retrySnap?.exists()) {
+            throw writeErr;
+          }
+        }
+      }
+      verifiedAdminGrantUids.add(targetUid);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `admins/${targetUid}`);
+    } finally {
+      inFlightAdminGrantPromises.delete(targetUid);
+    }
+  })();
+
+  inFlightAdminGrantPromises.set(targetUid, run);
+  return run;
 }
 
 export async function ensureAdminFirebaseSession(passcode = ADMIN_PASSCODE): Promise<string> {
-  if (!auth.currentUser) {
-    await signInAnonymously(auth);
-  }
+  await signInAnonymouslySafe();
   const activeUser = auth.currentUser;
   if (!activeUser) {
     throw new Error('Firebase Auth session unavailable.');
@@ -1823,6 +1865,7 @@ export async function ensureAdminSeededData(_catalogVersion?: number): Promise<v
 export async function restoreDefaultEpisodes(): Promise<void> {
   const path = 'episodes';
   try {
+    await ensureAdminFirebaseSession();
     const currentEpisodes = await getDocs(
       query(collection(db, 'episodes'), where('isPublic', '==', true))
     );
@@ -2057,6 +2100,7 @@ export async function evaluateSundayPoolRollover(
   nextPoolZar: number;
   playersReset: number;
 }> {
+  await ensureAdminFirebaseSession();
   const threshold = currentConfig.qualificationThreshold || DEFAULT_QUALIFICATION_THRESHOLD;
   const sortedQualified = [...players]
     .filter((p) => (p.weeklyCoins || 0) >= threshold)
@@ -2242,28 +2286,44 @@ export async function upsertDramaSeries(input: {
         updatedAt: serverTimestamp(),
       });
     } else {
-      const existingData = snap.data() as Partial<DramaSeries>;
+      const existingData = snap.data() as Partial<DramaSeries> & { createdAt?: unknown };
       const existingPoster = sanitizePosterUrl(existingData.posterUrl || existingData.coverImage || '');
       const updates: Record<string, unknown> = {
         title: cleanTitle,
         category,
         updatedAt: serverTimestamp(),
       };
+      if (!existingData.seriesId) {
+        updates.seriesId = seriesId;
+      }
+      if (!existingData.createdAt) {
+        updates.createdAt = serverTimestamp();
+      }
+      if (existingData.isPublic !== true) {
+        updates.isPublic = true;
+      }
+      if (!Array.isArray(existingData.episodeIds)) {
+        updates.episodeIds = input.episodeIdToAdd ? [input.episodeIdToAdd] : [];
+      } else if (input.episodeIdToAdd) {
+        updates.episodeIds = arrayUnion(input.episodeIdToAdd);
+      }
+      if (typeof existingData.sortOrder !== 'number') {
+        updates.sortOrder = Math.max(0, Math.min(10000, Math.round(input.sortOrder ?? 1)));
+      }
       if (input.forcePosterUpdate) {
         updates.posterUrl = posterUrl;
         updates.coverImage = coverImage;
       } else if (posterUrl && (!existingPoster || existingPoster !== posterUrl)) {
         updates.posterUrl = posterUrl;
         updates.coverImage = coverImage;
+      } else if (!existingData.coverImage) {
+        updates.coverImage = coverImage;
       }
-      if (input.synopsis?.trim()) {
+      if (input.synopsis?.trim() || !existingData.synopsis) {
         updates.synopsis = synopsis;
       }
       if (hasCreatorHandleInput) {
         updates.creatorHandle = cleanCreatorHandle;
-      }
-      if (input.episodeIdToAdd) {
-        updates.episodeIds = arrayUnion(input.episodeIdToAdd);
       }
       await updateDoc(docRef, updates);
     }
@@ -2529,6 +2589,7 @@ export async function reorderDramaEpisodes(
 ): Promise<void> {
   if (updates.length === 0) return;
   try {
+    await ensureAdminFirebaseSession();
     const batch = writeBatch(db);
     let hasWrites = false;
     for (const { id, sortOrder } of updates) {
@@ -2619,6 +2680,7 @@ export async function adminAdjustPlayerCoins(
   }
 
   try {
+    await ensureAdminFirebaseSession();
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
@@ -2628,6 +2690,7 @@ export async function adminAdjustPlayerCoins(
 export async function resetPlayerCoinsToZero(uid: string): Promise<void> {
   const path = `leaderboard/${uid}`;
   try {
+    await ensureAdminFirebaseSession();
     await updateDoc(doc(db, 'leaderboard', uid), {
       coins: 0,
       weeklyCoins: 0,

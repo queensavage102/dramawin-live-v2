@@ -298,7 +298,7 @@ function DramaWinApp() {
       return false;
     }
   });
-  const [adminAuthReady, setAdminAuthReady] = useState<boolean>(() => Boolean(auth.currentUser));
+  const [adminAuthReady, setAdminAuthReady] = useState<boolean>(false);
 
   const [activeTab, setActiveTab] = useState<AppTab>('watch');
   const [externalWatchEpisode, setExternalWatchEpisode] = useState<DramaEpisode | null>(null);
@@ -718,7 +718,8 @@ function DramaWinApp() {
   useEffect(() => {
     if (!firebaseUser) return;
     const isOwnerOrAdmin =
-      firebaseUser.email === 'gerinaicker04@gmail.com' || adminUnlocked;
+      (firebaseUser.emailVerified && firebaseUser.email === 'gerinaicker04@gmail.com') ||
+      (adminUnlocked && adminAuthReady);
     const runKey = `${firebaseUser.uid}:${isOwnerOrAdmin ? 'admin' : 'user'}`;
     if (cleanedFirestoreVideosRef.current === runKey) return;
     cleanedFirestoreVideosRef.current = runKey;
@@ -733,12 +734,13 @@ function DramaWinApp() {
         }
       })
       .catch(() => {});
-  }, [firebaseUser, adminUnlocked]);
+  }, [firebaseUser, adminUnlocked, adminAuthReady]);
 
   // Whenever any YouTube player fires onError (100, 101, 150, 2), remove matching Firestore docs if authorized
   useEffect(() => {
     const isOwnerOrAdmin =
-      firebaseUser?.email === 'gerinaicker04@gmail.com' || adminUnlocked;
+      (firebaseUser?.emailVerified && firebaseUser?.email === 'gerinaicker04@gmail.com') ||
+      (adminUnlocked && adminAuthReady);
     return subscribeInvalidYouTubeVideos((badYtId) => {
       if (!firebaseUser) return;
       void deleteInvalidYouTubeVideoFromFirestore(badYtId, {
@@ -746,7 +748,7 @@ function DramaWinApp() {
         currentUid: firebaseUser.uid,
       }).catch(() => {});
     });
-  }, [firebaseUser, adminUnlocked]);
+  }, [firebaseUser, adminUnlocked, adminAuthReady]);
 
   useEffect(() => {
     if (!isAdminRoute || !adminUnlocked) return;
