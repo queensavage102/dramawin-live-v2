@@ -2680,6 +2680,19 @@ function DramaWinApp() {
           void clearActiveWatchPartySessionState();
           return;
         }
+        if (activeWatchPartyRoleRef.current === 'host') {
+          setActiveWatchPartyRoom((prev) => {
+            if (!prev) return nextRoom;
+            return {
+              ...nextRoom,
+              currentTime: prev.currentTime,
+              basePosition: prev.basePosition,
+              isPlaying: prev.isPlaying,
+              playbackUpdatedAtMs: prev.playbackUpdatedAtMs,
+            };
+          });
+          return;
+        }
         setActiveWatchPartyRoom(nextRoom);
       },
       () => {}

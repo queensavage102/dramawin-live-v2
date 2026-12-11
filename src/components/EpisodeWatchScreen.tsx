@@ -620,9 +620,25 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       const isYouTubeActive =
         videoSource.kind === 'youtube' || (inWatchParty && Boolean(resolvedWatchPartyYoutubeId));
 
-      if (inWatchParty && !seekRequest.force && isYouTubeActive) {
-        const localTime = getYouTubePlayerTime(ytPlayerRef.current) ?? savedTimeRef.current;
-        if (Math.abs(localTime - target) <= 3) {
+      // In Watch Party: check current player playback time before seeking
+      if (inWatchParty && !seekRequest.force) {
+        let currentPos = savedTimeRef.current;
+        if (isYouTubeActive && isYtPlayerReadyRef.current && ytPlayerRef.current) {
+          const ytTime = getYouTubePlayerTime(ytPlayerRef.current);
+          if (ytTime !== null) currentPos = ytTime;
+        } else if (videoRef.current && Number.isFinite(videoRef.current.currentTime)) {
+          currentPos = videoRef.current.currentTime;
+        }
+        // If playback is within 4.5 seconds of target, do not interrupt playing video with a micro-seek
+        if (Math.abs(currentPos - target) <= 4.5) {
+          return;
+        }
+      }
+
+      // If direct HTML5 video is already at or near target (<1.0s), avoid clearing decoder buffer
+      if (videoRef.current && Number.isFinite(videoRef.current.currentTime)) {
+        if (Math.abs(videoRef.current.currentTime - target) < 1.0) {
+          pendingSeekRef.current = null;
           return;
         }
       }
@@ -839,17 +855,22 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
               postYouTubeCommand(iframeRef.current, 'seekTo', [savedTimeRef.current, true]);
             }
           }
-          if (paused) {
-            if (isYtPlayerReadyRef.current && ytPlayerRef.current?.pauseVideo) {
-              ytPlayerRef.current.pauseVideo();
-            } else if (iframeReadyRef.current) {
-              postYouTubeCommand(iframeRef.current, 'pauseVideo');
-            }
-          } else {
-            if (isYtPlayerReadyRef.current && ytPlayerRef.current?.playVideo) {
-              ytPlayerRef.current.playVideo();
-            } else if (iframeReadyRef.current) {
-              postYouTubeCommand(iframeRef.current, 'playVideo');
+          const pausedActuallyChanged = prevPausedRef.current !== paused;
+          prevPausedRef.current = paused;
+
+          if (pausedActuallyChanged) {
+            if (paused) {
+              if (isYtPlayerReadyRef.current && ytPlayerRef.current?.pauseVideo) {
+                ytPlayerRef.current.pauseVideo();
+              } else if (iframeReadyRef.current) {
+                postYouTubeCommand(iframeRef.current, 'pauseVideo');
+              }
+            } else {
+              if (isYtPlayerReadyRef.current && ytPlayerRef.current?.playVideo) {
+                ytPlayerRef.current.playVideo();
+              } else if (iframeReadyRef.current) {
+                postYouTubeCommand(iframeRef.current, 'playVideo');
+              }
             }
           }
         }
@@ -861,43 +882,50 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         videoRef.current.muted = autoplayMutedFallbackRef.current || muted;
         videoRef.current.volume = 1;
         videoRef.current.playbackRate = playbackRate;
+        const pausedActuallyChanged = prevPausedRef.current !== paused;
+        prevPausedRef.current = paused;
+
         if (paused) {
-          if (Number.isFinite(videoRef.current.currentTime) && videoRef.current.currentTime > 0) {
-            savedTimeRef.current = videoRef.current.currentTime;
+          if (pausedActuallyChanged || !videoRef.current.paused) {
+            if (Number.isFinite(videoRef.current.currentTime) && videoRef.current.currentTime > 0) {
+              savedTimeRef.current = videoRef.current.currentTime;
+            }
+            setIsDirectBuffering(false);
+            videoRef.current.pause();
+            clearRecoveryTimers();
+            clearStallPill();
           }
-          setIsDirectBuffering(false);
-          videoRef.current.pause();
-          clearRecoveryTimers();
-          clearStallPill();
         } else {
-          const currentElTime = Number.isFinite(videoRef.current.currentTime)
-            ? videoRef.current.currentTime
-            : 0;
-          const explicitSeek = pendingSeekRef.current;
-          if (explicitSeek !== null) {
-            const maxTime = Number.isFinite(videoRef.current.duration) && videoRef.current.duration > 0
-              ? Math.max(0, videoRef.current.duration - 0.5)
-              : explicitSeek;
-            try {
-              videoRef.current.currentTime = Math.min(explicitSeek, maxTime);
-              savedTimeRef.current = Math.min(explicitSeek, maxTime);
-              pendingSeekRef.current = null;
-            } catch {
-              // Ignore seek errors before readyState
+          if (pausedActuallyChanged || videoRef.current.paused) {
+            const currentElTime = Number.isFinite(videoRef.current.currentTime)
+              ? videoRef.current.currentTime
+              : 0;
+            const explicitSeek = pendingSeekRef.current;
+            if (explicitSeek !== null && Math.abs(currentElTime - explicitSeek) > 1.0) {
+              const maxTime = Number.isFinite(videoRef.current.duration) && videoRef.current.duration > 0
+                ? Math.max(0, videoRef.current.duration - 0.5)
+                : explicitSeek;
+              try {
+                videoRef.current.currentTime = Math.min(explicitSeek, maxTime);
+                savedTimeRef.current = Math.min(explicitSeek, maxTime);
+                pendingSeekRef.current = null;
+              } catch {
+                // Ignore seek errors before readyState
+              }
+            } else if (currentElTime < 0.25 && savedTimeRef.current > 0.5) {
+              const maxTime = Number.isFinite(videoRef.current.duration) && videoRef.current.duration > 0
+                ? Math.max(0, videoRef.current.duration - 0.5)
+                : savedTimeRef.current;
+              try {
+                videoRef.current.currentTime = Math.min(savedTimeRef.current, maxTime);
+              } catch {
+                // Ignore seek errors before readyState
+              }
+            } else if (currentElTime >= 0.25) {
+              savedTimeRef.current = currentElTime;
             }
-          } else if (currentElTime < 0.25 && savedTimeRef.current > 0.5) {
-            const maxTime = Number.isFinite(videoRef.current.duration) && videoRef.current.duration > 0
-              ? Math.max(0, videoRef.current.duration - 0.5)
-              : savedTimeRef.current;
-            try {
-              videoRef.current.currentTime = Math.min(savedTimeRef.current, maxTime);
-            } catch {
-              // Ignore seek errors before readyState
-            }
-          } else if (currentElTime >= 0.25) {
-            savedTimeRef.current = currentElTime;
+            attemptDirectVideoPlay(videoRef.current);
           }
-          attemptDirectVideoPlay(videoRef.current);
         }
       }
     }, [
@@ -2224,7 +2252,14 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
   const wpUniqueQueue = useMemo(
     () => getWatchPartySeriesQueue(episodes, watchPartyRoom, propEpisode),
-    [episodes, watchPartyRoom, propEpisode]
+    [
+      episodes,
+      watchPartyRoom?.seriesId,
+      watchPartyRoom?.seriesTitle,
+      propEpisode.id,
+      propEpisode.series,
+      propEpisode.seriesId,
+    ]
   );
 
   const resolvePartyTimeline = useCallback(
@@ -2316,7 +2351,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       prevSoloSeriesKeyRef.current = soloSeriesKey;
       setHeroCoverDismissed(false);
     }
-  }, [inWatchParty, watchPartyRoom, soloSeriesKey]);
+  }, [inWatchParty, watchPartyRoom?.roomId, soloSeriesKey]);
   const heroCoverVisible = !inWatchParty && !watchPartyRoom && !heroCoverDismissed;
   const heroCoverVisibleRef = useRef(heroCoverVisible);
   heroCoverVisibleRef.current = heroCoverVisible;
@@ -2514,8 +2549,11 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   }, []);
 
   const hasSyncedGuestEntryRef = useRef(false);
+  const prevHostPlayingRef = useRef<boolean | null>(null);
+  const lastGuestDriftSeekTimeRef = useRef<number>(0);
   useEffect(() => {
     hasSyncedGuestEntryRef.current = false;
+    prevHostPlayingRef.current = null;
   }, [inWatchParty, watchPartyRoom?.roomId]);
 
   const syncGuestToRoomState = useCallback(
@@ -2539,6 +2577,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         hasSyncedGuestEntryRef.current = false;
         setLocalPartyEpisodeOverride(null);
         setUserPaused(true);
+        userPausedRef.current = true;
         isVideoPlayingRef.current = false;
         currentTimeSecRef.current = 0;
         setCurrentTimeSec(0);
@@ -2546,8 +2585,12 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       }
 
       const hostPlaying = Boolean(room.isPlaying);
-      setUserPaused(!hostPlaying);
-      isVideoPlayingRef.current = hostPlaying;
+      if (prevHostPlayingRef.current !== hostPlaying) {
+        prevHostPlayingRef.current = hostPlaying;
+        setUserPaused(!hostPlaying);
+        userPausedRef.current = !hostPlaying;
+        isVideoPlayingRef.current = hostPlaying;
+      }
       if (forceSeek) {
         setGuestLocalPaused(false);
       }
@@ -2589,6 +2632,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         }
       }
 
+      const isInitialOrEpisodeSwitch = !hasSyncedGuestEntryRef.current || episodeChanged || switchedLocally;
       hasSyncedGuestEntryRef.current = true;
 
       const playerLocalTime = playerTimeGetterRef.current?.();
@@ -2598,19 +2642,22 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
           : currentTimeSecRef.current;
       const drift = Math.abs(localTime - targetTime);
 
-      if (
+      const now = Date.now();
+      const driftThreshold = hostPlaying ? 5.0 : 4.0;
+      const shouldSeek =
         forceSeek ||
-        episodeChanged ||
-        switchedLocally ||
-        (hostPlaying && drift > 3.0) ||
-        (!hostPlaying && drift > 3.0)
-      ) {
+        isInitialOrEpisodeSwitch ||
+        (drift > driftThreshold && now - lastGuestDriftSeekTimeRef.current > 7000);
+
+      if (shouldSeek) {
+        lastGuestDriftSeekTimeRef.current = now;
+        const isForceSeek = Boolean(forceSeek || isInitialOrEpisodeSwitch);
         currentTimeSecRef.current = targetTime;
         setCurrentTimeSec(targetTime);
         setSeekRequest({
           time: targetTime,
-          nonce: Date.now(),
-          force: forceSeek || episodeChanged || switchedLocally || hostPlaying,
+          nonce: now,
+          force: isForceSeek,
         });
       }
 
@@ -3413,15 +3460,16 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       setCurrentTimeSec(targetStartSec);
       setSeekRequest({ time: targetStartSec, nonce: Date.now(), force: true });
     }
-  }, [inWatchParty, watchPartyRoom, watchPartyRole, isPartyEntryUnlocked, resolvePartyTimeline, handleTriggerWatchPartyEnded]);
+  }, [inWatchParty, watchPartyRoom?.status, watchPartyRole, isPartyEntryUnlocked, resolvePartyTimeline, handleTriggerWatchPartyEnded]);
 
   // Resume synced live playback as soon as a guest unlocks an already-playing Watch Party room
   const prevPartyEntryUnlockedRef = useRef(isPartyEntryUnlocked);
   useEffect(() => {
     const prevUnlocked = prevPartyEntryUnlockedRef.current;
     prevPartyEntryUnlockedRef.current = isPartyEntryUnlocked;
-    if (!prevUnlocked && isPartyEntryUnlocked && inWatchParty && watchPartyRoom && !isWaitingRoom) {
-      const resolved = resolvePartyTimeline(watchPartyRoom);
+    const activeRoom = watchPartyRoomRef.current;
+    if (!prevUnlocked && isPartyEntryUnlocked && inWatchParty && activeRoom && !isWaitingRoom) {
+      const resolved = resolvePartyTimeline(activeRoom);
       if (resolved.isEnded) {
         handleTriggerWatchPartyEnded();
         return;
@@ -3429,14 +3477,14 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       if (resolved.episode && resolved.episode.id !== episodeRef.current.id) {
         setLocalPartyEpisodeOverride(resolved.episode);
       }
-      const targetTime = resolved.episode ? resolved.seekSeconds : computeWatchPartyLiveTime(watchPartyRoom);
-      setUserPaused(!watchPartyRoom.isPlaying);
-      isVideoPlayingRef.current = Boolean(watchPartyRoom.isPlaying);
+      const targetTime = resolved.episode ? resolved.seekSeconds : computeWatchPartyLiveTime(activeRoom);
+      setUserPaused(!activeRoom.isPlaying);
+      isVideoPlayingRef.current = Boolean(activeRoom.isPlaying);
       currentTimeSecRef.current = targetTime;
       setCurrentTimeSec(targetTime);
       setSeekRequest({ time: targetTime, nonce: Date.now(), force: true });
     }
-  }, [isPartyEntryUnlocked, inWatchParty, watchPartyRoom, isWaitingRoom, resolvePartyTimeline, handleTriggerWatchPartyEnded]);
+  }, [isPartyEntryUnlocked, inWatchParty, isWaitingRoom, resolvePartyTimeline, handleTriggerWatchPartyEnded]);
 
   // Sync Guest playback (play/pause + drift correction) to Host WatchPartyRoom state
   useEffect(() => {
@@ -3448,15 +3496,10 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     isPartyEntryUnlocked,
     watchPartyRoom?.status,
     watchPartyRoom?.episodeId,
-    watchPartyRoom?.youtubeId,
-    watchPartyRoom?.videoUrl,
-    watchPartyRoom?.dmId,
-    watchPartyRoom?.dailymotionId,
     watchPartyRoom?.isPlaying,
+    watchPartyRoom?.startedAt,
     watchPartyRoom?.currentTime,
     watchPartyRoom?.basePosition,
-    watchPartyRoom?.startedAt,
-    watchPartyRoom?.playbackUpdatedAtMs,
     syncGuestToRoomState,
   ]);
 
@@ -3484,6 +3527,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         if (watchPartyRole === 'guest') {
           syncGuestToRoomState(targetRoom, true);
         } else {
+          // Host handles episode finish or switch, but never seeks to incoming room timestamps
           const resolved = resolvePartyTimeline(targetRoom);
           if (resolved.isEnded) {
             handleTriggerWatchPartyEnded();
@@ -3492,12 +3536,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
           const switchedEp = Boolean(resolved.episode && resolved.episode.id !== episodeRef.current.id);
           if (switchedEp && resolved.episode) {
             setLocalPartyEpisodeOverride(resolved.episode);
-          }
-          const liveTime = resolved.episode ? resolved.seekSeconds : computeWatchPartyLiveTime(targetRoom);
-          const localTime = playerTimeGetterRef.current?.() ?? currentTimeSecRef.current;
-          setUserPaused(!targetRoom.isPlaying);
-          isVideoPlayingRef.current = Boolean(targetRoom.isPlaying);
-          if (switchedEp || Math.abs(localTime - liveTime) > 2) {
+            const liveTime = resolved.seekSeconds;
             currentTimeSecRef.current = liveTime;
             setCurrentTimeSec(liveTime);
             setSeekRequest({ time: liveTime, nonce: Date.now(), force: true });
@@ -3535,6 +3574,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
           if (watchPartyRole === 'guest') {
             syncGuestToRoomState(targetRoom, true);
           } else {
+            // Host handles episode finish or switch, but never seeks to incoming room timestamps
             const resolved = resolvePartyTimeline(targetRoom);
             if (resolved.isEnded) {
               handleTriggerWatchPartyEnded();
@@ -3543,18 +3583,9 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             const switchedEp = Boolean(resolved.episode && resolved.episode.id !== episodeRef.current.id);
             if (switchedEp && resolved.episode) {
               setLocalPartyEpisodeOverride(resolved.episode);
-            }
-            const liveTime = resolved.episode ? resolved.seekSeconds : computeWatchPartyLiveTime(targetRoom);
-            const playerLocalTime = playerTimeGetterRef.current?.();
-            const localTime =
-              typeof playerLocalTime === 'number' && Number.isFinite(playerLocalTime)
-                ? playerLocalTime
-                : currentTimeSecRef.current;
-            if (switchedEp || Math.abs(localTime - liveTime) > 2) {
+              const liveTime = resolved.seekSeconds;
               currentTimeSecRef.current = liveTime;
               setCurrentTimeSec(liveTime);
-              setUserPaused(!targetRoom.isPlaying);
-              isVideoPlayingRef.current = Boolean(targetRoom.isPlaying);
               setSeekRequest({ time: liveTime, nonce: Date.now(), force: true });
             }
           }
@@ -3614,7 +3645,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       if (!userPausedRef.current) {
         emitSync();
       }
-    }, 2000);
+    }, 5000);
     document.addEventListener('visibilitychange', handleVisibilityOrHide);
     window.addEventListener('pagehide', emitSync);
     return () => {
@@ -3625,9 +3656,17 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   }, [inWatchParty, watchPartyRole, isWaitingRoom, isPartyEndedStatus, episode.id]);
 
   const prevResetKeyRef = useRef<string>('');
+  const resolvePartyTimelineRef = useRef(resolvePartyTimeline);
+  useEffect(() => {
+    resolvePartyTimelineRef.current = resolvePartyTimeline;
+  }, [resolvePartyTimeline]);
+
   useEffect(() => {
     const resetKey = `${episode.id}:${episode.startTime ?? 0}:${watchPartyRoom?.roomId ?? ''}:${inWatchParty ? 1 : 0}`;
     const isFirstRun = prevResetKeyRef.current === '';
+    if (!isFirstRun && resetKey === prevResetKeyRef.current) {
+      return; // Room / Episode has not changed, do not reset playback or seek
+    }
     prevResetKeyRef.current = resetKey;
 
     const activeRoom = watchPartyRoomRef.current;
@@ -3647,7 +3686,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       if (activeRoom.status === 'waiting') {
         initialPartyTime = 0;
       } else if (activeRoom.startedAt && activeRoom.startedAt > 0 && activeRoom.isPlaying) {
-        const resolved = resolvePartyTimeline(activeRoom);
+        const resolved = resolvePartyTimelineRef.current(activeRoom);
         initialPartyTime =
           resolved.episode && resolved.episode.id === episode.id
             ? resolved.seekSeconds
@@ -3688,7 +3727,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         tapFeedbackTimerRef.current = null;
       }
     };
-  }, [episode.id, episode.startTime, episode.seriesId, watchPartyRoom?.roomId, inWatchParty, resolvePartyTimeline]);
+  }, [episode.id, episode.startTime, episode.seriesId, watchPartyRoom?.roomId, inWatchParty]);
 
   // 5-minute free preview timer & local fallback scrub clock (enforces ep.endTime slice & last-5s outro)
   useEffect(() => {
