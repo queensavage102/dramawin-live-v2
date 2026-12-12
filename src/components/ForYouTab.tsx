@@ -1798,7 +1798,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                       onError={(e) => {
                         e.currentTarget.style.display = 'none';
                       }}
-                      className="pointer-events-none absolute inset-0 z-0 w-full h-full object-cover"
+                      className="pointer-events-none absolute inset-0 z-0 w-full h-full object-cover object-top"
                     />
                   )}
                   <IsolatedHtml5Video
@@ -1852,7 +1852,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                   onError={(e) => {
                     e.currentTarget.style.display = 'none';
                   }}
-                  className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-35 blur-sm"
+                  className="pointer-events-none absolute inset-0 w-full h-full object-cover object-top opacity-35 blur-sm"
                 />
               )}
               <div className="pointer-events-none absolute inset-0 bg-black/55" />

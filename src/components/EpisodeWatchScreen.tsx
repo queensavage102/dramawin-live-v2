@@ -23,6 +23,7 @@ import {
   ZoomIn,
   Maximize2,
 } from 'lucide-react';
+import Hls from 'hls.js';
 import { buildYouTubeNoCookieEmbedUrl } from '../../api/_dramaFeedCore';
 import {
   COIN_POT_BASE_REWARD,
@@ -230,6 +231,8 @@ interface WatchVideoStageProps {
   seekRequest?: { time: number; nonce: number; force?: boolean } | null;
   watchParty16x9?: boolean;
   inWatchParty?: boolean;
+  isPaidCustomRoom?: boolean;
+  watchPartyCustomVideoUrl?: string;
   watchPartyYoutubeId?: string;
   watchPartyDailymotionId?: string;
   watchPartyCurrentTime?: number;
@@ -260,6 +263,8 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     seekRequest = null,
     watchParty16x9 = false,
     inWatchParty = false,
+    isPaidCustomRoom = false,
+    watchPartyCustomVideoUrl,
     watchPartyYoutubeId,
     watchPartyDailymotionId,
     watchPartyCurrentTime = 0,
@@ -274,22 +279,45 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     onFallbackNextEpisode,
     onAutoplayMutedFallback,
   }) => {
-    const rawVideoUrl = sanitizeMediaUrl((episode.videoUrl || episode.youtubeUrl || '').trim());
+    const rawVideoUrl = sanitizeMediaUrl(
+      (
+        (inWatchParty && isPaidCustomRoom && watchPartyCustomVideoUrl
+          ? watchPartyCustomVideoUrl
+          : episode.videoUrl || episode.youtubeUrl) || ''
+      ).trim()
+    );
     const customStart =
       typeof episode.startTime === 'number' && Number.isFinite(episode.startTime)
         ? Math.max(0, Math.floor(episode.startTime))
         : undefined;
 
     const initialMutedRef = useRef(muted);
-    const videoSource = useMemo(
+    const wpInitialPausedRef = useRef(paused);
+    const [paidIframeSync, setPaidIframeSync] = useState<{ startSec: number; nonce: number }>(() => ({
+      startSec: Math.max(0, Math.floor(watchPartyCurrentTime || customStart || 0)),
+      nonce: 0,
+    }));
+
+    const baseVideoSource = useMemo(
       () =>
         resolveVideoSource(rawVideoUrl, {
           startSeconds: customStart,
           muted: initialMutedRef.current,
-          autoplay: true,
+          autoplay: inWatchParty ? !wpInitialPausedRef.current : true,
         }),
-      [rawVideoUrl, customStart]
+      [rawVideoUrl, customStart, inWatchParty]
     );
+
+    const videoSource = useMemo(() => {
+      if (inWatchParty && isPaidCustomRoom && baseVideoSource.kind === 'iframe') {
+        return resolveVideoSource(rawVideoUrl, {
+          startSeconds: paidIframeSync.startSec,
+          muted: initialMutedRef.current,
+          autoplay: !paused,
+        });
+      }
+      return baseVideoSource;
+    }, [baseVideoSource, inWatchParty, isPaidCustomRoom, rawVideoUrl, paidIframeSync.startSec, paused]);
 
     const resolvedWatchPartyYoutubeId = useMemo(() => {
       return (
@@ -321,7 +349,6 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     const latestWatchPartyTimeRef = useRef(0);
     latestWatchPartyTimeRef.current = Math.max(0, watchPartyCurrentTime || 0);
 
-    const wpInitialPausedRef = useRef(paused);
     const isFirstWpVideoMountRef = useRef(true);
     const wpMountStartSec = useMemo(() => {
       if (isFirstWpVideoMountRef.current) {
@@ -344,6 +371,15 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       resolvedDirectUrl && directCacheBustToken
         ? appendStreamCacheBuster(resolvedDirectUrl, directCacheBustToken)
         : resolvedDirectUrl;
+    const isHlsStream = Boolean(
+      videoSource.kind === 'direct' &&
+        effectiveDirectUrl &&
+        /\.m3u8(\?|#|$)/i.test(effectiveDirectUrl)
+    );
+    const [useHlsJs, setUseHlsJs] = useState(false);
+    const useHlsJsRef = useRef(false);
+    useHlsJsRef.current = useHlsJs;
+    const hlsInstanceRef = useRef<Hls | null>(null);
 
     const wpPlayerContainerRef = useRef<HTMLDivElement | null>(null);
     const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -679,6 +715,8 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       } else if (videoSource.kind === 'dailymotion') {
         postDailymotionCommand(iframeRef.current, 'seek', [target]);
         postDailymotionCommand(iframeRef.current, pausedRef.current ? 'pause' : 'play');
+      } else if (videoSource.kind === 'iframe' && inWatchParty && isPaidCustomRoom) {
+        setPaidIframeSync({ startSec: Math.max(0, Math.floor(target)), nonce: Date.now() });
       }
       if (videoRef.current) {
         try {
@@ -694,7 +732,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           attemptDirectVideoPlay(videoRef.current);
         }
       }
-    }, [seekRequest, videoSource.kind, inWatchParty, resolvedWatchPartyYoutubeId, attemptDirectVideoPlay]);
+    }, [seekRequest, videoSource.kind, inWatchParty, isPaidCustomRoom, resolvedWatchPartyYoutubeId, attemptDirectVideoPlay]);
 
     useEffect(() => {
       if (previewReplayNonce > 0) {
@@ -875,6 +913,16 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         }
       } else if (videoSource.kind === 'vimeo') {
         postVimeoCommand(iframeRef.current, paused ? 'pause' : 'play');
+      } else if (
+        videoSource.kind === 'iframe' &&
+        inWatchParty &&
+        isPaidCustomRoom &&
+        wasPaused !== paused
+      ) {
+        setPaidIframeSync({
+          startSec: Math.max(0, Math.floor(pendingSeekRef.current ?? savedTimeRef.current)),
+          nonce: Date.now(),
+        });
       }
 
       if (videoRef.current) {
@@ -990,6 +1038,92 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     }, [muted, videoSource.kind, inWatchParty, resolvedWatchPartyYoutubeId, resolvedDirectUrl, attemptDirectVideoPlay]);
 
     useEffect(() => {
+      if (!isHlsStream || !effectiveDirectUrl) {
+        setUseHlsJs(false);
+        return;
+      }
+      const probe = typeof document !== 'undefined' ? document.createElement('video') : null;
+      const canNativeHls = Boolean(
+        probe &&
+          (probe.canPlayType('application/vnd.apple.mpegurl') ||
+            probe.canPlayType('application/x-mpegURL'))
+      );
+      setUseHlsJs(!canNativeHls && Hls.isSupported());
+    }, [isHlsStream, effectiveDirectUrl]);
+
+    useEffect(() => {
+      if (!useHlsJs || videoSource.kind !== 'direct' || !effectiveDirectUrl || !videoRef.current) {
+        if (hlsInstanceRef.current) {
+          hlsInstanceRef.current.destroy();
+          hlsInstanceRef.current = null;
+        }
+        return;
+      }
+      const vid = videoRef.current;
+      const hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: true,
+        backBufferLength: 30,
+      });
+      hlsInstanceRef.current = hls;
+      hls.loadSource(effectiveDirectUrl);
+      hls.attachMedia(vid);
+
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        if (!vid) return;
+        vid.muted = autoplayMutedFallbackRef.current || mutedRef.current;
+        vid.volume = 1;
+        vid.playbackRate = playbackRateRef.current;
+        const targetSeek = pendingSeekRef.current ?? savedTimeRef.current;
+        if (targetSeek > 0.5) {
+          try {
+            vid.currentTime = targetSeek;
+            pendingSeekRef.current = null;
+          } catch {
+            // Ignore seek before readyState
+          }
+        }
+        clearRecoveryTimers();
+        clearStallPill();
+        setIsDirectBuffering(false);
+        setIsRecovering(false);
+        setRecoveryFailed(false);
+        if (pausedRef.current) {
+          vid.pause();
+        } else {
+          attemptDirectVideoPlay(vid);
+        }
+      });
+
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (!data?.fatal) return;
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+          hls.startLoad();
+          return;
+        }
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          hls.recoverMediaError();
+          return;
+        }
+        hls.destroy();
+        if (hlsInstanceRef.current === hls) {
+          hlsInstanceRef.current = null;
+        }
+        onPlayingChangeRef.current?.(false);
+        setIsDirectBuffering(false);
+        setIsRecovering(false);
+        setRecoveryFailed(true);
+      });
+
+      return () => {
+        hls.destroy();
+        if (hlsInstanceRef.current === hls) {
+          hlsInstanceRef.current = null;
+        }
+      };
+    }, [useHlsJs, videoSource.kind, effectiveDirectUrl, retryCount, clearRecoveryTimers, clearStallPill, attemptDirectVideoPlay]);
+
+    useEffect(() => {
       if (
         videoSource.kind !== 'youtube' &&
         videoSource.kind !== 'vimeo' &&
@@ -1077,6 +1211,26 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
             vimeoPayload = event.data as { event?: string; data?: { seconds?: number; duration?: number } };
           }
           if (!vimeoPayload) return;
+          if (vimeoPayload.event === 'ready') {
+            iframeReadyRef.current = true;
+            setIsRecovering(false);
+            clearStallPill();
+            postVimeoCommand(iframeRef.current, 'addEventListener', 'play');
+            postVimeoCommand(iframeRef.current, 'addEventListener', 'pause');
+            postVimeoCommand(iframeRef.current, 'addEventListener', 'timeupdate');
+            postVimeoCommand(iframeRef.current, 'addEventListener', 'playProgress');
+            postVimeoCommand(iframeRef.current, 'addEventListener', 'finish');
+            postVimeoCommand(iframeRef.current, 'setMuted', mutedRef.current);
+            postVimeoCommand(iframeRef.current, 'setVolume', mutedRef.current ? 0 : 1);
+            postVimeoCommand(iframeRef.current, 'setPlaybackRate', playbackRateRef.current);
+            const vTargetSeek = pendingSeekRef.current ?? savedTimeRef.current;
+            if (pendingSeekRef.current !== null || vTargetSeek > 0.5) {
+              postVimeoCommand(iframeRef.current, 'setCurrentTime', vTargetSeek);
+              pendingSeekRef.current = null;
+            }
+            postVimeoCommand(iframeRef.current, pausedRef.current ? 'pause' : 'play');
+            return;
+          }
           if (vimeoPayload.event === 'timeupdate' || vimeoPayload.event === 'playProgress') {
             const sec = typeof vimeoPayload.data?.seconds === 'number' ? vimeoPayload.data.seconds : savedTimeRef.current;
             const dur = typeof vimeoPayload.data?.duration === 'number' ? vimeoPayload.data.duration : knownDurationRef.current;
@@ -1668,7 +1822,10 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       clearStallPill();
       const targetSeek = pendingSeekRef.current ?? savedTimeRef.current;
       try {
-        if (sourceKindRef.current === 'youtube' || inWatchParty) {
+        if (
+          sourceKindRef.current === 'youtube' ||
+          (inWatchParty && Boolean(resolvedWatchPartyYoutubeId))
+        ) {
           iframeRef.current?.contentWindow?.postMessage(
             '{"event":"listening","id":"dramawin-watch-player"}',
             '*'
@@ -1687,6 +1844,11 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           }
           postYouTubeCommand(iframeRef.current, pausedRef.current ? 'pauseVideo' : 'playVideo');
         } else if (sourceKindRef.current === 'vimeo') {
+          postVimeoCommand(iframeRef.current, 'addEventListener', 'play');
+          postVimeoCommand(iframeRef.current, 'addEventListener', 'pause');
+          postVimeoCommand(iframeRef.current, 'addEventListener', 'timeupdate');
+          postVimeoCommand(iframeRef.current, 'addEventListener', 'playProgress');
+          postVimeoCommand(iframeRef.current, 'addEventListener', 'finish');
           postVimeoCommand(iframeRef.current, 'setMuted', mutedRef.current);
           postVimeoCommand(iframeRef.current, 'setVolume', mutedRef.current ? 0 : 1);
           postVimeoCommand(iframeRef.current, 'setPlaybackRate', playbackRateRef.current);
@@ -1698,7 +1860,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       } catch {
         // Ignore cross-origin postMessage restrictions
       }
-    }, [clearStallPill, inWatchParty]);
+    }, [clearStallPill, inWatchParty, resolvedWatchPartyYoutubeId]);
 
     const handleVideoLoadedMetadata = useCallback((e: React.SyntheticEvent<HTMLVideoElement>) => {
       e.currentTarget.muted = autoplayMutedFallbackRef.current || mutedRef.current;
@@ -1911,6 +2073,9 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       if (e?.currentTarget?.error?.code === 1) {
         return;
       }
+      if (useHlsJsRef.current) {
+        return;
+      }
       clearRecoveryTimers();
       clearStallPill();
       if (sourceKindRef.current === 'direct') {
@@ -2119,20 +2284,20 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
               onError={(e) => {
                 e.currentTarget.style.display = 'none';
               }}
-              className="pointer-events-none absolute inset-0 z-0 w-full h-full object-cover filter blur-md opacity-60"
+              className="pointer-events-none absolute inset-0 z-0 w-full h-full object-cover object-top filter blur-md opacity-60"
             />
           )}
           <IsolatedHtml5Video
             videoRef={videoRef}
-            videoKey={`${episode.id}-${effectiveDirectUrl}-r${retryCount}`}
-            src={effectiveDirectUrl}
+            videoKey={`${episode.id}-${effectiveDirectUrl}-${useHlsJs ? 'hls' : 'native'}-r${retryCount}`}
+            src={useHlsJs ? undefined : effectiveDirectUrl}
             poster={hasPoster ? resolvedPosterUrl : undefined}
             autoPlay
             controls={false}
             loop={false}
             playsInline
             preload="auto"
-            crossOrigin="anonymous"
+            disableCrossOrigin={/^https?:\/\//i.test(effectiveDirectUrl)}
             muted={muted}
             onLoadStart={() => {
               setRecoveryFailed(false);
@@ -2175,7 +2340,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
             onError={(e) => {
               e.currentTarget.style.display = 'none';
             }}
-            className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-30 blur-sm"
+            className="pointer-events-none absolute inset-0 w-full h-full object-cover object-top opacity-30 blur-sm"
           />
         )}
         <div className="pointer-events-none absolute inset-0 bg-black/60" />
@@ -2239,6 +2404,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   onClose,
 }) => {
   const inWatchParty = Boolean(watchPartyRoom && isWatchPartyRoomActiveOrEnded(watchPartyRoom));
+  const isPaidCustomRoom = Boolean(inWatchParty && watchPartyRoom?.roomType === 'paid_custom');
   const isPartyEndedStatus = Boolean(inWatchParty && watchPartyRoom?.status === 'ended');
   const isWaitingRoom = Boolean(inWatchParty && watchPartyRoom?.status === 'waiting');
   const isPartyEntryUnlocked = true;
@@ -2252,6 +2418,8 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     () => getWatchPartySeriesQueue(episodes, watchPartyRoom, propEpisode),
     [
       episodes,
+      watchPartyRoom?.roomType,
+      watchPartyRoom?.customVideoUrl,
       watchPartyRoom?.seriesId,
       watchPartyRoom?.seriesTitle,
       propEpisode.id,
@@ -2266,13 +2434,19 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       nowMs = Date.now(),
       extraDurations?: Record<string, number> | null
     ) => {
-      if (!room || room.status === 'waiting' || !room.startedAt || room.startedAt <= 0) {
+      if (
+        !room ||
+        room.status === 'waiting' ||
+        room.roomType === 'paid_custom' ||
+        !room.startedAt ||
+        room.startedAt <= 0
+      ) {
         return {
           elapsedSeconds: 0,
           totalDurationSeconds: 0,
-          isEnded: false,
+          isEnded: room?.status === 'ended',
           episodeIndex: 0,
-          episode: null as DramaEpisode | null,
+          episode: room?.roomType === 'paid_custom' ? wpUniqueQueue[0] ?? null : null,
           seekSeconds: computeWatchPartyLiveTime(room, nowMs),
         };
       }
@@ -2364,7 +2538,9 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   const previewReplayNonce = 0;
   const [flyingBurst, setFlyingBurst] = useState<{ id: number; amount: number } | null>(null);
   const [isExpandedFull, setIsExpandedFull] = useState(false);
-  const [isFitMode, setIsFitMode] = useState(false);
+  const [isFitMode, setIsFitMode] = useState(
+    () => !inWatchParty || Boolean(watchPartyRoom?.roomType === 'paid_custom')
+  );
 
   const stageIsDirectVideo = useMemo(() => {
     const raw = sanitizeMediaUrl((episode.videoUrl || episode.youtubeUrl || '').trim());
@@ -2602,7 +2778,12 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       let targetTime = computeWatchPartyLiveTime(room);
       let switchedLocally = false;
 
-      if (room.startedAt && room.startedAt > 0 && (hostPlaying || forceSeek || !hasSyncedGuestEntryRef.current)) {
+      if (
+        room.roomType !== 'paid_custom' &&
+        room.startedAt &&
+        room.startedAt > 0 &&
+        (hostPlaying || forceSeek || !hasSyncedGuestEntryRef.current)
+      ) {
         const resolved = resolvePartyTimeline(room);
         if (resolved.isEnded) {
           hasSyncedGuestEntryRef.current = true;
@@ -2641,7 +2822,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       const drift = Math.abs(localTime - targetTime);
 
       const now = Date.now();
-      const driftThreshold = hostPlaying ? 5.0 : 4.0;
+      const driftThreshold = hostPlaying ? 4.5 : 1.5;
       const shouldSeek =
         forceSeek ||
         isInitialOrEpisodeSwitch ||
@@ -3709,7 +3890,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     setPartyMovieFinished(false);
     setGuestLocalPaused(false);
     setNextEpUnlockOpen(false);
-    setIsFitMode(!inWatchParty);
+    setIsFitMode(!inWatchParty || Boolean(activeRoom?.roomType === 'paid_custom'));
     setUserPaused(initialPartyPaused);
     if (!inWatchParty) {
       userPausedRef.current = false;
@@ -3970,6 +4151,8 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             seekRequest={seekRequest}
             watchParty16x9={false}
             inWatchParty={inWatchParty}
+            isPaidCustomRoom={isPaidCustomRoom}
+            watchPartyCustomVideoUrl={watchPartyRoom?.customVideoUrl}
             watchPartyYoutubeId={
               localPartyEpisodeOverride
                 ? extractYouTubeId(episode.videoUrl || episode.youtubeUrl || '') || undefined
@@ -3990,7 +4173,8 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             onVideoEnded={handleVideoEnded}
             onStallStateChange={setIsVideoStalledOver5s}
             onFallbackNextEpisode={
-              onNextEpisode || (inWatchParty && watchPartyRole === 'host' && onSwitchWatchPartyEpisode)
+              !isPaidCustomRoom &&
+              (onNextEpisode || (inWatchParty && watchPartyRole === 'host' && onSwitchWatchPartyEpisode))
                 ? handleStageFallbackNextEpisode
                 : undefined
             }
@@ -4076,9 +4260,11 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             const joinedGuests = displayedParticipants.filter((p) => p.role !== 'host');
             const readyGuestsCount = joinedGuests.filter((p) => Boolean(p.isReady)).length;
             const joinedCount = Math.max(1, displayedParticipants.length || watchPartyViewerCount);
-            const roomCapacity = isPrivateLobby
-              ? WATCH_PARTY_PRIVATE_CAPACITY
-              : WATCH_PARTY_PUBLIC_CAPACITY;
+            const roomCapacity =
+              watchPartyRoom.maxGuests ||
+              (isPrivateLobby
+                ? WATCH_PARTY_PRIVATE_CAPACITY
+                : WATCH_PARTY_PUBLIC_CAPACITY);
             const myParticipant = displayedParticipants.find((p) => p.uid === currentUid);
             const isMyGuestReady = Boolean(myParticipant?.isReady);
             const getInitials = (name: string) =>
@@ -4450,7 +4636,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                           >
                             <div className="flex items-center justify-between px-1 pb-1 border-b border-white/10">
                               <span className="text-[10px] font-black uppercase tracking-wider text-[#FCE7A2]">
-                                Live Participants ({liveJoinedCount}/{isPrivateLobby ? WATCH_PARTY_PRIVATE_CAPACITY : WATCH_PARTY_PUBLIC_CAPACITY})
+                                Live Participants ({liveJoinedCount}/{watchPartyRoom.maxGuests || (isPrivateLobby ? WATCH_PARTY_PRIVATE_CAPACITY : WATCH_PARTY_PUBLIC_CAPACITY)})
                               </span>
                             </div>
                             <div className="max-h-44 overflow-y-auto space-y-1">
@@ -4498,7 +4684,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                 <div className="flex items-center gap-1.5 shrink-0">
                   {inWatchParty && watchPartyRoom ? (
                     <>
-                      {watchPartyRole === 'host' && onSwitchWatchPartyEpisode && (
+                      {watchPartyRole === 'host' && onSwitchWatchPartyEpisode && !isPaidCustomRoom && (
                         <button
                           type="button"
                           onClick={() => setPartySwitcherOpen(true)}

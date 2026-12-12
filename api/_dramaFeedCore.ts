@@ -268,6 +268,25 @@ export async function validateYouTubeVideoIdsViaApi(
   };
 }
 
-export function buildYouTubeNoCookieEmbedUrl(_videoId: string, _startTime = 0, _options: any = {}): string {
-  return '';
+export function buildYouTubeNoCookieEmbedUrl(
+  videoId: string,
+  startTime = 0,
+  options: { autoplay?: boolean; muted?: boolean; origin?: string } = {}
+): string {
+  const cleanId = (videoId || '').trim();
+  if (!cleanId) return '';
+  const originVal = encodeURIComponent(
+    options?.origin ||
+      (typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : 'https://watchdramawin.xyz')
+  );
+  const autoplayVal = options?.autoplay === false ? '0' : '1';
+  const muteParam =
+    typeof options?.muted === 'boolean' ? `&mute=${options.muted ? '1' : '0'}` : '';
+  const startParam =
+    typeof startTime === 'number' && Number.isFinite(startTime) && startTime > 0
+      ? `&start=${Math.floor(startTime)}`
+      : '';
+  return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(cleanId)}?enablejsapi=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&cc_load_policy=0&loop=0&playsinline=1&origin=${originVal}&autoplay=${autoplayVal}${muteParam}${startParam}`;
 }

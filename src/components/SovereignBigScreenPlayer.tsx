@@ -874,7 +874,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
               onError={(e) => {
                 e.currentTarget.style.display = 'none';
               }}
-              className="pointer-events-none absolute inset-0 w-full h-full object-cover"
+              className="pointer-events-none absolute inset-0 w-full h-full object-cover object-top"
             />
           )}
           <video

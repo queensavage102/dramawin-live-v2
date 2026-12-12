@@ -436,30 +436,57 @@
   animation: rainbowNeonShift 5s ease infinite, rainbowNeonPulse 3s ease-in-out infinite;
 }
 
-@keyframes watchPartyBannerShimmer {
+@keyframes shimmer {
   0% {
-    transform: translate3d(-130%, 0, 0);
+    transform: translate3d(-140%, 0, 0) skewX(-20deg);
     opacity: 0;
   }
   12% {
     opacity: 1;
   }
-  45% {
-    transform: translate3d(230%, 0, 0);
+  52% {
+    transform: translate3d(260%, 0, 0) skewX(-20deg);
     opacity: 0;
   }
   100% {
-    transform: translate3d(230%, 0, 0);
+    transform: translate3d(260%, 0, 0) skewX(-20deg);
     opacity: 0;
   }
 }
 
-@keyframes watchPartyBannerGlow {
+@keyframes glowPulse {
   0%, 100% {
-    box-shadow: 0 0 24px rgba(0, 245, 212, 0.35), 0 0 40px rgba(139, 92, 246, 0.25), inset 0 1px 1px rgba(255, 255, 255, 0.25), inset 0 0 22px rgba(0, 245, 212, 0.12);
+    box-shadow: 0 0 18px rgba(124, 58, 237, 0.38), 0 0 30px rgba(34, 211, 238, 0.16);
   }
   50% {
-    box-shadow: 0 0 32px rgba(0, 245, 212, 0.5), 0 0 50px rgba(139, 92, 246, 0.38), inset 0 1px 1px rgba(255, 255, 255, 0.34), inset 0 0 28px rgba(0, 245, 212, 0.18);
+    box-shadow: 0 0 30px rgba(124, 58, 237, 0.72), 0 0 46px rgba(34, 211, 238, 0.42);
+  }
+}
+
+@keyframes watchPartyBorderFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes twinkle {
+  0%, 100% {
+    transform: scale(0.42) rotate(0deg);
+    opacity: 0.18;
+  }
+  35% {
+    transform: scale(1.18) rotate(22deg);
+    opacity: 1;
+  }
+  70% {
+    transform: scale(0.65) rotate(45deg);
+    opacity: 0.35;
   }
 }
 
@@ -480,30 +507,45 @@
 
 @keyframes watchPartyBtnShine {
   0% {
-    transform: translate3d(-140%, 0, 0);
+    transform: translate3d(-150%, 0, 0) skewX(-20deg);
     opacity: 0;
   }
-  20% {
-    opacity: 0.9;
+  15% {
+    opacity: 1;
   }
   55% {
-    transform: translate3d(220%, 0, 0);
+    transform: translate3d(240%, 0, 0) skewX(-20deg);
     opacity: 0;
   }
   100% {
-    transform: translate3d(220%, 0, 0);
+    transform: translate3d(240%, 0, 0) skewX(-20deg);
     opacity: 0;
+  }
+}
+
+@keyframes watchPartyCtaAura {
+  0%, 100% {
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.38), 0 0 14px rgba(34, 211, 238, 0.32), 0 6px 16px rgba(6, 182, 212, 0.24);
+  }
+  50% {
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.54), 0 0 24px rgba(34, 211, 238, 0.7), 0 6px 22px rgba(6, 182, 212, 0.52);
   }
 }
 
 .watch-party-banner-glow {
-  box-shadow: 0 0 24px rgba(0, 245, 212, 0.35), 0 0 40px rgba(139, 92, 246, 0.25), inset 0 1px 1px rgba(255, 255, 255, 0.25), inset 0 0 22px rgba(0, 245, 212, 0.12);
-  animation: watchPartyBannerGlow 3.6s ease-in-out infinite;
+  background: linear-gradient(90deg, rgba(139, 92, 246, 0.85), rgba(34, 211, 238, 0.9), rgba(124, 58, 237, 0.85));
+  background-size: 200% 100%;
+  animation: glowPulse 2.8s ease-in-out infinite, watchPartyBorderFlow 4s ease infinite;
 }
 
 .watch-party-banner-shimmer {
-  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.22) 50%, transparent 70%);
-  animation: watchPartyBannerShimmer 4.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  background: linear-gradient(90deg, transparent 0%, rgba(34, 211, 238, 0.16) 34%, rgba(255, 255, 255, 0.24) 50%, rgba(167, 139, 250, 0.18) 66%, transparent 100%);
+  animation: shimmer 3s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.watch-party-sparkle {
+  animation: twinkle 2.2s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
@@ -513,9 +555,13 @@
 }
 
 .watch-party-btn-shine {
-  background: linear-gradient(115deg, transparent 25%, rgba(255, 255, 255, 0.55) 50%, transparent 75%);
-  animation: watchPartyBtnShine 3.8s cubic-bezier(0.22, 1, 0.36, 1) 1.2s infinite;
+  background: linear-gradient(90deg, transparent 0%, rgba(34, 211, 238, 0.36) 35%, rgba(255, 255, 255, 0.72) 50%, rgba(34, 211, 238, 0.36) 65%, transparent 100%);
+  animation: watchPartyBtnShine 2.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
   will-change: transform, opacity;
+}
+
+.watch-party-cta-aura {
+  animation: watchPartyCtaAura 2.5s ease-in-out infinite;
 }
 
 @keyframes watchPartyBorderSpin {
@@ -640,8 +686,10 @@
   .watch-party-drawer-slide,
   .watch-party-banner-glow,
   .watch-party-banner-shimmer,
+  .watch-party-sparkle,
   .watch-party-icon-ring,
   .watch-party-btn-shine,
+  .watch-party-cta-aura,
   .watch-party-border-beam,
   .series-eq-bar-1,
   .series-eq-bar-2,

@@ -6,10 +6,13 @@ export const MONETAG_AD_URL = 'https://uplcm.com';
 export const DEFAULT_SPONSOR_URL = MONETAG_AD_URL;
 export const PUBLIC_APP_SHARE_ORIGIN = 'https://watchdramawin.xyz';
 export const PAYSTACK_PUBLIC_KEY = 'pk_test_55cb2abb0fcae3b5fe95e91189f0a9be0f73edce';
+export const PAYPAL_CLIENT_ID =
+  'BAAIqYVWVSdFwLkauVCDQr5ShmHiKUoSNFnNYvEX2wEPL5E1ITo0x2DyUHWK43Na4dHOIwJ06wNFHu4AnM';
 export const PAYSTACK_COIN_PACKS: PaystackCoinPack[] = [
   {
     id: 'starter_r20',
     name: 'Starter Pack',
+    priceUsd: 1.99,
     priceZar: 20,
     amountKobo: 2000,
     coins: 5000,
@@ -18,6 +21,7 @@ export const PAYSTACK_COIN_PACKS: PaystackCoinPack[] = [
   {
     id: 'binge_r40',
     name: 'Binge Pack',
+    priceUsd: 2.99,
     priceZar: 40,
     amountKobo: 4000,
     coins: 12000,
@@ -27,6 +31,7 @@ export const PAYSTACK_COIN_PACKS: PaystackCoinPack[] = [
   {
     id: 'vip_party_r75',
     name: 'VIP Party Pack',
+    priceUsd: 4.99,
     priceZar: 75,
     amountKobo: 7500,
     coins: 25000,
@@ -36,6 +41,7 @@ export const PAYSTACK_COIN_PACKS: PaystackCoinPack[] = [
   {
     id: 'mega_sovereign_r150',
     name: 'Mega Sovereign Pack',
+    priceUsd: 9.99,
     priceZar: 150,
     amountKobo: 15000,
     coins: 60000,
@@ -52,6 +58,14 @@ export const WATCH_PARTY_ENTRY_AD_SECONDS = 10;
 export const WATCH_PARTY_ENTRY_AD_COUNT = 3;
 export const WATCH_PARTY_PUBLIC_CAPACITY = 25;
 export const WATCH_PARTY_PRIVATE_CAPACITY = 8;
+export const CUSTOM_ROOM_PRIVATE_PRICE_USD = 2.99;
+export const CUSTOM_ROOM_PRIVATE_PRICE_ZAR = 55;
+export const CUSTOM_ROOM_PRIVATE_COINS = 5000;
+export const CUSTOM_ROOM_PRIVATE_MAX_GUESTS = 15;
+export const CUSTOM_ROOM_PUBLIC_PRICE_USD = 4.99;
+export const CUSTOM_ROOM_PUBLIC_PRICE_ZAR = 90;
+export const CUSTOM_ROOM_PUBLIC_COINS = 10000;
+export const CUSTOM_ROOM_PUBLIC_MAX_GUESTS = 50;
 export const WATCH_PARTY_FREE_EMOJIS = ['😂', '😱', '❤️'] as const;
 export const WATCH_PARTY_EMOJIS = WATCH_PARTY_FREE_EMOJIS;
 export const WATCH_PARTY_VIP_REACTIONS = [
@@ -1478,6 +1492,96 @@ export function getBunnyEmbedUrl(rawUrl: string): string | null {
   return null;
 }
 
+export function getCloudflareStreamEmbedUrl(
+  rawUrl: string,
+  options?: { autoplay?: boolean; muted?: boolean; startSeconds?: number }
+): string | null {
+  const unwrapped = normalizeYouTubeInput(rawUrl);
+  if (!unwrapped) return null;
+  if (/\.(mp4|m3u8|webm|ogg|mov|m4v)(\?|#|$)/i.test(unwrapped)) {
+    return null;
+  }
+  try {
+    const normalized = /^https?:\/\//i.test(unwrapped) ? unwrapped : `https://${unwrapped}`;
+    const parsed = new URL(normalized);
+    const host = parsed.hostname.toLowerCase();
+    const parts = parsed.pathname.split('/').filter(Boolean);
+
+    const buildQuerySuffix = () => {
+      const params = new URLSearchParams(parsed.search);
+      if (typeof options?.autoplay === 'boolean' && !params.has('autoplay')) {
+        params.set('autoplay', options.autoplay ? 'true' : 'false');
+      }
+      if (typeof options?.muted === 'boolean' && !params.has('muted')) {
+        params.set('muted', options.muted ? 'true' : 'false');
+      }
+      if (!params.has('playsinline')) {
+        params.set('playsinline', 'true');
+      }
+      if (!params.has('preload')) {
+        params.set('preload', 'auto');
+      }
+      if (
+        typeof options?.startSeconds === 'number' &&
+        Number.isFinite(options.startSeconds) &&
+        options.startSeconds >= 1 &&
+        !params.has('startTime')
+      ) {
+        params.set('startTime', `${Math.floor(options.startSeconds)}s`);
+      }
+      const qs = params.toString();
+      return qs ? `?${qs}` : '';
+    };
+
+    if (host.endsWith('.cloudflarestream.com')) {
+      const candidate =
+        parts[0]?.toLowerCase() === 'embed' && parts[1] ? parts[1] : parts[0];
+      if (!candidate || !/^[a-zA-Z0-9._\-]{6,128}$/.test(candidate)) return null;
+      return `https://${host}/${candidate}/iframe${buildQuerySuffix()}`;
+    }
+
+    if (
+      host === 'watch.cloudflarestream.com' ||
+      host === 'iframe.cloudflarestream.com' ||
+      host === 'iframe.videodelivery.net'
+    ) {
+      const candidate =
+        parts[0]?.toLowerCase() === 'embed' && parts[1] ? parts[1] : parts[0];
+      if (!candidate || !/^[a-zA-Z0-9._\-]{6,128}$/.test(candidate)) return null;
+      return `https://iframe.videodelivery.net/${candidate}${buildQuerySuffix()}`;
+    }
+  } catch {
+    // Not a valid URL
+  }
+  return null;
+}
+
+export function sanitizeCustomStreamUrl(rawInput?: string): string {
+  const trimmed = (rawInput || '').trim();
+  if (!trimmed) return '';
+  if (/^(?:javascript|data|vbscript|file|blob|idb):/i.test(trimmed)) {
+    return '';
+  }
+  const candidate =
+    /^https?:\/\//i.test(trimmed)
+      ? trimmed
+      : trimmed.startsWith('//')
+        ? `https:${trimmed}`
+        : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return '';
+    }
+    if (!parsed.hostname || !parsed.hostname.includes('.')) {
+      return '';
+    }
+    return parsed.toString().slice(0, 2000);
+  } catch {
+    return '';
+  }
+}
+
 export function extractOdyseeInfo(rawUrl: string): {
   embedUrl: string | null;
   directFileUrl: string | null;
@@ -1610,6 +1714,7 @@ export function describeVideoSourceLabel(rawInput?: string): string {
     return ia.directFileUrl ? 'Internet Archive MP4' : 'Internet Archive';
   }
   if (getBunnyEmbedUrl(cleaned)) return 'Bunny Stream';
+  if (getCloudflareStreamEmbedUrl(cleaned)) return 'Cloudflare Stream';
   if (isDirectVideoStreamUrl(cleaned)) {
     return /\.m3u8(\?|#|$)/i.test(cleaned) ? 'HLS Stream (.m3u8)' : 'Direct MP4 / Stream';
   }
@@ -1680,12 +1785,18 @@ export function resolveVideoSource(
     return { kind: 'iframe', url: bunnyEmbed, rawUrl: cleaned };
   }
 
-  // 7) Direct .mp4 / .m3u8 / Bunny Stream CDN / local idb/blob video URL -> native HTML5 <video>
+  // 7) Cloudflare Stream embed page (customer-*.cloudflarestream.com/*/iframe, watch.cloudflarestream.com/*, iframe.videodelivery.net/*)
+  const cfEmbed = getCloudflareStreamEmbedUrl(cleaned, options);
+  if (cfEmbed) {
+    return { kind: 'iframe', url: cfEmbed, rawUrl: cleaned };
+  }
+
+  // 8) Direct .mp4 / .m3u8 / Bunny Stream CDN / local idb/blob video URL -> native HTML5 <video>
   if (isDirectVideoStreamUrl(cleaned)) {
     return { kind: 'direct', url: cleaned, rawUrl: cleaned };
   }
 
-  // 8) Any other external embeddable URL
+  // 9) Any other external embeddable URL
   return { kind: 'iframe', url: cleaned, rawUrl: cleaned };
 }
 

@@ -1,0 +1,176 @@
+import { PAYPAL_CLIENT_ID } from '../constants';
+
+export interface PaystackSetupOptions {
+  key: string;
+  email: string;
+  amount: number;
+  currency: string;
+  ref?: string;
+  metadata?: Record<string, unknown>;
+  callback?: (response: { reference?: string; trxref?: string; status?: string }) => void;
+  onClose?: () => void;
+}
+
+export interface PayPalButtonsInstance {
+  render: (container: HTMLElement) => Promise<void>;
+  close?: () => Promise<void>;
+}
+
+export interface PayPalButtonsConfig {
+  style?: {
+    layout?: 'vertical' | 'horizontal';
+    color?: 'gold' | 'blue' | 'silver' | 'white' | 'black';
+    shape?: 'rect' | 'pill';
+    label?: 'paypal' | 'checkout' | 'buynow' | 'pay';
+    height?: number;
+    tagline?: boolean;
+  };
+  createOrder: (
+    data: Record<string, unknown>,
+    actions: {
+      order: {
+        create: (payload: {
+          intent: 'CAPTURE';
+          purchase_units: Array<{
+            description?: string;
+            custom_id?: string;
+            amount: {
+              currency_code: 'USD';
+              value: string;
+            };
+          }>;
+        }) => Promise<string>;
+      };
+    }
+  ) => Promise<string>;
+  onApprove: (
+    data: { orderID?: string },
+    actions: {
+      order?: {
+        capture: () => Promise<{ id?: string; status?: string }>;
+      };
+    }
+  ) => Promise<void>;
+  onCancel?: () => void;
+  onError?: (err: unknown) => void;
+}
+
+declare global {
+  interface Window {
+    PaystackPop?: {
+      setup: (options: PaystackSetupOptions) => {
+        openIframe: () => void;
+      };
+    };
+    paypal?: {
+      Buttons?: (config: PayPalButtonsConfig) => PayPalButtonsInstance;
+    };
+  }
+}
+
+export function ensurePaystackInlineLoaded(): Promise<NonNullable<Window['PaystackPop']>> {
+  if (typeof window !== 'undefined' && window.PaystackPop) {
+    return Promise.resolve(window.PaystackPop);
+  }
+
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src*="js.paystack.co/v1/inline.js"]'
+    );
+    const timeoutId = window.setTimeout(() => {
+      reject(new Error('Paystack checkout timed out. Please check your connection and retry.'));
+    }, 10000);
+
+    const handleReady = () => {
+      if (window.PaystackPop) {
+        window.clearTimeout(timeoutId);
+        resolve(window.PaystackPop);
+      } else {
+        window.clearTimeout(timeoutId);
+        reject(new Error('Paystack checkout could not initialize in this browser.'));
+      }
+    };
+
+    if (existing) {
+      if (window.PaystackPop) {
+        window.clearTimeout(timeoutId);
+        resolve(window.PaystackPop);
+        return;
+      }
+      existing.addEventListener('load', handleReady, { once: true });
+      existing.addEventListener(
+        'error',
+        () => {
+          window.clearTimeout(timeoutId);
+          reject(new Error('Failed to load Paystack checkout script.'));
+        },
+        { once: true }
+      );
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://js.paystack.co/v1/inline.js';
+    script.async = true;
+    script.onload = handleReady;
+    script.onerror = () => {
+      window.clearTimeout(timeoutId);
+      reject(new Error('Failed to load Paystack checkout script.'));
+    };
+    document.head.appendChild(script);
+  });
+}
+
+export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> {
+  if (typeof window !== 'undefined' && window.paypal?.Buttons) {
+    return Promise.resolve(window.paypal);
+  }
+
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src*="paypal.com/sdk/js"]'
+    );
+    const timeoutId = window.setTimeout(() => {
+      reject(new Error('PayPal checkout timed out. Please check your connection and retry.'));
+    }, 12000);
+
+    const handleReady = () => {
+      window.clearTimeout(timeoutId);
+      if (window.paypal?.Buttons) {
+        resolve(window.paypal);
+      } else {
+        reject(new Error('PayPal checkout could not initialize in this browser.'));
+      }
+    };
+
+    if (existing) {
+      if (window.paypal?.Buttons) {
+        window.clearTimeout(timeoutId);
+        resolve(window.paypal);
+        return;
+      }
+      existing.addEventListener('load', handleReady, { once: true });
+      existing.addEventListener(
+        'error',
+        () => {
+          window.clearTimeout(timeoutId);
+          existing.remove();
+          reject(new Error('Failed to load PayPal checkout script.'));
+        },
+        { once: true }
+      );
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(PAYPAL_CLIENT_ID)}&currency=USD&intent=capture`;
+    script.async = true;
+    script.onload = handleReady;
+    script.onerror = () => {
+      window.clearTimeout(timeoutId);
+      script.remove();
+      reject(new Error('Failed to load PayPal checkout script.'));
+    };
+    document.head.appendChild(script);
+  });
+}

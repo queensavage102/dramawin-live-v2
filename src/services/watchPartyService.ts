@@ -9,6 +9,7 @@ import {
   limit,
   onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -16,6 +17,8 @@ import {
 } from 'firebase/firestore';
 import { buildYouTubeNoCookieEmbedUrl } from '../../api/_dramaFeedCore';
 import {
+  CUSTOM_ROOM_PRIVATE_MAX_GUESTS,
+  CUSTOM_ROOM_PUBLIC_MAX_GUESTS,
   DAILYMOTION_PLAYER_ID,
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
@@ -27,13 +30,17 @@ import {
   isDirectVideoStreamUrl,
   isValidDailymotionId,
   normalizeSeriesGroupingKey,
+  resolveVideoSource,
+  sanitizeCustomStreamUrl,
   sanitizeMediaUrl,
   sanitizePosterUrl,
   toSeriesId,
 } from '../constants';
 import { OperationType, auth, db, handleFirestoreError } from '../firebase';
 import {
+  CustomWatchPartyPaymentMethod,
   DramaEpisode,
+  PromoCodeValidationResult,
   WatchPartyEmoji,
   WatchPartyMessage,
   WatchPartyParticipant,
@@ -45,6 +52,8 @@ import { isEnglishCatalogTitle } from '../utils/modernCatalog';
 export type Unsubscribe = () => void;
 
 const WATCH_LOBBIES_COLLECTION = 'lobbies';
+const PAID_CUSTOM_ROOMS_COLLECTION = 'rooms';
+const PROMO_CODES_COLLECTION = 'promo_codes';
 const PARTY_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ACTIVE_WATCH_PARTY_STORAGE_KEY = 'dramawin_active_watch_party_v2';
 const WATCH_PARTY_PLAYBACK_SNAPSHOT_KEY = 'dramawin_wp_playback_v1';
@@ -52,6 +61,51 @@ const DRAMAWIN_USER_ID_STORAGE_KEY = 'dramawin_user_id';
 const UNLOCKED_WATCH_PARTY_STORAGE_KEY = 'dramawin_unlocked_watch_party_rooms_v1';
 const PARTICIPANT_STALE_MS = 180_000;
 const LOBBY_MAX_AGE_MS = 3 * 60 * 60 * 1000;
+
+const roomCollectionCache = new Map<string, string>();
+
+function isPaidCustomRoomData(raw: Partial<WatchPartyRoom> | Record<string, unknown> | null | undefined): boolean {
+  if (!raw) return false;
+  return raw.roomType === 'paid_custom' || raw.isPaid === true || raw.hostSponsored === true;
+}
+
+function getCollectionForRoom(room: Partial<WatchPartyRoom> | Record<string, unknown> | null | undefined): string {
+  return isPaidCustomRoomData(room) ? PAID_CUSTOM_ROOMS_COLLECTION : WATCH_LOBBIES_COLLECTION;
+}
+
+function resolveWatchPartyCollectionSync(roomId: string): string {
+  const cleanId = normalizeRoomCode(roomId);
+  return roomCollectionCache.get(cleanId) || WATCH_LOBBIES_COLLECTION;
+}
+
+async function resolveWatchPartyCollection(roomId: string): Promise<string> {
+  const cleanId = normalizeRoomCode(roomId);
+  if (cleanId.length < 4) return WATCH_LOBBIES_COLLECTION;
+  const cached = roomCollectionCache.get(cleanId);
+  if (cached) return cached;
+
+  try {
+    const paidSnap = await getDoc(doc(db, PAID_CUSTOM_ROOMS_COLLECTION, cleanId));
+    if (paidSnap.exists()) {
+      roomCollectionCache.set(cleanId, PAID_CUSTOM_ROOMS_COLLECTION);
+      return PAID_CUSTOM_ROOMS_COLLECTION;
+    }
+  } catch {
+    // Fallback to lobbies check
+  }
+
+  try {
+    const lobbySnap = await getDoc(doc(db, WATCH_LOBBIES_COLLECTION, cleanId));
+    if (lobbySnap.exists()) {
+      roomCollectionCache.set(cleanId, WATCH_LOBBIES_COLLECTION);
+      return WATCH_LOBBIES_COLLECTION;
+    }
+  } catch {
+    // Default fallback
+  }
+
+  return WATCH_LOBBIES_COLLECTION;
+}
 
 export function getOrCreateDramawinUserId(): string {
   const generated = `dw_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
@@ -370,6 +424,25 @@ export function computeWatchPartyLiveTime(
   nowMs = Date.now()
 ): number {
   if (!room || room.status === 'waiting') return 0;
+  if (isPaidCustomRoomData(room)) {
+    const base =
+      typeof room.basePosition === 'number' && Number.isFinite(room.basePosition)
+        ? Math.max(0, room.basePosition)
+        : typeof room.currentTime === 'number' && Number.isFinite(room.currentTime)
+          ? Math.max(0, room.currentTime)
+          : 0;
+    if (!room.isPlaying) {
+      return Math.min(86400, base);
+    }
+    const anchorMs =
+      typeof room.playbackUpdatedAtMs === 'number' && Number.isFinite(room.playbackUpdatedAtMs) && room.playbackUpdatedAtMs > 0
+        ? room.playbackUpdatedAtMs
+        : typeof room.startedAt === 'number' && Number.isFinite(room.startedAt) && room.startedAt > 0
+          ? room.startedAt
+          : nowMs;
+    const elapsedSec = Math.max(0, (nowMs - anchorMs) / 1000);
+    return Math.min(86400, base + elapsedSec);
+  }
   if (room.startedAt && typeof room.startedAt === 'number' && Number.isFinite(room.startedAt) && room.startedAt > 0) {
     if (!room.isPlaying) {
       const pausedPos =
@@ -470,6 +543,9 @@ export function getWatchPartySeriesQueue(
   room: Partial<WatchPartyRoom> | null | undefined,
   currentEpisode?: DramaEpisode | null
 ): DramaEpisode[] {
+  if (isPaidCustomRoomData(room) && currentEpisode) {
+    return [currentEpisode];
+  }
   const list = episodes || [];
   const activeSeriesId = room?.seriesId || (currentEpisode ? getEpisodeSeriesId(currentEpisode) : '');
   const activeGroupKey = normalizeSeriesGroupingKey(
@@ -675,23 +751,32 @@ function buildEpisodeFields(episode: DramaEpisode) {
 }
 
 export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
-  const ytId = extractYouTubeId(room.youtubeVideoId || room.youtubeId || room.videoUrl || '');
+  const candidateStreamUrl = sanitizeMediaUrl(
+    room.roomType === 'paid_custom' && room.customVideoUrl
+      ? room.customVideoUrl
+      : room.customVideoUrl || room.videoUrl || ''
+  );
+  const resolvedSource = resolveVideoSource(candidateStreamUrl);
+  const ytId = extractYouTubeId(room.youtubeVideoId || room.youtubeId || candidateStreamUrl || '');
   const dmId = !ytId
-    ? getCleanDailymotionId(room.dailymotionId || room.dmId || room.videoUrl) || ''
+    ? getCleanDailymotionId(room.dailymotionId || room.dmId || candidateStreamUrl) || ''
     : '';
-  const directUrl =
-    !ytId && !dmId && isDirectVideoStreamUrl(room.videoUrl) ? sanitizeMediaUrl(room.videoUrl) : '';
   const playerUrl = ytId
     ? buildYouTubeNoCookieEmbedUrl(ytId)
     : dmId
       ? buildCleanDailymotionPlayerUrl(dmId)
-      : directUrl;
+      : resolvedSource.kind !== 'empty'
+        ? resolvedSource.url
+        : candidateStreamUrl;
   const rawRoomTitle = room.title || room.episodeTitle || '';
-  const safeTitle = isEnglishCatalogTitle(rawRoomTitle)
-    ? rawRoomTitle
-    : isEnglishCatalogTitle(room.seriesTitle)
-      ? room.seriesTitle
-      : 'Featured HD Episode';
+  const safeTitle =
+    room.roomType === 'paid_custom' && rawRoomTitle.trim()
+      ? rawRoomTitle.trim()
+      : isEnglishCatalogTitle(rawRoomTitle)
+        ? rawRoomTitle
+        : isEnglishCatalogTitle(room.seriesTitle)
+          ? room.seriesTitle
+          : 'Featured HD Episode';
 
   const epNum =
     typeof room.episodeNumber === 'number' && Number.isFinite(room.episodeNumber) && room.episodeNumber >= 1
@@ -719,12 +804,17 @@ export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
   return {
     id: room.episodeId || `${room.seriesId || 'series'}-ep-${epNum}`,
     title: safeTitle,
-    series: isEnglishCatalogTitle(room.seriesTitle) ? room.seriesTitle : safeTitle,
+    series:
+      room.roomType === 'paid_custom' && (room.seriesTitle || safeTitle).trim()
+        ? (room.seriesTitle || safeTitle).trim()
+        : isEnglishCatalogTitle(room.seriesTitle)
+          ? room.seriesTitle
+          : safeTitle,
     seriesId: room.seriesId || toSeriesId(room.seriesTitle || safeTitle),
     category: room.category || 'Drama',
     episodeLabel: room.episodeLabel || `EP ${String(epNum).padStart(2, '0')}`,
     episodeNumber: epNum,
-    duration: 'Full · Watch Party',
+    duration: room.roomType === 'paid_custom' ? 'VIP · Watch Party' : 'Full · Watch Party',
     rewardCoins: 1000,
     coverImage: resolvedCover,
     posterUrl: resolvedCover,
@@ -769,6 +859,9 @@ export function isWatchPartyPrivate(room: WatchPartyRoom | null | undefined): bo
 }
 
 export function getWatchPartyCapacity(room: WatchPartyRoom | null | undefined): number {
+  if (typeof room?.maxGuests === 'number' && Number.isFinite(room.maxGuests) && room.maxGuests > 0) {
+    return room.maxGuests;
+  }
   if (isWatchPartyPrivate(room)) return WATCH_PARTY_PRIVATE_CAPACITY;
   if (room?.maxCapacity === WATCH_PARTY_PRIVATE_CAPACITY) return WATCH_PARTY_PRIVATE_CAPACITY;
   return WATCH_PARTY_PUBLIC_CAPACITY;
@@ -780,6 +873,7 @@ export function seedWatchPartyRoomCache(room: WatchPartyRoom | null | undefined)
   if (!room) return;
   const cleanCode = normalizeRoomCode(room.code || room.roomId || room.roomCode || '');
   if (cleanCode.length < 4) return;
+  roomCollectionCache.set(cleanCode, getCollectionForRoom(room));
   const nowMs = Date.now();
   const existing = seededRooms.get(cleanCode);
   const seededAtMs = existing && nowMs - existing.seededAtMs < 30_000 ? existing.seededAtMs : nowMs;
@@ -849,10 +943,41 @@ function normalizeWatchLobbyDoc(docId: string, raw: Record<string, unknown>): Wa
     }
   }
 
+  const maxGuests =
+    typeof raw.maxGuests === 'number' && Number.isFinite(raw.maxGuests) && raw.maxGuests > 0
+      ? Math.floor(raw.maxGuests)
+      : undefined;
+  const guestCount =
+    typeof raw.guestCount === 'number' && Number.isFinite(raw.guestCount) && raw.guestCount >= 0
+      ? Math.floor(raw.guestCount)
+      : undefined;
+  const isPaid = raw.isPaid === true;
+  const hostSponsored = raw.hostSponsored === true;
+  const roomType: WatchPartyRoom['roomType'] =
+    raw.roomType === 'paid_custom' || isPaid ? 'paid_custom' : 'free_library';
+
+  roomCollectionCache.set(
+    code,
+    roomType === 'paid_custom' ? PAID_CUSTOM_ROOMS_COLLECTION : WATCH_LOBBIES_COLLECTION
+  );
+
   return {
     roomId: code,
     code,
     roomCode: code,
+    roomType,
+    ...(isPaid ? { isPaid: true } : {}),
+    ...(hostSponsored ? { hostSponsored: true } : {}),
+    ...(typeof raw.customVideoUrl === 'string' ? { customVideoUrl: raw.customVideoUrl } : {}),
+    ...(maxGuests !== undefined ? { maxGuests } : {}),
+    ...(guestCount !== undefined ? { guestCount } : {}),
+    ...(typeof raw.promoCodeUsed === 'string' ? { promoCodeUsed: raw.promoCodeUsed } : {}),
+    ...(typeof raw.paymentMethod === 'string'
+      ? { paymentMethod: raw.paymentMethod as CustomWatchPartyPaymentMethod }
+      : {}),
+    ...(typeof raw.paymentReference === 'string' ? { paymentReference: raw.paymentReference } : {}),
+    ...(typeof raw.priceUsd === 'number' ? { priceUsd: raw.priceUsd } : {}),
+    ...(typeof raw.coinsSpent === 'number' ? { coinsSpent: raw.coinsSpent } : {}),
     hostUid,
     hostId,
     hostName: sanitizeUsername(String(raw.hostName || 'Host')),
@@ -881,11 +1006,12 @@ function normalizeWatchLobbyDoc(docId: string, raw: Record<string, unknown>): Wa
     isPublic,
     isPrivate,
     maxCapacity:
-      typeof raw.maxCapacity === 'number' && Number.isFinite(raw.maxCapacity)
+      maxGuests ??
+      (typeof raw.maxCapacity === 'number' && Number.isFinite(raw.maxCapacity)
         ? raw.maxCapacity
         : isPrivate
           ? WATCH_PARTY_PRIVATE_CAPACITY
-          : WATCH_PARTY_PUBLIC_CAPACITY,
+          : WATCH_PARTY_PUBLIC_CAPACITY),
     viewerCount:
       typeof raw.viewerCount === 'number' && Number.isFinite(raw.viewerCount) && raw.viewerCount >= 1
         ? Math.floor(raw.viewerCount)
@@ -992,6 +1118,399 @@ export async function createWatchPartyRoom(params: {
   return createdRoom;
 }
 
+export async function validatePromoCodeInFirestore(
+  rawCode: string
+): Promise<PromoCodeValidationResult> {
+  const cleanCode = (rawCode || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_\-]/g, '')
+    .slice(0, 128);
+  if (!cleanCode) {
+    return {
+      valid: false,
+      code: '',
+      usesLeft: 0,
+      reason: 'Enter a Creator / VIP Pass code first.',
+    };
+  }
+
+  await ensureWatchPartyAuth();
+  const codePath = `${PROMO_CODES_COLLECTION}/${cleanCode}`;
+  try {
+    const snap = await getDoc(doc(db, PROMO_CODES_COLLECTION, cleanCode));
+    if (!snap.exists()) {
+      return {
+        valid: false,
+        code: cleanCode,
+        usesLeft: 0,
+        reason: `Code "${cleanCode}" was not found.`,
+      };
+    }
+    const data = snap.data() as Record<string, unknown>;
+    const active = data.active === true;
+    const usesLeft =
+      typeof data.usesLeft === 'number' && Number.isFinite(data.usesLeft)
+        ? Math.max(0, Math.floor(data.usesLeft))
+        : 0;
+    const label = typeof data.label === 'string' ? data.label : undefined;
+
+    if (!active) {
+      return {
+        valid: false,
+        code: cleanCode,
+        usesLeft,
+        label,
+        reason: `Code "${cleanCode}" is currently inactive.`,
+      };
+    }
+    if (usesLeft <= 0) {
+      return {
+        valid: false,
+        code: cleanCode,
+        usesLeft: 0,
+        label,
+        reason: `Code "${cleanCode}" has no uses remaining.`,
+      };
+    }
+
+    return {
+      valid: true,
+      code: cleanCode,
+      usesLeft,
+      label,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, codePath);
+  }
+}
+
+export interface AdminPromoCodeRecord {
+  code: string;
+  active: boolean;
+  usesLeft: number;
+  totalUses: number;
+  note: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export function normalizeVipWatchPromoCode(rawCode: string): string {
+  return (rawCode || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_\-]/g, '')
+    .slice(0, 128);
+}
+
+export function generateRandomVipWatchCode(): string {
+  let suffix = '';
+  for (let i = 0; i < 3; i += 1) {
+    suffix += PARTY_CODE_CHARS[Math.floor(Math.random() * PARTY_CODE_CHARS.length)];
+  }
+  return `DW-VIP-${suffix}`;
+}
+
+export function subscribePromoCodesInFirestore(
+  onData: (codes: AdminPromoCodeRecord[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const q = query(collection(db, PROMO_CODES_COLLECTION), limit(100));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: AdminPromoCodeRecord[] = snap.docs
+        .map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          const usesLeft =
+            typeof data.usesLeft === 'number' && Number.isFinite(data.usesLeft)
+              ? Math.max(0, Math.floor(data.usesLeft))
+              : 0;
+          const totalUses =
+            typeof data.totalUses === 'number' && Number.isFinite(data.totalUses) && data.totalUses >= 1
+              ? Math.floor(data.totalUses)
+              : Math.max(1, usesLeft);
+          const note =
+            typeof data.note === 'string' && data.note.trim()
+              ? data.note.trim()
+              : typeof data.label === 'string'
+                ? data.label.trim()
+                : '';
+          const createdAtMs = getTimestampMillis(data.createdAt, 0);
+          const updatedAtMs = getTimestampMillis(data.updatedAt, createdAtMs);
+          return {
+            code: normalizeVipWatchPromoCode(String(data.code || d.id)) || d.id,
+            active: data.active === true,
+            usesLeft,
+            totalUses,
+            note,
+            createdAtMs,
+            updatedAtMs,
+          };
+        })
+        .sort((a, b) => {
+          const timeDiff = (b.updatedAtMs || b.createdAtMs) - (a.updatedAtMs || a.createdAtMs);
+          return timeDiff !== 0 ? timeDiff : a.code.localeCompare(b.code);
+        });
+      onData(list);
+    },
+    (err) => {
+      const wrapped = logSnapshotFirestoreError(err, OperationType.LIST, PROMO_CODES_COLLECTION);
+      onError?.(wrapped);
+    }
+  );
+}
+
+export async function createVipWatchPromoCodeInFirestore(params: {
+  code: string;
+  maxUses: number;
+  note?: string;
+}): Promise<AdminPromoCodeRecord> {
+  await ensureWatchPartyAuth();
+  const cleanCode = normalizeVipWatchPromoCode(params.code);
+  if (cleanCode.length < 3) {
+    throw new Error('VIP code must be at least 3 characters (letters, numbers, or dashes).');
+  }
+  const safeMaxUses = Math.max(1, Math.min(100000, Math.floor(Number(params.maxUses) || 1)));
+  const cleanNote = (params.note || '').trim().slice(0, 120);
+  const codeRef = doc(db, PROMO_CODES_COLLECTION, cleanCode);
+  const codePath = `${PROMO_CODES_COLLECTION}/${cleanCode}`;
+  const nowMs = Date.now();
+
+  try {
+    await setDoc(codeRef, {
+      code: cleanCode,
+      active: true,
+      usesLeft: safeMaxUses,
+      totalUses: safeMaxUses,
+      ...(cleanNote ? { note: cleanNote, label: cleanNote } : {}),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, codePath);
+  }
+
+  return {
+    code: cleanCode,
+    active: true,
+    usesLeft: safeMaxUses,
+    totalUses: safeMaxUses,
+    note: cleanNote,
+    createdAtMs: nowMs,
+    updatedAtMs: nowMs,
+  };
+}
+
+export async function toggleVipWatchPromoCodeActiveInFirestore(
+  rawCode: string,
+  nextActive: boolean
+): Promise<void> {
+  await ensureWatchPartyAuth();
+  const cleanCode = normalizeVipWatchPromoCode(rawCode);
+  if (!cleanCode) return;
+  const codePath = `${PROMO_CODES_COLLECTION}/${cleanCode}`;
+  try {
+    await updateDoc(doc(db, PROMO_CODES_COLLECTION, cleanCode), {
+      active: Boolean(nextActive),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, codePath);
+  }
+}
+
+export async function createPaidCustomWatchPartyRoom(params: {
+  title: string;
+  customVideoUrl: string;
+  hostName: string;
+  isPublic: boolean;
+  paymentMethod: CustomWatchPartyPaymentMethod;
+  promoCode?: string;
+  paymentReference?: string;
+  priceUsd?: number;
+  coinsSpent?: number;
+}): Promise<WatchPartyRoom> {
+  const user = await ensureWatchPartyAuth();
+  const safeTitle = (params.title || '').trim().slice(0, 120);
+  if (!safeTitle) {
+    throw new Error('Please enter a Custom Room Title.');
+  }
+  const cleanStreamUrl = sanitizeCustomStreamUrl(params.customVideoUrl);
+  if (!cleanStreamUrl) {
+    throw new Error(
+      'Please enter a valid Video Stream URL (YouTube, Vimeo, Cloudflare Stream, or direct .mp4).'
+    );
+  }
+
+  const resolvedSource = resolveVideoSource(cleanStreamUrl);
+  if (resolvedSource.kind === 'empty') {
+    throw new Error(
+      'That Video Stream URL could not be loaded. Use YouTube, Vimeo, Cloudflare Stream, or a direct .mp4 link.'
+    );
+  }
+
+  const extractedYt = extractYouTubeId(cleanStreamUrl);
+  const extractedDm = extractedYt ? null : getCleanDailymotionId(cleanStreamUrl);
+  const youtubeId = extractedYt ? extractedYt.slice(0, 32) : '';
+  const dmId =
+    !youtubeId && extractedDm && isValidDailymotionId(extractedDm)
+      ? extractedDm.slice(0, 32)
+      : '';
+  const safeVideoUrl = (
+    youtubeId
+      ? buildYouTubeNoCookieEmbedUrl(youtubeId)
+      : dmId
+        ? buildCleanDailymotionPlayerUrl(dmId)
+        : cleanStreamUrl
+  ).slice(0, 2000);
+
+  let roomId = normalizeRoomCode(generateWatchPartyRoomId()).trim().toUpperCase();
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const [paidSnap, lobbySnap] = await Promise.all([
+      getDoc(doc(db, PAID_CUSTOM_ROOMS_COLLECTION, roomId)),
+      getDoc(doc(db, WATCH_LOBBIES_COLLECTION, roomId)),
+    ]);
+    if (!paidSnap.exists() && !lobbySnap.exists()) break;
+    roomId = normalizeRoomCode(generateWatchPartyRoomId()).trim().toUpperCase();
+  }
+
+  const safeHostName = sanitizeUsername(params.hostName);
+  const nowMs = Date.now();
+  const isPublic = params.isPublic === true;
+  const isPrivate = !isPublic;
+  const maxGuests = isPublic ? CUSTOM_ROOM_PUBLIC_MAX_GUESTS : CUSTOM_ROOM_PRIVATE_MAX_GUESTS;
+  const cleanPromoCode = (params.promoCode || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_\-]/g, '')
+    .slice(0, 128);
+
+  const roomDocData: Record<string, unknown> = {
+    code: roomId,
+    roomId,
+    roomCode: roomId,
+    roomType: 'paid_custom',
+    isPaid: true,
+    hostSponsored: true,
+    customVideoUrl: cleanStreamUrl,
+    maxGuests,
+    guestCount: 0,
+    isPublic,
+    isPrivate,
+    episodeId: `custom-${roomId.toLowerCase()}`,
+    seriesId: `custom-${roomId.toLowerCase()}`,
+    episodeNumber: 1,
+    episodeIndex: 0,
+    title: safeTitle,
+    episodeTitle: safeTitle,
+    seriesTitle: safeTitle.slice(0, 80),
+    episodeLabel: isPublic ? 'VIP PUBLIC' : 'VIP PRIVATE',
+    category: isPublic ? 'VIP Public' : 'VIP Host',
+    youtubeVideoId: youtubeId,
+    youtubeId,
+    dmId,
+    dailymotionId: dmId,
+    videoUrl: safeVideoUrl,
+    hostId: user.uid,
+    hostUid: user.uid,
+    hostName: safeHostName,
+    paymentMethod: params.paymentMethod,
+    ...(cleanPromoCode ? { promoCodeUsed: cleanPromoCode } : {}),
+    ...(params.paymentReference
+      ? { paymentReference: params.paymentReference.trim().slice(0, 160) }
+      : {}),
+    ...(typeof params.priceUsd === 'number' && Number.isFinite(params.priceUsd)
+      ? { priceUsd: Math.max(0, Math.min(100, Number(params.priceUsd.toFixed(2)))) }
+      : {}),
+    ...(typeof params.coinsSpent === 'number' && Number.isFinite(params.coinsSpent)
+      ? { coinsSpent: Math.max(0, Math.round(params.coinsSpent)) }
+      : {}),
+    isPlaying: false,
+    currentTime: 0,
+    basePosition: 0,
+    startedAt: 0,
+    playbackUpdatedAtMs: nowMs,
+    status: 'waiting' as const,
+    maxCapacity: maxGuests,
+    viewerCount: 1,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  const roomRef = doc(db, PAID_CUSTOM_ROOMS_COLLECTION, roomId);
+  const roomPath = `${PAID_CUSTOM_ROOMS_COLLECTION}/${roomId}`;
+
+  if (params.paymentMethod === 'promo') {
+    if (!cleanPromoCode) {
+      throw new Error('Please apply a valid VIP Pass code first.');
+    }
+    const promoRef = doc(db, PROMO_CODES_COLLECTION, cleanPromoCode);
+    try {
+      await runTransaction(db, async (tx) => {
+        const promoSnap = await tx.get(promoRef);
+        if (!promoSnap.exists()) {
+          throw new Error(`VIP Pass "${cleanPromoCode}" was not found.`);
+        }
+        const promoData = promoSnap.data() as Record<string, unknown>;
+        const active = promoData.active === true;
+        const usesLeft =
+          typeof promoData.usesLeft === 'number' && Number.isFinite(promoData.usesLeft)
+            ? Math.floor(promoData.usesLeft)
+            : 0;
+        if (!active || usesLeft <= 0) {
+          throw new Error(`VIP Pass "${cleanPromoCode}" is inactive or has no uses remaining.`);
+        }
+        tx.update(promoRef, {
+          usesLeft: usesLeft - 1,
+          updatedAt: serverTimestamp(),
+        });
+        tx.set(roomRef, roomDocData);
+      });
+    } catch (err) {
+      if (err instanceof Error && /VIP Pass/i.test(err.message)) {
+        throw err;
+      }
+      handleFirestoreError(err, OperationType.WRITE, `${PROMO_CODES_COLLECTION}/${cleanPromoCode}`);
+    }
+  } else {
+    try {
+      await setDoc(roomRef, roomDocData);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, roomPath);
+    }
+  }
+
+  const participantPath = `${PAID_CUSTOM_ROOMS_COLLECTION}/${roomId}/participants/${user.uid}`;
+  try {
+    await setDoc(doc(db, PAID_CUSTOM_ROOMS_COLLECTION, roomId, 'participants', user.uid), {
+      roomId,
+      uid: user.uid,
+      username: safeHostName,
+      role: 'host',
+      isReady: true,
+      lastSeenMs: nowMs,
+      joinedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, participantPath);
+  }
+
+  roomCollectionCache.set(roomId, PAID_CUSTOM_ROOMS_COLLECTION);
+
+  const createdRoom = normalizeWatchLobbyDoc(roomId, {
+    ...roomDocData,
+    createdAt: Timestamp.fromMillis(nowMs),
+    updatedAt: Timestamp.fromMillis(nowMs),
+  });
+
+  seedWatchPartyRoomCache(createdRoom);
+  saveLocalActiveSession(roomId, 'host');
+
+  return createdRoom;
+}
+
 export async function fetchWatchPartyRoom(rawRoomId: string): Promise<WatchPartyRoom | null> {
   const roomId = normalizeRoomCode((rawRoomId || '').trim().toUpperCase());
   if (roomId.length < 4) return null;
@@ -1001,26 +1520,40 @@ export async function fetchWatchPartyRoom(rawRoomId: string): Promise<WatchParty
     await ensureWatchPartyAuth().catch(() => null);
   }
 
-  const docPath = `${WATCH_LOBBIES_COLLECTION}/${roomId}`;
-  try {
-    const snap = await getDoc(doc(db, WATCH_LOBBIES_COLLECTION, roomId));
-    if (!snap.exists()) {
-      const seeded = seededRooms.get(roomId);
-      if (seeded && Date.now() - seeded.seededAtMs < 15_000) {
-        return seeded.room;
+  const preferredCol = roomCollectionCache.get(roomId);
+  const colsToTry = preferredCol
+    ? [
+        preferredCol,
+        preferredCol === PAID_CUSTOM_ROOMS_COLLECTION
+          ? WATCH_LOBBIES_COLLECTION
+          : PAID_CUSTOM_ROOMS_COLLECTION,
+      ]
+    : [PAID_CUSTOM_ROOMS_COLLECTION, WATCH_LOBBIES_COLLECTION];
+
+  for (const colName of colsToTry) {
+    const docPath = `${colName}/${roomId}`;
+    try {
+      const snap = await getDoc(doc(db, colName, roomId));
+      if (snap.exists()) {
+        const room = normalizeWatchLobbyDoc(snap.id, snap.data() as Record<string, unknown>);
+        roomCollectionCache.set(roomId, colName);
+        if (!isWatchPartyRoomOpen(room)) {
+          seededRooms.delete(roomId);
+          return null;
+        }
+        seedWatchPartyRoomCache(room);
+        return room;
       }
-      return null;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.GET, docPath);
     }
-    const room = normalizeWatchLobbyDoc(snap.id, snap.data() as Record<string, unknown>);
-    if (!isWatchPartyRoomOpen(room)) {
-      seededRooms.delete(roomId);
-      return null;
-    }
-    seedWatchPartyRoomCache(room);
-    return room;
-  } catch (err) {
-    handleFirestoreError(err, OperationType.GET, docPath);
   }
+
+  const seeded = seededRooms.get(roomId);
+  if (seeded && Date.now() - seeded.seededAtMs < 15_000) {
+    return seeded.room;
+  }
+  return null;
 }
 
 export function subscribeWatchPartyRoom(
@@ -1034,81 +1567,206 @@ export function subscribeWatchPartyRoom(
     return () => {};
   }
 
-  const docPath = `${WATCH_LOBBIES_COLLECTION}/${cleanCode}`;
   const seeded = seededRooms.get(cleanCode);
   if (seeded) {
     onData(seeded.room);
   }
 
-  return onSnapshot(
-    doc(db, WATCH_LOBBIES_COLLECTION, cleanCode),
-    (snap) => {
-      if (!snap.exists()) {
-        const recentSeed = seededRooms.get(cleanCode);
-        if (recentSeed && Date.now() - recentSeed.seededAtMs < 8_000) {
-          onData(recentSeed.room);
+  const cachedCol = roomCollectionCache.get(cleanCode);
+  if (cachedCol) {
+    const docPath = `${cachedCol}/${cleanCode}`;
+    return onSnapshot(
+      doc(db, cachedCol, cleanCode),
+      (snap) => {
+        if (!snap.exists()) {
+          const recentSeed = seededRooms.get(cleanCode);
+          if (recentSeed && Date.now() - recentSeed.seededAtMs < 8_000) {
+            onData(recentSeed.room);
+            return;
+          }
+          seededRooms.delete(cleanCode);
+          onData(null);
           return;
         }
-        seededRooms.delete(cleanCode);
-        onData(null);
-        return;
-      }
-      const room = normalizeWatchLobbyDoc(snap.id, snap.data() as Record<string, unknown>);
-      if (room.status === 'ended') {
-        seededRooms.delete(cleanCode);
+        const room = normalizeWatchLobbyDoc(snap.id, snap.data() as Record<string, unknown>);
+        if (room.status === 'ended') {
+          seededRooms.delete(cleanCode);
+          onData(room);
+          return;
+        }
+        if (!isWatchPartyRoomOpen(room)) {
+          seededRooms.delete(cleanCode);
+          onData(null);
+          return;
+        }
+        seedWatchPartyRoomCache(room);
         onData(room);
+      },
+      (err) => {
+        const wrapped = logSnapshotFirestoreError(err, OperationType.GET, docPath);
+        onError?.(wrapped);
+      }
+    );
+  }
+
+  let paidRoom: WatchPartyRoom | null | undefined;
+  let lobbyRoom: WatchPartyRoom | null | undefined;
+
+  const emitBest = () => {
+    const chosen = paidRoom ?? lobbyRoom;
+    if (chosen) {
+      if (chosen.status === 'ended') {
+        seededRooms.delete(cleanCode);
+        onData(chosen);
         return;
       }
-      if (!isWatchPartyRoomOpen(room)) {
+      if (!isWatchPartyRoomOpen(chosen)) {
         seededRooms.delete(cleanCode);
         onData(null);
         return;
       }
-      seedWatchPartyRoomCache(room);
-      onData(room);
+      seedWatchPartyRoomCache(chosen);
+      onData(chosen);
+      return;
+    }
+    if (paidRoom === null && lobbyRoom === null) {
+      const recentSeed = seededRooms.get(cleanCode);
+      if (recentSeed && Date.now() - recentSeed.seededAtMs < 8_000) {
+        onData(recentSeed.room);
+        return;
+      }
+      seededRooms.delete(cleanCode);
+      onData(null);
+    }
+  };
+
+  const unsubPaid = onSnapshot(
+    doc(db, PAID_CUSTOM_ROOMS_COLLECTION, cleanCode),
+    (snap) => {
+      if (snap.exists()) {
+        roomCollectionCache.set(cleanCode, PAID_CUSTOM_ROOMS_COLLECTION);
+        paidRoom = normalizeWatchLobbyDoc(snap.id, snap.data() as Record<string, unknown>);
+      } else {
+        paidRoom = null;
+      }
+      emitBest();
     },
     (err) => {
-      const wrapped = logSnapshotFirestoreError(err, OperationType.GET, docPath);
-      onError?.(wrapped);
+      paidRoom = null;
+      const wrapped = logSnapshotFirestoreError(
+        err,
+        OperationType.GET,
+        `${PAID_CUSTOM_ROOMS_COLLECTION}/${cleanCode}`
+      );
+      if (lobbyRoom === null) onError?.(wrapped);
     }
   );
+
+  const unsubLobby = onSnapshot(
+    doc(db, WATCH_LOBBIES_COLLECTION, cleanCode),
+    (snap) => {
+      if (snap.exists()) {
+        roomCollectionCache.set(cleanCode, WATCH_LOBBIES_COLLECTION);
+        lobbyRoom = normalizeWatchLobbyDoc(snap.id, snap.data() as Record<string, unknown>);
+      } else {
+        lobbyRoom = null;
+      }
+      emitBest();
+    },
+    (err) => {
+      lobbyRoom = null;
+      const wrapped = logSnapshotFirestoreError(
+        err,
+        OperationType.GET,
+        `${WATCH_LOBBIES_COLLECTION}/${cleanCode}`
+      );
+      if (paidRoom === null) onError?.(wrapped);
+    }
+  );
+
+  return () => {
+    unsubPaid();
+    unsubLobby();
+  };
 }
 
 export function subscribePublicWatchParties(
   onData: (rooms: WatchPartyRoom[]) => void,
   onError?: (err: Error) => void
 ): Unsubscribe {
-  const q = query(
+  let freeRooms: WatchPartyRoom[] = [];
+  let paidRooms: WatchPartyRoom[] = [];
+
+  const filterValidRooms = (docs: Array<{ id: string; data: () => unknown }>): WatchPartyRoom[] => {
+    const nowMs = Date.now();
+    return docs
+      .map((d) => normalizeWatchLobbyDoc(d.id, d.data() as Record<string, unknown>))
+      .filter((room) => {
+        if (!room.isPublic || !isWatchPartyRoomOpen(room)) return false;
+        const createdMs = getTimestampMillis(room.createdAt, 0);
+        const updatedMs = getTimestampMillis(room.updatedAt, room.playbackUpdatedAtMs || nowMs);
+        const anchorMs = createdMs || updatedMs;
+        return nowMs - anchorMs <= LOBBY_MAX_AGE_MS;
+      });
+  };
+
+  const emitMerged = () => {
+    const merged = new Map<string, WatchPartyRoom>();
+    for (const room of freeRooms) {
+      merged.set(room.roomId, room);
+    }
+    for (const room of paidRooms) {
+      merged.set(room.roomId, room);
+    }
+    const sorted = Array.from(merged.values()).sort((a, b) => {
+      const aPaid = a.isPaid === true || a.roomType === 'paid_custom' ? 1 : 0;
+      const bPaid = b.isPaid === true || b.roomType === 'paid_custom' ? 1 : 0;
+      if (aPaid !== bPaid) return bPaid - aPaid;
+      const aTime = getTimestampMillis(a.updatedAt, a.playbackUpdatedAtMs || 0);
+      const bTime = getTimestampMillis(b.updatedAt, b.playbackUpdatedAtMs || 0);
+      return bTime - aTime;
+    });
+    onData(sorted);
+  };
+
+  const qFree = query(
     collection(db, WATCH_LOBBIES_COLLECTION),
     where('isPublic', '==', true),
     limit(50)
   );
+  const qPaid = query(
+    collection(db, PAID_CUSTOM_ROOMS_COLLECTION),
+    where('isPublic', '==', true),
+    limit(50)
+  );
 
-  return onSnapshot(
-    q,
+  const unsubFree = onSnapshot(
+    qFree,
     (snap) => {
-      const nowMs = Date.now();
-      const rooms = snap.docs
-        .map((d) => normalizeWatchLobbyDoc(d.id, d.data() as Record<string, unknown>))
-        .filter((room) => {
-          if (!room.isPublic || !isWatchPartyRoomOpen(room)) return false;
-          const createdMs = getTimestampMillis(room.createdAt, 0);
-          const updatedMs = getTimestampMillis(room.updatedAt, room.playbackUpdatedAtMs || nowMs);
-          const anchorMs = createdMs || updatedMs;
-          return nowMs - anchorMs <= LOBBY_MAX_AGE_MS;
-        })
-        .sort((a, b) => {
-          const aTime = getTimestampMillis(a.updatedAt, a.playbackUpdatedAtMs || 0);
-          const bTime = getTimestampMillis(b.updatedAt, b.playbackUpdatedAtMs || 0);
-          return bTime - aTime;
-        });
-      onData(rooms);
+      freeRooms = filterValidRooms(snap.docs);
+      emitMerged();
     },
     (err) => {
       const wrapped = logSnapshotFirestoreError(err, OperationType.LIST, WATCH_LOBBIES_COLLECTION);
       onError?.(wrapped);
     }
   );
+
+  const unsubPaid = onSnapshot(
+    qPaid,
+    (snap) => {
+      paidRooms = filterValidRooms(snap.docs);
+      emitMerged();
+    },
+    (err) => {
+      logSnapshotFirestoreError(err, OperationType.LIST, PAID_CUSTOM_ROOMS_COLLECTION);
+    }
+  );
+
+  return () => {
+    unsubFree();
+    unsubPaid();
+  };
 }
 
 export async function isWatchPartyRoomFull(
@@ -1117,10 +1775,12 @@ export async function isWatchPartyRoomFull(
   const cleanId = normalizeRoomCode(room.code || room.roomId);
   const capacity = getWatchPartyCapacity(room);
   const isHostUser = isWatchPartyRoomHost(room);
+  const colName = getCollectionForRoom(room);
+  roomCollectionCache.set(cleanId, colName);
 
   try {
     const partsQuery = query(
-      collection(db, WATCH_LOBBIES_COLLECTION, cleanId, 'participants'),
+      collection(db, colName, cleanId, 'participants'),
       where('roomId', '==', cleanId)
     );
     const snap = await getDocs(partsQuery);
@@ -1152,13 +1812,23 @@ export async function syncWatchPartyViewerCount(
 ): Promise<void> {
   const cleanId = normalizeRoomCode(roomId);
   if (cleanId.length < 4 || !auth.currentUser?.uid) return;
-  const clamped = Math.max(1, Math.min(WATCH_PARTY_PUBLIC_CAPACITY, Math.floor(viewerCount)));
-  const docPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}`;
+  const colName = await resolveWatchPartyCollection(cleanId);
+  const seeded = seededRooms.get(cleanId)?.room;
+  const maxCap =
+    colName === PAID_CUSTOM_ROOMS_COLLECTION
+      ? seeded?.maxGuests || CUSTOM_ROOM_PUBLIC_MAX_GUESTS
+      : WATCH_PARTY_PUBLIC_CAPACITY;
+  const clamped = Math.max(1, Math.min(maxCap, Math.floor(viewerCount)));
+  const docPath = `${colName}/${cleanId}`;
+  const payload: Record<string, unknown> = {
+    viewerCount: clamped,
+    updatedAt: serverTimestamp(),
+  };
+  if (colName === PAID_CUSTOM_ROOMS_COLLECTION) {
+    payload.guestCount = Math.max(0, clamped - 1);
+  }
   try {
-    await updateDoc(doc(db, WATCH_LOBBIES_COLLECTION, cleanId), {
-      viewerCount: clamped,
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(doc(db, colName, cleanId), payload);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (!/not-found|no document to update/i.test(msg)) {
@@ -1175,8 +1845,9 @@ export async function joinWatchPartyRoom(
   const user = await ensureWatchPartyAuth();
   const cleanId = normalizeRoomCode(roomId);
   const safeName = sanitizeUsername(username);
-  const roomRef = doc(db, WATCH_LOBBIES_COLLECTION, cleanId);
-  const roomPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}`;
+  const colName = await resolveWatchPartyCollection(cleanId);
+  const roomRef = doc(db, colName, cleanId);
+  const roomPath = `${colName}/${cleanId}`;
 
   let roomSnap;
   try {
@@ -1198,8 +1869,8 @@ export async function joinWatchPartyRoom(
   const resolvedRole: 'host' | 'guest' = isActualHost ? 'host' : 'guest';
 
   const nowMs = Date.now();
-  const partRef = doc(db, WATCH_LOBBIES_COLLECTION, cleanId, 'participants', user.uid);
-  const partPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}/participants/${user.uid}`;
+  const partRef = doc(db, colName, cleanId, 'participants', user.uid);
+  const partPath = `${colName}/${cleanId}/participants/${user.uid}`;
 
   try {
     const existingPart = await getDoc(partRef);
@@ -1235,9 +1906,10 @@ export async function heartbeatWatchPartyParticipant(
   const cleanId = normalizeRoomCode(roomId);
   const uid = auth.currentUser?.uid;
   if (cleanId.length < 4 || !uid) return;
-  const partPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}/participants/${uid}`;
+  const colName = await resolveWatchPartyCollection(cleanId);
+  const partPath = `${colName}/${cleanId}/participants/${uid}`;
   try {
-    await updateDoc(doc(db, WATCH_LOBBIES_COLLECTION, cleanId, 'participants', uid), {
+    await updateDoc(doc(db, colName, cleanId, 'participants', uid), {
       username: sanitizeUsername(username),
       lastSeenMs: Date.now(),
       updatedAt: serverTimestamp(),
@@ -1256,8 +1928,9 @@ export async function setWatchPartyParticipantReady(
 ): Promise<void> {
   const user = await ensureWatchPartyAuth();
   const cleanId = normalizeRoomCode(roomId);
-  const partRef = doc(db, WATCH_LOBBIES_COLLECTION, cleanId, 'participants', user.uid);
-  const partPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}/participants/${user.uid}`;
+  const colName = await resolveWatchPartyCollection(cleanId);
+  const partRef = doc(db, colName, cleanId, 'participants', user.uid);
+  const partPath = `${colName}/${cleanId}/participants/${user.uid}`;
 
   try {
     const snap = await getDoc(partRef);
@@ -1288,9 +1961,10 @@ export async function leaveWatchPartyRoom(roomId: string): Promise<void> {
   const cleanId = normalizeRoomCode(roomId);
   const uid = auth.currentUser?.uid;
   if (cleanId.length < 4 || !uid) return;
-  const partPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}/participants/${uid}`;
+  const colName = await resolveWatchPartyCollection(cleanId);
+  const partPath = `${colName}/${cleanId}/participants/${uid}`;
   try {
-    await deleteDoc(doc(db, WATCH_LOBBIES_COLLECTION, cleanId, 'participants', uid));
+    await deleteDoc(doc(db, colName, cleanId, 'participants', uid));
   } catch (err) {
     logSnapshotFirestoreError(err, OperationType.DELETE, partPath);
   }
@@ -1307,34 +1981,50 @@ export function subscribeWatchPartyParticipants(
     return () => {};
   }
 
-  const path = `${WATCH_LOBBIES_COLLECTION}/${cleanCode}/participants`;
-  const q = query(
-    collection(db, WATCH_LOBBIES_COLLECTION, cleanCode, 'participants'),
-    where('roomId', '==', cleanCode)
-  );
+  let active = true;
+  let innerUnsub: Unsubscribe | null = null;
 
-  return onSnapshot(
-    q,
-    (snap) => {
-      const nowMs = Date.now();
-      const parts = snap.docs
-        .map((d) => d.data() as WatchPartyParticipant)
-        .filter(
-          (p) =>
-            p.role === 'host' ||
-            (typeof p.lastSeenMs === 'number' && nowMs - p.lastSeenMs <= PARTICIPANT_STALE_MS)
-        )
-        .sort((a, b) => {
-          if (a.role !== b.role) return a.role === 'host' ? -1 : 1;
-          return (a.lastSeenMs || 0) - (b.lastSeenMs || 0);
-        });
-      onData(parts);
-    },
-    (err) => {
-      const wrapped = logSnapshotFirestoreError(err, OperationType.LIST, path);
-      onError?.(wrapped);
-    }
-  );
+  const startWithCollection = (colName: string) => {
+    if (!active) return;
+    const path = `${colName}/${cleanCode}/participants`;
+    const q = query(
+      collection(db, colName, cleanCode, 'participants'),
+      where('roomId', '==', cleanCode)
+    );
+    innerUnsub = onSnapshot(
+      q,
+      (snap) => {
+        const nowMs = Date.now();
+        const parts = snap.docs
+          .map((d) => d.data() as WatchPartyParticipant)
+          .filter(
+            (p) =>
+              p.role === 'host' ||
+              (typeof p.lastSeenMs === 'number' && nowMs - p.lastSeenMs <= PARTICIPANT_STALE_MS)
+          )
+          .sort((a, b) => {
+            if (a.role !== b.role) return a.role === 'host' ? -1 : 1;
+            return (a.lastSeenMs || 0) - (b.lastSeenMs || 0);
+          });
+        onData(parts);
+      },
+      (err) => {
+        const wrapped = logSnapshotFirestoreError(err, OperationType.LIST, path);
+        onError?.(wrapped);
+      }
+    );
+  };
+
+  if (roomCollectionCache.has(cleanCode)) {
+    startWithCollection(resolveWatchPartyCollectionSync(cleanCode));
+  } else {
+    void resolveWatchPartyCollection(cleanCode).then(startWithCollection);
+  }
+
+  return () => {
+    active = false;
+    innerUnsub?.();
+  };
 }
 
 export async function syncWatchPartyPlayback(
@@ -1343,6 +2033,7 @@ export async function syncWatchPartyPlayback(
 ): Promise<void> {
   const cleanId = normalizeRoomCode(roomId);
   if (cleanId.length < 4 || !auth.currentUser?.uid) return;
+  const colName = await resolveWatchPartyCollection(cleanId);
   const nowMs = Date.now();
   const safeCurrentTime = Math.max(0, Math.min(86400, Number(playback.currentTime) || 0));
   const safeBasePosition = Math.max(
@@ -1355,7 +2046,7 @@ export async function syncWatchPartyPlayback(
     )
   );
 
-  const docPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}`;
+  const docPath = `${colName}/${cleanId}`;
   const seeded = seededRooms.get(cleanId);
   if (seeded?.room) {
     saveLocalWatchPartyPlaybackSnapshot(
@@ -1366,7 +2057,7 @@ export async function syncWatchPartyPlayback(
     );
   }
   try {
-    await updateDoc(doc(db, WATCH_LOBBIES_COLLECTION, cleanId), {
+    await updateDoc(doc(db, colName, cleanId), {
       isPlaying: Boolean(playback.isPlaying),
       currentTime: safeCurrentTime,
       basePosition: safeBasePosition,
@@ -1390,10 +2081,11 @@ export async function updateWatchPartyEpisodeDuration(
   const cleanId = normalizeRoomCode(roomId);
   const cleanEpId = (episodeId || '').trim().slice(0, 128);
   if (cleanId.length < 4 || !cleanEpId || !auth.currentUser?.uid) return;
+  const colName = await resolveWatchPartyCollection(cleanId);
   const safeDuration = Math.max(10, Math.min(86400, Math.round(durationSeconds)));
-  const docPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}`;
+  const docPath = `${colName}/${cleanId}`;
   try {
-    await updateDoc(doc(db, WATCH_LOBBIES_COLLECTION, cleanId), {
+    await updateDoc(doc(db, colName, cleanId), {
       [`episodeDurations.${cleanEpId}`]: safeDuration,
       updatedAt: serverTimestamp(),
     });
@@ -1411,8 +2103,9 @@ export async function startWatchPartyPlayback(
 ): Promise<void> {
   await ensureWatchPartyAuth();
   const cleanId = normalizeRoomCode(roomId);
+  const colName = await resolveWatchPartyCollection(cleanId);
   const nowMs = Date.now();
-  const docPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}`;
+  const docPath = `${colName}/${cleanId}`;
 
   const updatePayload: Record<string, unknown> = {
     status: 'playing',
@@ -1432,7 +2125,7 @@ export async function startWatchPartyPlayback(
   }
 
   try {
-    await updateDoc(doc(db, WATCH_LOBBIES_COLLECTION, cleanId), updatePayload);
+    await updateDoc(doc(db, colName, cleanId), updatePayload);
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, docPath);
   }
@@ -1444,12 +2137,13 @@ export async function switchWatchPartyEpisode(
 ): Promise<void> {
   await ensureWatchPartyAuth();
   const cleanId = normalizeRoomCode(roomId);
+  const colName = await resolveWatchPartyCollection(cleanId);
   const epFields = buildEpisodeFields(episode);
   const nowMs = Date.now();
-  const docPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}`;
+  const docPath = `${colName}/${cleanId}`;
 
   try {
-    await updateDoc(doc(db, WATCH_LOBBIES_COLLECTION, cleanId), {
+    await updateDoc(doc(db, colName, cleanId), {
       ...epFields,
       isPlaying: true,
       currentTime: 0,
@@ -1465,17 +2159,19 @@ export async function switchWatchPartyEpisode(
 
 export async function endWatchPartyRoom(roomId: string, finalTime?: number): Promise<void> {
   const cleanId = normalizeRoomCode(roomId);
+  const colName = await resolveWatchPartyCollection(cleanId);
   seededRooms.delete(cleanId);
   clearLocalWatchPartyPlaybackSnapshot(cleanId);
   if (cleanId.length < 4 || !auth.currentUser?.uid) return;
-  const docPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}`;
+  const docPath = `${colName}/${cleanId}`;
   const hasFinalTime = typeof finalTime === 'number' && Number.isFinite(finalTime) && finalTime >= 0;
   const clampedFinalTime = hasFinalTime ? Math.max(0, Math.min(86400, finalTime)) : undefined;
   try {
-    await updateDoc(doc(db, WATCH_LOBBIES_COLLECTION, cleanId), {
+    await updateDoc(doc(db, colName, cleanId), {
       status: 'ended',
       isPlaying: false,
       isPublic: false,
+      isPrivate: true,
       ...(clampedFinalTime !== undefined
         ? { currentTime: clampedFinalTime, basePosition: clampedFinalTime }
         : {}),
@@ -1506,9 +2202,10 @@ export async function sendWatchPartyMessage(
     throw new Error('Message cannot be empty.');
   }
 
-  const msgCol = collection(db, WATCH_LOBBIES_COLLECTION, cleanId, 'messages');
+  const colName = await resolveWatchPartyCollection(cleanId);
+  const msgCol = collection(db, colName, cleanId, 'messages');
   const msgRef = doc(msgCol);
-  const msgPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}/messages/${msgRef.id}`;
+  const msgPath = `${colName}/${cleanId}/messages/${msgRef.id}`;
 
   try {
     await setDoc(msgRef, {
@@ -1537,32 +2234,48 @@ export function subscribeWatchPartyMessages(
     return () => {};
   }
 
-  const path = `${WATCH_LOBBIES_COLLECTION}/${cleanCode}/messages`;
-  const q = query(
-    collection(db, WATCH_LOBBIES_COLLECTION, cleanCode, 'messages'),
-    where('roomId', '==', cleanCode),
-    limit(60)
-  );
+  let active = true;
+  let innerUnsub: Unsubscribe | null = null;
 
-  return onSnapshot(
-    q,
-    (snap) => {
-      const messages = snap.docs
-        .map((d) => {
-          const data = d.data() as Omit<WatchPartyMessage, 'id'>;
-          return {
-            id: d.id,
-            ...data,
-          };
-        })
-        .sort((a, b) => getTimestampMillis(a.createdAt, 0) - getTimestampMillis(b.createdAt, 0));
-      onData(messages.slice(-40));
-    },
-    (err) => {
-      const wrapped = logSnapshotFirestoreError(err, OperationType.LIST, path);
-      onError?.(wrapped);
-    }
-  );
+  const startWithCollection = (colName: string) => {
+    if (!active) return;
+    const path = `${colName}/${cleanCode}/messages`;
+    const q = query(
+      collection(db, colName, cleanCode, 'messages'),
+      where('roomId', '==', cleanCode),
+      limit(60)
+    );
+    innerUnsub = onSnapshot(
+      q,
+      (snap) => {
+        const messages = snap.docs
+          .map((d) => {
+            const data = d.data() as Omit<WatchPartyMessage, 'id'>;
+            return {
+              id: d.id,
+              ...data,
+            };
+          })
+          .sort((a, b) => getTimestampMillis(a.createdAt, 0) - getTimestampMillis(b.createdAt, 0));
+        onData(messages.slice(-40));
+      },
+      (err) => {
+        const wrapped = logSnapshotFirestoreError(err, OperationType.LIST, path);
+        onError?.(wrapped);
+      }
+    );
+  };
+
+  if (roomCollectionCache.has(cleanCode)) {
+    startWithCollection(resolveWatchPartyCollectionSync(cleanCode));
+  } else {
+    void resolveWatchPartyCollection(cleanCode).then(startWithCollection);
+  }
+
+  return () => {
+    active = false;
+    innerUnsub?.();
+  };
 }
 
 const VALID_REACTION_EMOJIS: WatchPartyEmoji[] = ['😂', '😱', '❤️', '🔥', '👑'];
@@ -1585,9 +2298,10 @@ export async function sendWatchPartyReaction(
   const isSuper = Boolean(payload.isSuper);
   const superCost = isSuper ? (payload.superCost === 250 ? 250 : 100) : 0;
 
-  const reactionCol = collection(db, WATCH_LOBBIES_COLLECTION, cleanId, 'reactions');
+  const colName = await resolveWatchPartyCollection(cleanId);
+  const reactionCol = collection(db, colName, cleanId, 'reactions');
   const reactionRef = doc(reactionCol);
-  const reactionPath = `${WATCH_LOBBIES_COLLECTION}/${cleanId}/reactions/${reactionRef.id}`;
+  const reactionPath = `${colName}/${cleanId}/reactions/${reactionRef.id}`;
 
   try {
     await setDoc(reactionRef, {
@@ -1616,30 +2330,46 @@ export function subscribeWatchPartyReactions(
     return () => {};
   }
 
-  const path = `${WATCH_LOBBIES_COLLECTION}/${cleanCode}/reactions`;
-  const q = query(
-    collection(db, WATCH_LOBBIES_COLLECTION, cleanCode, 'reactions'),
-    where('roomId', '==', cleanCode),
-    limit(60)
-  );
+  let active = true;
+  let innerUnsub: Unsubscribe | null = null;
 
-  return onSnapshot(
-    q,
-    (snap) => {
-      const reactions = snap.docs
-        .map((d) => {
-          const data = d.data() as Omit<WatchPartyReaction, 'id'>;
-          return {
-            id: d.id,
-            ...data,
-          };
-        })
-        .sort((a, b) => getTimestampMillis(a.createdAt, 0) - getTimestampMillis(b.createdAt, 0));
-      onData(reactions.slice(-40));
-    },
-    (err) => {
-      const wrapped = logSnapshotFirestoreError(err, OperationType.LIST, path);
-      onError?.(wrapped);
-    }
-  );
+  const startWithCollection = (colName: string) => {
+    if (!active) return;
+    const path = `${colName}/${cleanCode}/reactions`;
+    const q = query(
+      collection(db, colName, cleanCode, 'reactions'),
+      where('roomId', '==', cleanCode),
+      limit(60)
+    );
+    innerUnsub = onSnapshot(
+      q,
+      (snap) => {
+        const reactions = snap.docs
+          .map((d) => {
+            const data = d.data() as Omit<WatchPartyReaction, 'id'>;
+            return {
+              id: d.id,
+              ...data,
+            };
+          })
+          .sort((a, b) => getTimestampMillis(a.createdAt, 0) - getTimestampMillis(b.createdAt, 0));
+        onData(reactions.slice(-40));
+      },
+      (err) => {
+        const wrapped = logSnapshotFirestoreError(err, OperationType.LIST, path);
+        onError?.(wrapped);
+      }
+    );
+  };
+
+  if (roomCollectionCache.has(cleanCode)) {
+    startWithCollection(resolveWatchPartyCollectionSync(cleanCode));
+  } else {
+    void resolveWatchPartyCollection(cleanCode).then(startWithCollection);
+  }
+
+  return () => {
+    active = false;
+    innerUnsub?.();
+  };
 }

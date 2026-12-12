@@ -159,7 +159,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
   onOpen,
   onClose,
   hideFloatingButton = false,
-  floatingPositionClass = 'bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))] right-4',
+  floatingPositionClass = 'bottom-[calc(9rem+env(safe-area-inset-bottom,0px))] right-3',
 }) => {
   const [internalOpen, setInternalOpen] = useState(false);
   const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen;

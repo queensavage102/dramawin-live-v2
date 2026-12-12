@@ -56,7 +56,7 @@ export const SignUpScreen: React.FC<SignUpScreenProps> = ({
             alt="DramaWin Coins Luxury Premiere"
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
-            className="absolute inset-0 w-full h-full object-cover opacity-75"
+            className="absolute inset-0 w-full h-full object-cover object-top opacity-75"
           />
         ) : (
           <div className="absolute inset-0 bg-gradient-to-br from-[#1B1508] via-[#0C0C10] to-[#070709]" />

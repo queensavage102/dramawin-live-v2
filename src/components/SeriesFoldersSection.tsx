@@ -167,7 +167,7 @@ const EpisodeCover: React.FC<{
   src,
   fallbackSrc = '',
   alt,
-  className = 'w-full h-full object-cover brightness-110 contrast-105 saturate-110 transition-transform duration-300 group-hover:scale-[1.04]',
+  className = 'w-full h-full object-cover object-top brightness-110 contrast-105 saturate-110 transition-transform duration-300 group-hover:scale-[1.04]',
 }) => {
   const cleanSrc = sanitizePosterUrl(src);
   const cleanFallback =
@@ -460,6 +460,9 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   const wpEpisodeMetaKey = watchPartyRoom
     ? [
         watchPartyRoom.roomId,
+        watchPartyRoom.roomType,
+        watchPartyRoom.isPaid ? '1' : '0',
+        watchPartyRoom.customVideoUrl,
         watchPartyRoom.episodeId,
         watchPartyRoom.title,
         watchPartyRoom.episodeTitle,
@@ -742,6 +745,18 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   }, [seriesGroups, liveShows, selectedSeriesId, episodes]);
 
   const isModalOpen = Boolean(activeSeriesGroup || previewShow || effectivePlayerEpisode || sovereignPlayerOpen);
+
+  useEffect(() => {
+    if (heroSlides.length <= 1 || isHeroHovered || isModalOpen) return;
+    const interval = window.setInterval(() => {
+      const next = (heroIndex + 1) % heroSlides.length;
+      setHeroIndex(next);
+      if (heroScrollRef.current) {
+        heroScrollRef.current.scrollTo({ left: next * heroScrollRef.current.clientWidth, behavior: 'smooth' });
+      }
+    }, 4500);
+    return () => window.clearInterval(interval);
+  }, [heroSlides.length, heroIndex, isHeroHovered, isModalOpen]);
   useEffect(() => {
     if (!isModalOpen || typeof document === 'undefined') return;
     const htmlEl = document.documentElement;
@@ -823,12 +838,6 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   return (
     <>
       <section className="space-y-1.5 pb-36 sm:pb-40">
-        <style>{`
-          @keyframes kenBurnsZoom {
-            0% { transform: scale(1.0); }
-            100% { transform: scale(1.08); }
-          }
-        `}</style>
         {/* 1. Full-Bleed Featured Hero Banner */}
         {heroSlides.length > 0 ? (
           <div className="mt-0 space-y-1">
@@ -837,34 +846,55 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
               onMouseLeave={() => setIsHeroHovered(false)}
               onTouchStart={() => setIsHeroHovered(true)}
               onTouchEnd={() => setIsHeroHovered(false)}
-              className="relative w-full h-[275px] sm:h-[315px] rounded-2xl overflow-hidden border border-white/[0.1] bg-[#111116] shadow-[0_16px_48px_rgba(0,0,0,0.7)] group"
+              className="relative w-full aspect-[4/3] min-h-[300px] sm:aspect-auto sm:h-[360px] rounded-2xl overflow-hidden border border-white/[0.1] bg-[#111116] shadow-[0_16px_48px_rgba(0,0,0,0.7)] group"
             >
               <div
                 ref={heroScrollRef}
                 onScroll={(e) => {
                   const el = e.currentTarget;
                   const index = Math.round(el.scrollLeft / el.clientWidth);
-                  if (index >= 0 && index < heroSlides.length) {
+                  if (index >= 0 && index < heroSlides.length && index !== heroIndex) {
                     setHeroIndex(index);
                   }
                 }}
-                className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar w-full h-full scroll-smooth"
+                onTouchStart={(e) => {
+                  setIsHeroHovered(true);
+                  const touch = e.touches[0];
+                  if (touch) {
+                    (e.currentTarget as any)._touchStartX = touch.clientX;
+                  }
+                }}
+                onTouchEnd={(e) => {
+                  setIsHeroHovered(false);
+                  const touch = e.changedTouches[0];
+                  const startX = (e.currentTarget as any)._touchStartX;
+                  if (touch && typeof startX === 'number') {
+                    const diff = touch.clientX - startX;
+                    if (Math.abs(diff) > 40) {
+                      const next = diff < 0
+                        ? (heroIndex + 1) % heroSlides.length
+                        : (heroIndex - 1 + heroSlides.length) % heroSlides.length;
+                      setHeroIndex(next);
+                      heroScrollRef.current?.scrollTo({ left: next * heroScrollRef.current.clientWidth, behavior: 'smooth' });
+                    }
+                  }
+                }}
+                className="absolute inset-0 flex overflow-x-auto snap-x snap-mandatory no-scrollbar w-full h-full scroll-smooth"
               >
                 {heroSlides.map((slide, idx) => (
                   <div
                     key={slide.key}
-                    className="relative w-full h-full shrink-0 snap-start overflow-hidden"
+                    className="relative w-full h-full shrink-0 snap-start overflow-hidden pointer-events-auto"
                   >
-                    <div
-                      className="absolute inset-0 w-full h-full overflow-hidden bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c]"
-                      style={{ animation: 'kenBurnsZoom 7s ease-in-out infinite alternate' }}
-                    >
+                    <div className="absolute inset-0 w-full h-full overflow-hidden bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c]">
                       <EpisodeCover
-                        key={`hero-show-${idx}-${slide.show.id}`}
+                        key={`hero-show-${idx}-${slide.show.id}-${heroIndex === idx ? 'active' : 'idle'}`}
                         src={slide.show.coverUrl}
                         fallbackSrc={getYouTubeFallbackThumbnailUrl(slide.show.coverUrl) || ''}
                         alt=""
-                        className="w-full h-full object-cover object-top opacity-100 brightness-110 contrast-105 saturate-110"
+                        className={`w-full h-full object-cover object-top opacity-100 brightness-125 contrast-105 saturate-110 ${
+                          heroIndex === idx ? 'hero-ken-burns' : ''
+                        }`}
                       />
                     </div>
 
@@ -875,21 +905,21 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                       }}
                       className="relative z-10 w-full h-full text-left block cursor-pointer group bg-transparent"
                     >
-                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[48%] bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
-                      <div className="absolute bottom-3 left-3.5 right-3.5 sm:bottom-4 sm:left-6 sm:right-6 flex items-end justify-between gap-3">
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[38%] bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
+                      <div className="absolute bottom-3 left-3.5 right-3.5 sm:bottom-5 sm:left-6 sm:right-6 flex items-end justify-between gap-3">
                         <div className="min-w-0 max-w-2xl space-y-1">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="px-2 py-0.5 rounded-full bg-black/80 text-white backdrop-blur-md border border-white/25 text-[10px] font-bold uppercase tracking-wider shadow-sm">
+                            <span className="px-2 py-0.5 rounded-full bg-black/75 text-white backdrop-blur-md border border-white/25 text-[10px] font-bold uppercase tracking-wider shadow-sm">
                               {slide.show.genre}
                             </span>
-                            <span className="px-2 py-0.5 rounded-full bg-black/80 backdrop-blur-md border border-[#D4AF37]/55 text-[10px] font-mono-num font-semibold text-[#FCE7A2] shadow-sm">
+                            <span className="px-2 py-0.5 rounded-full bg-black/75 backdrop-blur-md border border-[#D4AF37]/55 text-[10px] font-mono-num font-semibold text-[#FCE7A2] shadow-sm">
                               {slide.show.episodesLabel}
                             </span>
                           </div>
                           <h1 className="text-lg sm:text-3xl font-display font-bold text-white line-clamp-2 leading-tight text-balance drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
                             {sanitizeVideoTitle(slide.show.title)}
                           </h1>
-                          <p className="text-xs text-zinc-200 line-clamp-1 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
+                          <p className="text-xs text-zinc-100 line-clamp-1 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
                             {slide.show.tagline}
                           </p>
                         </div>
@@ -962,72 +992,97 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           </div>
         ) : null}
 
-        {/* 3. Standout Watch Party Lobby Banner (Below Category Pills) */}
+        {/* 3. Standout Watch Party Lobby Banner */}
         {onOpenWatchPartyLobby && (
           <div className="pt-1 pb-1.5">
-            <div className="relative rounded-2xl p-[1.5px] overflow-hidden bg-cyan-400/20 shadow-[0_0_25px_rgba(34,211,238,0.35)]">
-              <div
-                aria-hidden="true"
-                className="watch-party-border-beam pointer-events-none absolute left-1/2 top-1/2 w-[200%] aspect-square"
-              />
+            <div className="watch-party-banner-glow relative rounded-2xl p-[1.5px]">
               <button
                 type="button"
                 data-tour-id="tour-watch-party"
                 onClick={() => onOpenWatchPartyLobby(null)}
-                className="group relative z-[1] w-full min-h-[92px] sm:min-h-[104px] rounded-[calc(1rem-1.5px)] overflow-hidden text-left cursor-pointer px-3.5 sm:px-5 py-3 flex items-center justify-between gap-3 sm:gap-4 bg-gradient-to-r from-[#251b63] via-[#3b289c] to-[#1d3b7a] active:scale-[0.995] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="group relative w-full min-h-[88px] sm:min-h-[98px] rounded-[calc(1rem-1.5px)] overflow-hidden text-left cursor-pointer px-3 sm:px-5 py-3.5 flex items-center justify-between gap-2.5 sm:gap-4 bg-gradient-to-r from-[#0B0E17] via-[#171133] to-[#0E1726] border border-violet-500/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] active:scale-[0.995] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
-                {/* Frosted-Glass Inner Highlight Overlay + Radial Ambient Glow */}
+                {/* Ambient Radial Midnight/Violet/Cyan Glow */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 rounded-[calc(1rem-1.5px)] bg-white/[0.03] backdrop-blur-[2px] shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]"
-                />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_12%_50%,rgba(0,245,212,0.20)_0%,transparent_44%),radial-gradient(circle_at_88%_35%,rgba(168,85,247,0.30)_0%,transparent_48%)]"
+                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_12%_50%,rgba(34,211,238,0.18)_0%,transparent_44%),radial-gradient(circle_at_88%_35%,rgba(124,58,237,0.28)_0%,transparent_50%)]"
                 />
 
-                {/* Animated Diagonal Light-Beam Shimmer Sweep */}
+                {/* Animated Diagonal Light-Beam Shimmer Sweep (every 3s) */}
                 <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-[calc(1rem-1.5px)]">
-                  <div className="watch-party-banner-shimmer absolute inset-y-0 left-0 w-[65%]" />
+                  <div className="watch-party-banner-shimmer absolute inset-y-0 left-0 w-[55%]" />
                 </div>
 
-                {/* Left: Glowing Cyan Watch Party Icon Badge (with Pulse Ring) + Center Title & Subtitle */}
-                <div className="relative z-10 flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
+                {/* Left: Glassmorphic Icon Box + Twinkle Sparkles + Title, Badges & Full Mobile Subtitle */}
+                <div className="relative z-10 flex items-center gap-2.5 sm:gap-4 min-w-0 flex-1">
                   <div className="relative shrink-0">
-                    <span
-                      aria-hidden="true"
-                      className="watch-party-icon-ring pointer-events-none absolute -inset-1 rounded-2xl border border-[#00F5D4]/70 shadow-[0_0_12px_rgba(0,245,212,0.45)]"
-                    />
-                    <div className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-[#091836]/85 border border-[#00F5D4]/80 text-[#00F5D4] flex items-center justify-center shadow-[0_0_20px_rgba(0,245,212,0.48),inset_0_1px_1px_rgba(255,255,255,0.28)] group-hover:scale-105 transition-transform">
-                      <Users className="w-5 h-5 sm:w-6 sm:h-6" />
-                      <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#00F5D4] opacity-80" />
-                        <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#00F5D4] border border-[#091836]" />
-                      </span>
+                    <div className="p-[1.5px] rounded-xl bg-gradient-to-br from-violet-500 via-violet-400/60 to-cyan-400 shadow-[0_0_16px_rgba(34,211,238,0.28)] group-hover:scale-105 transition-transform duration-200">
+                      <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-[10.5px] bg-[#0B0E17]/85 backdrop-blur-md flex items-center justify-center text-cyan-400 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]">
+                        <Users className="w-5 h-5 sm:w-6 sm:h-6 drop-shadow-[0_0_8px_rgba(34,211,238,0.75)]" />
+                      </div>
                     </div>
+
+                    {/* Pulsing Live Dot */}
+                    <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5 z-20">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-85" />
+                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-cyan-400 ring-2 ring-[#0B0E17]" />
+                    </span>
+
+                    {/* Twinkling 4-Point Sparkle Flares near Icon Box Corners */}
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      className="watch-party-sparkle pointer-events-none absolute -top-2 -left-2 w-3.5 h-3.5 text-cyan-200 drop-shadow-[0_0_6px_rgba(34,211,238,0.95)] z-20"
+                      fill="currentColor"
+                    >
+                      <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7Z" />
+                    </svg>
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      style={{ animationDelay: '0.8s' }}
+                      className="watch-party-sparkle pointer-events-none absolute -bottom-1.5 -right-1.5 w-3 h-3 text-violet-200 drop-shadow-[0_0_6px_rgba(167,139,250,0.95)] z-20"
+                      fill="currentColor"
+                    >
+                      <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7Z" />
+                    </svg>
                   </div>
 
-                  <div className="min-w-0 flex-1 space-y-0.5 sm:space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-sm sm:text-base font-display font-extrabold text-white tracking-tight leading-none drop-shadow-[0_1px_6px_rgba(0,0,0,0.45)]">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <h2 className="text-sm sm:text-base font-display font-extrabold text-white tracking-tight leading-none">
                         Watch Party
                       </h2>
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 text-[10px] font-black uppercase tracking-wider whitespace-nowrap">
-                        WATCH TOGETHER
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-400/40 shadow-[0_0_10px_rgba(34,211,238,0.25)] text-[9px] sm:text-[10px] font-black uppercase tracking-wider whitespace-nowrap">
+                        LIVE SYNC
+                      </span>
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-violet-500/20 text-violet-200 border border-violet-400/40 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider whitespace-nowrap">
+                        VIP
                       </span>
                     </div>
-                    <p className="text-[11px] sm:text-xs font-medium text-cyan-100/90 line-clamp-1">
-                      Watch in sync with friends, chat live &amp; earn extra coins
+                    <p className="text-[11px] sm:text-xs font-medium text-slate-300 leading-snug">
+                      Watch in sync with friends or host custom movies
                     </p>
                   </div>
                 </div>
 
-                {/* Right: Cyan-to-Blue Host / Join Button with Glossy Shine */}
-                <span className="relative z-10 shrink-0 overflow-hidden px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 font-bold shadow-md shadow-cyan-500/30 text-[11px] sm:text-xs inline-flex items-center gap-1.5 whitespace-nowrap group-hover:brightness-110 transition-all">
-                  <span aria-hidden="true" className="watch-party-btn-shine pointer-events-none absolute inset-y-0 left-0 w-[70%]" />
-                  <span className="relative z-10">Host / Join</span>
-                  <Play className="relative z-10 w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current shrink-0" />
-                </span>
+                {/* Right: Shimmering Electric Violet to Neon Cyan Host / Join Button + Corner Sparkle */}
+                <div className="relative z-10 shrink-0">
+                  <span className="watch-party-cta-aura relative overflow-hidden px-3 sm:px-4 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-cyan-500 text-white font-bold text-[11px] sm:text-xs inline-flex items-center gap-1.5 whitespace-nowrap group-hover:-translate-y-0.5 group-hover:brightness-110 transition-all duration-200">
+                    <span aria-hidden="true" className="watch-party-btn-shine pointer-events-none absolute inset-y-0 left-0 w-[68%]" />
+                    <span className="relative z-10">Host / Join</span>
+                    <Play className="relative z-10 w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current shrink-0" />
+                  </span>
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    style={{ animationDelay: '1.35s' }}
+                    className="watch-party-sparkle pointer-events-none absolute -top-1.5 -right-1.5 w-3.5 h-3.5 text-white drop-shadow-[0_0_7px_rgba(34,211,238,1)] z-20"
+                    fill="currentColor"
+                  >
+                    <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7Z" />
+                  </svg>
+                </div>
               </button>
             </div>
           </div>

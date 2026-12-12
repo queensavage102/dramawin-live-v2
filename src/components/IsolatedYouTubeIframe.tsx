@@ -50,7 +50,7 @@ IsolatedYouTubeIframe.displayName = 'IsolatedYouTubeIframe';
 
 export interface IsolatedHtml5VideoProps {
   videoKey: string;
-  src: string;
+  src?: string;
   poster?: string;
   className: string;
   style?: React.CSSProperties;
@@ -61,6 +61,7 @@ export interface IsolatedHtml5VideoProps {
   playsInline?: boolean;
   preload?: string;
   crossOrigin?: "" | "anonymous" | "use-credentials";
+  disableCrossOrigin?: boolean;
   videoRef?: React.Ref<HTMLVideoElement>;
   onLoadStart?: () => void;
   onLoadedMetadata?: (e: React.SyntheticEvent<HTMLVideoElement>) => void;
@@ -92,6 +93,7 @@ export const IsolatedHtml5Video = React.memo<IsolatedHtml5VideoProps>(
     playsInline = true,
     preload = 'auto',
     crossOrigin = 'anonymous',
+    disableCrossOrigin = false,
     videoRef,
     onLoadStart,
     onLoadedMetadata,
@@ -112,12 +114,12 @@ export const IsolatedHtml5Video = React.memo<IsolatedHtml5VideoProps>(
       <video
         ref={videoRef}
         key={videoKey}
-        src={src}
+        src={src || undefined}
         poster={poster || undefined}
         controls={controls}
         playsInline={playsInline}
         preload={preload}
-        crossOrigin={crossOrigin}
+        crossOrigin={disableCrossOrigin ? undefined : crossOrigin}
         autoPlay={autoPlay}
         loop={loop ? true : undefined}
         muted={muted}

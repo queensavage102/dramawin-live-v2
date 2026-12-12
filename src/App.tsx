@@ -36,6 +36,8 @@ import { WatchTab } from './components/WatchTab';
 import {
   ADMIN_PASSCODE,
   BRAND_NAME,
+  CUSTOM_ROOM_PRIVATE_COINS,
+  CUSTOM_ROOM_PUBLIC_COINS,
   DEFAULT_POOL_PRIZE_ZAR,
   DEFAULT_QUALIFICATION_THRESHOLD,
   MYSTERY_CYCLE_BOXES,
@@ -93,6 +95,7 @@ import {
   clearActiveWatchPartySessionState,
   clearLocalWatchPartyPlaybackSnapshot,
   clearWatchPartyRoomUnlocked,
+  createPaidCustomWatchPartyRoom,
   createWatchPartyRoom,
   endWatchPartyRoom,
   fetchWatchPartyRoom,
@@ -129,6 +132,7 @@ import {
   AppConfig,
   AppTab,
   CoinTransaction,
+  CustomWatchPartyPaymentMethod,
   DramaEpisode,
   LeaderboardPlayer,
   MysteryWinnerRecord,
@@ -1700,7 +1704,7 @@ function DramaWinApp() {
           qualificationThreshold: threshold,
           txMeta: {
             category: 'coin-store',
-            title: `${pack.name} (Paystack ${reference})`.slice(0, 100),
+            title: `${pack.name} (${reference.toLowerCase().startsWith('paypal') ? `PayPal ${reference.replace(/^paypal_?/i, '')}` : `Paystack ${reference}`})`.slice(0, 100),
           },
         });
         setGuestPlayer(res.player);
@@ -2240,8 +2244,12 @@ function DramaWinApp() {
       options?: { skipCoinStorePrompt?: boolean; skipGate?: boolean }
     ) => {
       const cleanId = normalizeRoomCode(room.roomId);
+      const isHostSponsoredRoom = Boolean(
+        room.hostSponsored || room.isPaid || room.roomType === 'paid_custom'
+      );
       const isAlreadyUnlocked =
         Boolean(options?.skipGate) ||
+        isHostSponsoredRoom ||
         unlockedWatchPartyRoomIdsRef.current.includes(cleanId) ||
         activeWatchPartyRoomRef.current?.roomId === room.roomId;
 
@@ -2252,7 +2260,7 @@ function DramaWinApp() {
       }
 
       enterWatchPartyRoomImmediate(room, role);
-      if (!options?.skipCoinStorePrompt) {
+      if (!options?.skipCoinStorePrompt && !isHostSponsoredRoom) {
         setCoinStoreOpen(true);
       }
     },
@@ -2526,6 +2534,54 @@ function DramaWinApp() {
       }
     },
     [showToast, buildInitialEpisodeDurations]
+  );
+
+  const handleCreateCustomWatchPartyRoom = useCallback(
+    async (params: {
+      title: string;
+      customVideoUrl: string;
+      isPublic: boolean;
+      paymentMethod: CustomWatchPartyPaymentMethod;
+      promoCode?: string;
+      paymentReference?: string;
+      priceUsd?: number;
+    }): Promise<WatchPartyRoom | null> => {
+      const coinCost = params.isPublic
+        ? CUSTOM_ROOM_PUBLIC_COINS
+        : CUSTOM_ROOM_PRIVATE_COINS;
+      if (params.paymentMethod === 'coins') {
+        const paid = await handleSpendWatchPartyCoins(
+          coinCost,
+          `VIP Watch Party (${params.isPublic ? 'Public' : 'Private'}) · ${params.title.slice(0, 40)}`
+        );
+        if (!paid) {
+          throw new Error(
+            `You need ${coinCost.toLocaleString()} Coins to unlock a ${params.isPublic ? 'Public' : 'Private'} VIP room.`
+          );
+        }
+      }
+
+      try {
+        const created = await createPaidCustomWatchPartyRoom({
+          title: params.title,
+          customVideoUrl: params.customVideoUrl,
+          hostName: latestStateRef.current.currentPlayer.username,
+          isPublic: params.isPublic,
+          paymentMethod: params.paymentMethod,
+          promoCode: params.promoCode,
+          paymentReference: params.paymentReference,
+          priceUsd: params.priceUsd,
+          coinsSpent: params.paymentMethod === 'coins' ? coinCost : undefined,
+        });
+        return created;
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Unable to create Custom VIP room right now.';
+        showToast(message, undefined, 'error', undefined, 3400);
+        throw err instanceof Error ? err : new Error(message);
+      }
+    },
+    [handleSpendWatchPartyCoins, showToast]
   );
 
   const handleCreateAndShareLobbyForEpisode = useCallback(
@@ -3673,7 +3729,7 @@ function DramaWinApp() {
         floatingPositionClass={
           activeTab === 'foryou'
             ? 'bottom-[calc(11.75rem+env(safe-area-inset-bottom,0px))] right-3'
-            : 'bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))] right-4'
+            : 'bottom-[calc(9rem+env(safe-area-inset-bottom,0px))] right-3'
         }
       />
 
@@ -3748,9 +3804,17 @@ function DramaWinApp() {
         initialCreatedRoom={watchPartyModalInitialRoom}
         activeRoom={activeWatchPartyRoom}
         playerCoins={currentPlayer.coins}
+        playerUid={currentPlayer.uid}
+        trackingId={playerTrackingId}
+        defaultEmail={firebaseUser?.email || privateProfile.contact}
         onCreateFreeRoom={handleCreateFreeWatchPartyRoom}
+        onCreateCustomRoom={handleCreateCustomWatchPartyRoom}
         onEnterCreatedRoom={handleEnterCreatedWatchPartyRoom}
         onRequestJoinRoom={handleRequestJoinWatchLobby}
+        onOpenCoinStore={() => {
+          setWatchPartyModalOpen(false);
+          setCoinStoreOpen(true);
+        }}
         onNotify={handleNotifyWatchParty}
         onClose={() => {
           setWatchPartyModalOpen(false);

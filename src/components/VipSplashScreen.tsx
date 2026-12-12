@@ -12,7 +12,7 @@ const SplashPosterTile: React.FC<{ coverUrl: string }> = ({ coverUrl }) => (
     <img
       src={coverUrl}
       alt=""
-      className="w-full h-full object-cover brightness-125 saturate-125"
+      className="w-full h-full object-cover object-top brightness-125 saturate-125"
     />
   </div>
 );

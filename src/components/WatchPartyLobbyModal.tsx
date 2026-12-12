@@ -1,26 +1,42 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
+  Coins,
   Copy,
+  CreditCard,
   Crown,
   Film,
   Flame,
   Globe,
   Link2,
+  Loader2,
   Lock,
   Play,
   Radio,
   Sparkles,
+  Ticket,
   Users,
+  Video,
   X,
 } from 'lucide-react';
 import {
+  CUSTOM_ROOM_PRIVATE_COINS,
+  CUSTOM_ROOM_PRIVATE_MAX_GUESTS,
+  CUSTOM_ROOM_PRIVATE_PRICE_USD,
+  CUSTOM_ROOM_PRIVATE_PRICE_ZAR,
+  CUSTOM_ROOM_PUBLIC_COINS,
+  CUSTOM_ROOM_PUBLIC_MAX_GUESTS,
+  CUSTOM_ROOM_PUBLIC_PRICE_USD,
+  CUSTOM_ROOM_PUBLIC_PRICE_ZAR,
+  PAYSTACK_PUBLIC_KEY,
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
   buildWatchPartyInviteLink,
+  describeVideoSourceLabel,
   getEpisodeSeriesId,
   resolveVideoSource,
+  sanitizeCustomStreamUrl,
 } from '../constants';
 import {
   ensureWatchPartyAuth,
@@ -30,14 +46,35 @@ import {
   isWatchPartyRoomOpen,
   normalizeRoomCode,
   subscribePublicWatchParties,
+  validatePromoCodeInFirestore,
 } from '../services/watchPartyService';
-import { DramaEpisode, WatchPartyRoom } from '../types';
+import {
+  CustomWatchPartyPaymentMethod,
+  DramaEpisode,
+  PromoCodeValidationResult,
+  WatchPartyRoom,
+} from '../types';
 import {
   MODERN_GENRES,
   ModernGenre,
   isEnglishCatalogTitle,
   sanitizeVideoTitle,
 } from '../utils/modernCatalog';
+import {
+  PayPalButtonsInstance,
+  ensurePayPalSdkLoaded,
+  ensurePaystackInlineLoaded,
+} from '../utils/paymentSdks';
+
+interface CreateCustomRoomPayload {
+  title: string;
+  customVideoUrl: string;
+  isPublic: boolean;
+  paymentMethod: CustomWatchPartyPaymentMethod;
+  promoCode?: string;
+  paymentReference?: string;
+  priceUsd?: number;
+}
 
 interface WatchPartyLobbyModalProps {
   open: boolean;
@@ -47,14 +84,33 @@ interface WatchPartyLobbyModalProps {
   initialCreatedRoom?: WatchPartyRoom | null;
   activeRoom?: WatchPartyRoom | null;
   playerCoins?: number;
+  playerUid?: string;
+  trackingId?: string;
+  defaultEmail?: string;
   onCreateFreeRoom: (episode: DramaEpisode, isPublic: boolean) => Promise<WatchPartyRoom | null>;
+  onCreateCustomRoom?: (payload: CreateCustomRoomPayload) => Promise<WatchPartyRoom | null>;
   onEnterCreatedRoom: (room: WatchPartyRoom) => void;
   onRequestJoinRoom: (room: WatchPartyRoom) => void;
+  onOpenCoinStore?: () => void;
   onNotify?: (message: string, tone?: 'gold' | 'neutral' | 'error') => void;
   onClose: () => void;
 }
 
 type LobbyModalTab = 'create' | 'join';
+type CreateModeTab = 'library' | 'custom';
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function buildFallbackEmail(uid?: string, defaultEmail?: string): string {
+  const cleanDefault = (defaultEmail || '').trim();
+  if (EMAIL_PATTERN.test(cleanDefault)) return cleanDefault;
+  const cleanUid =
+    (uid || 'host')
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '')
+      .slice(0, 32) || 'host';
+  return `${cleanUid}@watchdramawin.xyz`;
+}
 
 export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
   open,
@@ -64,13 +120,19 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
   initialCreatedRoom = null,
   activeRoom = null,
   playerCoins = 0,
+  playerUid = 'host',
+  trackingId = '',
+  defaultEmail = '',
   onCreateFreeRoom,
+  onCreateCustomRoom,
   onEnterCreatedRoom,
   onRequestJoinRoom,
+  onOpenCoinStore,
   onNotify,
   onClose,
 }) => {
   const [modalTab, setModalTab] = useState<LobbyModalTab>(initialTab);
+  const [createMode, setCreateMode] = useState<CreateModeTab>('library');
   const [publicRooms, setPublicRooms] = useState<WatchPartyRoom[]>([]);
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [isPublicRoom, setIsPublicRoom] = useState(true);
@@ -82,6 +144,79 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
   const [copiedType, setCopiedType] = useState<'code' | 'link' | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  // Custom Movie / VIP Host state
+  const [customTitle, setCustomTitle] = useState('');
+  const [customVideoUrl, setCustomVideoUrl] = useState('');
+  const [isCustomPublic, setIsCustomPublic] = useState(false);
+  const [promoCodeInput, setPromoCodeInput] = useState('');
+  const [promoChecking, setPromoChecking] = useState(false);
+  const [appliedPromo, setAppliedPromo] = useState<PromoCodeValidationResult | null>(null);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const [customSubmitting, setCustomSubmitting] = useState(false);
+  const [paypalLoading, setPaypalLoading] = useState(false);
+  const [paypalError, setPaypalError] = useState<string | null>(null);
+
+  const paypalContainerRef = useRef<HTMLDivElement | null>(null);
+  const capturedRefsRef = useRef<Set<string>>(new Set());
+
+  const sanitizedCustomUrl = useMemo(
+    () => sanitizeCustomStreamUrl(customVideoUrl),
+    [customVideoUrl]
+  );
+  const detectedSourceLabel = useMemo(
+    () => (sanitizedCustomUrl ? describeVideoSourceLabel(sanitizedCustomUrl) : ''),
+    [sanitizedCustomUrl]
+  );
+  const resolvedCustomSource = useMemo(
+    () => (sanitizedCustomUrl ? resolveVideoSource(sanitizedCustomUrl) : { kind: 'empty', url: '', rawUrl: '' }),
+    [sanitizedCustomUrl]
+  );
+  const customFormReady = Boolean(
+    customTitle.trim().length >= 2 &&
+      sanitizedCustomUrl &&
+      resolvedCustomSource.kind !== 'empty'
+  );
+
+  const selectedUsdPrice = isCustomPublic
+    ? CUSTOM_ROOM_PUBLIC_PRICE_USD
+    : CUSTOM_ROOM_PRIVATE_PRICE_USD;
+  const selectedZarPrice = isCustomPublic
+    ? CUSTOM_ROOM_PUBLIC_PRICE_ZAR
+    : CUSTOM_ROOM_PRIVATE_PRICE_ZAR;
+  const selectedCoinCost = isCustomPublic
+    ? CUSTOM_ROOM_PUBLIC_COINS
+    : CUSTOM_ROOM_PRIVATE_COINS;
+  const selectedMaxGuests = isCustomPublic
+    ? CUSTOM_ROOM_PUBLIC_MAX_GUESTS
+    : CUSTOM_ROOM_PRIVATE_MAX_GUESTS;
+
+  const latestCustomContextRef = useRef({
+    title: customTitle,
+    customVideoUrl: sanitizedCustomUrl,
+    isPublic: isCustomPublic,
+    selectedUsdPrice,
+    onCreateCustomRoom,
+    onNotify,
+  });
+
+  useEffect(() => {
+    latestCustomContextRef.current = {
+      title: customTitle,
+      customVideoUrl: sanitizedCustomUrl,
+      isPublic: isCustomPublic,
+      selectedUsdPrice,
+      onCreateCustomRoom,
+      onNotify,
+    };
+  }, [
+    customTitle,
+    sanitizedCustomUrl,
+    isCustomPublic,
+    selectedUsdPrice,
+    onCreateCustomRoom,
+    onNotify,
+  ]);
+
   useEffect(() => {
     if (!open) {
       setCreatingRoom(false);
@@ -89,6 +224,11 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       setCopiedType(null);
       setErrorMsg(null);
       setLobbyGenre('All');
+      setCreateMode('library');
+      setPromoError(null);
+      setPaypalError(null);
+      setCustomSubmitting(false);
+      setPaypalLoading(false);
       return;
     }
     setModalTab(initialTab === 'join' ? 'join' : 'create');
@@ -113,6 +253,143 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       unsub?.();
     };
   }, [open, initialTab, initialCreatedRoom]);
+
+  // Render live PayPal Checkout USD button for Custom Movie / VIP Host
+  useEffect(() => {
+    if (
+      !open ||
+      createdRoomReady ||
+      modalTab !== 'create' ||
+      createMode !== 'custom' ||
+      !customFormReady ||
+      appliedPromo?.valid
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    let buttonsInstance: PayPalButtonsInstance | null = null;
+    const containerEl = paypalContainerRef.current;
+
+    setPaypalLoading(true);
+    setPaypalError(null);
+
+    void ensurePayPalSdkLoaded()
+      .then((paypal) => {
+        if (cancelled || !containerEl || !paypal.Buttons) return;
+        containerEl.replaceChildren();
+
+        const tierLabel = isCustomPublic
+          ? `VIP Public Watch Party (${CUSTOM_ROOM_PUBLIC_MAX_GUESTS} Guests)`
+          : `VIP Private Watch Party (${CUSTOM_ROOM_PRIVATE_MAX_GUESTS} Guests)`;
+
+        const instance = paypal.Buttons({
+          style: {
+            layout: 'vertical',
+            color: 'blue',
+            shape: 'rect',
+            label: 'paypal',
+            height: 40,
+          },
+          createOrder: (_data, actions) => {
+            return actions.order.create({
+              intent: 'CAPTURE',
+              purchase_units: [
+                {
+                  description: `${tierLabel} · ${latestCustomContextRef.current.title.trim().slice(0, 60)}`,
+                  custom_id: `${playerUid}:custom-room:${isCustomPublic ? 'public' : 'private'}`,
+                  amount: {
+                    currency_code: 'USD',
+                    value: selectedUsdPrice.toFixed(2),
+                  },
+                },
+              ],
+            });
+          },
+          onApprove: async (data, actions) => {
+            if (!actions.order) {
+              setPaypalError('Unable to capture PayPal payment. Please retry.');
+              return;
+            }
+            setCustomSubmitting(true);
+            setPaypalError(null);
+            setErrorMsg(null);
+            try {
+              const details = await actions.order.capture();
+              if (details?.status !== 'COMPLETED') {
+                throw new Error('PayPal payment was not completed.');
+              }
+              const reference = `PAYPAL_${details.id || data.orderID || Date.now()}`;
+              if (capturedRefsRef.current.has(reference)) return;
+              capturedRefsRef.current.add(reference);
+
+              const ctx = latestCustomContextRef.current;
+              if (!ctx.onCreateCustomRoom) {
+                throw new Error('Custom Watch Party creation handler is unavailable.');
+              }
+              const room = await ctx.onCreateCustomRoom({
+                title: ctx.title.trim(),
+                customVideoUrl: ctx.customVideoUrl,
+                isPublic: ctx.isPublic,
+                paymentMethod: 'paypal',
+                paymentReference: reference,
+                priceUsd: ctx.selectedUsdPrice,
+              });
+              if (room) {
+                setCreatedRoomReady(room);
+                ctx.onNotify?.(
+                  `VIP Room "${room.roomCode || room.roomId}" unlocked via PayPal!`,
+                  'neutral'
+                );
+              }
+            } catch (err) {
+              setPaypalError(
+                err instanceof Error ? err.message : 'Unable to finalize PayPal checkout.'
+              );
+            } finally {
+              setCustomSubmitting(false);
+            }
+          },
+          onCancel: () => {
+            setPaypalError('PayPal checkout cancelled.');
+          },
+          onError: () => {
+            setPaypalError('PayPal checkout encountered an error. Please retry.');
+          },
+        });
+
+        buttonsInstance = instance;
+        return instance.render(containerEl);
+      })
+      .then(() => {
+        if (!cancelled) setPaypalLoading(false);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setPaypalLoading(false);
+          setPaypalError(
+            err instanceof Error ? err.message : 'Unable to load PayPal Checkout right now.'
+          );
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      if (buttonsInstance?.close) {
+        void buttonsInstance.close().catch(() => {});
+      }
+    };
+  }, [
+    open,
+    createdRoomReady,
+    modalTab,
+    createMode,
+    customFormReady,
+    isCustomPublic,
+    selectedUsdPrice,
+    appliedPromo?.valid,
+    playerUid,
+  ]);
 
   const allPlayableEpisodes = useMemo(() => {
     const map = new Map<string, DramaEpisode>();
@@ -163,9 +440,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       setSelectedEpisodeId(initialEpisode.id);
     } else if (validPool[0]?.id) {
       setSelectedEpisodeId((prev) =>
-        prev && validPool.some((ep) => ep.id === prev)
-          ? prev
-          : validPool[0].id
+        prev && validPool.some((ep) => ep.id === prev) ? prev : validPool[0].id
       );
     }
   }, [open, initialEpisode, filteredEpisodes, allPlayableEpisodes]);
@@ -186,7 +461,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
         throw new Error('Clipboard unavailable');
       }
       setCopiedType(type);
-      onNotify?.(toastMsg, 'gold');
+      onNotify?.(toastMsg, 'neutral');
       window.setTimeout(() => setCopiedType(null), 2000);
     } catch {
       try {
@@ -199,7 +474,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
         document.execCommand('copy');
         document.body.removeChild(el);
         setCopiedType(type);
-        onNotify?.(toastMsg, 'gold');
+        onNotify?.(toastMsg, 'neutral');
         window.setTimeout(() => setCopiedType(null), 2000);
       } catch {
         onNotify?.(`Room Code: ${value}`, 'neutral');
@@ -207,6 +482,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     }
   };
 
+  // Free Library room creation (100% untouched logic)
   const handleHostLobbyClick = async () => {
     if (!selectedEpisode || creatingRoom) return;
     setErrorMsg(null);
@@ -224,6 +500,161 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       );
     } finally {
       setCreatingRoom(false);
+    }
+  };
+
+  const handleApplyPromoCode = async () => {
+    setPromoError(null);
+    const trimmed = promoCodeInput.trim().toUpperCase();
+    if (!trimmed) {
+      setPromoError('Enter a Creator / VIP code first.');
+      setAppliedPromo(null);
+      return;
+    }
+    setPromoChecking(true);
+    try {
+      const result = await validatePromoCodeInFirestore(trimmed);
+      if (result.valid) {
+        setAppliedPromo(result);
+        setPromoCodeInput(result.code);
+      } else {
+        setAppliedPromo(null);
+        setPromoError(result.reason || 'Invalid or expired VIP code.');
+      }
+    } catch (err) {
+      setAppliedPromo(null);
+      setPromoError(err instanceof Error ? err.message : 'Unable to verify code right now.');
+    } finally {
+      setPromoChecking(false);
+    }
+  };
+
+  const handleLaunchCustomWithPromo = async () => {
+    if (!onCreateCustomRoom || customSubmitting) return;
+    if (!customFormReady) {
+      setErrorMsg('Enter a Custom Room Title and a valid Video Stream URL first.');
+      return;
+    }
+    if (!appliedPromo?.valid) {
+      setPromoError('Apply a valid VIP code first.');
+      return;
+    }
+    setErrorMsg(null);
+    setPromoError(null);
+    setCustomSubmitting(true);
+    try {
+      const room = await onCreateCustomRoom({
+        title: customTitle.trim(),
+        customVideoUrl: sanitizedCustomUrl,
+        isPublic: isCustomPublic,
+        paymentMethod: 'promo',
+        promoCode: appliedPromo.code,
+        priceUsd: 0,
+      });
+      if (room) {
+        setCreatedRoomReady(room);
+      }
+    } catch (err) {
+      setPromoError(err instanceof Error ? err.message : 'Unable to apply VIP Pass right now.');
+      setAppliedPromo(null);
+    } finally {
+      setCustomSubmitting(false);
+    }
+  };
+
+  const handleLaunchCustomWithCoins = async () => {
+    if (!onCreateCustomRoom || customSubmitting) return;
+    if (!customFormReady) {
+      setErrorMsg('Enter a Custom Room Title and a valid Video Stream URL first.');
+      return;
+    }
+    if (playerCoins < selectedCoinCost) {
+      setErrorMsg(
+        `You need ${selectedCoinCost.toLocaleString()} Coins (${playerCoins.toLocaleString()} available).`
+      );
+      return;
+    }
+    setErrorMsg(null);
+    setCustomSubmitting(true);
+    try {
+      const room = await onCreateCustomRoom({
+        title: customTitle.trim(),
+        customVideoUrl: sanitizedCustomUrl,
+        isPublic: isCustomPublic,
+        paymentMethod: 'coins',
+      });
+      if (room) {
+        setCreatedRoomReady(room);
+      }
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Unable to unlock Custom VIP Room with Coins.'
+      );
+    } finally {
+      setCustomSubmitting(false);
+    }
+  };
+
+  const handlePayCustomWithPaystack = async () => {
+    if (!onCreateCustomRoom || customSubmitting) return;
+    if (!customFormReady) {
+      setErrorMsg('Enter a Custom Room Title and a valid Video Stream URL first.');
+      return;
+    }
+    setErrorMsg(null);
+    setCustomSubmitting(true);
+    try {
+      const paystack = await ensurePaystackInlineLoaded();
+      const reference = `DWVIP_${Date.now()}_${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+      const handler = paystack.setup({
+        key: PAYSTACK_PUBLIC_KEY,
+        email: buildFallbackEmail(playerUid, defaultEmail),
+        amount: selectedZarPrice * 100,
+        currency: 'ZAR',
+        ref: reference,
+        metadata: {
+          playerUid,
+          trackingId,
+          roomTier: isCustomPublic ? 'public_50' : 'private_15',
+          usdEquivalent: selectedUsdPrice,
+        },
+        callback: (response) => {
+          const confirmedRef = (response.reference || response.trxref || reference).trim();
+          if (capturedRefsRef.current.has(confirmedRef)) {
+            setCustomSubmitting(false);
+            return;
+          }
+          capturedRefsRef.current.add(confirmedRef);
+          void onCreateCustomRoom({
+            title: customTitle.trim(),
+            customVideoUrl: sanitizedCustomUrl,
+            isPublic: isCustomPublic,
+            paymentMethod: 'paystack',
+            paymentReference: confirmedRef,
+            priceUsd: selectedUsdPrice,
+          })
+            .then((room) => {
+              if (room) {
+                setCreatedRoomReady(room);
+              }
+            })
+            .catch((err) => {
+              setErrorMsg(
+                err instanceof Error ? err.message : 'Unable to finalize Paystack room.'
+              );
+            })
+            .finally(() => {
+              setCustomSubmitting(false);
+            });
+        },
+        onClose: () => {
+          setCustomSubmitting(false);
+        },
+      });
+      handler.openIframe();
+    } catch (err) {
+      setCustomSubmitting(false);
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to open Paystack checkout.');
     }
   };
 
@@ -278,60 +709,80 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     }
   };
 
+  const hasEnoughCoins = playerCoins >= selectedCoinCost;
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Live Watch Party Lobby"
-      className="fixed inset-0 z-[80] bg-black/85 backdrop-blur-md flex items-center justify-center p-3.5 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-[80] bg-[#04060D]/88 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !customSubmitting) onClose();
       }}
     >
-      <div className="relative w-full max-w-xl my-auto rounded-2xl bg-[#0D0D13] border border-[#D4AF37]/45 shadow-[0_24px_72px_rgba(0,0,0,0.95)] overflow-hidden">
+      <div className="relative w-full max-w-xl max-h-[92vh] overflow-y-auto my-auto rounded-2xl bg-[#0B0E17] border border-violet-500/45 shadow-[0_24px_72px_rgba(6,8,20,0.96)]">
+        {/* Safe-area inside top-right circular X close button */}
+        <button
+          type="button"
+          disabled={customSubmitting}
+          onClick={() => {
+            if (createdRoomReady) setCreatedRoomReady(null);
+            onClose();
+          }}
+          aria-label="Close Watch Party lobby"
+          className="absolute top-3 right-3 z-50 h-9 w-9 rounded-full bg-slate-900/95 hover:bg-slate-800 border border-cyan-400/50 text-cyan-200 hover:text-white flex items-center justify-center shadow-lg cursor-pointer transition disabled:opacity-50"
+        >
+          <X className="w-4 h-4 stroke-[2.5]" />
+        </button>
+
         {createdRoomReady ? (
           (() => {
             const readyCode = createdRoomReady.roomCode || createdRoomReady.roomId;
             const inviteUrl = buildWatchPartyInviteLink(readyCode);
             const isReadyPrivate =
               createdRoomReady.isPrivate === true || createdRoomReady.isPublic === false;
-            return (
-              <div className="p-5 sm:p-7 space-y-5 text-center bg-gradient-to-b from-[#1B150A]/90 via-[#0F0F16] to-[#0A0A0F]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCreatedRoomReady(null);
-                    onClose();
-                  }}
-                  aria-label="Close Room Ready modal"
-                  className="absolute top-3.5 right-3.5 h-9 w-9 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer transition"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+            const isReadyVip =
+              createdRoomReady.isPaid === true ||
+              createdRoomReady.roomType === 'paid_custom' ||
+              createdRoomReady.hostSponsored === true;
+            const readyCap = getWatchPartyCapacity(createdRoomReady);
 
-                <div className="mx-auto w-14 h-14 rounded-2xl gold-gradient-bg text-[#181307] flex items-center justify-center shadow-[0_0_28px_rgba(212,175,55,0.5)]">
+            return (
+              <div className="p-5 sm:p-7 space-y-5 text-center bg-gradient-to-b from-violet-950/35 via-[#0B0E17] to-[#080B12]">
+                <div className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-600 via-fuchsia-500 to-cyan-400 text-white flex items-center justify-center shadow-[0_0_28px_rgba(34,211,238,0.4)]">
                   <CheckCircle2 className="w-7 h-7" />
                 </div>
 
                 <div className="space-y-1.5">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/45 text-[10px] font-black uppercase tracking-widest text-emerald-300">
-                    {isReadyPrivate ? <Lock className="w-3 h-3" /> : <Globe className="w-3 h-3" />}
-                    <span>Room Ready · {isReadyPrivate ? 'Private Lobby' : 'Public Lobby'}</span>
-                  </span>
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/45 text-[10px] font-black uppercase tracking-widest text-cyan-200">
+                      {isReadyPrivate ? <Lock className="w-3 h-3" /> : <Globe className="w-3 h-3" />}
+                      <span>Room Ready · {isReadyPrivate ? 'Private Lobby' : 'Public Lobby'}</span>
+                    </span>
+                    {isReadyVip && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 text-[10px] font-black uppercase tracking-wider text-white">
+                        <Crown className="w-3 h-3" />
+                        <span>VIP HOST · Up to {readyCap} Guests Free</span>
+                      </span>
+                    )}
+                  </div>
                   <h2 className="text-xl sm:text-2xl font-display font-extrabold text-white">
                     Share Your Room Code
                   </h2>
-                  <p className="text-xs text-zinc-300 line-clamp-1">
-                    {sanitizeVideoTitle(createdRoomReady.title || createdRoomReady.episodeTitle || '')}
+                  <p className="text-xs text-slate-300 line-clamp-1">
+                    {isReadyVip
+                      ? createdRoomReady.title || createdRoomReady.episodeTitle
+                      : sanitizeVideoTitle(createdRoomReady.title || createdRoomReady.episodeTitle || '')}
                   </p>
                 </div>
 
-                <div className="rounded-2xl bg-black/75 border border-[#D4AF37]/50 p-4 space-y-3">
+                <div className="rounded-2xl bg-[#070A12] border border-cyan-500/40 p-4 space-y-3">
                   <div className="space-y-1">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-400">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">
                       Unique Room Code
                     </p>
-                    <p className="font-mono-num text-2xl sm:text-3xl font-black tracking-[0.18em] text-[#FCE7A2]">
+                    <p className="font-mono-num text-2xl sm:text-3xl font-black tracking-[0.18em] text-cyan-300">
                       {readyCode}
                     </p>
                   </div>
@@ -346,7 +797,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                           `Room code copied: ${readyCode}`
                         )
                       }
-                      className="min-h-[44px] px-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-[#D4AF37]/45 text-xs font-black text-[#FCE7A2] inline-flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-[0.98]"
+                      className="min-h-[44px] px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-cyan-400/45 text-xs font-black text-cyan-200 inline-flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-[0.98]"
                     >
                       {copiedType === 'code' ? (
                         <Check className="w-4 h-4 text-emerald-400" />
@@ -365,7 +816,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                           `Invite link copied! (?room=${readyCode})`
                         )
                       }
-                      className="min-h-[44px] px-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-[#D4AF37]/45 text-xs font-black text-[#FCE7A2] inline-flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-[0.98]"
+                      className="min-h-[44px] px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-violet-400/45 text-xs font-black text-violet-200 inline-flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-[0.98]"
                     >
                       {copiedType === 'link' ? (
                         <Check className="w-4 h-4 text-emerald-400" />
@@ -385,7 +836,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                       setCreatedRoomReady(null);
                       onEnterCreatedRoom(roomToEnter);
                     }}
-                    className="w-full min-h-[52px] px-5 rounded-2xl gold-gradient-bg text-[#181307] text-sm sm:text-base font-black inline-flex items-center justify-center gap-2 shadow-[0_10px_28px_rgba(212,175,55,0.45)] hover:brightness-105 active:scale-[0.98] cursor-pointer transition"
+                    className="w-full min-h-[52px] px-5 rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-500 to-cyan-400 text-white text-sm sm:text-base font-black inline-flex items-center justify-center gap-2 shadow-[0_10px_28px_rgba(139,92,246,0.45)] hover:brightness-110 active:scale-[0.98] cursor-pointer transition"
                   >
                     <Play className="w-4 h-4 fill-current" />
                     <span>Enter Lobby</span>
@@ -394,7 +845,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setCreatedRoomReady(null)}
-                    className="text-xs font-semibold text-zinc-400 hover:text-zinc-200 underline underline-offset-4 cursor-pointer"
+                    className="text-xs font-semibold text-slate-400 hover:text-cyan-200 underline underline-offset-4 cursor-pointer"
                   >
                     Back to Lobby Setup
                   </button>
@@ -404,497 +855,899 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
           })()
         ) : (
           <>
-        {/* Header */}
-        <div className="px-4 sm:px-6 py-4 border-b border-white/[0.08] bg-gradient-to-r from-[#1a1407] via-[#111118] to-[#0D0D13] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-10 h-10 rounded-xl gold-gradient-bg text-[#181307] flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(212,175,55,0.45)]">
-              <Users className="w-5 h-5" />
-            </span>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-lg font-display font-bold text-white truncate">
-                  Watch Party Lobby
-                </h2>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-extrabold text-emerald-300 uppercase tracking-wider shrink-0">
-                  Free Host
+            {/* Header */}
+            <div className="px-4 sm:px-6 pt-4 pb-3.5 pr-14 border-b border-violet-500/20 bg-gradient-to-r from-violet-950/50 via-[#0E1324] to-[#0B0E17]">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-600 via-fuchsia-500 to-cyan-400 text-white flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(139,92,246,0.45)]">
+                  <Users className="w-5 h-5" />
                 </span>
-              </div>
-              <p className="text-[11px] text-zinc-400 truncate">
-                Host public or private rooms &amp; watch live in sync
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close Watch Party lobby"
-            className="min-h-[44px] min-w-[44px] rounded-xl bg-white/5 border border-white/10 text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Two-Tab Navigation ('Create' & 'Join') */}
-        <div className="px-4 sm:px-6 pt-3 pb-2 bg-[#0f0f16] border-b border-white/[0.06]">
-          <div
-            role="tablist"
-            aria-label="Watch Party sections"
-            className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-black/60 border border-white/10"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={modalTab === 'create'}
-              onClick={() => {
-                setErrorMsg(null);
-                setModalTab('create');
-              }}
-              className={`min-h-[44px] rounded-lg text-xs sm:text-sm font-black inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                modalTab === 'create'
-                  ? 'gold-gradient-bg text-[#181307] shadow-[0_4px_16px_rgba(212,175,55,0.35)]'
-                  : 'text-zinc-300 hover:text-white hover:bg-white/5'
-              }`}
-            >
-              <Crown className="w-4 h-4" />
-              <span>Create</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={modalTab === 'join'}
-              onClick={() => {
-                setErrorMsg(null);
-                setModalTab('join');
-              }}
-              className={`min-h-[44px] rounded-lg text-xs sm:text-sm font-black inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                modalTab === 'join'
-                  ? 'gold-gradient-bg text-[#181307] shadow-[0_4px_16px_rgba(212,175,55,0.35)]'
-                  : 'text-zinc-300 hover:text-white hover:bg-white/5'
-              }`}
-            >
-              <Users className="w-4 h-4" />
-              <span>Join</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="p-4 sm:p-5 space-y-4 max-h-[72dvh] overflow-y-auto">
-          {errorMsg && (
-            <div className="rounded-xl bg-red-950/60 border border-red-500/50 px-3.5 py-2.5 text-xs font-semibold text-red-200">
-              {errorMsg}
-            </div>
-          )}
-
-          {/* Active Room Banner */}
-          {activeRoom && isWatchPartyRoomOpen(activeRoom) && (
-            <div className="rounded-2xl bg-gradient-to-br from-[#211807] to-[#121218] border border-[#D4AF37]/60 p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Radio className="w-4 h-4 text-emerald-400 animate-pulse" />
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#FCE7A2]">
-                    Active Room: {activeRoom.roomCode || activeRoom.roomId}
-                  </span>
-                </div>
-                <span className="text-[11px] text-amber-200/80 truncate">
-                  Host: {activeRoom.hostName}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    void copyTextWithFeedback(
-                      buildWatchPartyInviteLink(activeRoom.roomCode || activeRoom.roomId),
-                      'link',
-                      `Invite link copied! (?room=${activeRoom.roomCode || activeRoom.roomId})`
-                    )
-                  }
-                  className="flex-1 min-h-[40px] px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-[#D4AF37]/45 text-xs font-bold text-[#FCE7A2] inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  {copiedType === 'link' ? (
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                  ) : (
-                    <Link2 className="w-3.5 h-3.5" />
-                  )}
-                  <span>{copiedType === 'link' ? 'Link Copied' : 'Copy Invite Link'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onEnterCreatedRoom(activeRoom)}
-                  className="min-h-[40px] px-4 rounded-xl gold-gradient-bg text-[#181307] text-xs font-black cursor-pointer"
-                >
-                  Return to Room
-                </button>
-              </div>
-            </div>
-          )}
-
-          {modalTab === 'create' ? (
-            (
-              <div className="rounded-2xl bg-[#13131b] border border-[#D4AF37]/30 p-3.5 sm:p-4 space-y-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Crown className="w-4 h-4 text-[#FBBF24]" />
-                    <h3 className="text-sm font-bold text-white">Host a Free Watch Party</h3>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-base sm:text-lg font-display font-bold text-white truncate">
+                      Watch Party Lobby
+                    </h2>
+                    <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 text-[10px] font-black text-white uppercase tracking-wider shrink-0">
+                      Live Sync
+                    </span>
                   </div>
+                  <p className="text-[11px] text-slate-300 truncate">
+                    Host free library rooms or sponsor custom VIP movie rooms
+                  </p>
+                </div>
+              </div>
+            </div>
 
-                  {/* Public / Private Segmented Toggle */}
+            {/* Two-Tab Navigation ('Create' & 'Join') */}
+            <div className="px-4 sm:px-6 pt-3 pb-2.5 bg-[#0D111E] border-b border-white/[0.06]">
+              <div
+                role="tablist"
+                aria-label="Watch Party sections"
+                className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#070A12] border border-violet-500/25"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={modalTab === 'create'}
+                  onClick={() => {
+                    setErrorMsg(null);
+                    setModalTab('create');
+                  }}
+                  className={`min-h-[42px] rounded-lg text-xs sm:text-sm font-black inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    modalTab === 'create'
+                      ? 'bg-gradient-to-r from-violet-600 via-fuchsia-500 to-cyan-400 text-white shadow-[0_4px_16px_rgba(139,92,246,0.38)]'
+                      : 'text-slate-300 hover:text-white hover:bg-white/5'
+                  }`}
+                >
+                  <Crown className="w-4 h-4" />
+                  <span>Create</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={modalTab === 'join'}
+                  onClick={() => {
+                    setErrorMsg(null);
+                    setModalTab('join');
+                  }}
+                  className={`min-h-[42px] rounded-lg text-xs sm:text-sm font-black inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    modalTab === 'join'
+                      ? 'bg-gradient-to-r from-violet-600 via-fuchsia-500 to-cyan-400 text-white shadow-[0_4px_16px_rgba(139,92,246,0.38)]'
+                      : 'text-slate-300 hover:text-white hover:bg-white/5'
+                  }`}
+                >
+                  <Users className="w-4 h-4" />
+                  <span>Join</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4 sm:p-5 space-y-4">
+              {errorMsg && (
+                <div className="rounded-xl bg-rose-950/75 border border-rose-500/55 px-3.5 py-2.5 text-xs font-semibold text-rose-200">
+                  {errorMsg}
+                </div>
+              )}
+
+              {/* Active Room Banner */}
+              {activeRoom && isWatchPartyRoomOpen(activeRoom) && (
+                <div className="rounded-2xl bg-gradient-to-br from-violet-950/50 via-[#10162B] to-[#0B0E17] border border-cyan-400/50 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Radio className="w-4 h-4 text-cyan-400 animate-pulse" />
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-cyan-200">
+                        Active Room: {activeRoom.roomCode || activeRoom.roomId}
+                      </span>
+                    </div>
+                    <span className="text-[11px] text-slate-300 truncate">
+                      Host: {activeRoom.hostName}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void copyTextWithFeedback(
+                          buildWatchPartyInviteLink(activeRoom.roomCode || activeRoom.roomId),
+                          'link',
+                          `Invite link copied! (?room=${activeRoom.roomCode || activeRoom.roomId})`
+                        )
+                      }
+                      className="flex-1 min-h-[40px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-cyan-400/45 text-xs font-bold text-cyan-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      {copiedType === 'link' ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      ) : (
+                        <Link2 className="w-3.5 h-3.5" />
+                      )}
+                      <span>{copiedType === 'link' ? 'Link Copied' : 'Copy Invite Link'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onEnterCreatedRoom(activeRoom)}
+                      className="min-h-[40px] px-4 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs font-black cursor-pointer"
+                    >
+                      Return to Room
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {modalTab === 'create' ? (
+                <div className="space-y-3.5">
+                  {/* Create Sub-Tab Switcher: DramaWin Library (Free) vs Custom Movie / VIP Host */}
                   <div
-                    role="group"
-                    aria-label="Lobby visibility"
-                    className="inline-flex items-center rounded-full bg-black/60 border border-white/10 p-0.5"
+                    role="tablist"
+                    aria-label="Room hosting mode"
+                    className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#070A12] border border-white/10"
                   >
                     <button
                       type="button"
-                      onClick={() => setIsPublicRoom(true)}
-                      aria-pressed={isPublicRoom}
-                      className={`min-h-[34px] px-3 rounded-full text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition ${
-                        isPublicRoom
-                          ? 'bg-emerald-500/25 border border-emerald-400/50 text-emerald-200'
-                          : 'text-zinc-400 hover:text-white border border-transparent'
+                      role="tab"
+                      aria-selected={createMode === 'library'}
+                      onClick={() => {
+                        setErrorMsg(null);
+                        setCreateMode('library');
+                      }}
+                      className={`min-h-[38px] px-2.5 rounded-lg text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                        createMode === 'library'
+                          ? 'bg-cyan-400 text-slate-950 shadow-[0_0_16px_rgba(34,211,238,0.32)]'
+                          : 'text-slate-300 hover:text-white hover:bg-white/5'
                       }`}
                     >
-                      <Globe className="w-3.5 h-3.5" />
-                      <span>Public ({WATCH_PARTY_PUBLIC_CAPACITY})</span>
+                      <Film className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">DramaWin Library (Free)</span>
                     </button>
+
                     <button
                       type="button"
-                      onClick={() => setIsPublicRoom(false)}
-                      aria-pressed={!isPublicRoom}
-                      className={`min-h-[34px] px-3 rounded-full text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition ${
-                        !isPublicRoom
-                          ? 'bg-amber-400/20 border border-amber-400/50 text-[#FCE7A2]'
-                          : 'text-zinc-400 hover:text-white border border-transparent'
+                      role="tab"
+                      aria-selected={createMode === 'custom'}
+                      onClick={() => {
+                        setErrorMsg(null);
+                        setCreateMode('custom');
+                      }}
+                      className={`min-h-[38px] px-2.5 rounded-lg text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                        createMode === 'custom'
+                          ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-[0_0_16px_rgba(168,85,247,0.42)]'
+                          : 'text-slate-300 hover:text-white hover:bg-white/5'
                       }`}
                     >
-                      <Lock className="w-3.5 h-3.5" />
-                      <span>Private ({WATCH_PARTY_PRIVATE_CAPACITY})</span>
+                      <Crown className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">Custom Movie / VIP Host</span>
                     </button>
                   </div>
-                </div>
 
-                {/* Dedicated Feature Movies Shelf */}
-                {lobbyMovies.length > 0 && (
-                  <div className="space-y-2 pb-3 border-b border-white/[0.08]">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-[#FCE7A2] flex items-center gap-1.5">
-                        <span>🎬 Feature Movies</span>
-                        <span className="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-[10px] font-mono-num text-amber-300">
-                          {lobbyMovies.length}
-                        </span>
-                      </span>
-                      <span className="text-[10px] text-zinc-400">One-click Movie Night</span>
-                    </div>
-                    <div className="flex gap-2.5 overflow-x-auto pb-1 no-scrollbar">
-                      {lobbyMovies.map((movie) => {
-                        const isSelected = selectedEpisode?.id === movie.id;
-                        const poster = movie.coverImage || movie.posterUrl || movie.thumbnailUrl || '';
-                        return (
-                          <button
-                            key={`feature-movie-${movie.id}`}
-                            type="button"
-                            onClick={() => setSelectedEpisodeId(movie.id)}
-                            className={`w-[125px] shrink-0 text-left rounded-xl p-2 border transition cursor-pointer flex flex-col gap-1.5 ${
-                              isSelected
-                                ? 'bg-[#241a07]/95 border-[#FBBF24] ring-2 ring-[#FBBF24]/50 shadow-[0_0_16px_rgba(251,191,36,0.3)]'
-                                : 'bg-black/50 border-white/10 hover:border-[#D4AF37]/50'
-                            }`}
-                          >
-                            <div className="w-full aspect-[2/3] rounded-lg overflow-hidden bg-black/80 relative border border-white/10">
-                              {poster ? (
-                                <img
-                                  src={poster}
-                                  alt={sanitizeVideoTitle(movie.title)}
-                                  className="w-full h-full object-cover brightness-110 contrast-105 saturate-110"
-                                  referrerPolicy="no-referrer"
-                                />
-                              ) : (
-                                <div className="w-full h-full flex items-center justify-center text-[10px] text-zinc-500">
-                                  Movie
-                                </div>
-                              )}
-                              {movie.category && (
-                                <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/75 backdrop-blur-sm text-[9px] font-extrabold text-[#FCE7A2]">
-                                  {movie.category}
-                                </span>
-                              )}
-                            </div>
-                            <div className="min-w-0 space-y-0.5">
-                              <p className="text-xs font-bold text-white truncate">{sanitizeVideoTitle(movie.title)}</p>
-                              <p className="text-[10px] font-mono-num text-zinc-400">{movie.duration || '1h 45m'}</p>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
+                  {createMode === 'library' ? (
+                    <div className="rounded-2xl bg-[#101526] border border-violet-500/30 p-3.5 sm:p-4 space-y-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Sparkles className="w-4 h-4 text-cyan-400" />
+                          <h3 className="text-sm font-bold text-white">Host a Free Watch Party</h3>
+                        </div>
 
-                {/* Episode Picker */}
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="block text-[11px] font-semibold text-zinc-400">
-                      Pick Episodic Series ({isPublicRoom ? 'Visible in Public Lobbies' : 'Hidden · Join by Code Only'})
-                    </span>
-                    <span className="text-[11px] font-mono-num text-amber-300 font-bold">
-                      {filteredEpisodes.length} Available
-                    </span>
-                  </div>
-
-                  {/* Category Filter Pills (All, Romance, Horror, Thriller, Drama, Anime) */}
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-                    {MODERN_GENRES.map((genre) => {
-                      const active = lobbyGenre === genre;
-                      return (
-                        <button
-                          key={`lobby-genre-${genre}`}
-                          type="button"
-                          onClick={() => setLobbyGenre(genre)}
-                          className={`min-h-[34px] px-3 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer transition border ${
-                            active
-                              ? 'gold-gradient-bg border-amber-200 text-[#181307]'
-                              : 'bg-white/5 border-white/10 text-zinc-300 hover:text-white'
-                          }`}
+                        {/* Public / Private Segmented Toggle */}
+                        <div
+                          role="group"
+                          aria-label="Lobby visibility"
+                          className="inline-flex items-center rounded-full bg-[#070A12] border border-white/10 p-0.5"
                         >
-                          {genre}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="max-h-60 overflow-y-auto space-y-1.5 pr-1">
-                    {filteredEpisodes.length === 0 ? (
-                      <div className="rounded-xl bg-black/40 border border-white/10 p-4 text-center text-xs text-zinc-400">
-                        No playable episodes found in {lobbyGenre}. Try selecting All above.
-                      </div>
-                    ) : (
-                      filteredEpisodes.map((ep) => {
-                        const isSelected = selectedEpisode?.id === ep.id;
-                        const poster = ep.coverImage || ep.posterUrl || ep.thumbnailUrl || '';
-                        return (
                           <button
-                            key={ep.id}
                             type="button"
-                            onClick={() => setSelectedEpisodeId(ep.id)}
-                            className={`w-full text-left rounded-xl p-2 border flex items-center justify-between gap-3 transition cursor-pointer ${
-                              isSelected
-                                ? 'bg-[#241a07]/90 border-[#FBBF24] shadow-[0_0_14px_rgba(251,191,36,0.22)]'
-                                : 'bg-black/45 border-white/10 hover:border-[#D4AF37]/45'
+                            onClick={() => setIsPublicRoom(true)}
+                            aria-pressed={isPublicRoom}
+                            className={`min-h-[34px] px-3 rounded-full text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition ${
+                              isPublicRoom
+                                ? 'bg-cyan-500/20 border border-cyan-400/55 text-cyan-200'
+                                : 'text-slate-400 hover:text-white border border-transparent'
                             }`}
                           >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <div className="w-10 h-14 rounded-lg overflow-hidden bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c] border border-white/10 shrink-0">
-                                {poster ? (
-                                  <img
-                                    src={poster}
-                                    alt=""
-                                    loading="lazy"
-                                    referrerPolicy="no-referrer"
-                                    onError={(e) => {
-                                      e.currentTarget.style.display = 'none';
-                                    }}
-                                    className="w-full h-full object-cover brightness-110 contrast-105 saturate-110"
-                                  />
+                            <Globe className="w-3.5 h-3.5" />
+                            <span>Public ({WATCH_PARTY_PUBLIC_CAPACITY})</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setIsPublicRoom(false)}
+                            aria-pressed={!isPublicRoom}
+                            className={`min-h-[34px] px-3 rounded-full text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition ${
+                              !isPublicRoom
+                                ? 'bg-violet-500/25 border border-violet-400/60 text-violet-200'
+                                : 'text-slate-400 hover:text-white border border-transparent'
+                            }`}
+                          >
+                            <Lock className="w-3.5 h-3.5" />
+                            <span>Private ({WATCH_PARTY_PRIVATE_CAPACITY})</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Dedicated Feature Movies Shelf */}
+                      {lobbyMovies.length > 0 && (
+                        <div className="space-y-2 pb-3 border-b border-white/[0.08]">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-cyan-200 flex items-center gap-1.5">
+                              <span>🎬 Feature Movies</span>
+                              <span className="px-1.5 py-0.5 rounded-full bg-violet-500/25 text-[10px] font-mono-num text-violet-200">
+                                {lobbyMovies.length}
+                              </span>
+                            </span>
+                            <span className="text-[10px] text-slate-400">One-click Movie Night</span>
+                          </div>
+                          <div className="flex gap-2.5 overflow-x-auto pb-1 no-scrollbar">
+                            {lobbyMovies.map((movie) => {
+                              const isSelected = selectedEpisode?.id === movie.id;
+                              const poster =
+                                movie.coverImage || movie.posterUrl || movie.thumbnailUrl || '';
+                              return (
+                                <button
+                                  key={`feature-movie-${movie.id}`}
+                                  type="button"
+                                  onClick={() => setSelectedEpisodeId(movie.id)}
+                                  className={`w-[125px] shrink-0 text-left rounded-xl p-2 border transition cursor-pointer flex flex-col gap-1.5 ${
+                                    isSelected
+                                      ? 'bg-violet-950/60 border-cyan-400 ring-2 ring-cyan-400/40 shadow-[0_0_16px_rgba(34,211,238,0.28)]'
+                                      : 'bg-[#080B14] border-white/10 hover:border-violet-400/55'
+                                  }`}
+                                >
+                                  <div className="w-full aspect-[2/3] rounded-lg overflow-hidden bg-black/80 relative border border-white/10">
+                                    {poster ? (
+                                      <img
+                                        src={poster}
+                                        alt={sanitizeVideoTitle(movie.title)}
+                                        className="w-full h-full object-cover object-top brightness-110 contrast-105 saturate-110"
+                                        referrerPolicy="no-referrer"
+                                      />
+                                    ) : (
+                                      <div className="w-full h-full flex items-center justify-center text-[10px] text-slate-500">
+                                        Movie
+                                      </div>
+                                    )}
+                                    {movie.category && (
+                                      <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-slate-950/85 backdrop-blur-sm text-[9px] font-extrabold text-cyan-200">
+                                        {movie.category}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="min-w-0 space-y-0.5">
+                                    <p className="text-xs font-bold text-white truncate">
+                                      {sanitizeVideoTitle(movie.title)}
+                                    </p>
+                                    <p className="text-[10px] font-mono-num text-slate-400">
+                                      {movie.duration || '1h 45m'}
+                                    </p>
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Episode Picker */}
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="block text-[11px] font-semibold text-slate-400">
+                            Pick Episodic Series (
+                            {isPublicRoom
+                              ? 'Visible in Public Lobbies'
+                              : 'Hidden · Join by Code Only'}
+                            )
+                          </span>
+                          <span className="text-[11px] font-mono-num text-cyan-300 font-bold">
+                            {filteredEpisodes.length} Available
+                          </span>
+                        </div>
+
+                        {/* Category Filter Pills */}
+                        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                          {MODERN_GENRES.map((genre) => {
+                            const active = lobbyGenre === genre;
+                            return (
+                              <button
+                                key={`lobby-genre-${genre}`}
+                                type="button"
+                                onClick={() => setLobbyGenre(genre)}
+                                className={`min-h-[34px] px-3 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer transition border ${
+                                  active
+                                    ? 'bg-gradient-to-r from-violet-600 to-cyan-400 border-cyan-300/60 text-white'
+                                    : 'bg-white/5 border-white/10 text-slate-300 hover:text-white'
+                                }`}
+                              >
+                                {genre}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
+                          {filteredEpisodes.length === 0 ? (
+                            <div className="rounded-xl bg-[#070A12] border border-white/10 p-4 text-center text-xs text-slate-400">
+                              No playable episodes found in {lobbyGenre}. Try selecting All above.
+                            </div>
+                          ) : (
+                            filteredEpisodes.map((ep) => {
+                              const isSelected = selectedEpisode?.id === ep.id;
+                              const poster = ep.coverImage || ep.posterUrl || ep.thumbnailUrl || '';
+                              return (
+                                <button
+                                  key={ep.id}
+                                  type="button"
+                                  onClick={() => setSelectedEpisodeId(ep.id)}
+                                  className={`w-full text-left rounded-xl p-2 border flex items-center justify-between gap-3 transition cursor-pointer ${
+                                    isSelected
+                                      ? 'bg-violet-950/60 border-cyan-400 shadow-[0_0_14px_rgba(34,211,238,0.2)]'
+                                      : 'bg-[#080B14] border-white/10 hover:border-violet-400/50'
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-2.5 min-w-0">
+                                    <div className="w-10 h-14 rounded-lg overflow-hidden bg-gradient-to-br from-violet-950 via-[#101528] to-[#080B14] border border-white/10 shrink-0">
+                                      {poster ? (
+                                        <img
+                                          src={poster}
+                                          alt=""
+                                          loading="lazy"
+                                          referrerPolicy="no-referrer"
+                                          onError={(e) => {
+                                            e.currentTarget.style.display = 'none';
+                                          }}
+                                          className="w-full h-full object-cover object-top brightness-110 contrast-105 saturate-110"
+                                        />
+                                      ) : (
+                                        <div className="w-full h-full flex items-center justify-center">
+                                          <Film className="w-4 h-4 text-cyan-400" />
+                                        </div>
+                                      )}
+                                    </div>
+                                    <div className="min-w-0 space-y-0.5">
+                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                        <span className="px-1.5 py-0.5 rounded bg-violet-500/20 text-[9px] font-bold uppercase text-violet-200">
+                                          {ep.category || 'Drama'}
+                                        </span>
+                                        <span className="font-mono-num text-[10px] font-bold text-cyan-300">
+                                          {ep.episodeLabel}
+                                        </span>
+                                        {(seriesCountMap.get(getEpisodeSeriesId(ep)) || 0) >= 2 && (
+                                          <span className="font-mono-num text-[10px] text-slate-400">
+                                            · {seriesCountMap.get(getEpisodeSeriesId(ep))} Eps
+                                          </span>
+                                        )}
+                                      </div>
+                                      <p className="text-xs sm:text-sm font-bold text-white line-clamp-1">
+                                        {sanitizeVideoTitle(ep.title)}
+                                      </p>
+                                    </div>
+                                  </div>
+
+                                  <span
+                                    className={`w-6 h-6 rounded-full border flex items-center justify-center shrink-0 ${
+                                      isSelected
+                                        ? 'bg-cyan-400 border-cyan-200 text-slate-950'
+                                        : 'border-white/20 text-transparent'
+                                    }`}
+                                  >
+                                    <Check className="w-3.5 h-3.5 stroke-[3]" />
+                                  </span>
+                                </button>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={!selectedEpisode || creatingRoom}
+                        onClick={() => void handleHostLobbyClick()}
+                        className="w-full min-h-[48px] px-4 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(34,211,238,0.34)] disabled:opacity-50 cursor-pointer transition"
+                      >
+                        <Sparkles className="w-4 h-4" />
+                        <span>{creatingRoom ? 'Creating Room...' : 'Create Room'}</span>
+                      </button>
+                    </div>
+                  ) : (
+                    /* Custom Movie / VIP Host Mode */
+                    <div className="rounded-2xl bg-[#101526] border border-violet-500/40 p-3.5 sm:p-4 space-y-4">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-2">
+                          <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white flex items-center justify-center">
+                            <Crown className="w-4 h-4" />
+                          </span>
+                          <div>
+                            <h3 className="text-sm font-bold text-white">
+                              Custom Movie / VIP Host
+                            </h3>
+                            <p className="text-[11px] text-slate-400">
+                              Host pays once · All invited guests watch free in sync
+                            </p>
+                          </div>
+                        </div>
+
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-950 border border-cyan-400/40 text-[11px] font-bold text-cyan-200 font-mono-num">
+                          <Coins className="w-3.5 h-3.5 text-cyan-400" />
+                          <span>{playerCoins.toLocaleString()}</span>
+                        </span>
+                      </div>
+
+                      {/* Custom Room Title + Video Stream URL */}
+                      <div className="space-y-3">
+                        <div className="space-y-1.5">
+                          <label
+                            htmlFor="vip-custom-room-title"
+                            className="block text-[11px] font-bold uppercase tracking-wider text-slate-300"
+                          >
+                            Custom Room Title
+                          </label>
+                          <input
+                            id="vip-custom-room-title"
+                            type="text"
+                            maxLength={120}
+                            value={customTitle}
+                            onChange={(e) => {
+                              setErrorMsg(null);
+                              setCustomTitle(e.target.value);
+                            }}
+                            placeholder="e.g. Friday Night Movie Night"
+                            className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#070A12] border border-violet-500/35 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                          />
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <label
+                              htmlFor="vip-custom-stream-url"
+                              className="block text-[11px] font-bold uppercase tracking-wider text-slate-300"
+                            >
+                              Video Stream URL
+                            </label>
+                            {detectedSourceLabel && resolvedCustomSource.kind !== 'empty' && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/45 text-[10px] font-bold text-cyan-200">
+                                <Video className="w-3 h-3" />
+                                <span>{detectedSourceLabel}</span>
+                              </span>
+                            )}
+                          </div>
+                          <input
+                            id="vip-custom-stream-url"
+                            type="url"
+                            value={customVideoUrl}
+                            onChange={(e) => {
+                              setErrorMsg(null);
+                              setPaypalError(null);
+                              setCustomVideoUrl(e.target.value);
+                            }}
+                            placeholder="YouTube, Vimeo, Cloudflare Stream, or direct .mp4 URL"
+                            className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#070A12] border border-violet-500/35 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                          />
+                          <p className="text-[10px] text-slate-400">
+                            Supports YouTube, Vimeo, Cloudflare Stream, or direct .mp4 links
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Privacy & Capacity Tier Cards */}
+                      <div className="space-y-2">
+                        <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                          Room Privacy &amp; Guest Capacity
+                        </span>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => setIsCustomPublic(false)}
+                            aria-pressed={!isCustomPublic}
+                            className={`text-left rounded-xl p-3 border transition cursor-pointer space-y-1.5 ${
+                              !isCustomPublic
+                                ? 'bg-violet-950/60 border-cyan-400 ring-1 ring-cyan-400/45 shadow-[0_0_16px_rgba(34,211,238,0.2)]'
+                                : 'bg-[#070A12] border-white/10 hover:border-violet-400/45'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 text-xs font-black text-white">
+                                <Lock className="w-3.5 h-3.5 text-cyan-300" />
+                                <span>Private Room</span>
+                              </span>
+                              <span className="font-mono-num text-xs font-black text-cyan-300">
+                                ${CUSTOM_ROOM_PRIVATE_PRICE_USD.toFixed(2)}
+                              </span>
+                            </div>
+                            <p className="text-[11px] font-semibold text-violet-200">
+                              or {CUSTOM_ROOM_PRIVATE_COINS.toLocaleString()} Coins
+                            </p>
+                            <p className="text-[10px] text-slate-400 leading-snug">
+                              One-time host fee · Up to {CUSTOM_ROOM_PRIVATE_MAX_GUESTS} invited
+                              guests join free via DW-XXXXXX code.
+                            </p>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setIsCustomPublic(true)}
+                            aria-pressed={isCustomPublic}
+                            className={`text-left rounded-xl p-3 border transition cursor-pointer space-y-1.5 ${
+                              isCustomPublic
+                                ? 'bg-gradient-to-br from-violet-950/80 via-[#151A36] to-[#0B1224] border-fuchsia-400 ring-1 ring-violet-400/50 shadow-[0_0_18px_rgba(168,85,247,0.3)]'
+                                : 'bg-[#070A12] border-white/10 hover:border-violet-400/45'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 text-xs font-black text-white">
+                                <Globe className="w-3.5 h-3.5 text-fuchsia-300" />
+                                <span>Public Room</span>
+                              </span>
+                              <span className="font-mono-num text-xs font-black text-cyan-300">
+                                ${CUSTOM_ROOM_PUBLIC_PRICE_USD.toFixed(2)}
+                              </span>
+                            </div>
+                            <p className="text-[11px] font-semibold text-violet-200">
+                              or {CUSTOM_ROOM_PUBLIC_COINS.toLocaleString()} Coins
+                            </p>
+                            <p className="text-[10px] text-slate-400 leading-snug">
+                              One-time host fee · Featured at top of Live Public Lobbies + up to{' '}
+                              {CUSTOM_ROOM_PUBLIC_MAX_GUESTS} guests join free.
+                            </p>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Option A: Creator / VIP Bypass Code */}
+                      <div className="rounded-xl bg-[#070A12] border border-cyan-500/30 p-3 space-y-2.5 overflow-hidden">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-cyan-200 min-w-0">
+                            <Ticket className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                            <span className="truncate">Option A · Creator / VIP Bypass Code</span>
+                          </span>
+                          {appliedPromo?.valid && (
+                            <span className="px-2 py-0.5 rounded-full bg-cyan-400/20 border border-cyan-300 text-[10px] font-black text-cyan-200 shadow-[0_0_14px_rgba(34,211,238,0.45)] shrink-0">
+                              VIP Pass Applied — $0.00
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2 w-full">
+                          <input
+                            type="text"
+                            value={promoCodeInput}
+                            onChange={(e) => {
+                              setPromoCodeInput(e.target.value.toUpperCase());
+                              setPromoError(null);
+                              if (appliedPromo) setAppliedPromo(null);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                void handleApplyPromoCode();
+                              }
+                            }}
+                            placeholder="Enter VIP or Creator code"
+                            className="min-w-0 flex-1 min-h-[40px] px-3 rounded-lg bg-[#0B0E17] border border-white/15 font-mono-num text-xs font-bold tracking-wider text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                          />
+                          <button
+                            type="button"
+                            disabled={promoChecking || !promoCodeInput.trim()}
+                            onClick={() => void handleApplyPromoCode()}
+                            className="min-h-[40px] px-4 rounded-lg bg-slate-800 hover:bg-slate-700 border border-cyan-400/45 text-xs font-black text-cyan-200 disabled:opacity-50 cursor-pointer transition shrink-0 whitespace-nowrap"
+                          >
+                            {promoChecking ? 'Checking...' : 'Apply'}
+                          </button>
+                        </div>
+
+                        {promoError && (
+                          <p className="text-[11px] font-semibold text-rose-300">{promoError}</p>
+                        )}
+
+                        {appliedPromo?.valid && (
+                          <div className="space-y-2 pt-1">
+                            <p className="text-[11px] text-cyan-200/90">
+                              Code <span className="font-mono-num font-bold">{appliedPromo.code}</span>{' '}
+                              verified ({appliedPromo.usesLeft}{' '}
+                              {appliedPromo.usesLeft === 1 ? 'use' : 'uses'} left) · Launches{' '}
+                              {isCustomPublic
+                                ? `Public (${CUSTOM_ROOM_PUBLIC_MAX_GUESTS} Guests)`
+                                : `Private (${CUSTOM_ROOM_PRIVATE_MAX_GUESTS} Guests)`}{' '}
+                              for $0.00.
+                            </p>
+                            <button
+                              type="button"
+                              disabled={customSubmitting || !customFormReady}
+                              onClick={() => void handleLaunchCustomWithPromo()}
+                              className="w-full min-h-[46px] px-4 rounded-xl bg-gradient-to-r from-cyan-400 via-teal-300 to-violet-500 text-slate-950 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(34,211,238,0.4)] hover:brightness-105 disabled:opacity-50 cursor-pointer transition"
+                            >
+                              {customSubmitting ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <Sparkles className="w-4 h-4" />
+                              )}
+                              <span>
+                                {customSubmitting
+                                  ? 'Launching VIP Room...'
+                                  : 'Launch VIP Room Free — $0.00'}
+                              </span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Option B & C (Hidden once VIP Pass launches free, or available side-by-side) */}
+                      {!appliedPromo?.valid && (
+                        <>
+                          {/* Option B: Spend Coins */}
+                          <div className="rounded-xl bg-[#070A12] border border-violet-500/30 p-3 space-y-2 overflow-hidden">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-violet-200">
+                                <Coins className="w-3.5 h-3.5 text-cyan-400" />
+                                <span>Option B · Spend Coins</span>
+                              </span>
+                              <span className="text-[11px] font-mono-num text-slate-300">
+                                {selectedCoinCost.toLocaleString()} Coins
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-2 w-full">
+                              <button
+                                type="button"
+                                disabled={customSubmitting || !customFormReady || !hasEnoughCoins}
+                                onClick={() => void handleLaunchCustomWithCoins()}
+                                className="min-w-0 flex-1 min-h-[44px] px-3 sm:px-4 rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-500 to-cyan-400 text-white text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_6px_20px_rgba(139,92,246,0.38)] hover:brightness-110 disabled:opacity-45 cursor-pointer transition"
+                              >
+                                {customSubmitting ? (
+                                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                                 ) : (
-                                  <div className="w-full h-full flex items-center justify-center">
-                                    <Film className="w-4 h-4 text-amber-400" />
+                                  <Coins className="w-4 h-4 shrink-0" />
+                                )}
+                                <span className="truncate">
+                                  Unlock with {selectedCoinCost.toLocaleString()} Coins ({selectedMaxGuests}{' '}
+                                  Guests)
+                                </span>
+                              </button>
+
+                              {!hasEnoughCoins && onOpenCoinStore && (
+                                <button
+                                  type="button"
+                                  onClick={onOpenCoinStore}
+                                  className="min-h-[44px] px-3 rounded-xl bg-cyan-400/15 hover:bg-cyan-400/25 border border-cyan-400/50 text-xs font-black text-cyan-200 cursor-pointer shrink-0 transition whitespace-nowrap"
+                                >
+                                  Get Coins
+                                </button>
+                              )}
+                            </div>
+
+                            {!hasEnoughCoins && (
+                              <p className="text-[10px] text-slate-400">
+                                Need {(selectedCoinCost - playerCoins).toLocaleString()} more Coins
+                                or pay in USD below.
+                              </p>
+                            )}
+                          </div>
+
+                          {/* Option C: PayPal (Live USD) / Paystack (Test Mode) */}
+                          <div className="rounded-xl bg-[#070A12] border border-cyan-500/35 p-3 space-y-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-cyan-200">
+                                <CreditCard className="w-3.5 h-3.5 text-cyan-400" />
+                                <span>Option C · PayPal (Live USD) or Card</span>
+                              </span>
+                              <span className="font-mono-num text-xs font-black text-cyan-300">
+                                ${selectedUsdPrice.toFixed(2)} USD
+                              </span>
+                            </div>
+
+                            {!customFormReady ? (
+                              <div className="rounded-lg bg-[#0B0E17] border border-white/10 px-3 py-3 text-center text-[11px] text-slate-300">
+                                Enter a Custom Room Title and a valid Video Stream URL above to
+                                activate PayPal (${selectedUsdPrice.toFixed(2)} USD) &amp; Paystack
+                                checkout.
+                              </div>
+                            ) : (
+                              <div className="space-y-2">
+                                {paypalLoading && (
+                                  <div className="flex items-center justify-center gap-2 py-2.5 text-xs text-cyan-200">
+                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                    <span>Loading PayPal Checkout...</span>
                                   </div>
                                 )}
-                              </div>
-                              <div className="min-w-0 space-y-0.5">
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="px-1.5 py-0.5 rounded bg-white/10 text-[9px] font-bold uppercase text-amber-300">
-                                    {ep.category || 'Drama'}
-                                  </span>
-                                  <span className="font-mono-num text-[10px] font-bold text-[#FCE7A2]">
-                                    {ep.episodeLabel}
-                                  </span>
-                                  {(seriesCountMap.get(getEpisodeSeriesId(ep)) || 0) >= 2 && (
-                                    <span className="font-mono-num text-[10px] text-zinc-400">
-                                      · {seriesCountMap.get(getEpisodeSeriesId(ep))} Eps
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="text-xs sm:text-sm font-bold text-white line-clamp-1">
-                                  {sanitizeVideoTitle(ep.title)}
-                                </p>
-                              </div>
-                            </div>
+                                <div
+                                  ref={paypalContainerRef}
+                                  className="min-h-[42px] rounded-lg overflow-hidden"
+                                />
+                                {paypalError && (
+                                  <p className="text-[11px] font-semibold text-rose-300">
+                                    {paypalError}
+                                  </p>
+                                )}
 
-                            <span
-                              className={`w-6 h-6 rounded-full border flex items-center justify-center shrink-0 ${
-                                isSelected
-                                  ? 'gold-gradient-bg border-amber-200 text-[#181307]'
-                                  : 'border-white/20 text-transparent'
+                                <button
+                                  type="button"
+                                  disabled={customSubmitting}
+                                  onClick={() => void handlePayCustomWithPaystack()}
+                                  className="w-full min-h-[42px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 border border-violet-400/45 text-xs font-bold text-slate-100 inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer transition"
+                                >
+                                  <CreditCard className="w-3.5 h-3.5 text-cyan-300" />
+                                  <span>
+                                    Pay with Paystack (~R{selectedZarPrice})
+                                  </span>
+                                  <span className="px-1.5 py-0.5 rounded bg-violet-600/35 border border-violet-400/50 text-[9px] font-black uppercase tracking-wider text-violet-200">
+                                    TEST MODE
+                                  </span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  <div className="rounded-2xl bg-[#101526] border border-violet-500/35 p-4 sm:p-5 text-center space-y-3">
+                    <label
+                      htmlFor="watch-party-code-input"
+                      className="block text-xs font-black text-cyan-300 uppercase tracking-[0.18em]"
+                    >
+                      ENTER PARTY CODE
+                    </label>
+
+                    <input
+                      id="watch-party-code-input"
+                      type="text"
+                      value={joinCodeInput}
+                      onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleJoinByCode(joinCodeInput);
+                        }
+                      }}
+                      placeholder="DW-4TRJJE"
+                      className="w-full max-w-xs mx-auto block min-h-[48px] px-4 rounded-xl bg-[#070A12] border border-cyan-400/45 text-center font-mono-num text-base sm:text-lg font-black tracking-widest text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-300"
+                    />
+
+                    <button
+                      type="button"
+                      disabled={joining || !joinCodeInput.trim()}
+                      onClick={() => void handleJoinByCode(joinCodeInput)}
+                      className="w-full max-w-xs mx-auto min-h-[46px] px-6 rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-500 to-cyan-400 text-white text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(139,92,246,0.38)] hover:brightness-110 disabled:opacity-50 cursor-pointer transition"
+                    >
+                      <Play className="w-4 h-4 fill-current" />
+                      <span>{joining ? 'Checking...' : 'Enter Watch Lobby'}</span>
+                    </button>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between px-0.5">
+                      <div className="flex items-center gap-2">
+                        <Flame className="w-4 h-4 text-cyan-400" />
+                        <h3 className="text-xs sm:text-sm font-bold text-white uppercase tracking-wider">
+                          Live Public Lobbies ({publicRooms.length})
+                        </h3>
+                      </div>
+                      <span className="text-[11px] text-cyan-300 font-semibold">
+                        Free Guest Entry
+                      </span>
+                    </div>
+
+                    {publicRooms.length === 0 ? (
+                      <div className="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-5 text-center space-y-1.5">
+                        <Film className="w-6 h-6 text-violet-400/75 mx-auto" />
+                        <p className="text-xs font-semibold text-slate-300">
+                          No public parties active right now
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          Switch to the Create tab to launch a free or VIP public room!
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        {publicRooms.map((room) => {
+                          const capacity = getWatchPartyCapacity(room);
+                          const viewerCount = Math.max(1, room.viewerCount || 1);
+                          const isFull = viewerCount >= capacity;
+                          const isVipHost =
+                            room.isPaid === true ||
+                            room.roomType === 'paid_custom' ||
+                            room.hostSponsored === true;
+
+                          return (
+                            <div
+                              key={room.roomId}
+                              className={`rounded-xl p-3 flex items-center justify-between gap-3 transition border ${
+                                isVipHost
+                                  ? 'bg-gradient-to-r from-violet-950/60 via-[#12172D] to-[#0B0E17] border-violet-400/55 shadow-[0_0_20px_rgba(139,92,246,0.22)] hover:border-cyan-400/75'
+                                  : 'bg-[#101526] border-white/10 hover:border-cyan-400/45'
                               }`}
                             >
-                              <Check className="w-3.5 h-3.5 stroke-[3]" />
-                            </span>
-                          </button>
-                        );
-                      })
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="w-10 h-14 rounded-lg overflow-hidden bg-gradient-to-br from-violet-950 via-[#11162B] to-[#080B14] border border-white/10 shrink-0">
+                                  {room.coverImage ? (
+                                    <img
+                                      src={room.coverImage}
+                                      alt=""
+                                      referrerPolicy="no-referrer"
+                                      onError={(e) => {
+                                        e.currentTarget.style.display = 'none';
+                                      }}
+                                      className="w-full h-full object-cover object-top brightness-110 contrast-105 saturate-110"
+                                    />
+                                  ) : (
+                                    <div className="w-full h-full flex items-center justify-center">
+                                      {isVipHost ? (
+                                        <Crown className="w-4 h-4 text-violet-300" />
+                                      ) : (
+                                        <Film className="w-4 h-4 text-cyan-400" />
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                                <div className="min-w-0 space-y-0.5">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="inline-block w-2 h-2 rounded-full bg-cyan-400 animate-pulse shrink-0" />
+                                    {isVipHost && (
+                                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-gradient-to-r from-violet-600 to-fuchsia-600 text-[9px] font-black uppercase tracking-wider text-white">
+                                        <Crown className="w-2.5 h-2.5" />
+                                        <span>VIP HOST</span>
+                                      </span>
+                                    )}
+                                    <span className="font-mono-num text-[11px] font-bold text-cyan-300">
+                                      {room.roomCode || room.roomId}
+                                    </span>
+                                    <span className="px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-semibold text-slate-300">
+                                      {room.category}
+                                    </span>
+                                    <span className="font-mono-num text-[10px] text-slate-300">
+                                      {viewerCount} / {capacity} watching
+                                    </span>
+                                    {isFull && (
+                                      <span className="px-1.5 py-0.5 rounded bg-rose-950/85 border border-rose-500/50 text-[9px] font-extrabold text-rose-300 uppercase tracking-wide">
+                                        Room Full
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-xs sm:text-sm font-bold text-white truncate">
+                                    {isVipHost
+                                      ? room.title || room.episodeTitle
+                                      : sanitizeVideoTitle(room.title || room.episodeTitle || '')}
+                                  </p>
+                                  <p className="text-[11px] text-slate-400 truncate">
+                                    Host: {room.hostName} ·{' '}
+                                    {isVipHost
+                                      ? 'Free Guest Entry'
+                                      : sanitizeVideoTitle(room.episodeLabel || '')}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                disabled={joining || isFull}
+                                onClick={() => {
+                                  setErrorMsg(null);
+                                  onClose();
+                                  onRequestJoinRoom(room);
+                                }}
+                                className={`min-h-[40px] px-4 rounded-xl text-xs font-black inline-flex items-center gap-1 shrink-0 transition ${
+                                  isFull
+                                    ? 'bg-slate-800 text-slate-500 border border-white/10 cursor-not-allowed opacity-60'
+                                    : isVipHost
+                                      ? 'bg-gradient-to-r from-violet-600 via-fuchsia-500 to-cyan-400 text-white cursor-pointer hover:brightness-110 shadow-[0_4px_14px_rgba(139,92,246,0.35)]'
+                                      : 'bg-cyan-400 hover:bg-cyan-300 text-slate-950 cursor-pointer'
+                                }`}
+                              >
+                                {isFull ? (
+                                  <span>Room Full</span>
+                                ) : (
+                                  <>
+                                    <Play className="w-3.5 h-3.5 fill-current" />
+                                    <span>Join</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
                     )}
                   </div>
                 </div>
-
-                <button
-                  type="button"
-                  disabled={!selectedEpisode || creatingRoom}
-                  onClick={() => void handleHostLobbyClick()}
-                  className="w-full min-h-[48px] px-4 rounded-xl gold-gradient-bg text-[#181307] text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(212,175,55,0.4)] hover:brightness-105 disabled:opacity-50 cursor-pointer"
-                >
-                  <Sparkles className="w-4 h-4" />
-                  <span>{creatingRoom ? 'Creating Room...' : 'Create Room'}</span>
-                </button>
-              </div>
-            )
-          ) : (
-            <div className="space-y-5">
-              <div className="rounded-2xl bg-[#13131b] border border-[#D4AF37]/35 p-4 sm:p-5 text-center space-y-3">
-                <label
-                  htmlFor="watch-party-code-input"
-                  className="block text-xs font-black text-[#FCE7A2] uppercase tracking-[0.18em]"
-                >
-                  ENTER PARTY CODE
-                </label>
-
-                <input
-                  id="watch-party-code-input"
-                  type="text"
-                  value={joinCodeInput}
-                  onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      void handleJoinByCode(joinCodeInput);
-                    }
-                  }}
-                  placeholder="DW-4TRJJE"
-                  className="w-full max-w-xs mx-auto block min-h-[48px] px-4 rounded-xl bg-black/70 border border-[#D4AF37]/45 text-center font-mono-num text-base sm:text-lg font-black tracking-widest text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#FBBF24]"
-                />
-
-                <button
-                  type="button"
-                  disabled={joining || !joinCodeInput.trim()}
-                  onClick={() => void handleJoinByCode(joinCodeInput)}
-                  className="w-full max-w-xs mx-auto min-h-[46px] px-6 rounded-xl gold-gradient-bg text-[#181307] text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(212,175,55,0.38)] hover:brightness-105 disabled:opacity-50 cursor-pointer transition"
-                >
-                  <Play className="w-4 h-4 fill-current" />
-                  <span>{joining ? 'Checking...' : 'Enter Watch Lobby'}</span>
-                </button>
-              </div>
-
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between px-0.5">
-                  <div className="flex items-center gap-2">
-                    <Flame className="w-4 h-4 text-amber-400" />
-                    <h3 className="text-xs sm:text-sm font-bold text-white uppercase tracking-wider">
-                      Live Public Lobbies ({publicRooms.length})
-                    </h3>
-                  </div>
-                  <span className="text-[11px] text-zinc-400">Live Sync</span>
-                </div>
-
-                {publicRooms.length === 0 ? (
-                  <div className="rounded-2xl bg-white/[0.03] border border-white/[0.07] p-5 text-center space-y-1.5">
-                    <Film className="w-6 h-6 text-amber-400/60 mx-auto" />
-                    <p className="text-xs font-semibold text-zinc-300">
-                      No public parties active right now
-                    </p>
-                    <p className="text-[11px] text-zinc-500">
-                      Switch to the Create tab to launch a free public room!
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {publicRooms.map((room) => {
-                      const capacity = getWatchPartyCapacity(room);
-                      const viewerCount = Math.max(1, room.viewerCount || 1);
-                      const isFull = viewerCount >= capacity;
-
-                      return (
-                        <div
-                          key={room.roomId}
-                          className="rounded-xl bg-[#13131b] border border-white/10 hover:border-[#D4AF37]/45 p-3 flex items-center justify-between gap-3 transition"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-10 h-14 rounded-lg overflow-hidden bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c] border border-white/10 shrink-0">
-                              {room.coverImage ? (
-                                <img
-                                  src={room.coverImage}
-                                  alt=""
-                                  referrerPolicy="no-referrer"
-                                  onError={(e) => {
-                                    e.currentTarget.style.display = 'none';
-                                  }}
-                                  className="w-full h-full object-cover brightness-110 contrast-105 saturate-110"
-                                />
-                              ) : (
-                                <div className="w-full h-full flex items-center justify-center">
-                                  <Film className="w-4 h-4 text-amber-400" />
-                                </div>
-                              )}
-                            </div>
-                            <div className="min-w-0 space-y-0.5">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                                <span className="font-mono-num text-[11px] font-bold text-[#FCE7A2]">
-                                  {room.roomCode || room.roomId}
-                                </span>
-                                <span className="px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-semibold text-zinc-300">
-                                  {room.category}
-                                </span>
-                                <span className="font-mono-num text-[10px] text-zinc-400">
-                                  {viewerCount} / {capacity} watching
-                                </span>
-                                {isFull && (
-                                  <span className="px-1.5 py-0.5 rounded bg-red-950/80 border border-red-500/50 text-[9px] font-extrabold text-red-300 uppercase tracking-wide">
-                                    Room Full
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-xs sm:text-sm font-bold text-white truncate">
-                                {sanitizeVideoTitle(room.title || room.episodeTitle || '')}
-                              </p>
-                              <p className="text-[11px] text-zinc-400 truncate">
-                                Host: {room.hostName} · {sanitizeVideoTitle(room.episodeLabel || '')}
-                              </p>
-                            </div>
-                          </div>
-
-                          <button
-                            type="button"
-                            disabled={joining || isFull}
-                            onClick={() => {
-                              setErrorMsg(null);
-                              onClose();
-                              onRequestJoinRoom(room);
-                            }}
-                            className={`min-h-[40px] px-4 rounded-xl text-xs font-black inline-flex items-center gap-1 shrink-0 transition ${
-                              isFull
-                                ? 'bg-zinc-800 text-zinc-500 border border-white/10 cursor-not-allowed opacity-60'
-                                : 'gold-gradient-bg text-[#181307] cursor-pointer hover:brightness-105'
-                            }`}
-                          >
-                            {isFull ? (
-                              <span>Room Full</span>
-                            ) : (
-                              <>
-                                <Play className="w-3.5 h-3.5 fill-current" />
-                                <span>Join</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+              )}
             </div>
-          )}
-        </div>
           </>
         )}
       </div>

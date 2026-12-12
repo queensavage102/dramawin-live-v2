@@ -26,6 +26,9 @@ import {
   Ticket,
   Copy,
   Sparkles,
+  Tv,
+  Power,
+  Loader2,
 } from 'lucide-react';
 import {
   getStoredPromoCodes,
@@ -72,6 +75,14 @@ import {
 import { signInAnonymously } from 'firebase/auth';
 import { auth } from '../firebase';
 import { ensureAdminFirebaseSession } from '../services/dramawinService';
+import {
+  AdminPromoCodeRecord,
+  createVipWatchPromoCodeInFirestore,
+  generateRandomVipWatchCode,
+  normalizeVipWatchPromoCode,
+  subscribePromoCodesInFirestore,
+  toggleVipWatchPromoCodeActiveInFirestore,
+} from '../services/watchPartyService';
 import { resolveEpisodeCover } from '../utils/localState';
 import { useResolvedMediaUrl } from '../utils/mediaStore';
 
@@ -151,7 +162,7 @@ interface AdminBoardPageProps {
 const ResolvedThumb: React.FC<{ src: string; alt: string; className?: string }> = ({
   src,
   alt,
-  className = 'w-full h-full object-cover',
+  className = 'w-full h-full object-cover object-top',
 }) => {
   const cleanSrc = sanitizePosterUrl(src);
   const resolved = useResolvedMediaUrl(cleanSrc);
@@ -408,6 +419,83 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     showAdminToast(`Promo code "${code}" expired/deleted.`);
   };
 
+  const [vipWatchCodes, setVipWatchCodes] = useState<AdminPromoCodeRecord[]>([]);
+  const [vipWatchCodesLoading, setVipWatchCodesLoading] = useState(false);
+  const [vipWatchCodeInput, setVipWatchCodeInput] = useState('');
+  const [vipWatchMaxUsesInput, setVipWatchMaxUsesInput] = useState('1');
+  const [vipWatchNoteInput, setVipWatchNoteInput] = useState('');
+  const [savingVipWatchCode, setSavingVipWatchCode] = useState(false);
+  const [togglingVipCodeId, setTogglingVipCodeId] = useState<string | null>(null);
+  const [copiedVipWatchCode, setCopiedVipWatchCode] = useState<string | null>(null);
+  const [vipWatchCodeError, setVipWatchCodeError] = useState<string | null>(null);
+
+  const handleGenerateVipWatchCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanCode = normalizeVipWatchPromoCode(vipWatchCodeInput);
+    if (cleanCode.length < 3) {
+      setVipWatchCodeError('Enter a VIP code (at least 3 characters) or tap Random.');
+      return;
+    }
+    const maxUses = Math.max(
+      1,
+      Math.min(100000, Math.floor(Number(vipWatchMaxUsesInput) || 1))
+    );
+    setSavingVipWatchCode(true);
+    setVipWatchCodeError(null);
+    try {
+      await ensureAdminFirebaseSession(ADMIN_PASSCODE);
+      await createVipWatchPromoCodeInFirestore({
+        code: cleanCode,
+        maxUses,
+        note: vipWatchNoteInput,
+      });
+      setVipWatchCodeInput('');
+      setVipWatchMaxUsesInput('1');
+      setVipWatchNoteInput('');
+      showAdminToast(`VIP Watch Room code "${cleanCode}" (${maxUses} uses) saved!`);
+    } catch (err) {
+      setVipWatchCodeError(
+        err instanceof Error ? err.message : 'Unable to save VIP Watch Room code.'
+      );
+    } finally {
+      setSavingVipWatchCode(false);
+    }
+  };
+
+  const handleToggleVipWatchCodeActive = async (item: AdminPromoCodeRecord) => {
+    setTogglingVipCodeId(item.code);
+    setVipWatchCodeError(null);
+    try {
+      await ensureAdminFirebaseSession(ADMIN_PASSCODE);
+      await toggleVipWatchPromoCodeActiveInFirestore(item.code, !item.active);
+      showAdminToast(
+        `VIP code "${item.code}" ${!item.active ? 'activated' : 'disabled'}.`
+      );
+    } catch (err) {
+      setVipWatchCodeError(
+        err instanceof Error ? err.message : 'Unable to update VIP Watch Room code.'
+      );
+    } finally {
+      setTogglingVipCodeId(null);
+    }
+  };
+
+  const handleCopyVipWatchCode = (code: string) => {
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(code);
+    } else {
+      const el = document.createElement('textarea');
+      el.value = code;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+    }
+    setCopiedVipWatchCode(code);
+    showAdminToast(`Copied VIP Watch Room code "${code}"!`);
+    window.setTimeout(() => setCopiedVipWatchCode(null), 2000);
+  };
+
   const existingSeriesCatalog = useMemo(() => {
     const orderedNames: string[] = [];
     const seenIds = new Map<string, string>();
@@ -593,24 +681,49 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!unlocked) return;
+    if (!unlocked) {
+      setVipWatchCodes([]);
+      return;
+    }
     let cancelled = false;
+    let unsubPromo: (() => void) | null = null;
+    setVipWatchCodesLoading(true);
+    setVipWatchCodeError(null);
     void (async () => {
       try {
         if (!auth.currentUser) {
           await signInAnonymously(auth);
         }
         await ensureAdminFirebaseSession(ADMIN_PASSCODE);
+        if (cancelled) return;
+        unsubPromo = subscribePromoCodesInFirestore(
+          (codes) => {
+            if (cancelled) return;
+            setVipWatchCodes(codes);
+            setVipWatchCodesLoading(false);
+            setVipWatchCodeError(null);
+          },
+          (err) => {
+            if (cancelled) return;
+            setVipWatchCodesLoading(false);
+            setVipWatchCodeError(
+              err instanceof Error ? err.message : 'Unable to load VIP Watch Room codes.'
+            );
+          }
+        );
       } catch (err) {
         if (!cancelled) {
+          setVipWatchCodesLoading(false);
           const msg =
             err instanceof Error ? err.message : 'Unable to establish Firebase Admin session.';
           setAdminError(msg);
+          setVipWatchCodeError(msg);
         }
       }
     })();
     return () => {
       cancelled = true;
+      unsubPromo?.();
     };
   }, [unlocked]);
 
@@ -3421,6 +3534,219 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                         </div>
                       </div>
                     ))}
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* VIP Watch Room Codes Generator (Firestore promo_codes · Midnight Navy, Electric Violet & Neon Cyan) */}
+            <section className="rounded-2xl bg-[#0B0E17] border border-violet-500/40 p-5 sm:p-6 space-y-4 shadow-[0_18px_50px_rgba(6,10,24,0.8)]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 text-[10px] font-black uppercase tracking-wider text-white">
+                      <Tv className="w-3 h-3" />
+                      <span>VIP Host Pass</span>
+                    </span>
+                    <h2 className="text-base sm:text-lg font-display font-bold text-white">
+                      VIP Watch Room Codes
+                    </h2>
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    Create $0.00 bypass codes for Custom Movie / VIP Host Watch Party rooms in Firestore.
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-cyan-500/10 border border-cyan-400/35 text-[11px] font-mono-num font-bold text-cyan-300 shrink-0">
+                  {vipWatchCodes.filter((c) => c.active && c.usesLeft > 0).length} Active Codes
+                </span>
+              </div>
+
+              {vipWatchCodeError && (
+                <div className="rounded-xl bg-rose-950/60 border border-rose-500/45 px-3 py-2 text-xs text-rose-200 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                  <span>{vipWatchCodeError}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleGenerateVipWatchCode} className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                  <div className="sm:col-span-5 space-y-1.5">
+                    <label className="text-[11px] font-semibold text-slate-300">
+                      VIP Code
+                    </label>
+                    <div className="flex items-center gap-2 w-full">
+                      <input
+                        type="text"
+                        value={vipWatchCodeInput}
+                        onChange={(e) =>
+                          setVipWatchCodeInput(normalizeVipWatchPromoCode(e.target.value))
+                        }
+                        placeholder="e.g. DW-VIP-777"
+                        className="min-w-0 flex-1 min-h-[42px] px-3 rounded-xl bg-[#060913] border border-violet-500/35 focus:border-cyan-400 focus:outline-none text-xs font-mono-num font-bold text-white uppercase placeholder:normal-case placeholder:font-normal placeholder:text-slate-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setVipWatchCodeInput(generateRandomVipWatchCode())}
+                        className="shrink-0 min-h-[42px] px-3.5 rounded-xl bg-violet-600/25 hover:bg-violet-600/40 border border-violet-400/50 text-xs font-bold text-cyan-200 whitespace-nowrap cursor-pointer transition"
+                      >
+                        Random
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="sm:col-span-3 space-y-1.5">
+                    <label className="text-[11px] font-semibold text-slate-300">
+                      Max Uses
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100000}
+                      value={vipWatchMaxUsesInput}
+                      onChange={(e) => setVipWatchMaxUsesInput(e.target.value)}
+                      className="w-full min-h-[42px] px-3 rounded-xl bg-[#060913] border border-violet-500/35 focus:border-cyan-400 focus:outline-none text-xs font-mono-num font-bold text-white"
+                    />
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      {[1, 5, 25, 100].map((preset) => {
+                        const selected = Number(vipWatchMaxUsesInput) === preset;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setVipWatchMaxUsesInput(String(preset))}
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-mono-num font-bold border cursor-pointer transition ${
+                              selected
+                                ? 'bg-cyan-500/25 border-cyan-400 text-cyan-200'
+                                : 'bg-white/[0.04] border-white/10 text-slate-400 hover:text-white hover:border-violet-400/40'
+                            }`}
+                          >
+                            {preset}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="sm:col-span-4 space-y-1.5">
+                    <label className="text-[11px] font-semibold text-slate-300">
+                      Creator Note (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={120}
+                      value={vipWatchNoteInput}
+                      onChange={(e) => setVipWatchNoteInput(e.target.value)}
+                      placeholder="e.g. Creator partner @alex"
+                      className="w-full min-h-[42px] px-3 rounded-xl bg-[#060913] border border-violet-500/35 focus:border-cyan-400 focus:outline-none text-xs text-white placeholder:text-slate-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={savingVipWatchCode}
+                    className="w-full sm:w-auto min-h-[42px] px-5 rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-cyan-500 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 hover:brightness-110 disabled:opacity-60 cursor-pointer shadow-[0_8px_24px_rgba(139,92,246,0.35)] transition"
+                  >
+                    {savingVipWatchCode ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Saving Code...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="w-4 h-4" />
+                        <span>Generate VIP Code</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+
+              <div className="pt-3 border-t border-violet-500/20 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-cyan-300">
+                    Saved VIP Watch Room Codes ({vipWatchCodes.length})
+                  </p>
+                  {vipWatchCodesLoading && (
+                    <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                      <Loader2 className="w-3 h-3 animate-spin text-cyan-400" />
+                      <span>Syncing...</span>
+                    </span>
+                  )}
+                </div>
+
+                {!vipWatchCodesLoading && vipWatchCodes.length === 0 ? (
+                  <p className="text-xs text-slate-400 py-2">
+                    No VIP Watch Room codes created yet. Generate one above to share $0.00 VIP passes.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-violet-500/15 max-h-64 overflow-y-auto">
+                    {vipWatchCodes.map((item) => {
+                      const isUsable = item.active && item.usesLeft > 0;
+                      const isToggling = togglingVipCodeId === item.code;
+                      return (
+                        <div
+                          key={item.code}
+                          className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="px-2.5 py-1 rounded-lg bg-cyan-500/10 border border-cyan-400/40 font-mono-num font-black text-cyan-300">
+                                {item.code}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full font-mono-num text-[11px] font-bold border ${
+                                  isUsable
+                                    ? 'bg-violet-500/15 border-violet-400/40 text-violet-200'
+                                    : 'bg-slate-800/80 border-slate-700 text-slate-400'
+                                }`}
+                              >
+                                {item.usesLeft} / {item.totalUses} uses left
+                              </span>
+                            </div>
+                            {item.note && (
+                              <p className="text-[11px] text-slate-400 truncate">
+                                {item.note}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyVipWatchCode(item.code)}
+                              className="min-h-[34px] px-3 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition"
+                            >
+                              {copiedVipWatchCode === item.code ? (
+                                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" />
+                              )}
+                              <span>{copiedVipWatchCode === item.code ? 'Copied' : 'Copy'}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={isToggling}
+                              onClick={() => void handleToggleVipWatchCodeActive(item)}
+                              className={`min-h-[34px] px-3 rounded-lg border text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60 transition ${
+                                item.active
+                                  ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-400/50 text-emerald-200'
+                                  : 'bg-slate-800/90 hover:bg-slate-700 border-slate-600 text-slate-300'
+                              }`}
+                            >
+                              {isToggling ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Power className="w-3.5 h-3.5" />
+                              )}
+                              <span>{item.active ? 'Active' : 'Disabled'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>

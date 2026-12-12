@@ -149,6 +149,7 @@ export type TransactionCategory =
 export interface PaystackCoinPack {
   id: string;
   name: string;
+  priceUsd: number;
   priceZar: number;
   amountKobo: number;
   coins: number;
@@ -200,10 +201,31 @@ export interface PrizeWinRecord {
 
 export type WatchPartyEmoji = '😂' | '😱' | '❤️' | '🔥' | '👑';
 
+export type CustomWatchPartyPaymentMethod = 'promo' | 'coins' | 'paypal' | 'paystack';
+
+export interface PromoCodeValidationResult {
+  valid: boolean;
+  code: string;
+  usesLeft: number;
+  label?: string;
+  reason?: string;
+}
+
 export interface WatchPartyRoom {
   roomId: string;
   code?: string;
   roomCode?: string;
+  roomType?: 'free_library' | 'paid_custom';
+  isPaid?: boolean;
+  hostSponsored?: boolean;
+  customVideoUrl?: string;
+  maxGuests?: number;
+  guestCount?: number;
+  promoCodeUsed?: string;
+  paymentMethod?: CustomWatchPartyPaymentMethod;
+  paymentReference?: string;
+  priceUsd?: number;
+  coinsSpent?: number;
   hostUid: string;
   hostId?: string;
   hostName: string;

@@ -41,7 +41,7 @@ export const BottomAdBanner: React.FC = () => {
       </p>
       <div
         ref={adContainerRef}
-        className="w-[320px] h-[50px] mx-auto flex items-center justify-center bg-[#09090b] shrink-0"
+        className="w-full max-w-[320px] h-[50px] mx-auto flex items-center justify-center bg-[#09090b] overflow-hidden shrink-0 [&_img]:max-w-full [&_img]:max-h-full [&_img]:object-contain"
       />
     </div>
   );

@@ -558,7 +558,7 @@ export async function spendPlayerCoinsAtomic(
     title: string;
   }
 ): Promise<number> {
-  const safeCost = Math.max(1, Math.min(2000, Math.round(cost)));
+  const safeCost = Math.max(1, Math.min(10000, Math.round(cost)));
   const lbRef = doc(db, 'leaderboard', uid);
   const privRef = doc(db, 'playerPrivate', uid);
   const txId = buildTransactionId('s');
@@ -1294,11 +1294,15 @@ export async function creditCoinStorePurchaseInFirestore(
         updatedAt: serverTimestamp(),
       });
 
+      const isPayPal = cleanRef.toLowerCase().startsWith('paypal');
+      const displayRef = isPayPal ? cleanRef.replace(/^paypal_?/i, '') || cleanRef : cleanRef;
+      const providerLabel = isPayPal ? 'PayPal' : 'Paystack';
+
       tx.set(doc(db, 'playerPrivate', uid, 'transactions', txId), {
         uid,
         type: 'earn',
         category: 'coin-store',
-        title: `${packName} (Paystack ${cleanRef})`.slice(0, 100),
+        title: `${packName} (${providerLabel} ${displayRef})`.slice(0, 100),
         amount: safeCoins,
         balanceAfter: newCoins,
         createdAt: serverTimestamp(),
