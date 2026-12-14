@@ -154,8 +154,20 @@ export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> 
     const existing = document.querySelector<HTMLScriptElement>(
       'script[src*="paypal.com/sdk/js"]'
     );
+
+    const envClientId =
+      typeof import.meta !== 'undefined' && import.meta.env?.VITE_PAYPAL_CLIENT_ID
+        ? String(import.meta.env.VITE_PAYPAL_CLIENT_ID).trim()
+        : '';
+    const activePayPalClientId = envClientId || PAYPAL_CLIENT_ID;
+    const maskedClientId = activePayPalClientId
+      ? `${activePayPalClientId.slice(0, 6)}...${activePayPalClientId.slice(-4)}`
+      : 'empty';
+    const targetSrc = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(activePayPalClientId)}&currency=USD&intent=capture`;
+    const maskedSrc = `https://www.paypal.com/sdk/js?client-id=${maskedClientId}&currency=USD&intent=capture`;
+
     const timeoutId = window.setTimeout(() => {
-      reject(new Error('PayPal SDK timed out after 15s. Check network connection.'));
+      reject(new Error(`PayPal SDK timed out after 15s. Failed URL: ${maskedSrc}`));
     }, 15000);
 
     const handleReady = () => {
@@ -163,7 +175,7 @@ export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> 
       if (window.paypal?.Buttons) {
         resolve(window.paypal);
       } else {
-        reject(new Error('PayPal SDK loaded, but window.paypal.Buttons is unavailable.'));
+        reject(new Error(`PayPal SDK loaded, but window.paypal.Buttons unavailable. URL: ${maskedSrc}`));
       }
     };
 
@@ -179,26 +191,21 @@ export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> 
         () => {
           window.clearTimeout(timeoutId);
           existing.remove();
-          reject(new PayPalScriptLoadError('PayPal SDK script failed to load (network error or blocked).'));
+          reject(new PayPalScriptLoadError(`PayPal SDK script failed to load. Failed URL: ${maskedSrc}`));
         },
         { once: true }
       );
       return;
     }
 
-    const envClientId =
-      typeof import.meta !== 'undefined' && import.meta.env?.VITE_PAYPAL_CLIENT_ID
-        ? String(import.meta.env.VITE_PAYPAL_CLIENT_ID).trim()
-        : '';
-    const activePayPalClientId = envClientId || PAYPAL_CLIENT_ID;
     const script = document.createElement('script');
-    script.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(activePayPalClientId)}&currency=USD&intent=capture`;
+    script.src = targetSrc;
     script.async = true;
     script.onload = handleReady;
     script.onerror = () => {
       window.clearTimeout(timeoutId);
       script.remove();
-      reject(new PayPalScriptLoadError('PayPal SDK script failed to load (network error or blocked).'));
+      reject(new PayPalScriptLoadError(`PayPal SDK script failed to load. Failed URL: ${maskedSrc}`));
     };
     document.head.appendChild(script);
   });
