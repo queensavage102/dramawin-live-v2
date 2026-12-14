@@ -595,68 +595,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     }
   };
 
-  const handlePayCustomWithPaystack = async () => {
-    if (!onCreateCustomRoom || customSubmitting) return;
-    if (!customFormReady) {
-      setErrorMsg('Enter a Custom Room Title and a valid Video Stream URL first.');
-      return;
-    }
-    setErrorMsg(null);
-    setCustomSubmitting(true);
-    try {
-      const paystack = await ensurePaystackInlineLoaded();
-      const reference = `DWVIP_${Date.now()}_${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
-      const handler = paystack.setup({
-        key: PAYSTACK_PUBLIC_KEY,
-        email: buildFallbackEmail(playerUid, defaultEmail),
-        amount: selectedZarPrice * 100,
-        currency: 'ZAR',
-        ref: reference,
-        metadata: {
-          playerUid,
-          trackingId,
-          roomTier: isCustomPublic ? 'public_50' : 'private_15',
-          usdEquivalent: selectedUsdPrice,
-        },
-        callback: (response) => {
-          const confirmedRef = (response.reference || response.trxref || reference).trim();
-          if (capturedRefsRef.current.has(confirmedRef)) {
-            setCustomSubmitting(false);
-            return;
-          }
-          capturedRefsRef.current.add(confirmedRef);
-          void onCreateCustomRoom({
-            title: customTitle.trim(),
-            customVideoUrl: sanitizedCustomUrl,
-            isPublic: isCustomPublic,
-            paymentMethod: 'paystack',
-            paymentReference: confirmedRef,
-            priceUsd: selectedUsdPrice,
-          })
-            .then((room) => {
-              if (room) {
-                setCreatedRoomReady(room);
-              }
-            })
-            .catch((err) => {
-              setErrorMsg(
-                err instanceof Error ? err.message : 'Unable to finalize Paystack room.'
-              );
-            })
-            .finally(() => {
-              setCustomSubmitting(false);
-            });
-        },
-        onClose: () => {
-          setCustomSubmitting(false);
-        },
-      });
-      handler.openIframe();
-    } catch (err) {
-      setCustomSubmitting(false);
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to open Paystack checkout.');
-    }
-  };
+
 
   const handleJoinByCode = async (rawCode: string) => {
     let targetCode = rawCode.trim();
@@ -1517,61 +1456,45 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                             )}
                           </div>
 
-                          {/* Option C: PayPal (Live USD) / Paystack (Test Mode) */}
-                          <div className="rounded-xl bg-[#070A12] border border-cyan-500/35 p-3 space-y-2.5">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-cyan-200">
-                                <CreditCard className="w-3.5 h-3.5 text-cyan-400" />
-                                <span>Option C · PayPal (Live USD) or Card</span>
-                              </span>
-                              <span className="font-mono-num text-xs font-black text-cyan-300">
-                                ${selectedUsdPrice.toFixed(2)} USD
-                              </span>
-                            </div>
+                          {/* Option C: PayPal (Live USD) */}
+                           <div className="rounded-xl bg-[#070A12] border border-cyan-500/35 p-3 space-y-2.5">
+                             <div className="flex items-center justify-between gap-2">
+                               <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-cyan-200">
+                                 <CreditCard className="w-3.5 h-3.5 text-cyan-400" />
+                                 <span>Option C · PayPal (Live USD) or Card</span>
+                               </span>
+                               <span className="font-mono-num text-xs font-black text-cyan-300">
+                                 ${selectedUsdPrice.toFixed(2)} USD
+                               </span>
+                             </div>
 
-                            {!customFormReady ? (
-                              <div className="rounded-lg bg-[#0B0E17] border border-white/10 px-3 py-3 text-center text-[11px] text-slate-300">
-                                Enter a Custom Room Title and a valid Video Stream URL above to
-                                activate PayPal (${selectedUsdPrice.toFixed(2)} USD) &amp; Paystack
-                                checkout.
-                              </div>
-                            ) : (
-                              <div className="space-y-2">
-                                {paypalLoading && (
-                                  <div className="flex items-center justify-center gap-2 py-2.5 text-xs text-cyan-200">
-                                    <Loader2 className="w-4 h-4 animate-spin" />
-                                    <span>Loading PayPal Checkout...</span>
-                                  </div>
-                                )}
-                                <div
-                                  ref={paypalContainerRef}
-                                  className="min-h-[42px] rounded-lg overflow-hidden"
-                                />
-                                {paypalError && (
-                                  <p className="text-[11px] font-semibold text-rose-300">
-                                    {paypalError}
-                                  </p>
-                                )}
-
-                                <button
-                                  type="button"
-                                  disabled={customSubmitting}
-                                  onClick={() => void handlePayCustomWithPaystack()}
-                                  className="w-full min-h-[42px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 border border-violet-400/45 text-xs font-bold text-slate-100 inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer transition"
-                                >
-                                  <CreditCard className="w-3.5 h-3.5 text-cyan-300" />
-                                  <span>
-                                    Pay with Paystack (~R{selectedZarPrice})
-                                  </span>
-                                  <span className="px-1.5 py-0.5 rounded bg-violet-600/35 border border-violet-400/50 text-[9px] font-black uppercase tracking-wider text-violet-200">
-                                    TEST MODE
-                                  </span>
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        </>
-                      )}
+                             {!customFormReady ? (
+                               <div className="rounded-lg bg-[#0B0E17] border border-white/10 px-3 py-3 text-center text-[11px] text-slate-300">
+                                 Enter a Custom Room Title and a valid Video Stream URL above to
+                                 activate PayPal (${selectedUsdPrice.toFixed(2)} USD) checkout.
+                               </div>
+                             ) : (
+                               <div className="space-y-2">
+                                 {paypalLoading && (
+                                   <div className="flex items-center justify-center gap-2 py-2.5 text-xs text-cyan-200">
+                                     <Loader2 className="w-4 h-4 animate-spin" />
+                                     <span>Loading PayPal Checkout...</span>
+                                   </div>
+                                 )}
+                                 <div
+                                   ref={paypalContainerRef}
+                                   className="min-h-[42px] rounded-lg overflow-hidden"
+                                 />
+                                 {paypalError && (
+                                   <p className="text-[11px] font-semibold text-rose-300">
+                                     {paypalError}
+                                   </p>
+                                 )}
+                               </div>
+                             )}
+                           </div>
+                         </>
+                       )}
                     </div>
                   )}
                 </div>
