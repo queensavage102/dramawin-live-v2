@@ -121,12 +121,27 @@ export function ensurePaystackInlineLoaded(): Promise<NonNullable<Window['Paysta
   });
 }
 
+export class PayPalScriptLoadError extends Error {
+  isScriptLoadError = true;
+  constructor(message: string) {
+    super(message);
+    this.name = 'PayPalScriptLoadError';
+  }
+}
+
 export function resetPayPalSdk(): void {
   if (typeof document !== 'undefined') {
     const scripts = document.querySelectorAll<HTMLScriptElement>(
       'script[src*="paypal.com/sdk/js"]'
     );
     scripts.forEach((el) => el.remove());
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      delete (window as unknown as { paypal?: unknown }).paypal;
+    } catch {
+      window.paypal = undefined;
+    }
   }
 }
 
@@ -140,15 +155,15 @@ export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> 
       'script[src*="paypal.com/sdk/js"]'
     );
     const timeoutId = window.setTimeout(() => {
-      reject(new Error('PayPal buttons load on the live domain watchdramawin.xyz'));
-    }, 12000);
+      reject(new Error('PayPal SDK timed out after 15s. Check network connection.'));
+    }, 15000);
 
     const handleReady = () => {
       window.clearTimeout(timeoutId);
       if (window.paypal?.Buttons) {
         resolve(window.paypal);
       } else {
-        reject(new Error('PayPal buttons load on the live domain watchdramawin.xyz'));
+        reject(new Error('PayPal SDK loaded, but window.paypal.Buttons is unavailable.'));
       }
     };
 
@@ -164,7 +179,7 @@ export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> 
         () => {
           window.clearTimeout(timeoutId);
           existing.remove();
-          reject(new Error('PayPal buttons load on the live domain watchdramawin.xyz'));
+          reject(new PayPalScriptLoadError('PayPal SDK script failed to load (network error or blocked).'));
         },
         { once: true }
       );
@@ -183,7 +198,7 @@ export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> 
     script.onerror = () => {
       window.clearTimeout(timeoutId);
       script.remove();
-      reject(new Error('PayPal buttons load on the live domain watchdramawin.xyz'));
+      reject(new PayPalScriptLoadError('PayPal SDK script failed to load (network error or blocked).'));
     };
     document.head.appendChild(script);
   });

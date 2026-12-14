@@ -6,6 +6,7 @@ import {
   Copy,
   CreditCard,
   Crown,
+  ExternalLink,
   Film,
   Flame,
   Globe,
@@ -59,6 +60,7 @@ import {
 } from '../utils/modernCatalog';
 import {
   PayPalButtonsInstance,
+  PayPalScriptLoadError,
   ensurePayPalSdkLoaded,
   resetPayPalSdk,
 } from '../utils/paymentSdks';
@@ -149,10 +151,12 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
   const [paypalLoading, setPaypalLoading] = useState(false);
   const [paypalError, setPaypalError] = useState<string | null>(null);
   const [paypalReloadCount, setPaypalReloadCount] = useState(0);
+  const [isScriptLoadError, setIsScriptLoadError] = useState(false);
 
   const handleRetryPayPal = () => {
     resetPayPalSdk();
     setPaypalError(null);
+    setIsScriptLoadError(false);
     setPaypalLoading(true);
     setPaypalReloadCount((prev) => prev + 1);
   };
@@ -339,6 +343,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   `VIP Room "${room.roomCode || room.roomId}" unlocked via PayPal! Entering lobby...`,
                   'gold'
                 );
+                onClose();
                 ctx.onEnterCreatedRoom(room);
               }
             } catch (err) {
@@ -352,8 +357,15 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
           onCancel: () => {
             setPaypalError('PayPal checkout cancelled.');
           },
-          onError: () => {
-            setPaypalError('PayPal buttons load on the live domain watchdramawin.xyz');
+          onError: (err) => {
+            console.error('[PayPal Buttons Error]', err);
+            const errMsg =
+              err instanceof Error
+                ? err.message
+                : typeof err === 'object' && err
+                  ? (err as { message?: string }).message || JSON.stringify(err)
+                  : String(err || 'PayPal checkout error');
+            setPaypalError(`PayPal error: ${errMsg}`);
           },
         });
 
@@ -366,16 +378,18 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       .catch((err) => {
         if (!cancelled) {
           setPaypalLoading(false);
-          const isIframe = typeof window !== 'undefined' && window.self !== window.top;
-          const msg =
-            isIframe ||
-            (err instanceof Error &&
-              /live domain|script|load|network|timeout|blocked/i.test(err.message))
-              ? 'PayPal buttons load on the live domain watchdramawin.xyz'
-              : err instanceof Error
-                ? err.message
-                : 'PayPal buttons load on the live domain watchdramawin.xyz';
-          setPaypalError(msg);
+          const isScriptFail =
+            err instanceof PayPalScriptLoadError ||
+            (err as { isScriptLoadError?: boolean })?.isScriptLoadError ||
+            (err instanceof Error && /failed to load|blocked|network/i.test(err.message));
+          setIsScriptLoadError(Boolean(isScriptFail));
+          const errMsg =
+            err instanceof Error
+              ? err.message
+              : typeof err === 'object' && err
+                ? (err as { message?: string }).message || JSON.stringify(err)
+                : String(err || 'Failed to render PayPal checkout.');
+          setPaypalError(errMsg);
         }
       });
 
@@ -1440,22 +1454,18 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                 <div className="rounded-xl bg-amber-950/40 border border-amber-500/40 p-3 space-y-2 text-left">
                                   <div className="flex items-start gap-2">
                                     <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                                    <div className="space-y-1">
-                                      <p className="text-xs font-bold text-amber-200">
-                                        PayPal buttons load on the live domain watchdramawin.xyz
+                                    <div className="space-y-1 min-w-0 flex-1">
+                                      <p className="text-xs font-bold text-amber-200 break-words">
+                                        {paypalError}
                                       </p>
-                                      {paypalError !==
-                                        'PayPal buttons load on the live domain watchdramawin.xyz' && (
-                                        <p className="text-[11px] text-slate-300">
-                                          {paypalError}
+                                      {isScriptLoadError && (
+                                        <p className="text-[10px] text-slate-400">
+                                          PayPal buttons load on the live domain watchdramawin.xyz. If you are inside an embedded preview iframe, open the live domain directly.
                                         </p>
                                       )}
-                                      <p className="text-[10px] text-slate-400">
-                                        Embedded preview iframes may block third-party payment scripts.
-                                      </p>
                                     </div>
                                   </div>
-                                  <div className="flex items-center gap-2 pt-1">
+                                  <div className="flex items-center gap-2 pt-1 flex-wrap">
                                     <button
                                       type="button"
                                       onClick={handleRetryPayPal}
@@ -1464,14 +1474,17 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                       <RotateCcw className="w-3.5 h-3.5" />
                                       <span>Retry</span>
                                     </button>
-                                    <a
-                                      href="https://watchdramawin.xyz"
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="px-3 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-xs font-bold text-cyan-200 inline-flex items-center gap-1 transition"
-                                    >
-                                      <span>Open Live Site</span>
-                                    </a>
+                                    {isScriptLoadError && (
+                                      <a
+                                        href="https://watchdramawin.xyz"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="px-3 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-xs font-bold text-cyan-200 inline-flex items-center gap-1 transition"
+                                      >
+                                        <span>Open Live Site</span>
+                                        <ExternalLink className="w-3.5 h-3.5" />
+                                      </a>
+                                    )}
                                   </div>
                                 </div>
                               )}

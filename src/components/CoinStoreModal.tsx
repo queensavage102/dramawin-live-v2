@@ -376,9 +376,13 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
           onError: (err) => {
             console.error('PayPal checkout error:', err);
             if (!cancelled) {
-              setPaypalError(
-                'PayPal checkout hit an error. You can retry or use Paystack below.'
-              );
+              const msg =
+                err instanceof Error
+                  ? err.message
+                  : typeof err === 'object' && err
+                    ? (err as { message?: string }).message || JSON.stringify(err)
+                    : String(err || 'PayPal checkout hit an error.');
+              setPaypalError(`PayPal error: ${msg}`);
             }
           },
         });
