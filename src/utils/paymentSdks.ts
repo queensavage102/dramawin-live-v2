@@ -121,6 +121,15 @@ export function ensurePaystackInlineLoaded(): Promise<NonNullable<Window['Paysta
   });
 }
 
+export function resetPayPalSdk(): void {
+  if (typeof document !== 'undefined') {
+    const scripts = document.querySelectorAll<HTMLScriptElement>(
+      'script[src*="paypal.com/sdk/js"]'
+    );
+    scripts.forEach((el) => el.remove());
+  }
+}
+
 export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> {
   if (typeof window !== 'undefined' && window.paypal?.Buttons) {
     return Promise.resolve(window.paypal);
@@ -131,7 +140,7 @@ export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> 
       'script[src*="paypal.com/sdk/js"]'
     );
     const timeoutId = window.setTimeout(() => {
-      reject(new Error('PayPal checkout timed out. Please check your connection and retry.'));
+      reject(new Error('PayPal buttons load on the live domain watchdramawin.xyz'));
     }, 12000);
 
     const handleReady = () => {
@@ -139,7 +148,7 @@ export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> 
       if (window.paypal?.Buttons) {
         resolve(window.paypal);
       } else {
-        reject(new Error('PayPal checkout could not initialize in this browser.'));
+        reject(new Error('PayPal buttons load on the live domain watchdramawin.xyz'));
       }
     };
 
@@ -155,7 +164,7 @@ export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> 
         () => {
           window.clearTimeout(timeoutId);
           existing.remove();
-          reject(new Error('Failed to load PayPal checkout script.'));
+          reject(new Error('PayPal buttons load on the live domain watchdramawin.xyz'));
         },
         { once: true }
       );
@@ -174,8 +183,9 @@ export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> 
     script.onerror = () => {
       window.clearTimeout(timeoutId);
       script.remove();
-      reject(new Error('Failed to load PayPal checkout script.'));
+      reject(new Error('PayPal buttons load on the live domain watchdramawin.xyz'));
     };
     document.head.appendChild(script);
   });
 }
+

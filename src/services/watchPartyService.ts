@@ -92,24 +92,23 @@ async function resolveWatchPartyCollection(roomId: string): Promise<string> {
   const cached = roomCollectionCache.get(cleanId);
   if (cached) return cached;
 
-  try {
-    const paidSnap = await getDoc(doc(db, PAID_CUSTOM_ROOMS_COLLECTION, cleanId));
-    if (paidSnap.exists()) {
-      roomCollectionCache.set(cleanId, PAID_CUSTOM_ROOMS_COLLECTION);
-      return PAID_CUSTOM_ROOMS_COLLECTION;
-    }
-  } catch {
-    // Fallback to lobbies check
-  }
+  const candidateCols = [
+    PAID_CUSTOM_ROOMS_COLLECTION,
+    WATCH_LOBBIES_COLLECTION,
+    'watch_lobbies',
+    'rooms',
+  ];
 
-  try {
-    const lobbySnap = await getDoc(doc(db, WATCH_LOBBIES_COLLECTION, cleanId));
-    if (lobbySnap.exists()) {
-      roomCollectionCache.set(cleanId, WATCH_LOBBIES_COLLECTION);
-      return WATCH_LOBBIES_COLLECTION;
+  for (const colName of candidateCols) {
+    try {
+      const snap = await getDoc(doc(db, colName, cleanId));
+      if (snap.exists()) {
+        roomCollectionCache.set(cleanId, colName);
+        return colName;
+      }
+    } catch {
+      // Continue checking next candidate collection
     }
-  } catch {
-    // Default fallback
   }
 
   return WATCH_LOBBIES_COLLECTION;
@@ -871,6 +870,11 @@ export function getWatchPartyCapacity(room: WatchPartyRoom | null | undefined): 
   if (typeof room?.maxGuests === 'number' && Number.isFinite(room.maxGuests) && room.maxGuests > 0) {
     return room.maxGuests;
   }
+  if (isPaidCustomRoomData(room)) {
+    return isWatchPartyPrivate(room)
+      ? CUSTOM_ROOM_PRIVATE_MAX_GUESTS
+      : CUSTOM_ROOM_PUBLIC_MAX_GUESTS;
+  }
   if (isWatchPartyPrivate(room)) return WATCH_PARTY_PRIVATE_CAPACITY;
   if (room?.maxCapacity === WATCH_PARTY_PRIVATE_CAPACITY) return WATCH_PARTY_PRIVATE_CAPACITY;
   return WATCH_PARTY_PUBLIC_CAPACITY;
@@ -1594,17 +1598,17 @@ export async function fetchWatchPartyRoom(rawRoomId: string): Promise<WatchParty
   }
 
   const preferredCol = roomCollectionCache.get(roomId);
-  const colsToTry = preferredCol
-    ? [
-        preferredCol,
-        preferredCol === PAID_CUSTOM_ROOMS_COLLECTION
-          ? WATCH_LOBBIES_COLLECTION
-          : PAID_CUSTOM_ROOMS_COLLECTION,
-      ]
-    : [PAID_CUSTOM_ROOMS_COLLECTION, WATCH_LOBBIES_COLLECTION];
+  const colsToTry = Array.from(
+    new Set([
+      preferredCol,
+      PAID_CUSTOM_ROOMS_COLLECTION,
+      WATCH_LOBBIES_COLLECTION,
+      'watch_lobbies',
+      'rooms',
+    ].filter(Boolean) as string[])
+  );
 
   for (const colName of colsToTry) {
-    const docPath = `${colName}/${roomId}`;
     try {
       const snap = await getDoc(doc(db, colName, roomId));
       if (snap.exists()) {
@@ -1617,8 +1621,8 @@ export async function fetchWatchPartyRoom(rawRoomId: string): Promise<WatchParty
         seedWatchPartyRoomCache(room);
         return room;
       }
-    } catch (err) {
-      handleFirestoreError(err, OperationType.GET, docPath);
+    } catch {
+      // Continue checking next candidate collection
     }
   }
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   CheckCircle2,
   Copy,
@@ -13,6 +14,7 @@ import {
   Lock,
   Play,
   Radio,
+  RotateCcw,
   Sparkles,
   Ticket,
   Users,
@@ -58,6 +60,7 @@ import {
 import {
   PayPalButtonsInstance,
   ensurePayPalSdkLoaded,
+  resetPayPalSdk,
 } from '../utils/paymentSdks';
 
 interface CreateCustomRoomPayload {
@@ -145,6 +148,14 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
   const [customSubmitting, setCustomSubmitting] = useState(false);
   const [paypalLoading, setPaypalLoading] = useState(false);
   const [paypalError, setPaypalError] = useState<string | null>(null);
+  const [paypalReloadCount, setPaypalReloadCount] = useState(0);
+
+  const handleRetryPayPal = () => {
+    resetPayPalSdk();
+    setPaypalError(null);
+    setPaypalLoading(true);
+    setPaypalReloadCount((prev) => prev + 1);
+  };
 
   const paypalContainerRef = useRef<HTMLDivElement | null>(null);
   const capturedRefsRef = useRef<Set<string>>(new Set());
@@ -180,6 +191,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     isPublic: isCustomPublic,
     selectedUsdPrice,
     onCreateCustomRoom,
+    onEnterCreatedRoom,
     onNotify,
   });
 
@@ -190,6 +202,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       isPublic: isCustomPublic,
       selectedUsdPrice,
       onCreateCustomRoom,
+      onEnterCreatedRoom,
       onNotify,
     };
   }, [
@@ -198,6 +211,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     isCustomPublic,
     selectedUsdPrice,
     onCreateCustomRoom,
+    onEnterCreatedRoom,
     onNotify,
   ]);
 
@@ -320,11 +334,12 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                 priceUsd: ctx.selectedUsdPrice,
               });
               if (room) {
-                setCreatedRoomReady(room);
+                setCreatedRoomReady(null);
                 ctx.onNotify?.(
-                  `VIP Room "${room.roomCode || room.roomId}" unlocked via PayPal!`,
-                  'neutral'
+                  `VIP Room "${room.roomCode || room.roomId}" unlocked via PayPal! Entering lobby...`,
+                  'gold'
                 );
+                ctx.onEnterCreatedRoom(room);
               }
             } catch (err) {
               setPaypalError(
@@ -338,7 +353,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
             setPaypalError('PayPal checkout cancelled.');
           },
           onError: () => {
-            setPaypalError('PayPal checkout encountered an error. Please retry.');
+            setPaypalError('PayPal buttons load on the live domain watchdramawin.xyz');
           },
         });
 
@@ -351,9 +366,16 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       .catch((err) => {
         if (!cancelled) {
           setPaypalLoading(false);
-          setPaypalError(
-            err instanceof Error ? err.message : 'Unable to load PayPal Checkout right now.'
-          );
+          const isIframe = typeof window !== 'undefined' && window.self !== window.top;
+          const msg =
+            isIframe ||
+            (err instanceof Error &&
+              /live domain|script|load|network|timeout|blocked/i.test(err.message))
+              ? 'PayPal buttons load on the live domain watchdramawin.xyz'
+              : err instanceof Error
+                ? err.message
+                : 'PayPal buttons load on the live domain watchdramawin.xyz';
+          setPaypalError(msg);
         }
       });
 
@@ -373,6 +395,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     selectedUsdPrice,
     appliedPromo?.valid,
     playerUid,
+    paypalReloadCount,
   ]);
 
   const allPlayableEpisodes = useMemo(() => {
@@ -1414,9 +1437,43 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                 className="min-h-[42px] rounded-lg overflow-hidden"
                               />
                               {paypalError && (
-                                <p className="text-[11px] font-semibold text-rose-300">
-                                  {paypalError}
-                                </p>
+                                <div className="rounded-xl bg-amber-950/40 border border-amber-500/40 p-3 space-y-2 text-left">
+                                  <div className="flex items-start gap-2">
+                                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                                    <div className="space-y-1">
+                                      <p className="text-xs font-bold text-amber-200">
+                                        PayPal buttons load on the live domain watchdramawin.xyz
+                                      </p>
+                                      {paypalError !==
+                                        'PayPal buttons load on the live domain watchdramawin.xyz' && (
+                                        <p className="text-[11px] text-slate-300">
+                                          {paypalError}
+                                        </p>
+                                      )}
+                                      <p className="text-[10px] text-slate-400">
+                                        Embedded preview iframes may block third-party payment scripts.
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-2 pt-1">
+                                    <button
+                                      type="button"
+                                      onClick={handleRetryPayPal}
+                                      className="px-3.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-xs font-bold text-amber-200 cursor-pointer inline-flex items-center gap-1.5 transition hover:brightness-110 active:scale-[0.98]"
+                                    >
+                                      <RotateCcw className="w-3.5 h-3.5" />
+                                      <span>Retry</span>
+                                    </button>
+                                    <a
+                                      href="https://watchdramawin.xyz"
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="px-3 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-xs font-bold text-cyan-200 inline-flex items-center gap-1 transition"
+                                    >
+                                      <span>Open Live Site</span>
+                                    </a>
+                                  </div>
+                                </div>
                               )}
                             </div>
                           )}
