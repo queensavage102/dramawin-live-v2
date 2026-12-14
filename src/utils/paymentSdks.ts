@@ -55,6 +55,15 @@ export interface PayPalButtonsConfig {
   onError?: (err: unknown) => void;
 }
 
+export interface PayPalHostedButtonsInstance {
+  render: (container: HTMLElement | string) => Promise<void>;
+  close?: () => Promise<void>;
+}
+
+export interface PayPalHostedButtonsConfig {
+  hostedButtonId: string;
+}
+
 declare global {
   interface Window {
     PaystackPop?: {
@@ -64,6 +73,7 @@ declare global {
     };
     paypal?: {
       Buttons?: (config: PayPalButtonsConfig) => PayPalButtonsInstance;
+      HostedButtons?: (config: PayPalHostedButtonsConfig) => PayPalHostedButtonsInstance;
     };
   }
 }
@@ -172,15 +182,15 @@ export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> 
 
     const handleReady = () => {
       window.clearTimeout(timeoutId);
-      if (window.paypal?.Buttons) {
+      if (window.paypal?.Buttons || window.paypal?.HostedButtons) {
         resolve(window.paypal);
       } else {
-        reject(new Error(`PayPal SDK loaded, but window.paypal.Buttons unavailable. URL: ${maskedSrc}`));
+        reject(new Error(`PayPal SDK loaded, but window.paypal.HostedButtons unavailable. URL: ${maskedSrc}`));
       }
     };
 
     if (existing) {
-      if (window.paypal?.Buttons) {
+      if (window.paypal?.Buttons || window.paypal?.HostedButtons) {
         window.clearTimeout(timeoutId);
         resolve(window.paypal);
         return;
