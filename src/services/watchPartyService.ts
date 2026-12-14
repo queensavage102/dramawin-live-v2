@@ -1154,6 +1154,28 @@ export async function validatePromoCodeInFirestore(
 
   await ensureWatchPartyAuth();
   if (cleanCode === 'GIDEON_123') {
+    try {
+      const snap = await getDoc(doc(db, PROMO_CODES_COLLECTION, cleanCode));
+      if (snap.exists()) {
+        const data = snap.data() as Record<string, unknown>;
+        const usesLeft =
+          typeof data.usesLeft === 'number' && Number.isFinite(data.usesLeft)
+            ? Math.max(1, Math.floor(data.usesLeft as number))
+            : 9999;
+        const label =
+          typeof data.label === 'string' && data.label.trim()
+            ? data.label
+            : 'Master Admin VIP Bypass';
+        return {
+          valid: true,
+          code: cleanCode,
+          usesLeft,
+          label,
+        };
+      }
+    } catch {
+      // Read-only promo_codes check fallback: GIDEON_123 always validates without writing to promo_codes or admins
+    }
     return {
       valid: true,
       code: cleanCode,
@@ -1412,11 +1434,12 @@ export async function createPaidCustomWatchPartyRoom(params: {
 
   let roomId = normalizeRoomCode(generateWatchPartyRoomId()).trim().toUpperCase();
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    const [paidSnap, lobbySnap] = await Promise.all([
-      getDoc(doc(db, PAID_CUSTOM_ROOMS_COLLECTION, roomId)),
-      getDoc(doc(db, WATCH_LOBBIES_COLLECTION, roomId)),
-    ]);
-    if (!paidSnap.exists() && !lobbySnap.exists()) break;
+    try {
+      const paidSnap = await getDoc(doc(db, PAID_CUSTOM_ROOMS_COLLECTION, roomId));
+      if (!paidSnap.exists()) break;
+    } catch {
+      break;
+    }
     roomId = normalizeRoomCode(generateWatchPartyRoomId()).trim().toUpperCase();
   }
 
@@ -1531,6 +1554,8 @@ export async function createPaidCustomWatchPartyRoom(params: {
     }
   }
 
+  roomCollectionCache.set(roomId, PAID_CUSTOM_ROOMS_COLLECTION);
+
   const participantPath = `${PAID_CUSTOM_ROOMS_COLLECTION}/${roomId}/participants/${user.uid}`;
   try {
     await setDoc(doc(db, PAID_CUSTOM_ROOMS_COLLECTION, roomId, 'participants', user.uid), {
@@ -1546,8 +1571,6 @@ export async function createPaidCustomWatchPartyRoom(params: {
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, participantPath);
   }
-
-  roomCollectionCache.set(roomId, PAID_CUSTOM_ROOMS_COLLECTION);
 
   const createdRoom = normalizeWatchLobbyDoc(roomId, {
     ...roomDocData,

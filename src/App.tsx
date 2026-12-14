@@ -2603,7 +2603,7 @@ function DramaWinApp() {
   const handleEnterCreatedWatchPartyRoom = useCallback(
     (room: WatchPartyRoom) => {
       setWatchPartyModalOpen(false);
-      handleEnterWatchPartyRoom(room, 'host');
+      handleEnterWatchPartyRoom(room, 'host', { skipGate: true, skipCoinStorePrompt: true });
     },
     [handleEnterWatchPartyRoom]
   );
