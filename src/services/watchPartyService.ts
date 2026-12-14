@@ -1144,6 +1144,7 @@ export async function validatePromoCodeInFirestore(
       label: 'Master Admin VIP Bypass',
     };
   }
+
   const codePath = `${PROMO_CODES_COLLECTION}/${cleanCode}`;
   try {
     const snap = await getDoc(doc(db, PROMO_CODES_COLLECTION, cleanCode));
