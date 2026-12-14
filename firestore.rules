@@ -1023,14 +1023,6 @@ service cloud.firestore {
       allow delete: if isSignedIn() && isValidId(uid) && uid == request.auth.uid;
     }
 
-    // Active public and private Watch Party lobbies (cross-tab Firestore sync)
-    match /watch_lobbies/{lobbyId} {
-      allow read, write: if request.auth != null;
-      match /{allSubpaths=**} {
-        allow read, write: if request.auth != null;
-      }
-    }
-
     match /lobbies/{lobbyId} {
       allow read, write: if request.auth != null;
       match /{allSubpaths=**} {
@@ -1055,177 +1047,6 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly(['approvalStatus']);
       allow delete: if isAdmin() && isValidId(submissionId);
-    }
-
-    // Creator / VIP bypass promo codes for Custom Movie / VIP Host rooms
-    match /promo_codes/{code} {
-      allow get: if isSignedIn() && isValidId(code);
-      allow list: if isAdmin();
-      allow create: if isAdmin() && isValidId(code) && isValidPromoCode(incoming());
-      allow update: if isSignedIn()
-        && isValidId(code)
-        && isValidPromoCode(incoming())
-        && (
-          isAdmin() ||
-          (
-            existing().active == true
-            && ('usesLeft' in existing())
-            && existing().usesLeft is number
-            && existing().usesLeft > 0
-            && incoming().active == existing().active
-            && incoming().usesLeft == existing().usesLeft - 1
-            && (!('updatedAt' in incoming().diff(existing()).affectedKeys()) || incoming().updatedAt == request.time)
-            && incoming().diff(existing()).affectedKeys().hasOnly(['usesLeft', 'updatedAt'])
-          )
-        );
-      allow delete: if isAdmin() && isValidId(code);
-    }
-
-    // Host-sponsored Custom Movie / VIP Host Watch Party rooms (VIP Bypass or PayPal USD)
-    match /paid_custom_rooms/{roomId} {
-      allow get: if isSignedIn() && isValidId(roomId);
-      allow list: if isSignedIn() && existing().isPublic == true;
-      allow create: if isSignedIn()
-        && isValidId(roomId)
-        && isValidPaidCustomRoom(incoming())
-        && incoming().roomId == roomId
-        && incoming().hostUid == request.auth.uid
-        && incoming().status in ['waiting', 'playing', 'active']
-        && (!('guestCount' in incoming()) || incoming().guestCount == 0)
-        && ((incoming().isPublic == true && incoming().maxGuests == 50) || (incoming().isPublic == false && incoming().maxGuests == 15))
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-      allow update: if isSignedIn()
-        && isValidId(roomId)
-        && isValidPaidCustomRoom(incoming())
-        && existing().status != 'ended'
-        && incoming().roomId == existing().roomId
-        && incoming().hostUid == existing().hostUid
-        && incoming().maxGuests == existing().maxGuests
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (
-          (
-            existing().hostUid == request.auth.uid
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'title',
-              'episodeTitle',
-              'seriesTitle',
-              'episodeLabel',
-              'category',
-              'episodeId',
-              'seriesId',
-              'episodeIndex',
-              'youtubeVideoId',
-              'youtubeId',
-              'dmId',
-              'dailymotionId',
-              'videoUrl',
-              'coverImage',
-              'isPlaying',
-              'currentTime',
-              'basePosition',
-              'startedAt',
-              'playbackUpdatedAtMs',
-              'viewerCount',
-              'guestCount',
-              'episodeDurations',
-              'isPublic',
-              'isPrivate',
-              'status',
-              'updatedAt'
-            ])
-          ) ||
-          (
-            incoming().status == existing().status
-            && incoming().diff(existing()).affectedKeys().hasOnly(['viewerCount', 'guestCount', 'updatedAt'])
-          )
-        );
-      allow delete: if isSignedIn() && isValidId(roomId) && (existing().hostUid == request.auth.uid || isAdmin());
-
-      match /participants/{participantId} {
-        allow get: if isSignedIn() && isValidId(roomId) && isValidId(participantId);
-        allow list: if isSignedIn() && isValidId(roomId) && existing().roomId == roomId;
-        allow create: if isSignedIn()
-          && isValidId(roomId)
-          && isValidId(participantId)
-          && participantId == request.auth.uid
-          && isValidWatchPartyParticipant(incoming())
-          && incoming().roomId == roomId
-          && incoming().uid == request.auth.uid
-          && incoming().joinedAt == request.time
-          && incoming().updatedAt == request.time
-          && get(/databases/$(database)/documents/paid_custom_rooms/$(roomId)).data.status in ['waiting', 'playing', 'active']
-          && (
-            incoming().role == 'guest' ||
-            (incoming().role == 'host' && get(/databases/$(database)/documents/paid_custom_rooms/$(roomId)).data.hostUid == request.auth.uid)
-          );
-        allow update: if isSignedIn()
-          && isValidId(roomId)
-          && isValidId(participantId)
-          && participantId == request.auth.uid
-          && existing().uid == request.auth.uid
-          && isValidWatchPartyParticipant(incoming())
-          && incoming().roomId == existing().roomId
-          && incoming().uid == existing().uid
-          && incoming().role == existing().role
-          && incoming().joinedAt == existing().joinedAt
-          && incoming().updatedAt == request.time
-          && get(/databases/$(database)/documents/paid_custom_rooms/$(roomId)).data.status in ['waiting', 'playing', 'active']
-          && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'lastSeenMs', 'isReady', 'updatedAt']);
-        allow delete: if isSignedIn()
-          && isValidId(roomId)
-          && isValidId(participantId)
-          && (
-            existing().uid == request.auth.uid ||
-            get(/databases/$(database)/documents/paid_custom_rooms/$(roomId)).data.hostUid == request.auth.uid ||
-            isAdmin()
-          );
-      }
-
-      match /messages/{messageId} {
-        allow get: if isSignedIn() && isValidId(roomId) && isValidId(messageId);
-        allow list: if isSignedIn() && isValidId(roomId) && existing().roomId == roomId;
-        allow create: if isSignedIn()
-          && isValidId(roomId)
-          && isValidId(messageId)
-          && isValidWatchPartyMessage(incoming())
-          && incoming().roomId == roomId
-          && incoming().uid == request.auth.uid
-          && incoming().createdAt == request.time
-          && get(/databases/$(database)/documents/paid_custom_rooms/$(roomId)).data.status in ['waiting', 'playing', 'active'];
-        allow update: if false;
-        allow delete: if isSignedIn()
-          && isValidId(roomId)
-          && isValidId(messageId)
-          && (
-            existing().uid == request.auth.uid ||
-            get(/databases/$(database)/documents/paid_custom_rooms/$(roomId)).data.hostUid == request.auth.uid ||
-            isAdmin()
-          );
-      }
-
-      match /reactions/{reactionId} {
-        allow get: if isSignedIn() && isValidId(roomId) && isValidId(reactionId);
-        allow list: if isSignedIn() && isValidId(roomId) && existing().roomId == roomId;
-        allow create: if isSignedIn()
-          && isValidId(roomId)
-          && isValidId(reactionId)
-          && isValidWatchPartyReaction(incoming())
-          && incoming().roomId == roomId
-          && incoming().uid == request.auth.uid
-          && incoming().createdAt == request.time
-          && get(/databases/$(database)/documents/paid_custom_rooms/$(roomId)).data.status in ['waiting', 'playing', 'active'];
-        allow update: if false;
-        allow delete: if isSignedIn()
-          && isValidId(roomId)
-          && isValidId(reactionId)
-          && (
-            existing().uid == request.auth.uid ||
-            get(/databases/$(database)/documents/paid_custom_rooms/$(roomId)).data.hostUid == request.auth.uid ||
-            isAdmin()
-          );
-      }
     }
 
     // Legacy Host-sponsored Custom Movie / VIP Host Watch Party rooms
@@ -1376,6 +1197,46 @@ service cloud.firestore {
             isAdmin()
           );
       }
+    }
+
+    match /paid_custom_rooms/{roomId} {
+      allow read, write: if request.auth != null;
+      match /{subcollection}/{docId} {
+        allow read, write: if request.auth != null;
+      }
+    }
+
+    match /watch_lobbies/{roomId} {
+      allow read, write: if request.auth != null;
+      match /{subcollection}/{docId} {
+        allow read, write: if request.auth != null;
+      }
+    }
+
+    match /promo_codes/{codeId} {
+      allow read: if request.auth != null;
+      allow create: if isAdmin() && isValidId(codeId) && isValidPromoCode(incoming());
+      allow update: if isSignedIn()
+        && isValidId(codeId)
+        && isValidPromoCode(incoming())
+        && (
+          isAdmin() ||
+          (
+            existing().active == true
+            && ('usesLeft' in existing())
+            && existing().usesLeft is number
+            && existing().usesLeft > 0
+            && incoming().active == existing().active
+            && incoming().usesLeft == existing().usesLeft - 1
+            && (!('updatedAt' in incoming().diff(existing()).affectedKeys()) || incoming().updatedAt == request.time)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['usesLeft', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(codeId);
+    }
+
+    match /player_profiles/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
     }
   }
 }
