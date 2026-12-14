@@ -162,8 +162,13 @@ export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> 
       return;
     }
 
+    const envClientId =
+      typeof import.meta !== 'undefined' && import.meta.env?.VITE_PAYPAL_CLIENT_ID
+        ? String(import.meta.env.VITE_PAYPAL_CLIENT_ID).trim()
+        : '';
+    const activePayPalClientId = envClientId || PAYPAL_CLIENT_ID;
     const script = document.createElement('script');
-    script.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(PAYPAL_CLIENT_ID)}&currency=USD&intent=capture`;
+    script.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(activePayPalClientId)}&currency=USD&intent=capture`;
     script.async = true;
     script.onload = handleReady;
     script.onerror = () => {

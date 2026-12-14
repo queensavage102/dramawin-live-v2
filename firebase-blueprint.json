@@ -783,17 +783,17 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["active", "usesLeft"]
+      "required": ["active"]
     },
     "PaidCustomRoom": {
       "title": "PaidCustomRoom",
-      "description": "Host-sponsored Custom Movie / VIP Host Watch Party room stored in /rooms/{roomId}.",
+      "description": "Host-sponsored Custom Movie / VIP Host Watch Party room stored in /paid_custom_rooms/{roomId}.",
       "type": "object",
       "properties": {
         "roomId": { "type": "string", "minLength": 4, "maxLength": 64 },
         "code": { "type": "string", "minLength": 4, "maxLength": 64 },
         "roomCode": { "type": "string", "minLength": 4, "maxLength": 64 },
-        "roomType": { "type": "string", "enum": ["paid_custom"] },
+        "roomType": { "type": "string", "enum": ["paid_custom", "private", "public"] },
         "isPaid": { "type": "boolean" },
         "hostSponsored": { "type": "boolean" },
         "customVideoUrl": { "type": "string", "minLength": 8, "maxLength": 2000 },
@@ -813,10 +813,10 @@
         "dmId": { "type": "string", "maxLength": 32 },
         "dailymotionId": { "type": "string", "maxLength": 32 },
         "promoCodeUsed": { "type": "string", "maxLength": 128 },
-        "paymentMethod": { "type": "string", "enum": ["promo", "coins", "paypal", "paystack"] },
+        "vipCode": { "type": "string", "maxLength": 128 },
+        "paymentMethod": { "type": "string", "enum": ["promo", "paypal"] },
         "paymentReference": { "type": "string", "maxLength": 160 },
         "priceUsd": { "type": "number" },
-        "coinsSpent": { "type": "number" },
         "isPlaying": { "type": "boolean" },
         "currentTime": { "type": "number" },
         "basePosition": { "type": "number" },
@@ -953,25 +953,41 @@
       "schema": { "$ref": "#/entities/WatchPartyReaction" },
       "description": "Real-time floating emoji reactions and paid Gold Super-Reactions in a lobbies room."
     },
-    "/rooms/{roomId}": {
+    "/paid_custom_rooms/{roomId}": {
       "schema": { "$ref": "#/entities/PaidCustomRoom" },
       "description": "Host-sponsored Custom Movie / VIP Host Watch Party rooms."
     },
-    "/rooms/{roomId}/participants/{participantId}": {
+    "/paid_custom_rooms/{roomId}/participants/{participantId}": {
       "schema": { "$ref": "#/entities/WatchPartyParticipant" },
       "description": "Active host and guest presence entries inside a paid custom room."
     },
-    "/rooms/{roomId}/messages/{messageId}": {
+    "/paid_custom_rooms/{roomId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/WatchPartyMessage" },
       "description": "Live chat feed inside a paid custom room."
     },
-    "/rooms/{roomId}/reactions/{reactionId}": {
+    "/paid_custom_rooms/{roomId}/reactions/{reactionId}": {
       "schema": { "$ref": "#/entities/WatchPartyReaction" },
       "description": "Real-time floating emoji reactions inside a paid custom room."
     },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/PaidCustomRoom" },
+      "description": "Legacy Paid Custom Watch Party rooms."
+    },
+    "/rooms/{roomId}/participants/{participantId}": {
+      "schema": { "$ref": "#/entities/WatchPartyParticipant" },
+      "description": "Active host and guest presence entries inside a legacy paid custom room."
+    },
+    "/rooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/WatchPartyMessage" },
+      "description": "Live chat feed inside a legacy paid custom room."
+    },
+    "/rooms/{roomId}/reactions/{reactionId}": {
+      "schema": { "$ref": "#/entities/WatchPartyReaction" },
+      "description": "Real-time floating emoji reactions inside a legacy paid custom room."
+    },
     "/promo_codes/{code}": {
       "schema": { "$ref": "#/entities/PromoCode" },
-      "description": "Creator / VIP bypass promo codes with remaining uses."
+      "description": "Creator / VIP bypass promo codes for Paid Custom Rooms."
     },
     "/creator_submissions/{submissionId}": {
       "schema": { "$ref": "#/entities/CreatorSubmission" },

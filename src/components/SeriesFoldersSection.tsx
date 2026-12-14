@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   Check,
   ChevronLeft,
@@ -50,6 +51,7 @@ interface SeriesFoldersSectionProps {
   sections: string[];
   episodes: DramaEpisode[];
   cloudSeries?: DramaSeries[];
+  catalogError?: string | null;
   privateState: PlayerPrivate;
   unlockedMovieIds?: string[];
   isAdmin?: boolean;
@@ -317,6 +319,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   sections,
   episodes,
   cloudSeries = [],
+  catalogError = null,
   privateState,
   unlockedMovieIds = [],
   referralUserId,
@@ -838,6 +841,22 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   return (
     <>
       <section className="space-y-1.5 pb-36 sm:pb-40">
+        {catalogError && (
+          <div
+            role="alert"
+            className="rounded-xl bg-rose-950/85 border border-rose-500/50 px-3.5 py-2.5 text-left flex items-start gap-2.5 shadow-lg"
+          >
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <p className="text-xs font-bold text-rose-200">
+                Firestore Catalog Query Error
+              </p>
+              <p className="text-[11px] font-mono text-rose-100/90 break-words leading-snug">
+                {catalogError}
+              </p>
+            </div>
+          </div>
+        )}
         {/* 1. Full-Bleed Featured Hero Banner */}
         {heroSlides.length > 0 ? (
           <div className="mt-0 space-y-1">
@@ -1123,9 +1142,20 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
             <p className="text-base font-semibold text-white font-display">
               No {selectedCategory === 'All' ? '' : `${selectedCategory} `}series available yet
             </p>
-            <p className="text-xs text-zinc-400 max-w-md mx-auto leading-relaxed">
-              Add episodes in Admin or switch genre tabs above to keep watching DramaWin Originals.
-            </p>
+            {catalogError ? (
+              <div className="mt-2 rounded-lg bg-rose-950/70 border border-rose-500/40 px-3 py-2 text-left">
+                <p className="text-[11px] font-bold text-rose-300 mb-0.5">
+                  Firestore Error Details:
+                </p>
+                <p className="text-[11px] font-mono text-rose-100 break-words leading-relaxed">
+                  {catalogError}
+                </p>
+              </div>
+            ) : (
+              <p className="text-xs text-zinc-400 max-w-md mx-auto leading-relaxed">
+                Add episodes in Admin or switch genre tabs above to keep watching DramaWin Originals.
+              </p>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-3 pb-6">

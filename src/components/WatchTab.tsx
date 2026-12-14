@@ -6,6 +6,7 @@ interface WatchTabProps {
   sections: string[];
   episodes: DramaEpisode[];
   cloudSeries?: DramaSeries[];
+  catalogError?: string | null;
   privateState: PlayerPrivate;
   unlockedMovieIds?: string[];
   isAdmin?: boolean;
@@ -75,6 +76,7 @@ export const WatchTab: React.FC<WatchTabProps> = ({
   sections,
   episodes,
   cloudSeries,
+  catalogError = null,
   privateState,
   unlockedMovieIds = [],
   isAdmin = false,
@@ -128,6 +130,7 @@ export const WatchTab: React.FC<WatchTabProps> = ({
       sections={sections}
       episodes={episodes}
       cloudSeries={cloudSeries}
+      catalogError={catalogError}
       privateState={privateState}
       unlockedMovieIds={unlockedMovieIds}
       isAdmin={isAdmin}

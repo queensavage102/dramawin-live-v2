@@ -438,10 +438,10 @@ service cloud.firestore {
     }
 
     function isValidPromoCode(data) {
-      return data.keys().hasAll(['active', 'usesLeft'])
+      return data.keys().hasAll(['active'])
         && data.keys().hasOnly(['active', 'usesLeft', 'code', 'label', 'totalUses', 'note', 'createdAt', 'updatedAt'])
         && data.active is bool
-        && data.usesLeft is number && data.usesLeft >= 0 && data.usesLeft <= 100000
+        && (!('usesLeft' in data) || (data.usesLeft is number && data.usesLeft >= 0 && data.usesLeft <= 100000))
         && (!('code' in data) || (data.code is string && data.code.size() >= 1 && data.code.size() <= 128))
         && (!('label' in data) || (data.label is string && data.label.size() <= 120))
         && (!('totalUses' in data) || (data.totalUses is number && data.totalUses >= 1 && data.totalUses <= 100000))
@@ -453,19 +453,10 @@ service cloud.firestore {
     function isValidPaidCustomRoom(data) {
       return data.keys().hasAll([
           'roomId',
-          'roomType',
-          'isPaid',
-          'hostSponsored',
-          'customVideoUrl',
-          'maxGuests',
-          'guestCount',
           'hostUid',
-          'hostName',
           'title',
           'videoUrl',
-          'isPlaying',
-          'currentTime',
-          'playbackUpdatedAtMs',
+          'maxGuests',
           'status',
           'isPublic',
           'createdAt',
@@ -500,6 +491,7 @@ service cloud.firestore {
           'videoUrl',
           'coverImage',
           'promoCodeUsed',
+          'vipCode',
           'paymentMethod',
           'paymentReference',
           'priceUsd',
@@ -518,48 +510,49 @@ service cloud.firestore {
           'createdAt',
           'updatedAt'
         ])
-        && data.roomId is string && data.roomId.size() >= 4 && data.roomId.size() <= 64 && data.roomId.matches('^[a-zA-Z0-9_\\-]+$')
-        && (!('code' in data) || (data.code is string && data.code.size() >= 4 && data.code.size() <= 64 && data.code == data.roomId))
-        && (!('roomCode' in data) || (data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 64 && data.roomCode == data.roomId))
-        && data.roomType == 'paid_custom'
-        && data.isPaid is bool && data.isPaid == true
-        && data.hostSponsored is bool && data.hostSponsored == true
-        && data.customVideoUrl is string && data.customVideoUrl.size() >= 8 && data.customVideoUrl.size() <= 2000 && data.customVideoUrl.matches('^https?://.*')
+        && data.roomId is string && data.roomId.size() >= 4 && data.roomId.size() <= 64
+        && (!('code' in data) || (data.code is string && data.code.size() >= 4 && data.code.size() <= 64))
+        && (!('roomCode' in data) || (data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 64))
+        && (!('roomType' in data) || (data.roomType in ['paid_custom', 'private', 'public']))
+        && (!('isPaid' in data) || data.isPaid is bool)
+        && (!('hostSponsored' in data) || data.hostSponsored is bool)
+        && (!('customVideoUrl' in data) || (data.customVideoUrl is string && data.customVideoUrl.size() >= 1 && data.customVideoUrl.size() <= 2000))
         && data.maxGuests is number && (data.maxGuests == 15 || data.maxGuests == 50)
-        && data.guestCount is number && data.guestCount >= 0 && data.guestCount <= data.maxGuests
-        && data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 && data.hostUid.matches('^[a-zA-Z0-9_\\-]+$')
-        && (!('hostId' in data) || (data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 && data.hostId.matches('^[a-zA-Z0-9_\\-]+$')))
-        && data.hostName is string && data.hostName.size() >= 2 && data.hostName.size() <= 32
+        && (!('guestCount' in data) || (data.guestCount is number && data.guestCount >= 0 && data.guestCount <= data.maxGuests))
+        && data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128
+        && (!('hostId' in data) || (data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128))
+        && (!('hostName' in data) || (data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 32))
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
         && (!('episodeTitle' in data) || (data.episodeTitle is string && data.episodeTitle.size() >= 1 && data.episodeTitle.size() <= 120))
-        && (!('seriesTitle' in data) || (data.seriesTitle is string && data.seriesTitle.size() >= 1 && data.seriesTitle.size() <= 80))
+        && (!('seriesTitle' in data) || (data.seriesTitle is string && data.seriesTitle.size() >= 1 && data.seriesTitle.size() <= 120))
         && (!('episodeLabel' in data) || (data.episodeLabel is string && data.episodeLabel.size() >= 1 && data.episodeLabel.size() <= 32))
         && (!('category' in data) || (data.category is string && data.category.size() >= 1 && data.category.size() <= 32))
         && (!('episodeId' in data) || (data.episodeId is string && data.episodeId.size() >= 1 && data.episodeId.size() <= 128))
         && (!('seriesId' in data) || (data.seriesId is string && data.seriesId.size() >= 1 && data.seriesId.size() <= 128))
-        && (!('episodeNumber' in data) || (data.episodeNumber is number && data.episodeNumber >= 1 && data.episodeNumber <= 10000))
+        && (!('episodeNumber' in data) || (data.episodeNumber is number && data.episodeNumber >= 0 && data.episodeNumber <= 10000))
         && (!('episodeIndex' in data) || (data.episodeIndex is number && data.episodeIndex >= 0 && data.episodeIndex <= 10000))
-        && (!('youtubeVideoId' in data) || (data.youtubeVideoId is string && data.youtubeVideoId.size() <= 32))
-        && (!('youtubeId' in data) || (data.youtubeId is string && data.youtubeId.size() <= 32))
-        && (!('dmId' in data) || (data.dmId is string && data.dmId.size() <= 32))
-        && (!('dailymotionId' in data) || (data.dailymotionId is string && data.dailymotionId.size() <= 32))
-        && data.videoUrl is string && data.videoUrl.size() >= 8 && data.videoUrl.size() <= 2000 && data.videoUrl.matches('^https?://.*')
+        && (!('youtubeVideoId' in data) || (data.youtubeVideoId is string && data.youtubeVideoId.size() <= 64))
+        && (!('youtubeId' in data) || (data.youtubeId is string && data.youtubeId.size() <= 64))
+        && (!('dmId' in data) || (data.dmId is string && data.dmId.size() <= 64))
+        && (!('dailymotionId' in data) || (data.dailymotionId is string && data.dailymotionId.size() <= 64))
+        && data.videoUrl is string && data.videoUrl.size() >= 1 && data.videoUrl.size() <= 2000
         && (!('coverImage' in data) || (data.coverImage is string && data.coverImage.size() <= 2000))
         && (!('promoCodeUsed' in data) || (data.promoCodeUsed is string && data.promoCodeUsed.size() <= 128))
+        && (!('vipCode' in data) || (data.vipCode is string && data.vipCode.size() <= 128))
         && (!('paymentMethod' in data) || (data.paymentMethod in ['promo', 'coins', 'paypal', 'paystack']))
         && (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() <= 160))
         && (!('priceUsd' in data) || (data.priceUsd is number && data.priceUsd >= 0 && data.priceUsd <= 100))
         && (!('coinsSpent' in data) || (data.coinsSpent is number && data.coinsSpent >= 0 && data.coinsSpent <= 100000))
-        && data.isPlaying is bool
-        && data.currentTime is number && data.currentTime >= 0 && data.currentTime <= 86400
+        && (!('isPlaying' in data) || data.isPlaying is bool)
+        && (!('currentTime' in data) || (data.currentTime is number && data.currentTime >= 0 && data.currentTime <= 86400))
         && (!('basePosition' in data) || (data.basePosition is number && data.basePosition >= 0 && data.basePosition <= 86400))
         && (!('startedAt' in data) || data.startedAt is timestamp || (data.startedAt is number && data.startedAt >= 0))
-        && data.playbackUpdatedAtMs is number && data.playbackUpdatedAtMs >= 0
+        && (!('playbackUpdatedAtMs' in data) || (data.playbackUpdatedAtMs is number && data.playbackUpdatedAtMs >= 0))
         && data.status in ['waiting', 'playing', 'active', 'ended']
         && data.isPublic is bool
         && (!('isPrivate' in data) || data.isPrivate is bool)
         && (!('maxCapacity' in data) || (data.maxCapacity is number && data.maxCapacity == data.maxGuests))
-        && (!('viewerCount' in data) || (data.viewerCount is number && data.viewerCount >= 1 && data.viewerCount <= data.maxGuests))
+        && (!('viewerCount' in data) || (data.viewerCount is number && data.viewerCount >= 0 && data.viewerCount <= data.maxGuests))
         && (!('episodeDurations' in data) || (data.episodeDurations is map && data.episodeDurations.size() <= 200))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -1076,6 +1069,7 @@ service cloud.firestore {
           isAdmin() ||
           (
             existing().active == true
+            && ('usesLeft' in existing())
             && existing().usesLeft is number
             && existing().usesLeft > 0
             && incoming().active == existing().active
@@ -1087,7 +1081,154 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(code);
     }
 
-    // Host-sponsored Custom Movie / VIP Host Watch Party rooms
+    // Host-sponsored Custom Movie / VIP Host Watch Party rooms (VIP Bypass or PayPal USD)
+    match /paid_custom_rooms/{roomId} {
+      allow get: if isSignedIn() && isValidId(roomId);
+      allow list: if isSignedIn() && existing().isPublic == true;
+      allow create: if isSignedIn()
+        && isValidId(roomId)
+        && isValidPaidCustomRoom(incoming())
+        && incoming().roomId == roomId
+        && incoming().hostUid == request.auth.uid
+        && incoming().status in ['waiting', 'playing', 'active']
+        && (!('guestCount' in incoming()) || incoming().guestCount == 0)
+        && ((incoming().isPublic == true && incoming().maxGuests == 50) || (incoming().isPublic == false && incoming().maxGuests == 15))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(roomId)
+        && isValidPaidCustomRoom(incoming())
+        && existing().status != 'ended'
+        && incoming().roomId == existing().roomId
+        && incoming().hostUid == existing().hostUid
+        && incoming().maxGuests == existing().maxGuests
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().hostUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title',
+              'episodeTitle',
+              'seriesTitle',
+              'episodeLabel',
+              'category',
+              'episodeId',
+              'seriesId',
+              'episodeIndex',
+              'youtubeVideoId',
+              'youtubeId',
+              'dmId',
+              'dailymotionId',
+              'videoUrl',
+              'coverImage',
+              'isPlaying',
+              'currentTime',
+              'basePosition',
+              'startedAt',
+              'playbackUpdatedAtMs',
+              'viewerCount',
+              'guestCount',
+              'episodeDurations',
+              'isPublic',
+              'isPrivate',
+              'status',
+              'updatedAt'
+            ])
+          ) ||
+          (
+            incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['viewerCount', 'guestCount', 'updatedAt'])
+          )
+        );
+      allow delete: if isSignedIn() && isValidId(roomId) && (existing().hostUid == request.auth.uid || isAdmin());
+
+      match /participants/{participantId} {
+        allow get: if isSignedIn() && isValidId(roomId) && isValidId(participantId);
+        allow list: if isSignedIn() && isValidId(roomId) && existing().roomId == roomId;
+        allow create: if isSignedIn()
+          && isValidId(roomId)
+          && isValidId(participantId)
+          && participantId == request.auth.uid
+          && isValidWatchPartyParticipant(incoming())
+          && incoming().roomId == roomId
+          && incoming().uid == request.auth.uid
+          && incoming().joinedAt == request.time
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/paid_custom_rooms/$(roomId)).data.status in ['waiting', 'playing', 'active']
+          && (
+            incoming().role == 'guest' ||
+            (incoming().role == 'host' && get(/databases/$(database)/documents/paid_custom_rooms/$(roomId)).data.hostUid == request.auth.uid)
+          );
+        allow update: if isSignedIn()
+          && isValidId(roomId)
+          && isValidId(participantId)
+          && participantId == request.auth.uid
+          && existing().uid == request.auth.uid
+          && isValidWatchPartyParticipant(incoming())
+          && incoming().roomId == existing().roomId
+          && incoming().uid == existing().uid
+          && incoming().role == existing().role
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/paid_custom_rooms/$(roomId)).data.status in ['waiting', 'playing', 'active']
+          && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'lastSeenMs', 'isReady', 'updatedAt']);
+        allow delete: if isSignedIn()
+          && isValidId(roomId)
+          && isValidId(participantId)
+          && (
+            existing().uid == request.auth.uid ||
+            get(/databases/$(database)/documents/paid_custom_rooms/$(roomId)).data.hostUid == request.auth.uid ||
+            isAdmin()
+          );
+      }
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(roomId) && isValidId(messageId);
+        allow list: if isSignedIn() && isValidId(roomId) && existing().roomId == roomId;
+        allow create: if isSignedIn()
+          && isValidId(roomId)
+          && isValidId(messageId)
+          && isValidWatchPartyMessage(incoming())
+          && incoming().roomId == roomId
+          && incoming().uid == request.auth.uid
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/paid_custom_rooms/$(roomId)).data.status in ['waiting', 'playing', 'active'];
+        allow update: if false;
+        allow delete: if isSignedIn()
+          && isValidId(roomId)
+          && isValidId(messageId)
+          && (
+            existing().uid == request.auth.uid ||
+            get(/databases/$(database)/documents/paid_custom_rooms/$(roomId)).data.hostUid == request.auth.uid ||
+            isAdmin()
+          );
+      }
+
+      match /reactions/{reactionId} {
+        allow get: if isSignedIn() && isValidId(roomId) && isValidId(reactionId);
+        allow list: if isSignedIn() && isValidId(roomId) && existing().roomId == roomId;
+        allow create: if isSignedIn()
+          && isValidId(roomId)
+          && isValidId(reactionId)
+          && isValidWatchPartyReaction(incoming())
+          && incoming().roomId == roomId
+          && incoming().uid == request.auth.uid
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/paid_custom_rooms/$(roomId)).data.status in ['waiting', 'playing', 'active'];
+        allow update: if false;
+        allow delete: if isSignedIn()
+          && isValidId(roomId)
+          && isValidId(reactionId)
+          && (
+            existing().uid == request.auth.uid ||
+            get(/databases/$(database)/documents/paid_custom_rooms/$(roomId)).data.hostUid == request.auth.uid ||
+            isAdmin()
+          );
+      }
+    }
+
+    // Legacy Host-sponsored Custom Movie / VIP Host Watch Party rooms
     match /rooms/{roomId} {
       allow get: if isSignedIn() && isValidId(roomId);
       allow list: if isSignedIn() && existing().isPublic == true;

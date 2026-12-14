@@ -352,6 +352,23 @@ export function removeDeletedSeriesMarker(seriesNameOrId: string): string[] {
   return next;
 }
 
+export function pruneDeletedIds(idsToRestore: Iterable<string>): {
+  deletedIds: string[];
+  changed: boolean;
+} {
+  const restoreSet = new Set(Array.from(idsToRestore).map((id) => id.trim()).filter(Boolean));
+  const current = loadDeletedIds();
+  if (restoreSet.size === 0 || current.length === 0) {
+    return { deletedIds: current, changed: false };
+  }
+  const next = current.filter((id) => !restoreSet.has(id));
+  if (next.length !== current.length) {
+    safeWriteJson(LOCAL_DELETED_IDS_KEY, next);
+    return { deletedIds: next, changed: true };
+  }
+  return { deletedIds: current, changed: false };
+}
+
 export function isEpisodeDeleted(
   ep: Partial<DramaEpisode>,
   deletedSet = new Set(loadDeletedIds())

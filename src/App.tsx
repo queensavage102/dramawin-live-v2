@@ -36,8 +36,6 @@ import { WatchTab } from './components/WatchTab';
 import {
   ADMIN_PASSCODE,
   BRAND_NAME,
-  CUSTOM_ROOM_PRIVATE_COINS,
-  CUSTOM_ROOM_PUBLIC_COINS,
   DEFAULT_POOL_PRIZE_ZAR,
   DEFAULT_QUALIFICATION_THRESHOLD,
   MYSTERY_CYCLE_BOXES,
@@ -102,6 +100,7 @@ import {
   getOrCreateDramawinUserId,
   getWatchPartySeriesQueue,
   heartbeatWatchPartyParticipant,
+  isPaidCustomRoomData,
   isWatchPartyRoomActiveOrEnded,
   isWatchPartyRoomFull,
   isWatchPartyRoomHost,
@@ -256,6 +255,7 @@ function DramaWinApp() {
     episodes,
     sections,
     cloudSeries,
+    catalogError,
     createSection,
     renameSection,
     deleteSection,
@@ -2244,9 +2244,7 @@ function DramaWinApp() {
       options?: { skipCoinStorePrompt?: boolean; skipGate?: boolean }
     ) => {
       const cleanId = normalizeRoomCode(room.roomId);
-      const isHostSponsoredRoom = Boolean(
-        room.hostSponsored || room.isPaid || room.roomType === 'paid_custom'
-      );
+      const isHostSponsoredRoom = isPaidCustomRoomData(room);
       const isAlreadyUnlocked =
         Boolean(options?.skipGate) ||
         isHostSponsoredRoom ||
@@ -2546,19 +2544,8 @@ function DramaWinApp() {
       paymentReference?: string;
       priceUsd?: number;
     }): Promise<WatchPartyRoom | null> => {
-      const coinCost = params.isPublic
-        ? CUSTOM_ROOM_PUBLIC_COINS
-        : CUSTOM_ROOM_PRIVATE_COINS;
-      if (params.paymentMethod === 'coins') {
-        const paid = await handleSpendWatchPartyCoins(
-          coinCost,
-          `VIP Watch Party (${params.isPublic ? 'Public' : 'Private'}) · ${params.title.slice(0, 40)}`
-        );
-        if (!paid) {
-          throw new Error(
-            `You need ${coinCost.toLocaleString()} Coins to unlock a ${params.isPublic ? 'Public' : 'Private'} VIP room.`
-          );
-        }
+      if (params.paymentMethod !== 'promo' && params.paymentMethod !== 'paypal') {
+        throw new Error('Paid Lobby Rooms accept a VIP Bypass code or direct PayPal payment.');
       }
 
       try {
@@ -2571,7 +2558,6 @@ function DramaWinApp() {
           promoCode: params.promoCode,
           paymentReference: params.paymentReference,
           priceUsd: params.priceUsd,
-          coinsSpent: params.paymentMethod === 'coins' ? coinCost : undefined,
         });
         return created;
       } catch (err) {
@@ -2581,7 +2567,7 @@ function DramaWinApp() {
         throw err instanceof Error ? err : new Error(message);
       }
     },
-    [handleSpendWatchPartyCoins, showToast]
+    [showToast]
   );
 
   const handleCreateAndShareLobbyForEpisode = useCallback(
@@ -3523,6 +3509,7 @@ function DramaWinApp() {
             sections={sections}
             episodes={episodes}
             cloudSeries={cloudSeries}
+            catalogError={catalogError}
             privateState={privateProfile}
             unlockedMovieIds={unlockedMovieIds}
             isAdmin={Boolean(

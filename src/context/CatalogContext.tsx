@@ -4,10 +4,11 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { User, signInAnonymously } from 'firebase/auth';
-import { collection, getDocs, query, where } from 'firebase/firestore';
+import { collection, getDocs } from 'firebase/firestore';
 import {
   ADMIN_PASSCODE,
   deduplicateEpisodeList,
@@ -49,6 +50,7 @@ import {
   loadDeletedIds,
   loadLocalEpisodes,
   loadLocalSections,
+  pruneDeletedIds,
   recordDeletedIds,
   removeDeletedSeriesMarker,
   renameLocalSection,
@@ -147,11 +149,31 @@ export function mergeCatalogEpisodes(
   return Array.from(byId.values());
 }
 
+function formatCatalogFirestoreError(source: 'series' | 'episodes', err: unknown): string {
+  const rawMessage = err instanceof Error ? err.message : String(err);
+  try {
+    const parsed = JSON.parse(rawMessage) as {
+      error?: string;
+      operationType?: string;
+      path?: string;
+    };
+    if (parsed && typeof parsed.error === 'string') {
+      const pathPart = parsed.path ? ` (${parsed.operationType || 'list'} ${parsed.path})` : '';
+      return `${source} query failed${pathPart}: ${parsed.error}`;
+    }
+  } catch {
+    // Not JSON
+  }
+  return `${source} query failed: ${rawMessage}`;
+}
+
 interface CatalogContextValue {
   episodes: DramaEpisode[];
   sections: string[];
   cloudSeries: DramaSeries[];
   deletedIds: string[];
+  catalogError: string | null;
+  cloudCatalogLoaded: boolean;
   createSection: (name: string) => Promise<void>;
   renameSection: (oldName: string, newName: string) => Promise<void>;
   deleteSection: (name: string, removeEpisodes?: boolean) => Promise<void>;
@@ -183,69 +205,96 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [cloudSeries, setCloudSeries] = useState<DramaSeries[]>([]);
   const [cloudEpisodesLoaded, setCloudEpisodesLoaded] = useState(false);
   const [cloudSeriesLoaded, setCloudSeriesLoaded] = useState(false);
+  const [seriesError, setSeriesError] = useState<string | null>(null);
+  const [episodesError, setEpisodesError] = useState<string | null>(null);
   const [deletedIds, setDeletedIds] = useState<string[]>(() => loadDeletedIds());
   const [sessionCreatedSeriesIds, setSessionCreatedSeriesIds] = useState<Set<string>>(
     () => new Set()
   );
+  const inFlightDeleteIdsRef = useRef<Set<string>>(new Set());
 
   // Subscribe to Firestore live snapshots & merge cleanly without overwriting local Admin changes
   useEffect(() => {
     const unsubSeries = subscribeSeries(
-      (seriesList) => {
-        const currentDeleted = new Set(loadDeletedIds());
+      (seriesList, meta) => {
+        setSeriesError(null);
+        if (meta?.fromCache && meta.empty && loadLocalEpisodes().length > 0) {
+          return;
+        }
+
+        const activeDeletedSet = inFlightDeleteIdsRef.current;
+        if (seriesList.length > 0) {
+          const liveSeriesIds: string[] = [];
+          seriesList.forEach((s) => {
+            if (s.id && !activeDeletedSet.has(s.id)) liveSeriesIds.push(s.id);
+            if (s.seriesId && !activeDeletedSet.has(s.seriesId)) liveSeriesIds.push(s.seriesId);
+          });
+          const pruned = pruneDeletedIds(liveSeriesIds);
+          if (pruned.changed) {
+            setDeletedIds(pruned.deletedIds);
+          }
+        }
+
         const cleanSeries = seriesList.filter(
           (s) =>
-            !currentDeleted.has(s.seriesId) &&
-            !currentDeleted.has(s.id) &&
+            !activeDeletedSet.has(s.seriesId) &&
+            !activeDeletedSet.has(s.id) &&
             !/gojo|jjk-gojo|satoru|candy\s*man/i.test(`${s.seriesId} ${s.title}`)
         );
         setCloudSeriesLoaded(true);
         setCloudSeries(cleanSeries);
       },
       (err) => {
-        console.warn('Firestore series subscription error:', err);
+        const formatted = formatCatalogFirestoreError('series', err);
+        console.error('Firestore series subscription error:', formatted, err);
+        setSeriesError(formatted);
       }
     );
 
     const unsubEpisodes = subscribeEpisodes(
-      (items) => {
-        const currentDeletedList = loadDeletedIds();
-        const prevKnownCloud = readKnownCloudIds();
-        const incomingCloudIds = new Set(items.map((ep) => ep.id).filter(Boolean));
-
-        // Any item previously known to be in cloud and now absent was genuinely deleted in Firestore
-        const remotelyDeletedIds: string[] = [];
-        prevKnownCloud.forEach((knownId) => {
-          if (!incomingCloudIds.has(knownId)) {
-            remotelyDeletedIds.push(knownId);
-          }
-        });
-
-        const updatedDeleted =
-          remotelyDeletedIds.length > 0
-            ? recordDeletedIds(remotelyDeletedIds)
-            : currentDeletedList;
-        const updatedDeletedSet = new Set(updatedDeleted);
-        if (remotelyDeletedIds.length > 0) {
-          setDeletedIds(updatedDeleted);
+      (items, meta) => {
+        setEpisodesError(null);
+        if (meta?.fromCache && meta.empty && loadLocalEpisodes().length > 0) {
+          return;
         }
-        writeKnownCloudIds(incomingCloudIds);
+
+        const activeDeletedSet = inFlightDeleteIdsRef.current;
+        if (items.length > 0) {
+          const liveIds: string[] = [];
+          items.forEach((ep) => {
+            if (ep.id && !activeDeletedSet.has(ep.id)) liveIds.push(ep.id);
+            const sId = getEpisodeSeriesId(ep);
+            if (sId && !activeDeletedSet.has(sId)) liveIds.push(sId);
+          });
+          const pruned = pruneDeletedIds(liveIds);
+          if (pruned.changed) {
+            setDeletedIds(pruned.deletedIds);
+          }
+        }
 
         const cleanCloud = deduplicateEpisodeList(
           items.filter(
-            (ep) => !isLegacyBrokenEpisode(ep) && !isEpisodeDeleted(ep, updatedDeletedSet)
+            (ep) =>
+              !isLegacyBrokenEpisode(ep) &&
+              !activeDeletedSet.has(ep.id) &&
+              !activeDeletedSet.has(getEpisodeSeriesId(ep))
           )
         );
+        writeKnownCloudIds(cleanCloud.map((ep) => ep.id).filter(Boolean));
         setCloudEpisodesLoaded(true);
         setCloudEpisodes(cleanCloud);
 
         // Firestore is single source of truth: update local storage cache directly
-        const saved = saveLocalEpisodes(cleanCloud);
-        setLocalEpisodes(saved);
-        setLocalSections(loadLocalSections(saved));
+        if (!meta?.fromCache || items.length > 0) {
+          const saved = saveLocalEpisodes(cleanCloud);
+          setLocalEpisodes(saved);
+          setLocalSections(loadLocalSections(saved));
+        }
       },
       (err) => {
-        console.warn('Firestore episodes subscription error:', err);
+        const formatted = formatCatalogFirestoreError('episodes', err);
+        console.error('Firestore episodes subscription error:', formatted, err);
+        setEpisodesError(formatted);
       }
     );
 
@@ -641,10 +690,20 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
 
       // Persist delete to Firestore (deleteDoc) and await completion
-      await deleteDramaSeriesFromFirestore(
+      const pendingDeleteKeys = [
         targetSeriesId,
-        removeEpisodes ? matching.map((m) => m.id) : []
-      );
+        name,
+        ...(removeEpisodes ? matching.map((m) => m.id) : []),
+      ];
+      pendingDeleteKeys.forEach((id) => inFlightDeleteIdsRef.current.add(id));
+      try {
+        await deleteDramaSeriesFromFirestore(
+          targetSeriesId,
+          removeEpisodes ? matching.map((m) => m.id) : []
+        );
+      } finally {
+        pendingDeleteKeys.forEach((id) => inFlightDeleteIdsRef.current.delete(id));
+      }
 
       // Once Firestore delete succeeds, update local tracking and cache
       setSessionCreatedSeriesIds((prev) => {
@@ -876,7 +935,12 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
 
       // Persist delete to Firestore (deleteDoc) and await completion
-      await deleteDramaEpisode(episodeId, seriesIdHint);
+      inFlightDeleteIdsRef.current.add(episodeId);
+      try {
+        await deleteDramaEpisode(episodeId, seriesIdHint);
+      } finally {
+        inFlightDeleteIdsRef.current.delete(episodeId);
+      }
 
       setDeletedIds(recordDeletedIds([episodeId]));
       const nextList = deleteLocalEpisode(episodeId);
@@ -955,8 +1019,8 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setSessionCreatedSeriesIds(new Set());
 
     const [epSnap, seriesSnap] = await Promise.all([
-      getDocs(query(collection(db, 'episodes'), where('isPublic', '==', true))),
-      getDocs(query(collection(db, 'series'), where('isPublic', '==', true))),
+      getDocs(collection(db, 'episodes')),
+      getDocs(collection(db, 'series')),
     ]);
 
     const freshSeries: DramaSeries[] = seriesSnap.docs
@@ -971,6 +1035,7 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
           coverImage: posterUrl || 'none',
         };
       })
+      .filter((s) => s.isPublic !== false)
       .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
 
     const freshEpisodes: DramaEpisode[] = deduplicateEpisodeList(
@@ -993,12 +1058,14 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
             videoUrl: mediaLink,
           };
         })
-        .filter((ep) => !isLegacyBrokenEpisode(ep))
+        .filter((ep) => ep.isPublic !== false && !isLegacyBrokenEpisode(ep))
     );
 
     const saved = saveLocalEpisodes(freshEpisodes);
     setLocalEpisodes(saved);
     setLocalSections(loadLocalSections(saved));
+    setSeriesError(null);
+    setEpisodesError(null);
     setCloudSeriesLoaded(true);
     setCloudSeries(freshSeries);
     setCloudEpisodesLoaded(true);
@@ -1006,12 +1073,21 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
     writeKnownCloudIds(freshEpisodes.map((ep) => ep.id));
   }, [ensureFirebaseAdminGrant]);
 
+  const catalogError = useMemo(() => {
+    const msgs = [seriesError, episodesError].filter(Boolean);
+    return msgs.length > 0 ? msgs.join(' | ') : null;
+  }, [seriesError, episodesError]);
+
+  const cloudCatalogLoaded = cloudSeriesLoaded && cloudEpisodesLoaded;
+
   const value = useMemo<CatalogContextValue>(
     () => ({
       episodes,
       sections,
       cloudSeries,
       deletedIds,
+      catalogError,
+      cloudCatalogLoaded,
       createSection,
       renameSection,
       deleteSection,
@@ -1027,6 +1103,8 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       sections,
       cloudSeries,
       deletedIds,
+      catalogError,
+      cloudCatalogLoaded,
       createSection,
       renameSection,
       deleteSection,

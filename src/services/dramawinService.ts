@@ -293,11 +293,11 @@ export function subscribeAppConfig(
 }
 
 export function subscribeSeries(
-  onData: (seriesList: DramaSeries[]) => void,
+  onData: (seriesList: DramaSeries[], meta?: { fromCache: boolean; empty: boolean }) => void,
   onError?: (err: Error) => void
 ): Unsubscribe {
   const path = 'series';
-  const q = query(collection(db, 'series'), where('isPublic', '==', true));
+  const q = collection(db, 'series');
   return onSnapshot(
     q,
     (snapshot) => {
@@ -313,15 +313,22 @@ export function subscribeSeries(
             coverImage: posterUrl || 'none',
           };
         })
-        .filter((s) => !/gojo|jjk-gojo|satoru|candy\s*man/i.test(`${s.seriesId} ${s.title}`))
+        .filter(
+          (s) =>
+            s.isPublic !== false &&
+            !/gojo|jjk-gojo|satoru|candy\s*man/i.test(`${s.seriesId} ${s.title}`)
+        )
         .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
-      onData(list);
+      onData(list, { fromCache: snapshot.metadata.fromCache, empty: snapshot.empty });
     },
     (error) => {
+      console.error('[Firestore] subscribeSeries error:', error);
       try {
         handleFirestoreError(error, OperationType.LIST, path);
       } catch (wrapped) {
-        if (onError && wrapped instanceof Error) onError(wrapped);
+        if (onError) {
+          onError(wrapped instanceof Error ? wrapped : new Error(String(error)));
+        }
       }
     }
   );
@@ -337,16 +344,16 @@ function parseEpisodeNumberValue(label?: string, fallback?: number): number {
 }
 
 export function subscribeEpisodes(
-  onData: (episodes: DramaEpisode[]) => void,
+  onData: (episodes: DramaEpisode[], meta?: { fromCache: boolean; empty: boolean }) => void,
   onError?: (err: Error) => void
 ): Unsubscribe {
   const path = 'episodes';
-  const q = query(collection(db, 'episodes'), where('isPublic', '==', true));
+  const q = collection(db, 'episodes');
   return onSnapshot(
     q,
     (snapshot) => {
-      const items = deduplicateEpisodeList(
-        snapshot.docs.map((d) => {
+      const mapped = snapshot.docs
+        .map((d) => {
           const data = d.data() as Omit<DramaEpisode, 'id'>;
           const mediaLink = (data.videoUrl || data.youtubeUrl || '').trim();
           const posterUrl =
@@ -369,14 +376,18 @@ export function subscribeEpisodes(
             videoUrl: mediaLink,
           };
         })
-      );
-      onData(items);
+        .filter((ep) => ep.isPublic !== false);
+      const items = deduplicateEpisodeList(mapped);
+      onData(items, { fromCache: snapshot.metadata.fromCache, empty: snapshot.empty });
     },
     (error) => {
+      console.error('[Firestore] subscribeEpisodes error:', error);
       try {
         handleFirestoreError(error, OperationType.LIST, path);
       } catch (wrapped) {
-        if (onError && wrapped instanceof Error) onError(wrapped);
+        if (onError) {
+          onError(wrapped instanceof Error ? wrapped : new Error(String(error)));
+        }
       }
     }
   );
@@ -1787,9 +1798,7 @@ function buildFirestoreEpisodeFields(ep: Omit<DramaEpisode, 'id' | 'createdAt' |
 
 export async function purgeLegacyAndStrayEpisodesFromFirestore(): Promise<number> {
   try {
-    const snap = await getDocs(
-      query(collection(db, 'episodes'), where('isPublic', '==', true))
-    );
+    const snap = await getDocs(collection(db, 'episodes'));
     const docsSorted = [...snap.docs].sort(
       (a, b) => ((a.data()?.sortOrder as number) || 0) - ((b.data()?.sortOrder as number) || 0)
     );
@@ -1818,9 +1827,7 @@ export async function purgeLegacyAndStrayEpisodesFromFirestore(): Promise<number
       }
     }
 
-    const seriesSnap = await getDocs(
-      query(collection(db, 'series'), where('isPublic', '==', true))
-    );
+    const seriesSnap = await getDocs(collection(db, 'series'));
     const straySeries = seriesSnap.docs.filter((d) => {
       const s = d.data() as Partial<DramaSeries>;
       return /gojo|jjk-gojo|satoru|candy\s*man|n2\s*ghost|series-n2-ghost/i.test(
@@ -1870,9 +1877,7 @@ export async function restoreDefaultEpisodes(): Promise<void> {
   const path = 'episodes';
   try {
     await ensureAdminFirebaseSession();
-    const currentEpisodes = await getDocs(
-      query(collection(db, 'episodes'), where('isPublic', '==', true))
-    );
+    const currentEpisodes = await getDocs(collection(db, 'episodes'));
     const existingIds = new Set(currentEpisodes.docs.map((d) => d.id));
     const batch = writeBatch(db);
     let hasWrites = false;
@@ -1892,9 +1897,7 @@ export async function restoreDefaultEpisodes(): Promise<void> {
       }
     });
 
-    const currentSeries = await getDocs(
-      query(collection(db, 'series'), where('isPublic', '==', true))
-    );
+    const currentSeries = await getDocs(collection(db, 'series'));
     currentSeries.docs.forEach((d) => {
       const data = d.data() as Partial<DramaSeries>;
       if (/series-n2-ghost|n2\s*ghost/i.test(`${d.id} ${data.title || ''}`)) {
@@ -2350,9 +2353,7 @@ export async function deleteDramaSeriesFromFirestore(
     }
     await ensureAdminFirebaseSession();
     const idsToDelete = new Set(episodeIds.filter(Boolean));
-    const epSnap = await getDocs(
-      query(collection(db, 'episodes'), where('isPublic', '==', true))
-    );
+    const epSnap = await getDocs(collection(db, 'episodes'));
     epSnap.docs.forEach((d) => {
       const data = d.data() as Partial<DramaEpisode>;
       if (
@@ -2968,10 +2969,10 @@ export async function cleanupInvalidFirestoreVideos(options?: {
 
   try {
     const [epSnap, seriesSnap, partySnap] = await Promise.all([
-      getDocs(query(collection(db, 'episodes'), where('isPublic', '==', true), limit(250))).catch(
+      getDocs(query(collection(db, 'episodes'), limit(250))).catch(
         () => null
       ),
-      getDocs(query(collection(db, 'series'), where('isPublic', '==', true), limit(150))).catch(
+      getDocs(query(collection(db, 'series'), limit(150))).catch(
         () => null
       ),
       getDocs(
@@ -3102,10 +3103,10 @@ export async function deleteInvalidYouTubeVideoFromFirestore(
   try {
     if (isAdmin) {
       const [epSnap, seriesSnap] = await Promise.all([
-        getDocs(query(collection(db, 'episodes'), where('isPublic', '==', true), limit(250))).catch(
+        getDocs(query(collection(db, 'episodes'), limit(250))).catch(
           () => null
         ),
-        getDocs(query(collection(db, 'series'), where('isPublic', '==', true), limit(150))).catch(
+        getDocs(query(collection(db, 'series'), limit(150))).catch(
           () => null
         ),
       ]);

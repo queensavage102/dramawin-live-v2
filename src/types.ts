@@ -215,13 +215,14 @@ export interface WatchPartyRoom {
   roomId: string;
   code?: string;
   roomCode?: string;
-  roomType?: 'free_library' | 'paid_custom';
+  roomType?: 'free_library' | 'paid_custom' | 'private' | 'public';
   isPaid?: boolean;
   hostSponsored?: boolean;
   customVideoUrl?: string;
   maxGuests?: number;
   guestCount?: number;
   promoCodeUsed?: string;
+  vipCode?: string;
   paymentMethod?: CustomWatchPartyPaymentMethod;
   paymentReference?: string;
   priceUsd?: number;

@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
-  Coins,
   Copy,
   CreditCard,
   Crown,
@@ -21,15 +20,10 @@ import {
   X,
 } from 'lucide-react';
 import {
-  CUSTOM_ROOM_PRIVATE_COINS,
   CUSTOM_ROOM_PRIVATE_MAX_GUESTS,
   CUSTOM_ROOM_PRIVATE_PRICE_USD,
-  CUSTOM_ROOM_PRIVATE_PRICE_ZAR,
-  CUSTOM_ROOM_PUBLIC_COINS,
   CUSTOM_ROOM_PUBLIC_MAX_GUESTS,
   CUSTOM_ROOM_PUBLIC_PRICE_USD,
-  CUSTOM_ROOM_PUBLIC_PRICE_ZAR,
-  PAYSTACK_PUBLIC_KEY,
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
   buildWatchPartyInviteLink,
@@ -42,6 +36,7 @@ import {
   ensureWatchPartyAuth,
   fetchWatchPartyRoom,
   getWatchPartyCapacity,
+  isPaidCustomRoomData,
   isWatchPartyRoomFull,
   isWatchPartyRoomOpen,
   normalizeRoomCode,
@@ -63,7 +58,6 @@ import {
 import {
   PayPalButtonsInstance,
   ensurePayPalSdkLoaded,
-  ensurePaystackInlineLoaded,
 } from '../utils/paymentSdks';
 
 interface CreateCustomRoomPayload {
@@ -119,15 +113,11 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
   initialTab = 'create',
   initialCreatedRoom = null,
   activeRoom = null,
-  playerCoins = 0,
   playerUid = 'host',
-  trackingId = '',
-  defaultEmail = '',
   onCreateFreeRoom,
   onCreateCustomRoom,
   onEnterCreatedRoom,
   onRequestJoinRoom,
-  onOpenCoinStore,
   onNotify,
   onClose,
 }) => {
@@ -180,12 +170,6 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
   const selectedUsdPrice = isCustomPublic
     ? CUSTOM_ROOM_PUBLIC_PRICE_USD
     : CUSTOM_ROOM_PRIVATE_PRICE_USD;
-  const selectedZarPrice = isCustomPublic
-    ? CUSTOM_ROOM_PUBLIC_PRICE_ZAR
-    : CUSTOM_ROOM_PRIVATE_PRICE_ZAR;
-  const selectedCoinCost = isCustomPublic
-    ? CUSTOM_ROOM_PUBLIC_COINS
-    : CUSTOM_ROOM_PRIVATE_COINS;
   const selectedMaxGuests = isCustomPublic
     ? CUSTOM_ROOM_PUBLIC_MAX_GUESTS
     : CUSTOM_ROOM_PRIVATE_MAX_GUESTS;
@@ -530,66 +514,69 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
   };
 
   const handleLaunchCustomWithPromo = async () => {
-    if (!onCreateCustomRoom || customSubmitting) return;
-    if (!customFormReady) {
-      setErrorMsg('Enter a Custom Room Title and a valid Video Stream URL first.');
+    if (customSubmitting) return;
+    if (!onCreateCustomRoom) {
+      const msg = 'Watch Party room creator is currently unavailable. Please refresh and try again.';
+      setErrorMsg(msg);
+      setPromoError(msg);
+      onNotify?.(msg, 'error');
+      return;
+    }
+    const cleanTitle = customTitle.trim();
+    if (cleanTitle.length < 2) {
+      const msg = 'Enter a Custom Room Title (at least 2 characters) above before launching.';
+      setErrorMsg(msg);
+      setPromoError(msg);
+      onNotify?.(msg, 'error');
+      return;
+    }
+    if (!sanitizedCustomUrl || resolvedCustomSource.kind === 'empty') {
+      const msg =
+        'Enter a valid Video Stream URL (YouTube, Vimeo, Cloudflare Stream, or direct .mp4) above before launching.';
+      setErrorMsg(msg);
+      setPromoError(msg);
+      onNotify?.(msg, 'error');
       return;
     }
     if (!appliedPromo?.valid) {
-      setPromoError('Apply a valid VIP code first.');
+      const msg = 'Apply a valid Creator / VIP Bypass code first.';
+      setPromoError(msg);
+      onNotify?.(msg, 'error');
       return;
     }
+
     setErrorMsg(null);
     setPromoError(null);
     setCustomSubmitting(true);
     try {
       const room = await onCreateCustomRoom({
-        title: customTitle.trim(),
+        title: cleanTitle,
         customVideoUrl: sanitizedCustomUrl,
         isPublic: isCustomPublic,
         paymentMethod: 'promo',
         promoCode: appliedPromo.code,
         priceUsd: 0,
       });
-      if (room) {
-        setCreatedRoomReady(room);
+      if (!room) {
+        throw new Error('Unable to create VIP Watch Party room right now. Please try again.');
       }
-    } catch (err) {
-      setPromoError(err instanceof Error ? err.message : 'Unable to apply VIP Pass right now.');
-      setAppliedPromo(null);
-    } finally {
-      setCustomSubmitting(false);
-    }
-  };
-
-  const handleLaunchCustomWithCoins = async () => {
-    if (!onCreateCustomRoom || customSubmitting) return;
-    if (!customFormReady) {
-      setErrorMsg('Enter a Custom Room Title and a valid Video Stream URL first.');
-      return;
-    }
-    if (playerCoins < selectedCoinCost) {
-      setErrorMsg(
-        `You need ${selectedCoinCost.toLocaleString()} Coins (${playerCoins.toLocaleString()} available).`
+      setCreatedRoomReady(null);
+      onNotify?.(
+        `VIP Room "${room.roomCode || room.roomId}" launched free ($0.00)! Entering lobby...`,
+        'gold'
       );
-      return;
-    }
-    setErrorMsg(null);
-    setCustomSubmitting(true);
-    try {
-      const room = await onCreateCustomRoom({
-        title: customTitle.trim(),
-        customVideoUrl: sanitizedCustomUrl,
-        isPublic: isCustomPublic,
-        paymentMethod: 'coins',
-      });
-      if (room) {
-        setCreatedRoomReady(room);
+      onEnterCreatedRoom(room);
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to launch VIP Watch Party room right now.';
+      setErrorMsg(msg);
+      setPromoError(msg);
+      onNotify?.(msg, 'error');
+      if (/invalid|inactive|not found|uses remaining|expired/i.test(msg)) {
+        setAppliedPromo(null);
       }
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Unable to unlock Custom VIP Room with Coins.'
-      );
     } finally {
       setCustomSubmitting(false);
     }
@@ -648,8 +635,6 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     }
   };
 
-  const hasEnoughCoins = playerCoins >= selectedCoinCost;
-
   return (
     <div
       role="dialog"
@@ -681,10 +666,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
             const inviteUrl = buildWatchPartyInviteLink(readyCode);
             const isReadyPrivate =
               createdRoomReady.isPrivate === true || createdRoomReady.isPublic === false;
-            const isReadyVip =
-              createdRoomReady.isPaid === true ||
-              createdRoomReady.roomType === 'paid_custom' ||
-              createdRoomReady.hostSponsored === true;
+            const isReadyVip = isPaidCustomRoomData(createdRoomReady);
             const readyCap = getWatchPartyCapacity(createdRoomReady);
 
             return (
@@ -1200,9 +1182,9 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                           </div>
                         </div>
 
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-950 border border-cyan-400/40 text-[11px] font-bold text-cyan-200 font-mono-num">
-                          <Coins className="w-3.5 h-3.5 text-cyan-400" />
-                          <span>{playerCoins.toLocaleString()}</span>
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-950 border border-cyan-400/40 text-[10px] font-black uppercase tracking-wider text-cyan-200">
+                          <Crown className="w-3 h-3 text-cyan-400" />
+                          <span>VIP Bypass or Cash</span>
                         </span>
                       </div>
 
@@ -1287,9 +1269,6 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                 ${CUSTOM_ROOM_PRIVATE_PRICE_USD.toFixed(2)}
                               </span>
                             </div>
-                            <p className="text-[11px] font-semibold text-violet-200">
-                              or {CUSTOM_ROOM_PRIVATE_COINS.toLocaleString()} Coins
-                            </p>
                             <p className="text-[10px] text-slate-400 leading-snug">
                               One-time host fee · Up to {CUSTOM_ROOM_PRIVATE_MAX_GUESTS} invited
                               guests join free via DW-XXXXXX code.
@@ -1315,9 +1294,6 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                 ${CUSTOM_ROOM_PUBLIC_PRICE_USD.toFixed(2)}
                               </span>
                             </div>
-                            <p className="text-[11px] font-semibold text-violet-200">
-                              or {CUSTOM_ROOM_PUBLIC_COINS.toLocaleString()} Coins
-                            </p>
                             <p className="text-[10px] text-slate-400 leading-snug">
                               One-time host fee · Featured at top of Live Public Lobbies + up to{' '}
                               {CUSTOM_ROOM_PUBLIC_MAX_GUESTS} guests join free.
@@ -1385,9 +1361,11 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                             </p>
                             <button
                               type="button"
-                              disabled={customSubmitting || !customFormReady}
+                              disabled={customSubmitting}
                               onClick={() => void handleLaunchCustomWithPromo()}
-                              className="w-full min-h-[46px] px-4 rounded-xl bg-gradient-to-r from-cyan-400 via-teal-300 to-violet-500 text-slate-950 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(34,211,238,0.4)] hover:brightness-105 disabled:opacity-50 cursor-pointer transition"
+                              className={`relative z-20 pointer-events-auto w-full min-h-[46px] px-4 rounded-xl bg-gradient-to-r from-cyan-400 via-teal-300 to-violet-500 text-slate-950 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(34,211,238,0.4)] hover:brightness-105 disabled:opacity-50 cursor-pointer transition ${
+                                !customFormReady && !customSubmitting ? 'opacity-90' : ''
+                              }`}
                             >
                               {customSubmitting ? (
                                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -1404,97 +1382,46 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                         )}
                       </div>
 
-                      {/* Option B & C (Hidden once VIP Pass launches free, or available side-by-side) */}
+                      {/* Direct Cash Payment (PayPal Live USD) */}
                       {!appliedPromo?.valid && (
-                        <>
-                          {/* Option B: Spend Coins */}
-                          <div className="rounded-xl bg-[#070A12] border border-violet-500/30 p-3 space-y-2 overflow-hidden">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-violet-200">
-                                <Coins className="w-3.5 h-3.5 text-cyan-400" />
-                                <span>Option B · Spend Coins</span>
-                              </span>
-                              <span className="text-[11px] font-mono-num text-slate-300">
-                                {selectedCoinCost.toLocaleString()} Coins
-                              </span>
-                            </div>
-
-                            <div className="flex items-center gap-2 w-full">
-                              <button
-                                type="button"
-                                disabled={customSubmitting || !customFormReady || !hasEnoughCoins}
-                                onClick={() => void handleLaunchCustomWithCoins()}
-                                className="min-w-0 flex-1 min-h-[44px] px-3 sm:px-4 rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-500 to-cyan-400 text-white text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_6px_20px_rgba(139,92,246,0.38)] hover:brightness-110 disabled:opacity-45 cursor-pointer transition"
-                              >
-                                {customSubmitting ? (
-                                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                                ) : (
-                                  <Coins className="w-4 h-4 shrink-0" />
-                                )}
-                                <span className="truncate">
-                                  Unlock with {selectedCoinCost.toLocaleString()} Coins ({selectedMaxGuests}{' '}
-                                  Guests)
-                                </span>
-                              </button>
-
-                              {!hasEnoughCoins && onOpenCoinStore && (
-                                <button
-                                  type="button"
-                                  onClick={onOpenCoinStore}
-                                  className="min-h-[44px] px-3 rounded-xl bg-cyan-400/15 hover:bg-cyan-400/25 border border-cyan-400/50 text-xs font-black text-cyan-200 cursor-pointer shrink-0 transition whitespace-nowrap"
-                                >
-                                  Get Coins
-                                </button>
-                              )}
-                            </div>
-
-                            {!hasEnoughCoins && (
-                              <p className="text-[10px] text-slate-400">
-                                Need {(selectedCoinCost - playerCoins).toLocaleString()} more Coins
-                                or pay in USD below.
-                              </p>
-                            )}
+                        <div className="rounded-xl bg-[#070A12] border border-cyan-500/35 p-3 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-cyan-200">
+                              <CreditCard className="w-3.5 h-3.5 text-cyan-400" />
+                              <span>Option B · PayPal (Live USD) or Card</span>
+                            </span>
+                            <span className="font-mono-num text-xs font-black text-cyan-300">
+                              ${selectedUsdPrice.toFixed(2)} USD
+                            </span>
                           </div>
 
-                          {/* Option C: PayPal (Live USD) */}
-                           <div className="rounded-xl bg-[#070A12] border border-cyan-500/35 p-3 space-y-2.5">
-                             <div className="flex items-center justify-between gap-2">
-                               <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-cyan-200">
-                                 <CreditCard className="w-3.5 h-3.5 text-cyan-400" />
-                                 <span>Option C · PayPal (Live USD) or Card</span>
-                               </span>
-                               <span className="font-mono-num text-xs font-black text-cyan-300">
-                                 ${selectedUsdPrice.toFixed(2)} USD
-                               </span>
-                             </div>
-
-                             {!customFormReady ? (
-                               <div className="rounded-lg bg-[#0B0E17] border border-white/10 px-3 py-3 text-center text-[11px] text-slate-300">
-                                 Enter a Custom Room Title and a valid Video Stream URL above to
-                                 activate PayPal (${selectedUsdPrice.toFixed(2)} USD) checkout.
-                               </div>
-                             ) : (
-                               <div className="space-y-2">
-                                 {paypalLoading && (
-                                   <div className="flex items-center justify-center gap-2 py-2.5 text-xs text-cyan-200">
-                                     <Loader2 className="w-4 h-4 animate-spin" />
-                                     <span>Loading PayPal Checkout...</span>
-                                   </div>
-                                 )}
-                                 <div
-                                   ref={paypalContainerRef}
-                                   className="min-h-[42px] rounded-lg overflow-hidden"
-                                 />
-                                 {paypalError && (
-                                   <p className="text-[11px] font-semibold text-rose-300">
-                                     {paypalError}
-                                   </p>
-                                 )}
-                               </div>
-                             )}
-                           </div>
-                         </>
-                       )}
+                          {!customFormReady ? (
+                            <div className="rounded-lg bg-[#0B0E17] border border-white/10 px-3 py-3 text-center text-[11px] text-slate-300">
+                              Enter a Custom Room Title and a valid Video Stream URL above to
+                              activate PayPal (${selectedUsdPrice.toFixed(2)} USD) checkout for up to{' '}
+                              {selectedMaxGuests} guests.
+                            </div>
+                          ) : (
+                            <div className="space-y-2">
+                              {paypalLoading && (
+                                <div className="flex items-center justify-center gap-2 py-2.5 text-xs text-cyan-200">
+                                  <Loader2 className="w-4 h-4 animate-spin" />
+                                  <span>Loading PayPal Checkout...</span>
+                                </div>
+                              )}
+                              <div
+                                ref={paypalContainerRef}
+                                className="min-h-[42px] rounded-lg overflow-hidden"
+                              />
+                              {paypalError && (
+                                <p className="text-[11px] font-semibold text-rose-300">
+                                  {paypalError}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1563,10 +1490,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                           const capacity = getWatchPartyCapacity(room);
                           const viewerCount = Math.max(1, room.viewerCount || 1);
                           const isFull = viewerCount >= capacity;
-                          const isVipHost =
-                            room.isPaid === true ||
-                            room.roomType === 'paid_custom' ||
-                            room.hostSponsored === true;
+                          const isVipHost = isPaidCustomRoomData(room);
 
                           return (
                             <div

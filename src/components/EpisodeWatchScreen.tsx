@@ -51,6 +51,7 @@ import {
   getLocalWatchPartyPlaybackSnapshot,
   getWatchPartyClientUid,
   getWatchPartySeriesQueue,
+  isPaidCustomRoomData,
   isWatchPartyRoomActiveOrEnded,
   resolveWatchPartyTimelinePosition,
   saveLocalWatchPartyPlaybackSnapshot,
@@ -2257,7 +2258,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         <div className="absolute inset-0 w-screen h-[100dvh] z-0 overflow-hidden bg-black flex items-center justify-center">
           <IsolatedYouTubeIframe
             iframeRef={iframeRef}
-            iframeKey={`${episode.id}-${videoSource.url}-r${retryCount}`}
+            iframeKey={`${episode.id}-${videoSource.url}-r${retryCount}${videoSource.kind === 'iframe' && inWatchParty && isPaidCustomRoom && paidIframeSync.nonce ? `-s${paidIframeSync.nonce}` : ''}`}
             src={videoSource.url}
             title={sanitizeVideoTitle(episode.title)}
             onLoad={handleIframeLoad}
@@ -2404,7 +2405,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   onClose,
 }) => {
   const inWatchParty = Boolean(watchPartyRoom && isWatchPartyRoomActiveOrEnded(watchPartyRoom));
-  const isPaidCustomRoom = Boolean(inWatchParty && watchPartyRoom?.roomType === 'paid_custom');
+  const isPaidCustomRoom = Boolean(inWatchParty && isPaidCustomRoomData(watchPartyRoom));
   const isPartyEndedStatus = Boolean(inWatchParty && watchPartyRoom?.status === 'ended');
   const isWaitingRoom = Boolean(inWatchParty && watchPartyRoom?.status === 'waiting');
   const isPartyEntryUnlocked = true;
@@ -2437,7 +2438,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       if (
         !room ||
         room.status === 'waiting' ||
-        room.roomType === 'paid_custom' ||
+        isPaidCustomRoomData(room) ||
         !room.startedAt ||
         room.startedAt <= 0
       ) {
@@ -2446,7 +2447,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
           totalDurationSeconds: 0,
           isEnded: room?.status === 'ended',
           episodeIndex: 0,
-          episode: room?.roomType === 'paid_custom' ? wpUniqueQueue[0] ?? null : null,
+          episode: isPaidCustomRoomData(room) ? wpUniqueQueue[0] ?? null : null,
           seekSeconds: computeWatchPartyLiveTime(room, nowMs),
         };
       }
@@ -2538,9 +2539,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   const previewReplayNonce = 0;
   const [flyingBurst, setFlyingBurst] = useState<{ id: number; amount: number } | null>(null);
   const [isExpandedFull, setIsExpandedFull] = useState(false);
-  const [isFitMode, setIsFitMode] = useState(
-    () => !inWatchParty || Boolean(watchPartyRoom?.roomType === 'paid_custom')
-  );
+  const [isFitMode, setIsFitMode] = useState(() => !inWatchParty);
 
   const stageIsDirectVideo = useMemo(() => {
     const raw = sanitizeMediaUrl((episode.videoUrl || episode.youtubeUrl || '').trim());
@@ -2779,7 +2778,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       let switchedLocally = false;
 
       if (
-        room.roomType !== 'paid_custom' &&
+        !isPaidCustomRoomData(room) &&
         room.startedAt &&
         room.startedAt > 0 &&
         (hostPlaying || forceSeek || !hasSyncedGuestEntryRef.current)
@@ -3890,7 +3889,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     setPartyMovieFinished(false);
     setGuestLocalPaused(false);
     setNextEpUnlockOpen(false);
-    setIsFitMode(!inWatchParty || Boolean(activeRoom?.roomType === 'paid_custom'));
+    setIsFitMode(!inWatchParty);
     setUserPaused(initialPartyPaused);
     if (!inWatchParty) {
       userPausedRef.current = false;

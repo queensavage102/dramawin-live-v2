@@ -78,6 +78,7 @@ import { ensureAdminFirebaseSession } from '../services/dramawinService';
 import {
   AdminPromoCodeRecord,
   createVipWatchPromoCodeInFirestore,
+  deleteVipWatchPromoCodeInFirestore,
   generateRandomVipWatchCode,
   normalizeVipWatchPromoCode,
   subscribePromoCodesInFirestore,
@@ -426,6 +427,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
   const [vipWatchNoteInput, setVipWatchNoteInput] = useState('');
   const [savingVipWatchCode, setSavingVipWatchCode] = useState(false);
   const [togglingVipCodeId, setTogglingVipCodeId] = useState<string | null>(null);
+  const [deletingVipCodeId, setDeletingVipCodeId] = useState<string | null>(null);
   const [copiedVipWatchCode, setCopiedVipWatchCode] = useState<string | null>(null);
   const [vipWatchCodeError, setVipWatchCodeError] = useState<string | null>(null);
 
@@ -477,6 +479,22 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       );
     } finally {
       setTogglingVipCodeId(null);
+    }
+  };
+
+  const handleDeleteVipWatchCode = async (item: AdminPromoCodeRecord) => {
+    setDeletingVipCodeId(item.code);
+    setVipWatchCodeError(null);
+    try {
+      await ensureAdminFirebaseSession(ADMIN_PASSCODE);
+      await deleteVipWatchPromoCodeInFirestore(item.code);
+      showAdminToast(`Deleted VIP code "${item.code}".`);
+    } catch (err) {
+      setVipWatchCodeError(
+        err instanceof Error ? err.message : 'Unable to delete VIP Watch Room code.'
+      );
+    } finally {
+      setDeletingVipCodeId(null);
     }
   };
 
@@ -3742,6 +3760,21 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                                 <Power className="w-3.5 h-3.5" />
                               )}
                               <span>{item.active ? 'Active' : 'Disabled'}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={deletingVipCodeId === item.code}
+                              onClick={() => void handleDeleteVipWatchCode(item)}
+                              aria-label={`Delete VIP code ${item.code}`}
+                              className="min-h-[34px] px-2.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/75 border border-rose-500/45 text-rose-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60 transition"
+                            >
+                              {deletingVipCodeId === item.code ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="w-3.5 h-3.5" />
+                              )}
+                              <span>Delete</span>
                             </button>
                           </div>
                         </div>

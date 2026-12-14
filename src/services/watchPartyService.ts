@@ -52,7 +52,7 @@ import { isEnglishCatalogTitle } from '../utils/modernCatalog';
 export type Unsubscribe = () => void;
 
 const WATCH_LOBBIES_COLLECTION = 'lobbies';
-const PAID_CUSTOM_ROOMS_COLLECTION = 'rooms';
+const PAID_CUSTOM_ROOMS_COLLECTION = 'paid_custom_rooms';
 const PROMO_CODES_COLLECTION = 'promo_codes';
 const PARTY_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ACTIVE_WATCH_PARTY_STORAGE_KEY = 'dramawin_active_watch_party_v2';
@@ -64,9 +64,17 @@ const LOBBY_MAX_AGE_MS = 3 * 60 * 60 * 1000;
 
 const roomCollectionCache = new Map<string, string>();
 
-function isPaidCustomRoomData(raw: Partial<WatchPartyRoom> | Record<string, unknown> | null | undefined): boolean {
+export function isPaidCustomRoomData(
+  raw: Partial<WatchPartyRoom> | Record<string, unknown> | null | undefined
+): boolean {
   if (!raw) return false;
-  return raw.roomType === 'paid_custom' || raw.isPaid === true || raw.hostSponsored === true;
+  return (
+    raw.roomType === 'paid_custom' ||
+    raw.roomType === 'private' ||
+    raw.roomType === 'public' ||
+    raw.isPaid === true ||
+    raw.hostSponsored === true
+  );
 }
 
 function getCollectionForRoom(room: Partial<WatchPartyRoom> | Record<string, unknown> | null | undefined): string {
@@ -751,8 +759,9 @@ function buildEpisodeFields(episode: DramaEpisode) {
 }
 
 export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
+  const isPaidRoom = isPaidCustomRoomData(room);
   const candidateStreamUrl = sanitizeMediaUrl(
-    room.roomType === 'paid_custom' && room.customVideoUrl
+    isPaidRoom && room.customVideoUrl
       ? room.customVideoUrl
       : room.customVideoUrl || room.videoUrl || ''
   );
@@ -770,7 +779,7 @@ export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
         : candidateStreamUrl;
   const rawRoomTitle = room.title || room.episodeTitle || '';
   const safeTitle =
-    room.roomType === 'paid_custom' && rawRoomTitle.trim()
+    isPaidRoom && rawRoomTitle.trim()
       ? rawRoomTitle.trim()
       : isEnglishCatalogTitle(rawRoomTitle)
         ? rawRoomTitle
@@ -805,7 +814,7 @@ export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
     id: room.episodeId || `${room.seriesId || 'series'}-ep-${epNum}`,
     title: safeTitle,
     series:
-      room.roomType === 'paid_custom' && (room.seriesTitle || safeTitle).trim()
+      isPaidRoom && (room.seriesTitle || safeTitle).trim()
         ? (room.seriesTitle || safeTitle).trim()
         : isEnglishCatalogTitle(room.seriesTitle)
           ? room.seriesTitle
@@ -814,7 +823,7 @@ export function episodeFromWatchPartyRoom(room: WatchPartyRoom): DramaEpisode {
     category: room.category || 'Drama',
     episodeLabel: room.episodeLabel || `EP ${String(epNum).padStart(2, '0')}`,
     episodeNumber: epNum,
-    duration: room.roomType === 'paid_custom' ? 'VIP · Watch Party' : 'Full · Watch Party',
+    duration: isPaidRoom ? 'VIP · Watch Party' : 'Full · Watch Party',
     rewardCoins: 1000,
     coverImage: resolvedCover,
     posterUrl: resolvedCover,
@@ -951,14 +960,25 @@ function normalizeWatchLobbyDoc(docId: string, raw: Record<string, unknown>): Wa
     typeof raw.guestCount === 'number' && Number.isFinite(raw.guestCount) && raw.guestCount >= 0
       ? Math.floor(raw.guestCount)
       : undefined;
-  const isPaid = raw.isPaid === true;
-  const hostSponsored = raw.hostSponsored === true;
+  const isPaid =
+    raw.isPaid === true ||
+    raw.hostSponsored === true ||
+    raw.roomType === 'paid_custom' ||
+    raw.roomType === 'private' ||
+    raw.roomType === 'public';
+  const hostSponsored = raw.hostSponsored === true || isPaid;
   const roomType: WatchPartyRoom['roomType'] =
-    raw.roomType === 'paid_custom' || isPaid ? 'paid_custom' : 'free_library';
+    raw.roomType === 'private' || raw.roomType === 'public' || raw.roomType === 'paid_custom'
+      ? raw.roomType
+      : isPaid
+        ? isPublic
+          ? 'public'
+          : 'private'
+        : 'free_library';
 
   roomCollectionCache.set(
     code,
-    roomType === 'paid_custom' ? PAID_CUSTOM_ROOMS_COLLECTION : WATCH_LOBBIES_COLLECTION
+    isPaid ? PAID_CUSTOM_ROOMS_COLLECTION : WATCH_LOBBIES_COLLECTION
   );
 
   return {
@@ -972,6 +992,7 @@ function normalizeWatchLobbyDoc(docId: string, raw: Record<string, unknown>): Wa
     ...(maxGuests !== undefined ? { maxGuests } : {}),
     ...(guestCount !== undefined ? { guestCount } : {}),
     ...(typeof raw.promoCodeUsed === 'string' ? { promoCodeUsed: raw.promoCodeUsed } : {}),
+    ...(typeof raw.vipCode === 'string' ? { vipCode: raw.vipCode } : {}),
     ...(typeof raw.paymentMethod === 'string'
       ? { paymentMethod: raw.paymentMethod as CustomWatchPartyPaymentMethod }
       : {}),
@@ -1121,11 +1142,7 @@ export async function createWatchPartyRoom(params: {
 export async function validatePromoCodeInFirestore(
   rawCode: string
 ): Promise<PromoCodeValidationResult> {
-  const cleanCode = (rawCode || '')
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9_\-]/g, '')
-    .slice(0, 128);
+  const cleanCode = (rawCode || '').trim().toUpperCase().slice(0, 128);
   if (!cleanCode) {
     return {
       valid: false,
@@ -1145,6 +1162,15 @@ export async function validatePromoCodeInFirestore(
     };
   }
 
+  if (!/^[A-Z0-9_\-]{1,128}$/.test(cleanCode)) {
+    return {
+      valid: false,
+      code: cleanCode,
+      usesLeft: 0,
+      reason: `Code "${cleanCode}" is not a valid VIP code format.`,
+    };
+  }
+
   const codePath = `${PROMO_CODES_COLLECTION}/${cleanCode}`;
   try {
     const snap = await getDoc(doc(db, PROMO_CODES_COLLECTION, cleanCode));
@@ -1158,10 +1184,8 @@ export async function validatePromoCodeInFirestore(
     }
     const data = snap.data() as Record<string, unknown>;
     const active = data.active === true;
-    const usesLeft =
-      typeof data.usesLeft === 'number' && Number.isFinite(data.usesLeft)
-        ? Math.max(0, Math.floor(data.usesLeft))
-        : 0;
+    const hasUsesField = typeof data.usesLeft === 'number' && Number.isFinite(data.usesLeft);
+    const usesLeft = hasUsesField ? Math.max(0, Math.floor(data.usesLeft as number)) : 999;
     const label = typeof data.label === 'string' ? data.label : undefined;
 
     if (!active) {
@@ -1173,7 +1197,7 @@ export async function validatePromoCodeInFirestore(
         reason: `Code "${cleanCode}" is currently inactive.`,
       };
     }
-    if (usesLeft <= 0) {
+    if (hasUsesField && usesLeft <= 0) {
       return {
         valid: false,
         code: cleanCode,
@@ -1329,6 +1353,18 @@ export async function toggleVipWatchPromoCodeActiveInFirestore(
   }
 }
 
+export async function deleteVipWatchPromoCodeInFirestore(rawCode: string): Promise<void> {
+  await ensureWatchPartyAuth();
+  const cleanCode = normalizeVipWatchPromoCode(rawCode);
+  if (!cleanCode) return;
+  const codePath = `${PROMO_CODES_COLLECTION}/${cleanCode}`;
+  try {
+    await deleteDoc(doc(db, PROMO_CODES_COLLECTION, cleanCode));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, codePath);
+  }
+}
+
 export async function createPaidCustomWatchPartyRoom(params: {
   title: string;
   customVideoUrl: string;
@@ -1389,17 +1425,13 @@ export async function createPaidCustomWatchPartyRoom(params: {
   const isPublic = params.isPublic === true;
   const isPrivate = !isPublic;
   const maxGuests = isPublic ? CUSTOM_ROOM_PUBLIC_MAX_GUESTS : CUSTOM_ROOM_PRIVATE_MAX_GUESTS;
-  const cleanPromoCode = (params.promoCode || '')
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9_\-]/g, '')
-    .slice(0, 128);
+  const cleanPromoCode = (params.promoCode || '').trim().toUpperCase().slice(0, 128);
 
   const roomDocData: Record<string, unknown> = {
     code: roomId,
     roomId,
     roomCode: roomId,
-    roomType: 'paid_custom',
+    roomType: isPublic ? 'public' : 'private',
     isPaid: true,
     hostSponsored: true,
     customVideoUrl: cleanStreamUrl,
@@ -1425,15 +1457,12 @@ export async function createPaidCustomWatchPartyRoom(params: {
     hostUid: user.uid,
     hostName: safeHostName,
     paymentMethod: params.paymentMethod,
-    ...(cleanPromoCode ? { promoCodeUsed: cleanPromoCode } : {}),
+    ...(cleanPromoCode ? { promoCodeUsed: cleanPromoCode, vipCode: cleanPromoCode } : {}),
     ...(params.paymentReference
       ? { paymentReference: params.paymentReference.trim().slice(0, 160) }
       : {}),
     ...(typeof params.priceUsd === 'number' && Number.isFinite(params.priceUsd)
       ? { priceUsd: Math.max(0, Math.min(100, Number(params.priceUsd.toFixed(2)))) }
-      : {}),
-    ...(typeof params.coinsSpent === 'number' && Number.isFinite(params.coinsSpent)
-      ? { coinsSpent: Math.max(0, Math.round(params.coinsSpent)) }
       : {}),
     isPlaying: false,
     currentTime: 0,
@@ -1461,6 +1490,9 @@ export async function createPaidCustomWatchPartyRoom(params: {
         handleFirestoreError(err, OperationType.CREATE, roomPath);
       }
     } else {
+      if (!/^[A-Z0-9_\-]{1,128}$/.test(cleanPromoCode)) {
+        throw new Error(`VIP Pass "${cleanPromoCode}" has an invalid format.`);
+      }
       const promoRef = doc(db, PROMO_CODES_COLLECTION, cleanPromoCode);
       try {
         await runTransaction(db, async (tx) => {
@@ -1470,17 +1502,18 @@ export async function createPaidCustomWatchPartyRoom(params: {
           }
           const promoData = promoSnap.data() as Record<string, unknown>;
           const active = promoData.active === true;
-          const usesLeft =
-            typeof promoData.usesLeft === 'number' && Number.isFinite(promoData.usesLeft)
-              ? Math.floor(promoData.usesLeft)
-              : 0;
-          if (!active || usesLeft <= 0) {
+          const hasUsesField =
+            typeof promoData.usesLeft === 'number' && Number.isFinite(promoData.usesLeft);
+          const usesLeft = hasUsesField ? Math.floor(promoData.usesLeft as number) : 999;
+          if (!active || (hasUsesField && usesLeft <= 0)) {
             throw new Error(`VIP Pass "${cleanPromoCode}" is inactive or has no uses remaining.`);
           }
-          tx.update(promoRef, {
-            usesLeft: usesLeft - 1,
-            updatedAt: serverTimestamp(),
-          });
+          if (hasUsesField) {
+            tx.update(promoRef, {
+              usesLeft: usesLeft - 1,
+              updatedAt: serverTimestamp(),
+            });
+          }
           tx.set(roomRef, roomDocData);
         });
       } catch (err) {
@@ -1736,8 +1769,8 @@ export function subscribePublicWatchParties(
       merged.set(room.roomId, room);
     }
     const sorted = Array.from(merged.values()).sort((a, b) => {
-      const aPaid = a.isPaid === true || a.roomType === 'paid_custom' ? 1 : 0;
-      const bPaid = b.isPaid === true || b.roomType === 'paid_custom' ? 1 : 0;
+      const aPaid = isPaidCustomRoomData(a) ? 1 : 0;
+      const bPaid = isPaidCustomRoomData(b) ? 1 : 0;
       if (aPaid !== bPaid) return bPaid - aPaid;
       const aTime = getTimestampMillis(a.updatedAt, a.playbackUpdatedAtMs || 0);
       const bTime = getTimestampMillis(b.updatedAt, b.playbackUpdatedAtMs || 0);
