@@ -1,6 +1,7 @@
 import { signInAnonymously } from 'firebase/auth';
 import {
   Timestamp,
+  arrayUnion,
   collection,
   deleteDoc,
   doc,
@@ -54,6 +55,14 @@ export type Unsubscribe = () => void;
 const WATCH_LOBBIES_COLLECTION = 'lobbies';
 const PAID_CUSTOM_ROOMS_COLLECTION = 'paid_custom_rooms';
 const PROMO_CODES_COLLECTION = 'promo_codes';
+const PLAYER_PROFILES_COLLECTION = 'player_profiles';
+const REDEEMED_TRIAL_CODES_STORAGE_KEY = 'dramawin_redeemed_trial_codes_v1';
+
+function buildTrialAlreadyUsedMessage(cleanCode: string): string {
+  const safeCode = (cleanCode || 'VIP').trim().toUpperCase();
+  return `You have already used your 1-time free trial code (${safeCode}). Rent a room below to host again!`;
+}
+
 const PARTY_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ACTIVE_WATCH_PARTY_STORAGE_KEY = 'dramawin_active_watch_party_v2';
 const WATCH_PARTY_PLAYBACK_SNAPSHOT_KEY = 'dramawin_wp_playback_v1';
@@ -61,6 +70,121 @@ const DRAMAWIN_USER_ID_STORAGE_KEY = 'dramawin_user_id';
 const UNLOCKED_WATCH_PARTY_STORAGE_KEY = 'dramawin_unlocked_watch_party_rooms_v1';
 const PARTICIPANT_STALE_MS = 180_000;
 const LOBBY_MAX_AGE_MS = 3 * 60 * 60 * 1000;
+
+interface LocalTrialRedemptionRecord {
+  usedCodes: string[];
+}
+
+function normalizeCodeList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const normalized = raw
+    .filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+    .map((c) => c.trim().toUpperCase());
+  return Array.from(new Set(normalized));
+}
+
+function loadLocalTrialRedemptions(): LocalTrialRedemptionRecord {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return { usedCodes: [] };
+  }
+  try {
+    const raw = window.localStorage.getItem(REDEEMED_TRIAL_CODES_STORAGE_KEY);
+    if (!raw) return { usedCodes: [] };
+    const parsed = JSON.parse(raw) as { usedCodes?: unknown; codes?: unknown };
+    const combined = Array.from(
+      new Set([...normalizeCodeList(parsed.usedCodes), ...normalizeCodeList(parsed.codes)])
+    );
+    return { usedCodes: combined };
+  } catch {
+    return { usedCodes: [] };
+  }
+}
+
+function saveLocalTrialRedemption(codeId: string): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  const cleanCode = (codeId || '').trim().toUpperCase();
+  if (!cleanCode) return;
+  try {
+    const current = loadLocalTrialRedemptions();
+    const mergedCodes = Array.from(new Set([...current.usedCodes, cleanCode]));
+    window.localStorage.setItem(
+      REDEEMED_TRIAL_CODES_STORAGE_KEY,
+      JSON.stringify({
+        usedCodes: mergedCodes,
+      })
+    );
+  } catch {
+    // Ignore storage quota restrictions
+  }
+}
+
+function isProfileTrialRedeemed(
+  profileData: Record<string, unknown> | undefined,
+  cleanCode: string
+): { redeemed: boolean; usedCodes: string[] } {
+  if (!profileData) return { redeemed: false, usedCodes: [] };
+  const merged = Array.from(
+    new Set([
+      ...normalizeCodeList(profileData.usedCodes),
+      ...normalizeCodeList(profileData.redeemedPromoCodes),
+    ])
+  );
+  return {
+    redeemed: merged.includes(cleanCode),
+    usedCodes: merged,
+  };
+}
+
+async function hasUserRedeemedTrialCode(uid: string, cleanCode: string): Promise<boolean> {
+  const normalized = (cleanCode || '').trim().toUpperCase();
+  if (!normalized) return false;
+  const localRecord = loadLocalTrialRedemptions();
+  if (localRecord.usedCodes.includes(normalized)) {
+    return true;
+  }
+
+  if (!uid) return false;
+  try {
+    const profileSnap = await getDoc(doc(db, PLAYER_PROFILES_COLLECTION, uid));
+    if (profileSnap.exists()) {
+      const check = isProfileTrialRedeemed(
+        profileSnap.data() as Record<string, unknown>,
+        normalized
+      );
+      if (check.redeemed) {
+        for (const c of check.usedCodes) {
+          saveLocalTrialRedemption(c);
+        }
+        return true;
+      }
+    }
+  } catch {
+    // Ignore transient profile read errors and rely on local backup
+  }
+  return false;
+}
+
+async function recordRedeemedTrialCode(uid: string, cleanCode: string): Promise<void> {
+  const normalized = (cleanCode || '').trim().toUpperCase();
+  if (!normalized) return;
+  saveLocalTrialRedemption(normalized);
+  if (!uid) return;
+  const profilePath = `${PLAYER_PROFILES_COLLECTION}/${uid}`;
+  try {
+    await setDoc(
+      doc(db, PLAYER_PROFILES_COLLECTION, uid),
+      {
+        uid,
+        usedCodes: arrayUnion(normalized),
+        lastRedeemedPromoCode: normalized,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  } catch (err) {
+    logSnapshotFirestoreError(err, OperationType.WRITE, profilePath);
+  }
+}
 
 const roomCollectionCache = new Map<string, string>();
 
@@ -1156,7 +1280,7 @@ export async function validatePromoCodeInFirestore(
     };
   }
 
-  await ensureWatchPartyAuth();
+  const user = await ensureWatchPartyAuth();
   if (cleanCode === 'GIDEON_123') {
     try {
       const snap = await getDoc(doc(db, PROMO_CODES_COLLECTION, cleanCode));
@@ -1175,6 +1299,7 @@ export async function validatePromoCodeInFirestore(
           code: cleanCode,
           usesLeft,
           label,
+          unlimited: true,
         };
       }
     } catch {
@@ -1185,6 +1310,7 @@ export async function validatePromoCodeInFirestore(
       code: cleanCode,
       usesLeft: 9999,
       label: 'Master Admin VIP Bypass',
+      unlimited: true,
     };
   }
 
@@ -1210,6 +1336,7 @@ export async function validatePromoCodeInFirestore(
     }
     const data = snap.data() as Record<string, unknown>;
     const active = data.active === true;
+    const isUnlimited = data.unlimited === true;
     const hasUsesField = typeof data.usesLeft === 'number' && Number.isFinite(data.usesLeft);
     const usesLeft = hasUsesField ? Math.max(0, Math.floor(data.usesLeft as number)) : 999;
     const label = typeof data.label === 'string' ? data.label : undefined;
@@ -1223,7 +1350,7 @@ export async function validatePromoCodeInFirestore(
         reason: `Code "${cleanCode}" is currently inactive.`,
       };
     }
-    if (hasUsesField && usesLeft <= 0) {
+    if (!isUnlimited && hasUsesField && usesLeft <= 0) {
       return {
         valid: false,
         code: cleanCode,
@@ -1233,11 +1360,26 @@ export async function validatePromoCodeInFirestore(
       };
     }
 
+    if (!isUnlimited) {
+      const alreadyRedeemed = await hasUserRedeemedTrialCode(user.uid, cleanCode);
+      if (alreadyRedeemed) {
+        return {
+          valid: false,
+          code: cleanCode,
+          usesLeft,
+          label,
+          unlimited: false,
+          reason: buildTrialAlreadyUsedMessage(cleanCode),
+        };
+      }
+    }
+
     return {
       valid: true,
       code: cleanCode,
       usesLeft,
       label,
+      unlimited: isUnlimited,
     };
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, codePath);
@@ -1506,6 +1648,8 @@ export async function createPaidCustomWatchPartyRoom(params: {
   const roomRef = doc(db, PAID_CUSTOM_ROOMS_COLLECTION, roomId);
   const roomPath = `${PAID_CUSTOM_ROOMS_COLLECTION}/${roomId}`;
 
+  let isUnlimitedPromo = cleanPromoCode === 'GIDEON_123';
+
   if (params.paymentMethod === 'promo') {
     if (!cleanPromoCode) {
       throw new Error('Please apply a valid VIP Pass code first.');
@@ -1521,6 +1665,8 @@ export async function createPaidCustomWatchPartyRoom(params: {
         throw new Error(`VIP Pass "${cleanPromoCode}" has an invalid format.`);
       }
       const promoRef = doc(db, PROMO_CODES_COLLECTION, cleanPromoCode);
+      const profileRef = doc(db, PLAYER_PROFILES_COLLECTION, user.uid);
+      const localRecord = loadLocalTrialRedemptions();
       try {
         await runTransaction(db, async (tx) => {
           const promoSnap = await tx.get(promoRef);
@@ -1529,13 +1675,29 @@ export async function createPaidCustomWatchPartyRoom(params: {
           }
           const promoData = promoSnap.data() as Record<string, unknown>;
           const active = promoData.active === true;
+          const isUnlimited = promoData.unlimited === true;
+          isUnlimitedPromo = isUnlimited;
           const hasUsesField =
             typeof promoData.usesLeft === 'number' && Number.isFinite(promoData.usesLeft);
           const usesLeft = hasUsesField ? Math.floor(promoData.usesLeft as number) : 999;
-          if (!active || (hasUsesField && usesLeft <= 0)) {
+          if (!active || (!isUnlimited && hasUsesField && usesLeft <= 0)) {
             throw new Error(`VIP Pass "${cleanPromoCode}" is inactive or has no uses remaining.`);
           }
-          if (hasUsesField) {
+
+          if (!isUnlimited) {
+            const profileSnap = await tx.get(profileRef);
+            const profileCheck = profileSnap.exists()
+              ? isProfileTrialRedeemed(profileSnap.data() as Record<string, unknown>, cleanPromoCode)
+              : { redeemed: false, usedCodes: [] };
+            if (localRecord.usedCodes.includes(cleanPromoCode) || profileCheck.redeemed) {
+              for (const c of profileCheck.usedCodes) {
+                saveLocalTrialRedemption(c);
+              }
+              throw new Error(buildTrialAlreadyUsedMessage(cleanPromoCode));
+            }
+          }
+
+          if (!isUnlimited && hasUsesField) {
             tx.update(promoRef, {
               usesLeft: usesLeft - 1,
               updatedAt: serverTimestamp(),
@@ -1544,7 +1706,13 @@ export async function createPaidCustomWatchPartyRoom(params: {
           tx.set(roomRef, roomDocData);
         });
       } catch (err) {
-        if (err instanceof Error && /VIP Pass/i.test(err.message)) {
+        const trialBlockedMessage = buildTrialAlreadyUsedMessage(cleanPromoCode);
+        if (
+          err instanceof Error &&
+          (/VIP Pass/i.test(err.message) ||
+            err.message === trialBlockedMessage ||
+            /already used your 1-time free trial code/i.test(err.message))
+        ) {
           throw err;
         }
         handleFirestoreError(err, OperationType.WRITE, `${PROMO_CODES_COLLECTION}/${cleanPromoCode}`);
@@ -1574,6 +1742,10 @@ export async function createPaidCustomWatchPartyRoom(params: {
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, participantPath);
+  }
+
+  if (params.paymentMethod === 'promo' && !isUnlimitedPromo && cleanPromoCode) {
+    await recordRedeemedTrialCode(user.uid, cleanPromoCode);
   }
 
   const createdRoom = normalizeWatchLobbyDoc(roomId, {

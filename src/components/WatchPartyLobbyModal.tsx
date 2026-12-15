@@ -263,6 +263,8 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       setLobbyGenre('All');
       setCreateMode('library');
       setPromoError(null);
+      setAppliedPromo(null);
+      setPromoCodeInput('');
       setReceiptError(null);
       setPaypalSdkReady(false);
       setCustomSubmitting(false);
@@ -545,6 +547,10 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
         throw new Error('Unable to create VIP Watch Party room right now. Please try again.');
       }
       setCreatedRoomReady(null);
+      if (!appliedPromo.unlimited) {
+        setAppliedPromo(null);
+        setPromoCodeInput('');
+      }
       onNotify?.(
         `VIP Room "${room.roomCode || room.roomId}" launched free ($0.00)! Entering lobby...`,
         'gold'
@@ -558,7 +564,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       setErrorMsg(msg);
       setPromoError(msg);
       onNotify?.(msg, 'error');
-      if (/invalid|inactive|not found|uses remaining|expired/i.test(msg)) {
+      if (/invalid|inactive|not found|uses remaining|expired|already used/i.test(msg)) {
         setAppliedPromo(null);
       }
     } finally {
@@ -1329,7 +1335,20 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                         </div>
 
                         {promoError && (
-                          <p className="text-[11px] font-semibold text-rose-300">{promoError}</p>
+                          <div className="space-y-2">
+                            <p className="text-[11px] font-semibold text-rose-300">{promoError}</p>
+                            {!appliedPromo?.valid && (
+                              <button
+                                type="button"
+                                disabled
+                                aria-disabled="true"
+                                className="w-full min-h-[46px] px-4 rounded-xl bg-slate-800/80 border border-white/10 text-slate-500 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 opacity-60 cursor-not-allowed"
+                              >
+                                <Sparkles className="w-4 h-4" />
+                                <span>Launch VIP Room Free — $0.00</span>
+                              </button>
+                            )}
+                          </div>
                         )}
 
                         {appliedPromo?.valid && (

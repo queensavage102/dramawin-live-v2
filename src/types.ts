@@ -209,6 +209,7 @@ export interface PromoCodeValidationResult {
   usesLeft: number;
   label?: string;
   reason?: string;
+  unlimited?: boolean;
 }
 
 export interface WatchPartyRoom {
