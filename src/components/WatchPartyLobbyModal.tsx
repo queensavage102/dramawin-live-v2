@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   Check,
   CheckCircle2,
   Copy,
@@ -15,7 +14,6 @@ import {
   Lock,
   Play,
   Radio,
-  RotateCcw,
   Sparkles,
   Ticket,
   Users,
@@ -58,12 +56,7 @@ import {
   isEnglishCatalogTitle,
   sanitizeVideoTitle,
 } from '../utils/modernCatalog';
-import {
-  PayPalButtonsInstance,
-  PayPalScriptLoadError,
-  ensurePayPalSdkLoaded,
-  resetPayPalSdk,
-} from '../utils/paymentSdks';
+import { ensurePayPalSdkLoaded } from '../utils/paymentSdks';
 
 interface CreateCustomRoomPayload {
   title: string;
@@ -149,36 +142,27 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
   const [promoError, setPromoError] = useState<string | null>(null);
   const [customSubmitting, setCustomSubmitting] = useState(false);
   const [paypalLoading, setPaypalLoading] = useState(false);
-  const [paypalError, setPaypalError] = useState<string | null>(null);
-  const [paypalReloadCount, setPaypalReloadCount] = useState(0);
-  const [isScriptLoadError, setIsScriptLoadError] = useState(false);
+  const [paypalSdkReady, setPaypalSdkReady] = useState(false);
+  const [receiptError, setReceiptError] = useState<string | null>(null);
   const [manualPayPalRef, setManualPayPalRef] = useState('');
   const [completingPayPal, setCompletingPayPal] = useState(false);
-
-  const handleRetryPayPal = () => {
-    resetPayPalSdk();
-    setPaypalError(null);
-    setIsScriptLoadError(false);
-    setPaypalLoading(true);
-    setPaypalReloadCount((prev) => prev + 1);
-  };
 
   const handleCompletePayPalPayment = async () => {
     if (completingPayPal) return;
     const cleanRef = manualPayPalRef.trim();
     if (cleanRef.length < 3) {
-      setPaypalError('Please enter a valid PayPal Transaction ID or Receipt ID after completing your payment.');
+      setReceiptError('Please enter a valid PayPal Transaction ID or Receipt ID after completing your payment.');
       return;
     }
     const reference = `PAYPAL_${cleanRef.replace(/^PAYPAL_/i, '')}`;
     if (capturedRefsRef.current.has(reference)) {
-      setPaypalError('This PayPal transaction reference has already been used.');
+      setReceiptError('This PayPal transaction reference has already been used.');
       return;
     }
     capturedRefsRef.current.add(reference);
 
     setCompletingPayPal(true);
-    setPaypalError(null);
+    setReceiptError(null);
     setErrorMsg(null);
     try {
       const ctx = latestCustomContextRef.current;
@@ -204,7 +188,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       }
     } catch (err) {
       capturedRefsRef.current.delete(reference);
-      setPaypalError(
+      setReceiptError(
         err instanceof Error ? err.message : 'Unable to finalize PayPal checkout.'
       );
     } finally {
@@ -279,7 +263,8 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       setLobbyGenre('All');
       setCreateMode('library');
       setPromoError(null);
-      setPaypalError(null);
+      setReceiptError(null);
+      setPaypalSdkReady(false);
       setCustomSubmitting(false);
       setPaypalLoading(false);
       return;
@@ -325,8 +310,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     const containerEl = paypalContainerRef.current;
 
     setPaypalLoading(true);
-    setPaypalError(null);
-    setIsScriptLoadError(false);
+    setPaypalSdkReady(false);
 
     const hostedButtonId = isCustomPublic ? 'E5F5DHKLVAZ44' : 'PV94ZFAA7T5AG';
 
@@ -347,23 +331,15 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
         return instance.render('#paypal-hosted-container');
       })
       .then(() => {
-        if (!cancelled) setPaypalLoading(false);
-      })
-      .catch((err) => {
         if (!cancelled) {
+          setPaypalSdkReady(true);
           setPaypalLoading(false);
-          const isScriptFail =
-            err instanceof PayPalScriptLoadError ||
-            (err as { isScriptLoadError?: boolean })?.isScriptLoadError ||
-            (err instanceof Error && /failed to load|blocked|network/i.test(err.message));
-          setIsScriptLoadError(Boolean(isScriptFail));
-          const errMsg =
-            err instanceof Error
-              ? err.message
-              : typeof err === 'object' && err
-                ? (err as { message?: string }).message || JSON.stringify(err)
-                : String(err || 'Failed to render PayPal Hosted Buttons.');
-          setPaypalError(errMsg);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPaypalSdkReady(false);
+          setPaypalLoading(false);
         }
       });
 
@@ -381,7 +357,6 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     customFormReady,
     isCustomPublic,
     appliedPromo?.valid,
-    paypalReloadCount,
   ]);
 
   const allPlayableEpisodes = useMemo(() => {
@@ -1241,7 +1216,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                             value={customVideoUrl}
                             onChange={(e) => {
                               setErrorMsg(null);
-                              setPaypalError(null);
+                              setReceiptError(null);
                               setCustomVideoUrl(e.target.value);
                             }}
                             placeholder="YouTube, Vimeo, Cloudflare Stream, or direct .mp4 URL"
@@ -1411,9 +1386,9 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                               {selectedMaxGuests} guests.
                             </div>
                           ) : (
-                            <div className="space-y-2">
+                            <div className="space-y-2.5">
                               {paypalLoading && (
-                                <div className="flex items-center justify-center gap-2 py-2.5 text-xs text-cyan-200">
+                                <div className="flex items-center justify-center gap-2 py-2 text-xs text-cyan-200">
                                   <Loader2 className="w-4 h-4 animate-spin" />
                                   <span>Loading PayPal Checkout...</span>
                                 </div>
@@ -1421,10 +1396,33 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                               <div
                                 id="paypal-hosted-container"
                                 ref={paypalContainerRef}
-                                className="min-h-[42px] rounded-lg overflow-hidden"
+                                className={
+                                  paypalSdkReady
+                                    ? 'min-h-[42px] rounded-lg overflow-hidden'
+                                    : 'hidden'
+                                }
                               />
 
-                              <div className="rounded-xl bg-[#0B0E17] border border-cyan-400/30 p-2.5 space-y-2 mt-2">
+                              <a
+                                href={
+                                  isCustomPublic
+                                    ? 'https://www.paypal.com/ncp/payment/E5F5DHKLVAZ44'
+                                    : 'https://www.paypal.com/ncp/payment/PV94ZFAA7T5AG'
+                                }
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="w-full min-h-[44px] px-4 rounded-xl bg-[#FFC439] hover:bg-[#F5BA2C] text-[#003087] text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_4px_14px_rgba(255,196,57,0.28)] transition hover:brightness-105 active:scale-[0.99]"
+                              >
+                                <CreditCard className="w-4 h-4 shrink-0" />
+                                <span>
+                                  {isCustomPublic
+                                    ? 'Pay $4.99 with PayPal or Card'
+                                    : 'Pay $2.99 with PayPal or Card'}
+                                </span>
+                                <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                              </a>
+
+                              <div className="rounded-xl bg-[#0B0E17] border border-cyan-400/30 p-2.5 space-y-2">
                                 <p className="text-[11px] font-semibold text-cyan-200">
                                   After completing PayPal payment, enter your Transaction ID or Receipt ID below to launch your room instantly:
                                 </p>
@@ -1432,7 +1430,10 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                   <input
                                     type="text"
                                     value={manualPayPalRef}
-                                    onChange={(e) => setManualPayPalRef(e.target.value)}
+                                    onChange={(e) => {
+                                      setManualPayPalRef(e.target.value);
+                                      if (receiptError) setReceiptError(null);
+                                    }}
                                     placeholder="e.g. 9X1234567890ABC"
                                     className="w-full sm:flex-1 min-h-[42px] px-3 rounded-lg bg-[#070A12] border border-cyan-400/40 text-xs font-mono-num text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-300"
                                   />
@@ -1447,48 +1448,19 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                     ) : (
                                       <CheckCircle2 className="w-4 h-4 shrink-0" />
                                     )}
-                                    <span className="text-center">{completingPayPal ? 'Launching Room...' : 'I\'ve Completed PayPal Payment — Launch Room'}</span>
+                                    <span className="text-center">
+                                      {completingPayPal
+                                        ? 'Launching Room...'
+                                        : "I've Completed PayPal Payment — Launch Room"}
+                                    </span>
                                   </button>
                                 </div>
+                                {receiptError && (
+                                  <p className="text-[11px] font-semibold text-rose-300">
+                                    {receiptError}
+                                  </p>
+                                )}
                               </div>
-                              {paypalError && (
-                                <div className="rounded-xl bg-amber-950/40 border border-amber-500/40 p-3 space-y-2 text-left">
-                                  <div className="flex items-start gap-2">
-                                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                                    <div className="space-y-1 min-w-0 flex-1">
-                                      <p className="text-xs font-bold text-amber-200 break-words">
-                                        {paypalError}
-                                      </p>
-                                      {isScriptLoadError && (
-                                        <p className="text-[10px] text-slate-400">
-                                          PayPal buttons load on the live domain watchdramawin.xyz. If you are inside an embedded preview iframe, open the live domain directly.
-                                        </p>
-                                      )}
-                                    </div>
-                                  </div>
-                                  <div className="flex items-center gap-2 pt-1 flex-wrap">
-                                    <button
-                                      type="button"
-                                      onClick={handleRetryPayPal}
-                                      className="px-3.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-xs font-bold text-amber-200 cursor-pointer inline-flex items-center gap-1.5 transition hover:brightness-110 active:scale-[0.98]"
-                                    >
-                                      <RotateCcw className="w-3.5 h-3.5" />
-                                      <span>Retry</span>
-                                    </button>
-                                    {isScriptLoadError && (
-                                      <a
-                                        href="https://watchdramawin.xyz"
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="px-3 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-xs font-bold text-cyan-200 inline-flex items-center gap-1 transition"
-                                      >
-                                        <span>Open Live Site</span>
-                                        <ExternalLink className="w-3.5 h-3.5" />
-                                      </a>
-                                    )}
-                                  </div>
-                                </div>
-                              )}
                             </div>
                           )}
                         </div>

@@ -214,7 +214,6 @@ export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> 
 
     const script = document.createElement('script');
     script.src = targetSrc;
-    script.setAttribute('data-sdk-integration-source', 'button-factory');
     script.async = true;
     script.onload = handleReady;
     script.onerror = () => {
