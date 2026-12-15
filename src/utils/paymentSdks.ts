@@ -156,12 +156,26 @@ export function resetPayPalSdk(): void {
 }
 
 export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> {
-  if (typeof window !== 'undefined' && (window.paypal?.Buttons || window.paypal?.HostedButtons)) {
-    return Promise.resolve(window.paypal);
+  const targetSrc =
+    'https://www.paypal.com/sdk/js?client-id=BAAGnEpDoMjGo6cuzqPP7DWiqEt_tepxcCSWVX6zU5E_0xQo_5W9HJN3U10DZ47P6Y9jhnYYfRzxWMnQk&components=hosted-buttons&disable-funding=venmo&currency=USD';
+
+  if (typeof window !== 'undefined' && window.paypal?.HostedButtons) {
+    const existingMatching = document.querySelector<HTMLScriptElement>(
+      `script[src="${targetSrc}"]`
+    );
+    if (existingMatching) {
+      return Promise.resolve(window.paypal);
+    }
   }
 
   return new Promise((resolve, reject) => {
-    const targetSrc = 'https://www.paypal.com/sdk/js?client-id=BAAIqYVWVSdFwLkauVCDQr5ShmHiKUoSNFnNYvEX2wEPL5E1ITo0x2DyUHWK43Na4dHOIwJ06wNFHu4AnM&components=hosted-buttons&disable-funding=credit,card';
+    const existingAny = document.querySelector<HTMLScriptElement>(
+      'script[src*="paypal.com/sdk/js"]'
+    );
+    if (existingAny && existingAny.src !== targetSrc) {
+      resetPayPalSdk();
+    }
+
     const existing = document.querySelector<HTMLScriptElement>(
       'script[src*="paypal.com/sdk/js"]'
     );
@@ -172,7 +186,7 @@ export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> 
 
     const handleReady = () => {
       window.clearTimeout(timeoutId);
-      if (window.paypal?.Buttons || window.paypal?.HostedButtons) {
+      if (window.paypal?.HostedButtons || window.paypal?.Buttons) {
         resolve(window.paypal);
       } else {
         reject(new Error(`PayPal SDK loaded, but window.paypal.HostedButtons unavailable. URL: ${targetSrc}`));
@@ -180,7 +194,7 @@ export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> 
     };
 
     if (existing) {
-      if (window.paypal?.Buttons || window.paypal?.HostedButtons) {
+      if (window.paypal?.HostedButtons || window.paypal?.Buttons) {
         window.clearTimeout(timeoutId);
         resolve(window.paypal);
         return;
@@ -201,6 +215,75 @@ export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> 
     const script = document.createElement('script');
     script.src = targetSrc;
     script.setAttribute('data-sdk-integration-source', 'button-factory');
+    script.async = true;
+    script.onload = handleReady;
+    script.onerror = () => {
+      window.clearTimeout(timeoutId);
+      script.remove();
+      reject(new PayPalScriptLoadError(`PayPal SDK script failed to load. Failed URL: ${targetSrc}`));
+    };
+    document.head.appendChild(script);
+  });
+}
+
+export function ensurePayPalButtonsSdkLoaded(): Promise<NonNullable<Window['paypal']>> {
+  const targetSrc = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(PAYPAL_CLIENT_ID)}&currency=USD&intent=capture`;
+
+  if (typeof window !== 'undefined' && window.paypal?.Buttons) {
+    const existingMatching = document.querySelector<HTMLScriptElement>(
+      `script[src="${targetSrc}"]`
+    );
+    if (existingMatching) {
+      return Promise.resolve(window.paypal);
+    }
+  }
+
+  return new Promise((resolve, reject) => {
+    const existingAny = document.querySelector<HTMLScriptElement>(
+      'script[src*="paypal.com/sdk/js"]'
+    );
+    if (existingAny && existingAny.src !== targetSrc) {
+      resetPayPalSdk();
+    }
+
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src*="paypal.com/sdk/js"]'
+    );
+
+    const timeoutId = window.setTimeout(() => {
+      reject(new Error(`PayPal SDK timed out after 15s. Failed URL: ${targetSrc}`));
+    }, 15000);
+
+    const handleReady = () => {
+      window.clearTimeout(timeoutId);
+      if (window.paypal?.Buttons) {
+        resolve(window.paypal);
+      } else {
+        reject(new Error(`PayPal SDK loaded, but window.paypal.Buttons unavailable. URL: ${targetSrc}`));
+      }
+    };
+
+    if (existing) {
+      if (window.paypal?.Buttons) {
+        window.clearTimeout(timeoutId);
+        resolve(window.paypal);
+        return;
+      }
+      existing.addEventListener('load', handleReady, { once: true });
+      existing.addEventListener(
+        'error',
+        () => {
+          window.clearTimeout(timeoutId);
+          existing.remove();
+          reject(new PayPalScriptLoadError(`PayPal SDK script failed to load. Failed URL: ${targetSrc}`));
+        },
+        { once: true }
+      );
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = targetSrc;
     script.async = true;
     script.onload = handleReady;
     script.onerror = () => {

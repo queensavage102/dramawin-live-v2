@@ -344,7 +344,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
         });
 
         hostedInstance = instance;
-        return instance.render(containerEl);
+        return instance.render('#paypal-hosted-container');
       })
       .then(() => {
         if (!cancelled) setPaypalLoading(false);
@@ -1419,6 +1419,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                 </div>
                               )}
                               <div
+                                id="paypal-hosted-container"
                                 ref={paypalContainerRef}
                                 className="min-h-[42px] rounded-lg overflow-hidden"
                               />

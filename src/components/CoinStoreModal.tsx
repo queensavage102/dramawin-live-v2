@@ -14,7 +14,7 @@ import {
 import { PaystackCoinPack } from '../types';
 import {
   PayPalButtonsInstance,
-  ensurePayPalSdkLoaded,
+  ensurePayPalButtonsSdkLoaded,
   ensurePaystackInlineLoaded,
 } from '../utils/paymentSdks';
 
@@ -289,7 +289,7 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
     setPaypalLoading(true);
     setPaypalError(null);
 
-    void ensurePayPalSdkLoaded()
+    void ensurePayPalButtonsSdkLoaded()
       .then((paypal) => {
         if (cancelled || !containerEl || !paypal.Buttons) return;
         containerEl.replaceChildren();
