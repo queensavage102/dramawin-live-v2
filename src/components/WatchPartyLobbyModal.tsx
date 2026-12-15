@@ -1427,26 +1427,26 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                 <p className="text-[11px] font-semibold text-cyan-200">
                                   After completing PayPal payment, enter your Transaction ID or Receipt ID below to launch your room instantly:
                                 </p>
-                                <div className="flex items-center gap-2">
+                                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                                   <input
                                     type="text"
                                     value={manualPayPalRef}
                                     onChange={(e) => setManualPayPalRef(e.target.value)}
                                     placeholder="e.g. 9X1234567890ABC"
-                                    className="flex-1 min-h-[38px] px-3 rounded-lg bg-[#070A12] border border-cyan-400/40 text-xs font-mono-num text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-300"
+                                    className="w-full sm:flex-1 min-h-[42px] px-3 rounded-lg bg-[#070A12] border border-cyan-400/40 text-xs font-mono-num text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-300"
                                   />
                                   <button
                                     type="button"
                                     disabled={completingPayPal || !manualPayPalRef.trim()}
                                     onClick={() => void handleCompletePayPalPayment()}
-                                    className="min-h-[38px] px-3.5 rounded-lg bg-gradient-to-r from-cyan-400 to-teal-400 text-slate-950 text-xs font-black inline-flex items-center gap-1.5 shrink-0 hover:brightness-110 disabled:opacity-50 cursor-pointer transition shadow-[0_4px_14px_rgba(34,211,238,0.3)]"
+                                    className="w-full sm:w-auto min-h-[42px] px-4 rounded-lg bg-gradient-to-r from-cyan-400 to-teal-400 text-slate-950 text-xs font-black inline-flex items-center justify-center gap-1.5 shrink-0 hover:brightness-110 disabled:opacity-50 cursor-pointer transition shadow-[0_4px_14px_rgba(34,211,238,0.3)]"
                                   >
                                     {completingPayPal ? (
-                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                                     ) : (
-                                      <CheckCircle2 className="w-3.5 h-3.5" />
+                                      <CheckCircle2 className="w-4 h-4 shrink-0" />
                                     )}
-                                    <span>{completingPayPal ? 'Launching...' : 'I\'ve Completed PayPal Payment — Launch Room'}</span>
+                                    <span className="text-center">{completingPayPal ? 'Launching Room...' : 'I\'ve Completed PayPal Payment — Launch Room'}</span>
                                   </button>
                                 </div>
                               </div>
