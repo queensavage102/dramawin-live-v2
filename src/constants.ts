@@ -1808,5 +1808,76 @@ export function normalizeCreatorHandle(raw?: string | null): string {
   return `@${stripped}`.slice(0, 64);
 }
 
+export function toCreatorId(handleOrName: string): string {
+  const clean = (handleOrName || '')
+    .trim()
+    .replace(/^@+/, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+  return clean ? `creator-${clean}`.slice(0, 80) : `creator-${Date.now()}`;
+}
+
+export function normalizeSocialValue(raw?: string | null): string {
+  return (raw || '').trim().slice(0, 200);
+}
+
+export function formatSocialProfileUrl(
+  platform: 'tiktok' | 'youtube' | 'instagram' | 'x' | 'website',
+  raw?: string | null
+): string | null {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+  const cleanHandle = trimmed.replace(/^@+/, '');
+  if (!cleanHandle) return null;
+  switch (platform) {
+    case 'tiktok':
+      return `https://www.tiktok.com/@${cleanHandle}`;
+    case 'youtube':
+      return trimmed.startsWith('@')
+        ? `https://www.youtube.com/${trimmed}`
+        : `https://www.youtube.com/@${cleanHandle}`;
+    case 'instagram':
+      return `https://www.instagram.com/${cleanHandle}`;
+    case 'x':
+      return `https://x.com/${cleanHandle}`;
+    case 'website':
+      return `https://${trimmed.replace(/^\/+/, '')}`;
+    default:
+      return null;
+  }
+}
+
+export function getCreatorInitials(displayName?: string | null, handle?: string | null): string {
+  const source = (displayName || handle || 'CR').replace(/^@+/, '').trim();
+  if (!source) return 'CR';
+  const parts = source.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0] || ''}${parts[1][0] || ''}`.toUpperCase();
+  }
+  return source.slice(0, 2).toUpperCase();
+}
+
+export function creatorMatchesContent(
+  creator: { creatorId: string; handle: string; displayName?: string },
+  content: { creatorId?: string | null; creatorHandle?: string | null }
+): boolean {
+  const targetId = (creator.creatorId || '').trim().toLowerCase();
+  const contentId = (content.creatorId || '').trim().toLowerCase();
+  if (targetId && contentId && targetId === contentId) {
+    return true;
+  }
+  const creatorHandle = normalizeCreatorHandle(creator.handle).toLowerCase();
+  const contentHandle = normalizeCreatorHandle(content.creatorHandle).toLowerCase();
+  if (creatorHandle && contentHandle && creatorHandle === contentHandle) {
+    return true;
+  }
+  return false;
+}
+
 
 

@@ -613,6 +613,8 @@ export function addLocalEpisode(input: {
   thumbnailUrl?: string;
   synopsis: string;
   creatorHandle?: string;
+  creatorId?: string;
+  creatorName?: string;
   sponsorUrl: string;
   youtubeUrl?: string;
   videoUrl?: string;
@@ -651,6 +653,8 @@ export function addLocalEpisode(input: {
     thumbnailUrl: finalCover,
     synopsis: input.synopsis.trim().slice(0, 240) || `${cleanSeries} episode.`,
     creatorHandle: normalizeCreatorHandle(input.creatorHandle),
+    creatorId: input.creatorId?.trim() || undefined,
+    creatorName: input.creatorName?.trim() || undefined,
     sponsorUrl: input.sponsorUrl.trim() ? sanitizeExternalUrl(input.sponsorUrl).slice(0, 500) : '',
     youtubeUrl: cleanVideo,
     videoUrl: cleanVideo,
@@ -679,6 +683,8 @@ export function updateLocalEpisode(
     thumbnailUrl?: string;
     synopsis: string;
     creatorHandle?: string;
+    creatorId?: string;
+    creatorName?: string;
     sponsorUrl: string;
     youtubeUrl?: string;
     videoUrl?: string;
@@ -721,6 +727,8 @@ export function updateLocalEpisode(
         input.creatorHandle !== undefined
           ? normalizeCreatorHandle(input.creatorHandle)
           : ep.creatorHandle,
+      creatorId: input.creatorId !== undefined ? input.creatorId.trim() : ep.creatorId,
+      creatorName: input.creatorName !== undefined ? input.creatorName.trim() : ep.creatorName,
       sponsorUrl: input.sponsorUrl.trim() ? sanitizeExternalUrl(input.sponsorUrl).slice(0, 500) : '',
       youtubeUrl: cleanVideo,
       videoUrl: cleanVideo,
@@ -1315,4 +1323,25 @@ export function markArchiveMovieUnlocked(identifier: string): string[] {
   return next;
 }
 
+const FOLLOWED_CREATORS_KEY_PREFIX = 'dramawin_followed_creators_v1_';
 
+export function loadLocalFollowedCreatorIds(uid: string): string[] {
+  if (!uid) return [];
+  const parsed = safeReadJson<unknown>(`${FOLLOWED_CREATORS_KEY_PREFIX}${uid}`, []);
+  if (!Array.isArray(parsed)) return [];
+  return Array.from(
+    new Set(
+      parsed.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+    )
+  );
+}
+
+export function saveLocalFollowedCreatorIds(uid: string, ids: string[]): string[] {
+  const clean = Array.from(
+    new Set(ids.filter((id) => typeof id === 'string' && id.trim().length > 0))
+  );
+  if (uid) {
+    safeWriteJson(`${FOLLOWED_CREATORS_KEY_PREFIX}${uid}`, clean);
+  }
+  return clean;
+}

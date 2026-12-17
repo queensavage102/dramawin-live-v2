@@ -176,6 +176,8 @@
         "coverImage": { "type": "string", "minLength": 1, "maxLength": 2000 },
         "synopsis": { "type": "string", "minLength": 1, "maxLength": 240 },
         "creatorHandle": { "type": "string", "maxLength": 64 },
+        "creatorId": { "type": "string", "maxLength": 80 },
+        "creatorName": { "type": "string", "maxLength": 80 },
         "episodeIds": { "type": "array" },
         "sortOrder": { "type": "number" },
         "isPublic": { "type": "boolean" },
@@ -212,6 +214,8 @@
         "thumbnailUrl": { "type": "string", "maxLength": 2000 },
         "synopsis": { "type": "string", "minLength": 1, "maxLength": 240 },
         "creatorHandle": { "type": "string", "maxLength": 64 },
+        "creatorId": { "type": "string", "maxLength": 80 },
+        "creatorName": { "type": "string", "maxLength": 80 },
         "sponsorUrl": { "type": "string", "maxLength": 500 },
         "youtubeUrl": { "type": "string", "maxLength": 2000 },
         "videoUrl": { "type": "string", "maxLength": 2000 },
@@ -850,6 +854,64 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "CreatorProfile": {
+      "title": "CreatorProfile",
+      "description": "Admin-approved creator profile powering Featured Creators, Discover Creators, and public creator video libraries.",
+      "type": "object",
+      "properties": {
+        "creatorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "handle": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "bio": { "type": "string", "maxLength": 320 },
+        "avatarUrl": { "type": "string", "maxLength": 2000 },
+        "socialLinks": { "type": "object" },
+        "approved": { "type": "boolean" },
+        "isPublic": { "type": "boolean" },
+        "isFeatured": { "type": "boolean" },
+        "featuredOrder": { "type": "number" },
+        "followerCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "creatorId",
+        "displayName",
+        "handle",
+        "approved",
+        "isPublic",
+        "isFeatured",
+        "featuredOrder",
+        "followerCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CreatorFollow": {
+      "title": "CreatorFollow",
+      "description": "User follow relationship linking a viewer UID to an approved creator profile.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "creatorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "creatorId", "createdAt"]
     }
   },
   "firestore": {
@@ -992,6 +1054,14 @@
     "/creator_submissions/{submissionId}": {
       "schema": { "$ref": "#/entities/CreatorSubmission" },
       "description": "Creator Partner Portal video submissions awaiting admin approval."
+    },
+    "/creators/{creatorId}": {
+      "schema": { "$ref": "#/entities/CreatorProfile" },
+      "description": "Admin-approved creator profiles, social links, featured status, and follower counts."
+    },
+    "/creator_follows/{followId}": {
+      "schema": { "$ref": "#/entities/CreatorFollow" },
+      "description": "Viewer-to-creator follow records keyed by {uid}_{creatorId}."
     }
   }
 }

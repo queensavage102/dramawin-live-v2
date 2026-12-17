@@ -1,5 +1,12 @@
 import React from 'react';
-import { DramaEpisode, DramaSeries, PlayerPrivate, WatchPartyParticipant, WatchPartyRoom } from '../types';
+import {
+  CreatorProfile,
+  DramaEpisode,
+  DramaSeries,
+  PlayerPrivate,
+  WatchPartyParticipant,
+  WatchPartyRoom,
+} from '../types';
 import { SeriesFoldersSection } from './SeriesFoldersSection';
 
 interface WatchTabProps {
@@ -70,6 +77,12 @@ interface WatchTabProps {
   onOpenSpinWheel?: () => void;
   onOpenCoinStore?: () => void;
   externalWatchEpisode?: DramaEpisode | null;
+  approvedCreators?: CreatorProfile[];
+  followedCreatorIds?: string[];
+  followPendingCreatorId?: string | null;
+  onToggleFollowCreator?: (creator: CreatorProfile) => void | Promise<void>;
+  onOpenCreatorProfile?: (creator: CreatorProfile) => void;
+  onOpenDiscoverCreators?: () => void;
 }
 
 export const WatchTab: React.FC<WatchTabProps> = ({
@@ -124,6 +137,12 @@ export const WatchTab: React.FC<WatchTabProps> = ({
   onOpenSpinWheel,
   onOpenCoinStore,
   externalWatchEpisode = null,
+  approvedCreators = [],
+  followedCreatorIds = [],
+  followPendingCreatorId = null,
+  onToggleFollowCreator,
+  onOpenCreatorProfile,
+  onOpenDiscoverCreators,
 }) => {
   return (
     <SeriesFoldersSection
@@ -178,6 +197,12 @@ export const WatchTab: React.FC<WatchTabProps> = ({
       onOpenSpinWheel={onOpenSpinWheel}
       onOpenCoinStore={onOpenCoinStore}
       externalWatchEpisode={externalWatchEpisode}
+      approvedCreators={approvedCreators}
+      followedCreatorIds={followedCreatorIds}
+      followPendingCreatorId={followPendingCreatorId}
+      onToggleFollowCreator={onToggleFollowCreator}
+      onOpenCreatorProfile={onOpenCreatorProfile}
+      onOpenDiscoverCreators={onOpenDiscoverCreators}
     />
   );
 };

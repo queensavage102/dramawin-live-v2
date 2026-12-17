@@ -47,14 +47,18 @@ import {
   isLegacyBrokenEpisode,
   normalizeCreatorHandle,
   normalizeEpisodeStartSeconds,
+  normalizeSocialValue,
   sanitizeExternalUrl,
   sanitizePosterUrl,
+  toCreatorId,
   toSeriesId,
 } from '../constants';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import {
   AppConfig,
   CoinTransaction,
+  CreatorProfile,
+  CreatorSocialLinks,
   DramaEpisode,
   DramaSeries,
   LeaderboardPlayer,
@@ -2256,6 +2260,8 @@ export async function upsertDramaSeries(input: {
   coverImage?: string;
   synopsis?: string;
   creatorHandle?: string;
+  creatorId?: string;
+  creatorName?: string;
   episodeIdToAdd?: string;
   sortOrder?: number;
   forcePosterUpdate?: boolean;
@@ -2269,6 +2275,10 @@ export async function upsertDramaSeries(input: {
   const synopsis = (input.synopsis?.trim() || `${cleanTitle} drama series.`).slice(0, 240);
   const hasCreatorHandleInput = input.creatorHandle !== undefined;
   const cleanCreatorHandle = normalizeCreatorHandle(input.creatorHandle);
+  const hasCreatorIdInput = input.creatorId !== undefined;
+  const cleanCreatorId = (input.creatorId || '').trim().slice(0, 80);
+  const hasCreatorNameInput = input.creatorName !== undefined;
+  const cleanCreatorName = (input.creatorName || '').trim().slice(0, 80);
 
   try {
     if (!auth.currentUser) {
@@ -2286,6 +2296,8 @@ export async function upsertDramaSeries(input: {
         coverImage,
         synopsis,
         creatorHandle: cleanCreatorHandle,
+        ...(cleanCreatorId ? { creatorId: cleanCreatorId } : {}),
+        ...(cleanCreatorName ? { creatorName: cleanCreatorName } : {}),
         episodeIds: input.episodeIdToAdd ? [input.episodeIdToAdd] : [],
         sortOrder: Math.max(0, Math.min(10000, Math.round(input.sortOrder ?? 1))),
         isPublic: true,
@@ -2331,6 +2343,12 @@ export async function upsertDramaSeries(input: {
       }
       if (hasCreatorHandleInput) {
         updates.creatorHandle = cleanCreatorHandle;
+      }
+      if (hasCreatorIdInput) {
+        updates.creatorId = cleanCreatorId;
+      }
+      if (hasCreatorNameInput) {
+        updates.creatorName = cleanCreatorName;
       }
       await updateDoc(docRef, updates);
     }
@@ -2395,6 +2413,8 @@ export async function addDramaEpisode(input: {
   thumbnailUrl?: string;
   synopsis: string;
   creatorHandle?: string;
+  creatorId?: string;
+  creatorName?: string;
   sponsorUrl: string;
   youtubeUrl?: string;
   videoUrl?: string;
@@ -2421,6 +2441,8 @@ export async function addDramaEpisode(input: {
   const category = inferEpisodeCategory(cleanSeries, cleanTitle, input.category).slice(0, 32);
   const cleanSynopsis = (input.synopsis.trim() || `${cleanSeries} series.`).slice(0, 240);
   const cleanCreatorHandle = normalizeCreatorHandle(input.creatorHandle);
+  const cleanCreatorId = (input.creatorId || '').trim().slice(0, 80);
+  const cleanCreatorName = (input.creatorName || '').trim().slice(0, 80);
   const safeStartTime = normalizeEpisodeStartSeconds(input.startTime);
   const episodeNumber =
     typeof input.episodeNumber === 'number' && Number.isFinite(input.episodeNumber)
@@ -2446,6 +2468,8 @@ export async function addDramaEpisode(input: {
       thumbnailUrl: finalPoster,
       synopsis: cleanSynopsis,
       creatorHandle: cleanCreatorHandle,
+      ...(cleanCreatorId ? { creatorId: cleanCreatorId } : {}),
+      ...(cleanCreatorName ? { creatorName: cleanCreatorName } : {}),
       sponsorUrl: input.sponsorUrl.trim() ? sanitizeExternalUrl(input.sponsorUrl).slice(0, 500) : '',
       youtubeUrl: cleanVideo,
       videoUrl: cleanVideo,
@@ -2468,6 +2492,8 @@ export async function addDramaEpisode(input: {
     coverImage: finalCover,
     synopsis: cleanSynopsis,
     creatorHandle: input.creatorHandle !== undefined ? cleanCreatorHandle : undefined,
+    creatorId: input.creatorId !== undefined ? cleanCreatorId : undefined,
+    creatorName: input.creatorName !== undefined ? cleanCreatorName : undefined,
     episodeIdToAdd: id,
     sortOrder: input.sortOrder,
   });
@@ -2489,6 +2515,8 @@ export async function updateDramaEpisode(
     thumbnailUrl?: string;
     synopsis: string;
     creatorHandle?: string;
+    creatorId?: string;
+    creatorName?: string;
     sponsorUrl: string;
     youtubeUrl?: string;
     videoUrl?: string;
@@ -2514,6 +2542,8 @@ export async function updateDramaEpisode(
   const seriesId = getEpisodeSeriesId({ series: cleanSeries, seriesId: input.seriesId }).slice(0, 80);
   const category = inferEpisodeCategory(cleanSeries, cleanTitle, input.category).slice(0, 32);
   const cleanCreatorHandle = normalizeCreatorHandle(input.creatorHandle);
+  const cleanCreatorId = (input.creatorId || '').trim().slice(0, 80);
+  const cleanCreatorName = (input.creatorName || '').trim().slice(0, 80);
   const episodeNumber =
     typeof input.episodeNumber === 'number' && Number.isFinite(input.episodeNumber)
       ? Math.max(1, Math.round(input.episodeNumber))
@@ -2533,6 +2563,8 @@ export async function updateDramaEpisode(
     thumbnailUrl: finalPoster,
     synopsis: (input.synopsis.trim() || `${cleanSeries} series.`).slice(0, 240),
     creatorHandle: cleanCreatorHandle,
+    creatorId: cleanCreatorId,
+    creatorName: cleanCreatorName,
     sponsorUrl: input.sponsorUrl.trim() ? sanitizeExternalUrl(input.sponsorUrl).slice(0, 500) : '',
     youtubeUrl: cleanVideo,
     videoUrl: cleanVideo,
@@ -2583,6 +2615,8 @@ export async function updateDramaEpisode(
     coverImage: finalCover,
     synopsis: fields.synopsis,
     creatorHandle: input.creatorHandle !== undefined ? cleanCreatorHandle : undefined,
+    creatorId: input.creatorId !== undefined ? cleanCreatorId : undefined,
+    creatorName: input.creatorName !== undefined ? cleanCreatorName : undefined,
     episodeIdToAdd: episodeId,
     sortOrder: input.sortOrder,
     forcePosterUpdate: Boolean(finalPoster),
@@ -3158,6 +3192,328 @@ export async function deleteInvalidYouTubeVideoFromFirestore(
   }
 
   return deleted;
+}
+
+// ---------------------------------------------------------------------------
+// Creator Profiles, Discovery & Follow System
+// ---------------------------------------------------------------------------
+
+function mapCreatorSnapshotDoc(
+  id: string,
+  data: Partial<CreatorProfile>
+): CreatorProfile {
+  const handle = normalizeCreatorHandle(data.handle || data.displayName || id) || `@${id}`;
+  const approved = data.approved === true && data.isPublic === true;
+  return {
+    id,
+    creatorId: (data.creatorId || id).trim(),
+    displayName: (data.displayName || handle.replace(/^@+/, '') || 'Creator').trim(),
+    handle,
+    bio: (data.bio || '').trim(),
+    avatarUrl: sanitizePosterUrl(data.avatarUrl || ''),
+    socialLinks: {
+      ...(data.socialLinks?.tiktok ? { tiktok: data.socialLinks.tiktok } : {}),
+      ...(data.socialLinks?.youtube ? { youtube: data.socialLinks.youtube } : {}),
+      ...(data.socialLinks?.instagram ? { instagram: data.socialLinks.instagram } : {}),
+      ...(data.socialLinks?.x ? { x: data.socialLinks.x } : {}),
+      ...(data.socialLinks?.website ? { website: data.socialLinks.website } : {}),
+    },
+    approved,
+    isPublic: approved,
+    isFeatured: data.isFeatured === true,
+    featuredOrder:
+      typeof data.featuredOrder === 'number' && Number.isFinite(data.featuredOrder)
+        ? data.featuredOrder
+        : 100,
+    followerCount:
+      typeof data.followerCount === 'number' && Number.isFinite(data.followerCount)
+        ? Math.max(0, Math.round(data.followerCount))
+        : 0,
+    createdAt: data.createdAt,
+    updatedAt: data.updatedAt,
+  };
+}
+
+export function subscribeApprovedCreators(
+  onData: (creators: CreatorProfile[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const q = query(collection(db, 'creators'), where('approved', '==', true), limit(150));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs
+        .map((d) => mapCreatorSnapshotDoc(d.id, d.data() as Partial<CreatorProfile>))
+        .filter((c) => c.approved && c.isPublic)
+        .sort((a, b) => {
+          if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
+          if (a.featuredOrder !== b.featuredOrder) return a.featuredOrder - b.featuredOrder;
+          if (b.followerCount !== a.followerCount) return b.followerCount - a.followerCount;
+          return a.displayName.localeCompare(b.displayName);
+        });
+      onData(list);
+    },
+    (error) => {
+      console.error('[Firestore] subscribeApprovedCreators error:', error);
+      if (onError) {
+        onError(error instanceof Error ? error : new Error(String(error)));
+      }
+    }
+  );
+}
+
+export function subscribeAllCreatorsForAdmin(
+  onData: (creators: CreatorProfile[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const q = query(collection(db, 'creators'), limit(200));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs
+        .map((d) => mapCreatorSnapshotDoc(d.id, d.data() as Partial<CreatorProfile>))
+        .sort((a, b) => {
+          if (a.approved !== b.approved) return a.approved ? -1 : 1;
+          if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
+          if (a.featuredOrder !== b.featuredOrder) return a.featuredOrder - b.featuredOrder;
+          return a.displayName.localeCompare(b.displayName);
+        });
+      onData(list);
+    },
+    (error) => {
+      console.error('[Firestore] subscribeAllCreatorsForAdmin error:', error);
+      if (onError) {
+        onError(error instanceof Error ? error : new Error(String(error)));
+      }
+    }
+  );
+}
+
+export async function upsertCreatorProfile(input: {
+  creatorId?: string;
+  displayName: string;
+  handle: string;
+  bio?: string;
+  avatarUrl?: string;
+  socialLinks?: CreatorSocialLinks;
+  approved: boolean;
+  isFeatured: boolean;
+  featuredOrder?: number;
+}): Promise<CreatorProfile> {
+  const cleanName = input.displayName.trim().slice(0, 80);
+  const cleanHandle = normalizeCreatorHandle(input.handle || cleanName);
+  if (!cleanName || !cleanHandle || cleanHandle.length < 2) {
+    throw new Error('Creator display name and @handle are required.');
+  }
+  const creatorId = (input.creatorId?.trim() || toCreatorId(cleanHandle || cleanName)).slice(0, 80);
+  const path = `creators/${creatorId}`;
+
+  const cleanSocials: Record<string, string> = {};
+  const t = normalizeSocialValue(input.socialLinks?.tiktok);
+  const y = normalizeSocialValue(input.socialLinks?.youtube);
+  const ig = normalizeSocialValue(input.socialLinks?.instagram);
+  const x = normalizeSocialValue(input.socialLinks?.x);
+  const web = normalizeSocialValue(input.socialLinks?.website);
+  if (t) cleanSocials.tiktok = t;
+  if (y) cleanSocials.youtube = y;
+  if (ig) cleanSocials.instagram = ig;
+  if (x) cleanSocials.x = x;
+  if (web) cleanSocials.website = web;
+
+  const cleanBio = (input.bio || '').trim().slice(0, 320);
+  const cleanAvatar = sanitizePosterUrl(input.avatarUrl || '').slice(0, 2000);
+  const approved = Boolean(input.approved);
+  const isFeatured = Boolean(input.isFeatured);
+  const featuredOrder = Math.max(0, Math.min(10000, Math.round(input.featuredOrder ?? 10)));
+
+  try {
+    if (!auth.currentUser) {
+      await signInAnonymously(auth);
+    }
+    await ensureAdminFirebaseSession();
+    const ref = doc(db, 'creators', creatorId);
+    const snap = await getDoc(ref);
+
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        creatorId,
+        displayName: cleanName,
+        handle: cleanHandle,
+        ...(cleanBio ? { bio: cleanBio } : {}),
+        ...(cleanAvatar ? { avatarUrl: cleanAvatar } : {}),
+        socialLinks: cleanSocials,
+        approved,
+        isPublic: approved,
+        isFeatured,
+        featuredOrder,
+        followerCount: 0,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      const existingData = snap.data() as Partial<CreatorProfile>;
+      await setDoc(ref, {
+        creatorId: existingData.creatorId || creatorId,
+        displayName: cleanName,
+        handle: cleanHandle,
+        bio: cleanBio,
+        avatarUrl: cleanAvatar,
+        socialLinks: cleanSocials,
+        approved,
+        isPublic: approved,
+        isFeatured,
+        featuredOrder,
+        followerCount:
+          typeof existingData.followerCount === 'number' && existingData.followerCount >= 0
+            ? Math.round(existingData.followerCount)
+            : 0,
+        createdAt: existingData.createdAt || serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    return {
+      id: creatorId,
+      creatorId,
+      displayName: cleanName,
+      handle: cleanHandle,
+      bio: cleanBio,
+      avatarUrl: cleanAvatar,
+      socialLinks: cleanSocials,
+      approved,
+      isPublic: approved,
+      isFeatured,
+      featuredOrder,
+      followerCount: snap.exists()
+        ? Math.max(0, Math.round((snap.data() as Partial<CreatorProfile>).followerCount || 0))
+        : 0,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+    throw error;
+  }
+}
+
+export async function deleteCreatorProfile(creatorId: string): Promise<void> {
+  const cleanId = creatorId.trim();
+  if (!cleanId) return;
+  const path = `creators/${cleanId}`;
+  try {
+    if (!auth.currentUser) {
+      await signInAnonymously(auth);
+    }
+    await ensureAdminFirebaseSession();
+    await deleteDoc(doc(db, 'creators', cleanId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+    throw error;
+  }
+}
+
+export function subscribeFollowedCreatorIds(
+  uid: string,
+  onData: (followedIds: string[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  if (!uid) {
+    onData([]);
+    return () => {};
+  }
+  const q = query(
+    collection(db, 'creator_follows'),
+    where('uid', '==', uid),
+    limit(200)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const ids = snapshot.docs
+        .map((d) => (d.data() as { creatorId?: string }).creatorId || '')
+        .filter(Boolean);
+      onData(Array.from(new Set(ids)));
+    },
+    (error) => {
+      console.error('[Firestore] subscribeFollowedCreatorIds error:', error);
+      if (onError) {
+        onError(error instanceof Error ? error : new Error(String(error)));
+      }
+    }
+  );
+}
+
+export async function toggleCreatorFollow(
+  creatorId: string,
+  shouldFollow: boolean
+): Promise<{ following: boolean; followerCount: number }> {
+  const cleanCreatorId = creatorId.trim();
+  if (!cleanCreatorId) {
+    throw new Error('Missing creator ID.');
+  }
+
+  let activeUser = auth.currentUser;
+  if (!activeUser) {
+    const cred = await signInAnonymously(auth);
+    activeUser = cred.user;
+  }
+  if (!activeUser) {
+    throw new Error('Sign in required to follow creators.');
+  }
+
+  const uid = activeUser.uid;
+  const followId = `${uid}_${cleanCreatorId}`;
+  const creatorRef = doc(db, 'creators', cleanCreatorId);
+  const followRef = doc(db, 'creator_follows', followId);
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const [creatorSnap, followSnap] = await Promise.all([
+        tx.get(creatorRef),
+        tx.get(followRef),
+      ]);
+      if (!creatorSnap.exists()) {
+        throw new Error('Creator profile not found.');
+      }
+      const creatorData = creatorSnap.data() as Partial<CreatorProfile>;
+      if (creatorData.approved !== true || creatorData.isPublic !== true) {
+        throw new Error('Creator profile is not publicly available.');
+      }
+      const currentCount =
+        typeof creatorData.followerCount === 'number' && creatorData.followerCount >= 0
+          ? Math.round(creatorData.followerCount)
+          : 0;
+
+      if (shouldFollow) {
+        if (followSnap.exists()) {
+          return { following: true, followerCount: currentCount };
+        }
+        const nextCount = currentCount + 1;
+        tx.set(followRef, {
+          uid,
+          creatorId: cleanCreatorId,
+          createdAt: serverTimestamp(),
+        });
+        tx.update(creatorRef, {
+          followerCount: nextCount,
+          updatedAt: serverTimestamp(),
+        });
+        return { following: true, followerCount: nextCount };
+      }
+
+      if (!followSnap.exists()) {
+        return { following: false, followerCount: currentCount };
+      }
+      const nextCount = Math.max(0, currentCount - 1);
+      tx.delete(followRef);
+      tx.update(creatorRef, {
+        followerCount: nextCount,
+        updatedAt: serverTimestamp(),
+      });
+      return { following: false, followerCount: nextCount };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `creator_follows/${followId}`);
+    throw error;
+  }
 }
 
 

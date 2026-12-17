@@ -80,7 +80,7 @@ service cloud.firestore {
 
     function isValidSeries(data) {
       return data.keys().hasAll(['seriesId', 'title', 'category', 'coverImage', 'synopsis', 'episodeIds', 'sortOrder', 'isPublic', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['seriesId', 'title', 'category', 'posterUrl', 'coverImage', 'synopsis', 'creatorHandle', 'episodeIds', 'sortOrder', 'isPublic', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['seriesId', 'title', 'category', 'posterUrl', 'coverImage', 'synopsis', 'creatorHandle', 'creatorId', 'creatorName', 'episodeIds', 'sortOrder', 'isPublic', 'createdAt', 'updatedAt'])
         && data.seriesId is string && data.seriesId.size() >= 1 && data.seriesId.size() <= 80 && data.seriesId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 60
         && data.category is string && data.category.size() >= 1 && data.category.size() <= 32
@@ -88,6 +88,8 @@ service cloud.firestore {
         && data.coverImage is string && data.coverImage.size() >= 1 && data.coverImage.size() <= 2000
         && data.synopsis is string && data.synopsis.size() >= 1 && data.synopsis.size() <= 240
         && (!('creatorHandle' in data) || (data.creatorHandle is string && data.creatorHandle.size() <= 64))
+        && (!('creatorId' in data) || (data.creatorId is string && data.creatorId.size() <= 80))
+        && (!('creatorName' in data) || (data.creatorName is string && data.creatorName.size() <= 80))
         && data.episodeIds is list && data.episodeIds.size() <= 500 && (data.episodeIds.size() == 0 || data.episodeIds[0] is string)
         && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000
         && data.isPublic is bool && data.isPublic == true
@@ -97,7 +99,7 @@ service cloud.firestore {
 
     function isValidEpisode(data) {
       return data.keys().hasAll(['title', 'series', 'episodeLabel', 'duration', 'rewardCoins', 'coverImage', 'synopsis', 'sponsorUrl', 'sortOrder', 'isPublic', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['title', 'series', 'seriesId', 'category', 'episodeLabel', 'episodeNumber', 'duration', 'rewardCoins', 'posterUrl', 'coverImage', 'thumbnailUrl', 'synopsis', 'creatorHandle', 'sponsorUrl', 'youtubeUrl', 'videoUrl', 'startTime', 'sortOrder', 'isPublic', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'series', 'seriesId', 'category', 'episodeLabel', 'episodeNumber', 'duration', 'rewardCoins', 'posterUrl', 'coverImage', 'thumbnailUrl', 'synopsis', 'creatorHandle', 'creatorId', 'creatorName', 'sponsorUrl', 'youtubeUrl', 'videoUrl', 'startTime', 'sortOrder', 'isPublic', 'createdAt', 'updatedAt'])
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
         && data.series is string && data.series.size() >= 1 && data.series.size() <= 60
         && (!('seriesId' in data) || (data.seriesId is string && data.seriesId.size() >= 1 && data.seriesId.size() <= 80))
@@ -111,6 +113,8 @@ service cloud.firestore {
         && (!('thumbnailUrl' in data) || (data.thumbnailUrl is string && data.thumbnailUrl.size() <= 2000))
         && data.synopsis is string && data.synopsis.size() >= 1 && data.synopsis.size() <= 240
         && (!('creatorHandle' in data) || (data.creatorHandle is string && data.creatorHandle.size() <= 64))
+        && (!('creatorId' in data) || (data.creatorId is string && data.creatorId.size() <= 80))
+        && (!('creatorName' in data) || (data.creatorName is string && data.creatorName.size() <= 80))
         && data.sponsorUrl is string && data.sponsorUrl.size() <= 500
         && (!('youtubeUrl' in data) || (data.youtubeUrl is string && data.youtubeUrl.size() <= 2000))
         && (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 2000))
@@ -119,6 +123,40 @@ service cloud.firestore {
         && data.isPublic is bool && data.isPublic == true
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidCreator(data) {
+      return data.keys().hasAll(['creatorId', 'displayName', 'handle', 'approved', 'isPublic', 'isFeatured', 'featuredOrder', 'followerCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['creatorId', 'displayName', 'handle', 'bio', 'avatarUrl', 'socialLinks', 'approved', 'isPublic', 'isFeatured', 'featuredOrder', 'followerCount', 'createdAt', 'updatedAt'])
+        && data.creatorId is string && data.creatorId.size() >= 1 && data.creatorId.size() <= 80 && data.creatorId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.handle is string && data.handle.size() >= 2 && data.handle.size() <= 64
+        && (!('bio' in data) || (data.bio is string && data.bio.size() <= 320))
+        && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 2000))
+        && (!('socialLinks' in data) || (
+          data.socialLinks is map
+          && data.socialLinks.keys().hasOnly(['tiktok', 'youtube', 'instagram', 'x', 'website'])
+          && (!('tiktok' in data.socialLinks) || (data.socialLinks.tiktok is string && data.socialLinks.tiktok.size() <= 200))
+          && (!('youtube' in data.socialLinks) || (data.socialLinks.youtube is string && data.socialLinks.youtube.size() <= 200))
+          && (!('instagram' in data.socialLinks) || (data.socialLinks.instagram is string && data.socialLinks.instagram.size() <= 200))
+          && (!('x' in data.socialLinks) || (data.socialLinks.x is string && data.socialLinks.x.size() <= 200))
+          && (!('website' in data.socialLinks) || (data.socialLinks.website is string && data.socialLinks.website.size() <= 200))
+        ))
+        && data.approved is bool
+        && data.isPublic is bool && data.isPublic == data.approved
+        && data.isFeatured is bool
+        && data.featuredOrder is number && data.featuredOrder >= 0 && data.featuredOrder <= 10000
+        && data.followerCount is number && data.followerCount >= 0 && data.followerCount <= 100000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCreatorFollow(data) {
+      return data.keys().hasAll(['uid', 'creatorId', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'creatorId', 'createdAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.creatorId is string && data.creatorId.size() >= 1 && data.creatorId.size() <= 80 && data.creatorId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp;
     }
 
     function isValidAppConfig(data) {
@@ -691,7 +729,7 @@ service cloud.firestore {
         && incoming().seriesId == seriesId
         && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['seriesId', 'title', 'category', 'posterUrl', 'coverImage', 'synopsis', 'creatorHandle', 'episodeIds', 'sortOrder', 'isPublic', 'createdAt', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['seriesId', 'title', 'category', 'posterUrl', 'coverImage', 'synopsis', 'creatorHandle', 'creatorId', 'creatorName', 'episodeIds', 'sortOrder', 'isPublic', 'createdAt', 'updatedAt']);
       allow delete: if isAdmin() && isValidId(seriesId);
     }
 
@@ -1237,6 +1275,73 @@ service cloud.firestore {
 
     match /player_profiles/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Admin-approved creator profiles (only approved & public creators visible publicly)
+    match /creators/{creatorId} {
+      allow get: if isAdmin() || (isValidId(creatorId) && (resource == null || (existing().approved == true && existing().isPublic == true)));
+      allow list: if isAdmin() || existing().approved == true;
+      allow create: if isAdmin()
+        && isValidId(creatorId)
+        && isValidCreator(incoming())
+        && incoming().creatorId == creatorId
+        && incoming().followerCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(creatorId)
+        && isValidCreator(incoming())
+        && incoming().creatorId == existing().creatorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().approved == true
+            && existing().isPublic == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['followerCount', 'updatedAt'])
+            && (
+              (
+                incoming().followerCount == existing().followerCount + 1
+                && !exists(/databases/$(database)/documents/creator_follows/$(request.auth.uid + '_' + creatorId))
+                && existsAfter(/databases/$(database)/documents/creator_follows/$(request.auth.uid + '_' + creatorId))
+              ) ||
+              (
+                existing().followerCount > 0
+                && incoming().followerCount == existing().followerCount - 1
+                && exists(/databases/$(database)/documents/creator_follows/$(request.auth.uid + '_' + creatorId))
+                && !existsAfter(/databases/$(database)/documents/creator_follows/$(request.auth.uid + '_' + creatorId))
+              )
+            )
+          )
+        );
+      allow delete: if isAdmin() && isValidId(creatorId);
+    }
+
+    // Viewer follow relationships ({uid}_{creatorId})
+    match /creator_follows/{followId} {
+      allow get: if isSignedIn() && isValidId(followId) && (isAdmin() || followId.matches('^' + request.auth.uid + '_[a-zA-Z0-9_\\-]+$'));
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(followId)
+        && isValidCreatorFollow(incoming())
+        && incoming().uid == request.auth.uid
+        && followId == request.auth.uid + '_' + incoming().creatorId
+        && incoming().createdAt == request.time
+        && get(/databases/$(database)/documents/creators/$(incoming().creatorId)).data.approved == true
+        && get(/databases/$(database)/documents/creators/$(incoming().creatorId)).data.isPublic == true
+        && getAfter(/databases/$(database)/documents/creators/$(incoming().creatorId)).data.followerCount == get(/databases/$(database)/documents/creators/$(incoming().creatorId)).data.followerCount + 1;
+      allow update: if false;
+      allow delete: if isSignedIn()
+        && isValidId(followId)
+        && (
+          isAdmin() ||
+          (
+            existing().uid == request.auth.uid
+            && followId == request.auth.uid + '_' + existing().creatorId
+            && getAfter(/databases/$(database)/documents/creators/$(existing().creatorId)).data.followerCount == get(/databases/$(database)/documents/creators/$(existing().creatorId)).data.followerCount - 1
+          )
+        );
     }
   }
 }

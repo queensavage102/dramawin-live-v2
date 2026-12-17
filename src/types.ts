@@ -34,6 +34,8 @@ export interface DramaSeries {
   coverImage: string;
   synopsis: string;
   creatorHandle?: string;
+  creatorId?: string;
+  creatorName?: string;
   episodeIds: string[];
   sortOrder: number;
   isPublic: boolean;
@@ -79,6 +81,8 @@ export interface DramaEpisode {
   thumbnailUrl?: string;
   synopsis: string;
   creatorHandle?: string;
+  creatorId?: string;
+  creatorName?: string;
   sponsorUrl: string;
   youtubeUrl?: string;
   videoUrl?: string;
@@ -93,6 +97,38 @@ export interface DramaEpisode {
   archiveIdentifier?: string;
   subtitles?: { start: number; end: number; text: string }[];
   isLobbyMovie?: boolean;
+}
+
+export interface CreatorSocialLinks {
+  tiktok?: string;
+  youtube?: string;
+  instagram?: string;
+  x?: string;
+  website?: string;
+}
+
+export interface CreatorProfile {
+  id: string;
+  creatorId: string;
+  displayName: string;
+  handle: string;
+  bio?: string;
+  avatarUrl?: string;
+  socialLinks?: CreatorSocialLinks;
+  approved: boolean;
+  isPublic: boolean;
+  isFeatured: boolean;
+  featuredOrder: number;
+  followerCount: number;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface CreatorFollowRecord {
+  id: string;
+  uid: string;
+  creatorId: string;
+  createdAt?: Timestamp;
 }
 
 export interface AppConfig {

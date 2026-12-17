@@ -57,7 +57,13 @@ import {
   saveLocalWatchPartyPlaybackSnapshot,
   updateWatchPartyEpisodeDuration,
 } from '../services/watchPartyService';
-import { DramaEpisode, WatchPartyParticipant, WatchPartyRoom } from '../types';
+import {
+  CreatorProfile,
+  DramaEpisode,
+  WatchPartyParticipant,
+  WatchPartyRoom,
+} from '../types';
+import { findApprovedCreatorForContent } from '../utils/creatorCatalog';
 import {
   PREVIEW_FREE_SECONDS,
   formatEpisodeDisplayTitle,
@@ -149,6 +155,8 @@ interface EpisodeWatchScreenProps {
     }
   ) => void;
   onMarkEpisodeWatched?: (episode: DramaEpisode) => Promise<void>;
+  approvedCreators?: CreatorProfile[];
+  onOpenCreatorProfile?: (creator: CreatorProfile) => void;
   onClose: () => void;
 }
 
@@ -2402,6 +2410,8 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   onToggleMute,
   onAwardCoinPot,
   onMarkEpisodeWatched,
+  approvedCreators = [],
+  onOpenCreatorProfile,
   onClose,
 }) => {
   const inWatchParty = Boolean(watchPartyRoom && isWatchPartyRoomActiveOrEnded(watchPartyRoom));
@@ -4292,13 +4302,36 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                     <h2 className="text-base sm:text-lg font-display font-extrabold text-white line-clamp-2 pt-0.5">
                       {formatEpisodeDisplayTitle(normalizeSeriesTitle(episode.series), episode.episodeLabel, episode.title)}
                     </h2>
-                    {normalizeCreatorHandle(episode.creatorHandle) && (
-                      <div className="pt-0.5">
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-950/85 border border-indigo-400/50 text-[11px] font-semibold tracking-wide text-indigo-200 shadow-[0_0_12px_rgba(99,102,241,0.35)] backdrop-blur-md">
-                          Created by {normalizeCreatorHandle(episode.creatorHandle)}
-                        </span>
-                      </div>
-                    )}
+                    {(() => {
+                      const creatorHandleLabel = normalizeCreatorHandle(episode.creatorHandle);
+                      const matchedCreator = findApprovedCreatorForContent(approvedCreators, {
+                        creatorId: episode.creatorId,
+                        creatorHandle: creatorHandleLabel,
+                      });
+                      const badgeText =
+                        creatorHandleLabel ||
+                        matchedCreator?.handle ||
+                        matchedCreator?.displayName ||
+                        '';
+                      if (!badgeText) return null;
+                      return (
+                        <div className="pt-0.5">
+                          {matchedCreator && onOpenCreatorProfile ? (
+                            <button
+                              type="button"
+                              onClick={() => onOpenCreatorProfile(matchedCreator)}
+                              className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-950/85 border border-indigo-400/50 hover:border-[#D4AF37]/70 text-[11px] font-semibold tracking-wide text-indigo-200 hover:text-[#FCE7A2] shadow-[0_0_12px_rgba(99,102,241,0.35)] backdrop-blur-md cursor-pointer transition-colors"
+                            >
+                              Created by {badgeText}
+                            </button>
+                          ) : (
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-950/85 border border-indigo-400/50 text-[11px] font-semibold tracking-wide text-indigo-200 shadow-[0_0_12px_rgba(99,102,241,0.35)] backdrop-blur-md">
+                              Created by {badgeText}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
                     <p className="text-[11px] font-medium text-zinc-400">
                       {isPrivateLobby ? 'Private Screening Room' : 'Public Watch Party Room'} · Synced Playback
                     </p>
@@ -4670,11 +4703,32 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                       <h1 className="w-full min-w-0 text-[11px] sm:text-xs font-display font-extrabold uppercase tracking-wide text-[#FFF8E7] drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)] truncate">
                         {formatEpisodeDisplayTitle(normalizeSeriesTitle(episode.series), episode.episodeLabel, episode.title)}
                       </h1>
-                      {normalizeCreatorHandle(episode.creatorHandle) && (
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-950/85 border border-indigo-400/50 text-[10px] sm:text-[11px] font-semibold tracking-wide text-indigo-200 shadow-[0_0_12px_rgba(99,102,241,0.35)] backdrop-blur-md">
-                          Created by {normalizeCreatorHandle(episode.creatorHandle)}
-                        </span>
-                      )}
+                      {(() => {
+                        const creatorHandleLabel = normalizeCreatorHandle(episode.creatorHandle);
+                        const matchedCreator = findApprovedCreatorForContent(approvedCreators, {
+                          creatorId: episode.creatorId,
+                          creatorHandle: creatorHandleLabel,
+                        });
+                        const badgeText =
+                          creatorHandleLabel ||
+                          matchedCreator?.handle ||
+                          matchedCreator?.displayName ||
+                          '';
+                        if (!badgeText) return null;
+                        return matchedCreator && onOpenCreatorProfile ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenCreatorProfile(matchedCreator)}
+                            className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-950/85 border border-indigo-400/50 hover:border-[#D4AF37]/70 text-[10px] sm:text-[11px] font-semibold tracking-wide text-indigo-200 hover:text-[#FCE7A2] shadow-[0_0_12px_rgba(99,102,241,0.35)] backdrop-blur-md cursor-pointer transition-colors"
+                          >
+                            Created by {badgeText}
+                          </button>
+                        ) : (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-950/85 border border-indigo-400/50 text-[10px] sm:text-[11px] font-semibold tracking-wide text-indigo-200 shadow-[0_0_12px_rgba(99,102,241,0.35)] backdrop-blur-md">
+                            Created by {badgeText}
+                          </span>
+                        );
+                      })()}
                     </div>
                   )}
                 </div>

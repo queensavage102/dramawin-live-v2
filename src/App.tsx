@@ -10,6 +10,8 @@ import { BottomNavBar } from './components/BottomNavBar';
 import { CheckInVaultTab } from './components/CheckInVaultTab';
 import { CoinStoreModal } from './components/CoinStoreModal';
 import { ConfettiExplosion } from './components/ConfettiExplosion';
+import { CreatorProfileModal } from './components/CreatorProfileModal';
+import { DiscoverCreatorsModal } from './components/DiscoverCreatorsModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FeaturedPartnerOfferModal } from './components/FeaturedPartnerOfferModal';
 import { ForYouTab } from './components/ForYouTab';
@@ -76,6 +78,7 @@ import {
   recordVerifiedReferralVisit,
   spendPlayerCoinsAtomic,
   subscribeAppConfig,
+  subscribeFollowedCreatorIds,
   subscribeLeaderboard,
   subscribeMysteryWinners,
   subscribePlayerPrivate,
@@ -83,6 +86,7 @@ import {
   subscribeReferralsForUser,
   subscribeTransactions,
   syncPlayerTrackingId,
+  toggleCreatorFollow,
   unlockAdminAccess,
   updateEmbeddedAdHtml,
   updateLiveTickerConfig,
@@ -124,6 +128,8 @@ import {
 } from './services/watchPartyService';
 import {
   FULL_EPISODE_UNLOCK_COINS,
+  buildLiveShowsFromCatalog,
+  buildModernPlayerEpisode,
   markYouTubeVideoInvalid,
   subscribeInvalidYouTubeVideos,
 } from './utils/modernCatalog';
@@ -131,6 +137,7 @@ import {
   AppConfig,
   AppTab,
   CoinTransaction,
+  CreatorProfile,
   CustomWatchPartyPaymentMethod,
   DramaEpisode,
   LeaderboardPlayer,
@@ -157,6 +164,7 @@ import {
   loadBoostTrackerState,
   loadDailySpinState,
   loadLocalAppConfig,
+  loadLocalFollowedCreatorIds,
   loadLocalLeaderboard,
   loadLocalMysteryWinners,
   loadLocalPrizeWins,
@@ -168,6 +176,7 @@ import {
   saveBoostTrackerState,
   saveDailySpinState,
   saveLocalAppConfig,
+  saveLocalFollowedCreatorIds,
   toggleMyListSeriesId,
   updateLocalGuestUsername,
   upsertLocalLeaderboardPlayer,
@@ -255,6 +264,7 @@ function DramaWinApp() {
     episodes,
     sections,
     cloudSeries,
+    approvedCreators,
     catalogError,
     createSection,
     renameSection,
@@ -312,6 +322,12 @@ function DramaWinApp() {
   const [legalModalOpen, setLegalModalOpen] = useState(false);
   const [referralsJoinedCount, setReferralsJoinedCount] = useState(0);
   const [myListSeriesIds, setMyListSeriesIds] = useState<string[]>(() => loadMyListSeriesIds());
+  const [followedCreatorIds, setFollowedCreatorIds] = useState<string[]>(() =>
+    loadLocalFollowedCreatorIds(initialSession.player.uid)
+  );
+  const [followPendingCreatorId, setFollowPendingCreatorId] = useState<string | null>(null);
+  const [selectedCreatorProfile, setSelectedCreatorProfile] = useState<CreatorProfile | null>(null);
+  const [discoverCreatorsOpen, setDiscoverCreatorsOpen] = useState(false);
   const [unlockedMovieIds, setUnlockedMovieIds] = useState<string[]>(() =>
     loadUnlockedArchiveMovieIds()
   );
@@ -810,6 +826,41 @@ function DramaWinApp() {
       unsubPrizeWins();
     };
   }, [firebaseUser, cloudPrivateProfile?.uid, adminUnlocked, adminAuthReady]);
+
+  const liveShows = useMemo(
+    () => buildLiveShowsFromCatalog(episodes, cloudSeries, sections),
+    [episodes, cloudSeries, sections]
+  );
+
+  const liveSelectedCreator = useMemo(() => {
+    if (!selectedCreatorProfile) return null;
+    return (
+      approvedCreators.find((c) => c.creatorId === selectedCreatorProfile.creatorId) ||
+      selectedCreatorProfile
+    );
+  }, [selectedCreatorProfile, approvedCreators]);
+
+  useEffect(() => {
+    const localIds = loadLocalFollowedCreatorIds(currentPlayer.uid);
+    if (!firebaseUser?.uid) {
+      setFollowedCreatorIds(localIds);
+      return;
+    }
+    const unsubFollows = subscribeFollowedCreatorIds(
+      firebaseUser.uid,
+      (cloudIds) => {
+        setFollowedCreatorIds(cloudIds);
+        saveLocalFollowedCreatorIds(currentPlayer.uid, cloudIds);
+        if (firebaseUser.uid !== currentPlayer.uid) {
+          saveLocalFollowedCreatorIds(firebaseUser.uid, cloudIds);
+        }
+      },
+      () => {
+        setFollowedCreatorIds(localIds);
+      }
+    );
+    return () => unsubFollows();
+  }, [firebaseUser?.uid, currentPlayer.uid]);
 
   // Subtle Daily Streak Reminder once per day on first visit if today's check-in is open
   useEffect(() => {
@@ -2971,6 +3022,59 @@ function DramaWinApp() {
     [showToast]
   );
 
+  const handleToggleFollowCreator = useCallback(
+    async (creator: CreatorProfile) => {
+      if (!creator?.creatorId || followPendingCreatorId === creator.creatorId) return;
+      const previousIds = followedCreatorIds;
+      const wasFollowing = previousIds.includes(creator.creatorId);
+      const nextFollowing = !wasFollowing;
+      const optimisticIds = nextFollowing
+        ? Array.from(new Set([...previousIds, creator.creatorId]))
+        : previousIds.filter((id) => id !== creator.creatorId);
+
+      setFollowedCreatorIds(optimisticIds);
+      saveLocalFollowedCreatorIds(currentPlayer.uid, optimisticIds);
+      if (firebaseUser?.uid && firebaseUser.uid !== currentPlayer.uid) {
+        saveLocalFollowedCreatorIds(firebaseUser.uid, optimisticIds);
+      }
+
+      setFollowPendingCreatorId(creator.creatorId);
+      try {
+        const res = await toggleCreatorFollow(creator.creatorId, nextFollowing);
+        setSelectedCreatorProfile((prev) =>
+          prev && prev.creatorId === creator.creatorId
+            ? { ...prev, followerCount: res.followerCount }
+            : prev
+        );
+        showToast(
+          res.following
+            ? `Following ${creator.displayName}!`
+            : `Unfollowed ${creator.displayName}`,
+          undefined,
+          res.following ? 'gold' : 'neutral',
+          undefined,
+          2400
+        );
+      } catch (err) {
+        setFollowedCreatorIds(previousIds);
+        saveLocalFollowedCreatorIds(currentPlayer.uid, previousIds);
+        if (firebaseUser?.uid && firebaseUser.uid !== currentPlayer.uid) {
+          saveLocalFollowedCreatorIds(firebaseUser.uid, previousIds);
+        }
+        showToast(
+          err instanceof Error ? err.message : 'Unable to update follow status right now.',
+          undefined,
+          'error',
+          undefined,
+          3000
+        );
+      } finally {
+        setFollowPendingCreatorId(null);
+      }
+    },
+    [followedCreatorIds, followPendingCreatorId, currentPlayer.uid, firebaseUser?.uid, showToast]
+  );
+
   const handleShareEpisode = useCallback(
     (_episode: DramaEpisode) => {
       const shareUrl = buildPersonalInviteLink(referralUserId);
@@ -3560,6 +3664,12 @@ function DramaWinApp() {
             onOpenSpinWheel={() => setSpinModalOpen(true)}
             onOpenCoinStore={handleOpenCoinStoreStandalone}
             externalWatchEpisode={externalWatchEpisode}
+            approvedCreators={approvedCreators}
+            followedCreatorIds={followedCreatorIds}
+            followPendingCreatorId={followPendingCreatorId}
+            onToggleFollowCreator={handleToggleFollowCreator}
+            onOpenCreatorProfile={(creator) => setSelectedCreatorProfile(creator)}
+            onOpenDiscoverCreators={() => setDiscoverCreatorsOpen(true)}
           />
         )}
 
@@ -3930,6 +4040,53 @@ function DramaWinApp() {
           </div>
         </div>
       )}
+      {/* Discover Approved Creators Directory Modal */}
+      <DiscoverCreatorsModal
+        open={discoverCreatorsOpen}
+        creators={approvedCreators}
+        followedCreatorIds={followedCreatorIds}
+        followPendingId={followPendingCreatorId}
+        liveShows={liveShows}
+        episodes={episodes}
+        cloudSeries={cloudSeries}
+        onClose={() => setDiscoverCreatorsOpen(false)}
+        onSelectCreator={(creator) => {
+          setDiscoverCreatorsOpen(false);
+          setSelectedCreatorProfile(creator);
+        }}
+        onToggleFollow={handleToggleFollowCreator}
+      />
+
+      {/* Public Creator Profile & Video Library Modal */}
+      <CreatorProfileModal
+        creator={liveSelectedCreator}
+        open={Boolean(liveSelectedCreator)}
+        isFollowing={Boolean(
+          liveSelectedCreator && followedCreatorIds.includes(liveSelectedCreator.creatorId)
+        )}
+        isFollowPending={Boolean(
+          liveSelectedCreator && followPendingCreatorId === liveSelectedCreator.creatorId
+        )}
+        liveShows={liveShows}
+        episodes={episodes}
+        cloudSeries={cloudSeries}
+        onClose={() => setSelectedCreatorProfile(null)}
+        onToggleFollow={handleToggleFollowCreator}
+        onSelectShow={(show) => {
+          setSelectedCreatorProfile(null);
+          setDiscoverCreatorsOpen(false);
+          setActiveTab('watch');
+          const leadEp = show.episodes?.[0] || buildModernPlayerEpisode(show);
+          setExternalWatchEpisode({ ...leadEp });
+        }}
+        onWatchEpisode={(ep) => {
+          setSelectedCreatorProfile(null);
+          setDiscoverCreatorsOpen(false);
+          setActiveTab('watch');
+          setExternalWatchEpisode({ ...ep });
+        }}
+      />
+
       {/* 4-Step First-Time User Spotlight Walkthrough */}
       <SpotlightWalkthrough
         open={walkthroughOpen}

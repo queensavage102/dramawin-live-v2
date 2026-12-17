@@ -29,6 +29,7 @@ import {
   Tv,
   Power,
   Loader2,
+  Users,
 } from 'lucide-react';
 import {
   getStoredPromoCodes,
@@ -52,6 +53,7 @@ import {
   extractYouTubeId,
   extractYouTubePlaylistId,
   getCanonicalVideoKey,
+  getCreatorInitials,
   getEpisodeSeriesId,
   getYouTubeFallbackThumbnailUrl,
   getYouTubeThumbnailUrl,
@@ -66,6 +68,7 @@ import {
 } from '../constants';
 import {
   AppConfig,
+  CreatorProfile,
   DramaEpisode,
   DramaSeries,
   LeaderboardPlayer,
@@ -74,7 +77,12 @@ import {
 } from '../types';
 import { signInAnonymously } from 'firebase/auth';
 import { auth } from '../firebase';
-import { ensureAdminFirebaseSession } from '../services/dramawinService';
+import {
+  deleteCreatorProfile,
+  ensureAdminFirebaseSession,
+  subscribeAllCreatorsForAdmin,
+  upsertCreatorProfile,
+} from '../services/dramawinService';
 import {
   AdminPromoCodeRecord,
   createVipWatchPromoCodeInFirestore,
@@ -100,6 +108,8 @@ export interface AdminEpisodeFormInput {
   thumbnailUrl?: string;
   synopsis: string;
   creatorHandle?: string;
+  creatorId?: string;
+  creatorName?: string;
   sponsorUrl: string;
   youtubeUrl?: string;
   videoUrl?: string;
@@ -150,7 +160,9 @@ interface AdminBoardPageProps {
     posterUrl: string,
     category?: string,
     synopsis?: string,
-    creatorHandle?: string
+    creatorHandle?: string,
+    creatorId?: string,
+    creatorName?: string
   ) => Promise<void>;
   onRestoreDefaultEpisodes: () => Promise<void>;
   onAdjustPlayerCoins: (
@@ -551,6 +563,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
         normalizeCreatorHandle(cloudSeriesMatch?.creatorHandle) ||
         normalizeCreatorHandle(lead?.creatorHandle) ||
         '';
+      const creatorId = (cloudSeriesMatch?.creatorId || lead?.creatorId || '').trim();
+      const creatorName = (cloudSeriesMatch?.creatorName || lead?.creatorName || '').trim();
       return {
         seriesId: sId,
         seriesName,
@@ -558,6 +572,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
         episodeCount: seriesEps.length,
         category,
         creatorHandle,
+        creatorId,
+        creatorName,
         nextEpNumber: nextNum,
         nextEpLabel: formatEpisodeLabel(nextNum),
       };
@@ -592,6 +608,12 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
   const [epCreatorHandle, setEpCreatorHandle] = useState(
     () => existingSeriesCatalog[0]?.creatorHandle || ''
   );
+  const [epCreatorId, setEpCreatorId] = useState(
+    () => existingSeriesCatalog[0]?.creatorId || ''
+  );
+  const [epCreatorName, setEpCreatorName] = useState(
+    () => existingSeriesCatalog[0]?.creatorName || ''
+  );
   const [epSponsorUrl, setEpSponsorUrl] = useState('');
   const [uploadingThumb, setUploadingThumb] = useState(false);
   const [uploadingVideo, setUploadingVideo] = useState(false);
@@ -621,6 +643,28 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     }, 3200);
   };
 
+  // Creator Profiles & Featured Directory Manager
+  const [creatorsList, setCreatorsList] = useState<CreatorProfile[]>([]);
+  const [creatorsLoading, setCreatorsLoading] = useState(false);
+  const [creatorError, setCreatorError] = useState<string | null>(null);
+  const [editingCreatorId, setEditingCreatorId] = useState<string | null>(null);
+  const [creatorNameInput, setCreatorNameInput] = useState('');
+  const [creatorHandleInput, setCreatorHandleInput] = useState('');
+  const [creatorAvatarInput, setCreatorAvatarInput] = useState('');
+  const [creatorBioInput, setCreatorBioInput] = useState('');
+  const [creatorTiktokInput, setCreatorTiktokInput] = useState('');
+  const [creatorYoutubeInput, setCreatorYoutubeInput] = useState('');
+  const [creatorInstagramInput, setCreatorInstagramInput] = useState('');
+  const [creatorXInput, setCreatorXInput] = useState('');
+  const [creatorWebsiteInput, setCreatorWebsiteInput] = useState('');
+  const [creatorApprovedInput, setCreatorApprovedInput] = useState(true);
+  const [creatorFeaturedInput, setCreatorFeaturedInput] = useState(false);
+  const [creatorFeaturedOrderInput, setCreatorFeaturedOrderInput] = useState('10');
+  const [savingCreator, setSavingCreator] = useState(false);
+  const [uploadingCreatorAvatar, setUploadingCreatorAvatar] = useState(false);
+  const [togglingCreatorActionId, setTogglingCreatorActionId] = useState<string | null>(null);
+  const [deletingCreatorId, setDeletingCreatorId] = useState<string | null>(null);
+
   // Series Watch Sheet Quick-Add & Inline Row Drafts
   const [wsTitle, setWsTitle] = useState('');
   const [wsCategory, setWsCategory] = useState<string>('Drama');
@@ -629,6 +673,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
   const [wsVideoUrl, setWsVideoUrl] = useState('');
   const [wsDescription, setWsDescription] = useState('');
   const [wsCreatorHandle, setWsCreatorHandle] = useState('');
+  const [wsCreatorId, setWsCreatorId] = useState('');
+  const [wsCreatorName, setWsCreatorName] = useState('');
   const [wsUploadingThumb, setWsUploadingThumb] = useState(false);
   const [wsUploadingSeries, setWsUploadingSeries] = useState<string | null>(null);
   const [wsAdding, setWsAdding] = useState(false);
@@ -642,6 +688,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
         videoUrl: string;
         description: string;
         creatorHandle: string;
+        creatorId: string;
+        creatorName: string;
       }
     >
   >({});
@@ -701,12 +749,16 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
   useEffect(() => {
     if (!unlocked) {
       setVipWatchCodes([]);
+      setCreatorsList([]);
       return;
     }
     let cancelled = false;
     let unsubPromo: (() => void) | null = null;
+    let unsubCreators: (() => void) | null = null;
     setVipWatchCodesLoading(true);
     setVipWatchCodeError(null);
+    setCreatorsLoading(true);
+    setCreatorError(null);
     void (async () => {
       try {
         if (!auth.currentUser) {
@@ -729,19 +781,37 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
             );
           }
         );
+        unsubCreators = subscribeAllCreatorsForAdmin(
+          (list) => {
+            if (cancelled) return;
+            setCreatorsList(list);
+            setCreatorsLoading(false);
+            setCreatorError(null);
+          },
+          (err) => {
+            if (cancelled) return;
+            setCreatorsLoading(false);
+            setCreatorError(
+              err instanceof Error ? err.message : 'Unable to load creator profiles.'
+            );
+          }
+        );
       } catch (err) {
         if (!cancelled) {
           setVipWatchCodesLoading(false);
+          setCreatorsLoading(false);
           const msg =
             err instanceof Error ? err.message : 'Unable to establish Firebase Admin session.';
           setAdminError(msg);
           setVipWatchCodeError(msg);
+          setCreatorError(msg);
         }
       }
     })();
     return () => {
       cancelled = true;
       unsubPromo?.();
+      unsubCreators?.();
     };
   }, [unlocked]);
 
@@ -838,6 +908,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     if (nextSeriesValue === NEW_SERIES_OPTION) {
       setEpLabel('EP 01');
       setEpCreatorHandle('');
+      setEpCreatorId('');
+      setEpCreatorName('');
       if (!epCategoryManual) {
         setEpCategory(inferEpisodeCategory(customSeriesName, epTitle));
       }
@@ -851,6 +923,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       setEpCategory(found.category);
       setEpCategoryManual(false);
       setEpCreatorHandle(found.creatorHandle || '');
+      setEpCreatorId(found.creatorId || '');
+      setEpCreatorName(found.creatorName || '');
       if (!editingEpisodeId) {
         setEpLabel(found.nextEpLabel);
       }
@@ -883,6 +957,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     setEpStartTime(String(DEFAULT_VIDEO_START_SECONDS));
     setEpSynopsis('');
     setEpCreatorHandle(matched?.creatorHandle || '');
+    setEpCreatorId(matched?.creatorId || '');
+    setEpCreatorName(matched?.creatorName || '');
     setEpSponsorUrl('');
   };
 
@@ -893,6 +969,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     );
     const resolvedHandle =
       normalizeCreatorHandle(ep.creatorHandle) || matchedSeries?.creatorHandle || '';
+    const resolvedCreatorId = (ep.creatorId || matchedSeries?.creatorId || '').trim();
+    const resolvedCreatorName = (ep.creatorName || matchedSeries?.creatorName || '').trim();
     if (ep.isLobbyMovie) {
       setAdminContentType('lobby_movie');
       setEpTitle(ep.title);
@@ -903,6 +981,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       setEpReward(String(ep.rewardCoins || 150));
       setEpSynopsis(ep.synopsis || '');
       setEpCreatorHandle(resolvedHandle);
+      setEpCreatorId(resolvedCreatorId);
+      setEpCreatorName(resolvedCreatorName);
       setEpSponsorUrl(ep.sponsorUrl || '');
       setStatusMessage(null);
       episodeFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -927,6 +1007,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     setEpStartTime(String(normalizeEpisodeStartSeconds(ep.startTime)));
     setEpSynopsis(ep.synopsis);
     setEpCreatorHandle(resolvedHandle);
+    setEpCreatorId(resolvedCreatorId);
+    setEpCreatorName(resolvedCreatorName);
     setEpSponsorUrl(ep.sponsorUrl || '');
     setStatusMessage(null);
     episodeFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -950,6 +1032,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     setEpStartTime(String(DEFAULT_VIDEO_START_SECONDS));
     setEpSynopsis('');
     setEpCreatorHandle(matched?.creatorHandle || '');
+    setEpCreatorId(matched?.creatorId || '');
+    setEpCreatorName(matched?.creatorName || '');
     setEpSponsorUrl('');
     setStatusMessage(
       `Ready to add ${matched ? matched.nextEpLabel : 'next episode'} inside "${seriesName}".`
@@ -1379,6 +1463,18 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       finalThumb = (await resolveYouTubeAutoPosterUrl(cleanVideo)) || '';
     }
 
+    const matchedCreatorProfile = epCreatorId.trim()
+      ? creatorsList.find((c) => c.creatorId === epCreatorId.trim())
+      : undefined;
+    const resolvedCreatorHandle =
+      normalizeCreatorHandle(epCreatorHandle) || matchedCreatorProfile?.handle || '';
+    const resolvedCreatorId = epCreatorId.trim();
+    const resolvedCreatorName = (
+      epCreatorName.trim() ||
+      matchedCreatorProfile?.displayName ||
+      ''
+    ).trim();
+
     const payload: AdminEpisodeFormInput = {
       title: finalTitle,
       series: finalSeriesName,
@@ -1393,7 +1489,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       synopsis:
         epSynopsis.trim() ||
         (isLobbyMovieMode ? 'Feature length lobby movie for watch parties.' : `${resolvedSeriesName} exclusive short-drama episode.`),
-      creatorHandle: normalizeCreatorHandle(epCreatorHandle),
+      creatorHandle: resolvedCreatorHandle,
+      creatorId: resolvedCreatorId,
+      creatorName: resolvedCreatorName,
       sponsorUrl: epSponsorUrl.trim(),
       youtubeUrl: cleanVideo,
       videoUrl: cleanVideo,
@@ -1526,6 +1624,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
         normalizeCreatorHandle(cloudMeta?.creatorHandle) ||
         normalizeCreatorHandle(lead?.creatorHandle) ||
         '';
+      const creatorId = (cloudMeta?.creatorId || lead?.creatorId || '').trim();
+      const creatorName = (cloudMeta?.creatorName || lead?.creatorName || '').trim();
       return {
         seriesId: catalogItem.seriesId,
         seriesName: catalogItem.seriesName,
@@ -1537,6 +1637,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
         videoUrl: rawVid,
         description: desc,
         creatorHandle,
+        creatorId,
+        creatorName,
       };
     });
   }, [existingSeriesCatalog, cloudSeriesById]);
@@ -1614,6 +1716,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       videoUrl: string;
       description: string;
       creatorHandle: string;
+      creatorId: string;
+      creatorName: string;
     },
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
@@ -1678,7 +1782,13 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       const targetSeriesId = toSeriesId(cleanTitle);
       const targetCategory = wsCategory.trim() || inferEpisodeCategory(cleanTitle);
 
-      const cleanCreatorHandle = normalizeCreatorHandle(wsCreatorHandle);
+      const matchedWsCreator = wsCreatorId.trim()
+        ? creatorsList.find((c) => c.creatorId === wsCreatorId.trim())
+        : undefined;
+      const cleanCreatorId = wsCreatorId.trim();
+      const cleanCreatorName = (wsCreatorName.trim() || matchedWsCreator?.displayName || '').trim();
+      const cleanCreatorHandle =
+        normalizeCreatorHandle(wsCreatorHandle) || matchedWsCreator?.handle || '';
       setOptimisticSections((prev) => (prev.includes(cleanTitle) ? prev : [...prev, cleanTitle]));
       await onCreateSection(cleanTitle);
       await onAddEpisode({
@@ -1694,6 +1804,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
         thumbnailUrl: finalThumb,
         synopsis: cleanDesc.slice(0, 240),
         creatorHandle: cleanCreatorHandle,
+        creatorId: cleanCreatorId,
+        creatorName: cleanCreatorName,
         sponsorUrl: '',
         youtubeUrl: cleanVideo,
         videoUrl: cleanVideo,
@@ -1705,7 +1817,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
         finalThumb,
         targetCategory,
         cleanDesc.slice(0, 240),
-        cleanCreatorHandle
+        cleanCreatorHandle,
+        cleanCreatorId,
+        cleanCreatorName
       );
 
       setWsDrafts((prev) => {
@@ -1716,6 +1830,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       setSeriesSelect(cleanTitle);
       setEpCategory(targetCategory);
       setEpCreatorHandle(cleanCreatorHandle);
+      setEpCreatorId(cleanCreatorId);
+      setEpCreatorName(cleanCreatorName);
       setEpLabel('EP 02');
       setWsTitle('');
       setWsCategory('Drama');
@@ -1724,6 +1840,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       setWsVideoUrl('');
       setWsDescription('');
       setWsCreatorHandle('');
+      setWsCreatorId('');
+      setWsCreatorName('');
       setAdminError(null);
       showAdminToast(`Added "${cleanTitle}" (${targetCategory}) to Firebase Firestore!`);
     } catch (err) {
@@ -1751,6 +1869,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       videoUrl: string;
       description: string;
       creatorHandle: string;
+      creatorId: string;
+      creatorName: string;
     },
     draft: {
       title: string;
@@ -1759,6 +1879,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       videoUrl: string;
       description: string;
       creatorHandle: string;
+      creatorId: string;
+      creatorName: string;
     }
   ) => {
     const cleanSeriesTitle = draft.title.trim().slice(0, 60);
@@ -1789,7 +1911,13 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
           '';
       }
       const cleanDesc = draft.description.trim() || `${targetSeries} drama series.`;
-      const cleanCreatorHandle = normalizeCreatorHandle(draft.creatorHandle);
+      const matchedRowCreator = draft.creatorId.trim()
+        ? creatorsList.find((c) => c.creatorId === draft.creatorId.trim())
+        : undefined;
+      const cleanCreatorId = draft.creatorId.trim();
+      const cleanCreatorName = (draft.creatorName.trim() || matchedRowCreator?.displayName || '').trim();
+      const cleanCreatorHandle =
+        normalizeCreatorHandle(draft.creatorHandle) || matchedRowCreator?.handle || '';
 
       const incomingWsVideoKey = getCanonicalVideoKey(cleanVideo);
       if (incomingWsVideoKey) {
@@ -1820,18 +1948,21 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
           thumbnailUrl: finalThumb,
           synopsis: cleanDesc.slice(0, 240),
           creatorHandle: cleanCreatorHandle,
+          creatorId: cleanCreatorId,
+          creatorName: cleanCreatorName,
           sponsorUrl: row.leadEpisode.sponsorUrl || '',
           youtubeUrl: cleanVideo,
           videoUrl: cleanVideo,
           startTime: row.leadEpisode.startTime,
         });
 
-        // Keep sibling episodes in the same series aligned with the updated series genre & creator handle
+        // Keep sibling episodes in the same series aligned with the updated series genre & creator metadata
         for (const sibling of row.episodes) {
           if (
             sibling.id !== row.leadEpisode.id &&
             (sibling.category !== targetCategory ||
-              normalizeCreatorHandle(sibling.creatorHandle) !== cleanCreatorHandle)
+              normalizeCreatorHandle(sibling.creatorHandle) !== cleanCreatorHandle ||
+              (sibling.creatorId || '') !== cleanCreatorId)
           ) {
             await onUpdateEpisode(sibling.id, {
               title: sibling.title,
@@ -1846,6 +1977,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
               thumbnailUrl: sibling.thumbnailUrl,
               synopsis: sibling.synopsis,
               creatorHandle: cleanCreatorHandle,
+              creatorId: cleanCreatorId,
+              creatorName: cleanCreatorName,
               sponsorUrl: sibling.sponsorUrl || '',
               youtubeUrl: sibling.youtubeUrl,
               videoUrl: sibling.videoUrl,
@@ -1867,6 +2000,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
           thumbnailUrl: finalThumb,
           synopsis: cleanDesc.slice(0, 240),
           creatorHandle: cleanCreatorHandle,
+          creatorId: cleanCreatorId,
+          creatorName: cleanCreatorName,
           sponsorUrl: '',
           youtubeUrl: cleanVideo,
           videoUrl: cleanVideo,
@@ -1880,7 +2015,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
         finalThumb,
         targetCategory,
         cleanDesc.slice(0, 240),
-        cleanCreatorHandle
+        cleanCreatorHandle,
+        cleanCreatorId,
+        cleanCreatorName
       );
 
       setWsDrafts((prev) => {
@@ -1924,6 +2061,147 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       try {
         window.alert(fullError);
       } catch {}
+    }
+  };
+
+  const resetCreatorForm = () => {
+    setEditingCreatorId(null);
+    setCreatorNameInput('');
+    setCreatorHandleInput('');
+    setCreatorAvatarInput('');
+    setCreatorBioInput('');
+    setCreatorTiktokInput('');
+    setCreatorYoutubeInput('');
+    setCreatorInstagramInput('');
+    setCreatorXInput('');
+    setCreatorWebsiteInput('');
+    setCreatorApprovedInput(true);
+    setCreatorFeaturedInput(false);
+    setCreatorFeaturedOrderInput('10');
+    setCreatorError(null);
+  };
+
+  const handleStartEditCreator = (creator: CreatorProfile) => {
+    setEditingCreatorId(creator.creatorId);
+    setCreatorNameInput(creator.displayName);
+    setCreatorHandleInput(creator.handle);
+    setCreatorAvatarInput(creator.avatarUrl || '');
+    setCreatorBioInput(creator.bio || '');
+    setCreatorTiktokInput(creator.socialLinks?.tiktok || '');
+    setCreatorYoutubeInput(creator.socialLinks?.youtube || '');
+    setCreatorInstagramInput(creator.socialLinks?.instagram || '');
+    setCreatorXInput(creator.socialLinks?.x || '');
+    setCreatorWebsiteInput(creator.socialLinks?.website || '');
+    setCreatorApprovedInput(Boolean(creator.approved));
+    setCreatorFeaturedInput(Boolean(creator.isFeatured));
+    setCreatorFeaturedOrderInput(String(creator.featuredOrder ?? 10));
+    setCreatorError(null);
+  };
+
+  const handleCreatorAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingCreatorAvatar(true);
+    setCreatorError(null);
+    try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
+      const url = await uploadFileToR2OrFallback(file, 'image');
+      setCreatorAvatarInput(url);
+      showAdminToast(`Uploaded creator avatar "${file.name}"!`);
+    } catch (err) {
+      setCreatorError(
+        err instanceof Error ? err.message : 'Unable to upload creator avatar.'
+      );
+    } finally {
+      setUploadingCreatorAvatar(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleSaveCreatorProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingCreator(true);
+    setCreatorError(null);
+    try {
+      const saved = await upsertCreatorProfile({
+        creatorId: editingCreatorId || undefined,
+        displayName: creatorNameInput,
+        handle: creatorHandleInput || creatorNameInput,
+        bio: creatorBioInput,
+        avatarUrl: creatorAvatarInput,
+        socialLinks: {
+          tiktok: creatorTiktokInput,
+          youtube: creatorYoutubeInput,
+          instagram: creatorInstagramInput,
+          x: creatorXInput,
+          website: creatorWebsiteInput,
+        },
+        approved: creatorApprovedInput,
+        isFeatured: creatorFeaturedInput,
+        featuredOrder: Number(creatorFeaturedOrderInput) || 10,
+      });
+      showAdminToast(
+        `${editingCreatorId ? 'Updated' : 'Created'} creator "${saved.displayName}" (${saved.handle})!`
+      );
+      resetCreatorForm();
+    } catch (err) {
+      setCreatorError(
+        err instanceof Error ? err.message : 'Unable to save creator profile.'
+      );
+    } finally {
+      setSavingCreator(false);
+    }
+  };
+
+  const handleToggleCreatorFlag = async (
+    creator: CreatorProfile,
+    field: 'approved' | 'isFeatured'
+  ) => {
+    setTogglingCreatorActionId(`${creator.creatorId}:${field}`);
+    setCreatorError(null);
+    try {
+      await upsertCreatorProfile({
+        creatorId: creator.creatorId,
+        displayName: creator.displayName,
+        handle: creator.handle,
+        bio: creator.bio,
+        avatarUrl: creator.avatarUrl,
+        socialLinks: creator.socialLinks,
+        approved: field === 'approved' ? !creator.approved : creator.approved,
+        isFeatured: field === 'isFeatured' ? !creator.isFeatured : creator.isFeatured,
+        featuredOrder: creator.featuredOrder,
+      });
+      showAdminToast(
+        field === 'approved'
+          ? `${creator.displayName} ${!creator.approved ? 'approved for public Home display' : 'hidden from public Home display'}.`
+          : `${creator.displayName} ${!creator.isFeatured ? 'featured on Home!' : 'removed from Featured.'}`
+      );
+    } catch (err) {
+      setCreatorError(
+        err instanceof Error ? err.message : 'Unable to update creator visibility.'
+      );
+    } finally {
+      setTogglingCreatorActionId(null);
+    }
+  };
+
+  const handleDeleteCreatorClick = async (creator: CreatorProfile) => {
+    setDeletingCreatorId(creator.creatorId);
+    setCreatorError(null);
+    try {
+      await deleteCreatorProfile(creator.creatorId);
+      if (editingCreatorId === creator.creatorId) {
+        resetCreatorForm();
+      }
+      showAdminToast(`Deleted creator profile "${creator.displayName}".`);
+    } catch (err) {
+      setCreatorError(
+        err instanceof Error ? err.message : 'Unable to delete creator profile.'
+      );
+    } finally {
+      setDeletingCreatorId(null);
     }
   };
 
@@ -2221,16 +2499,40 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
 
                   <div className="md:col-span-5 space-y-1">
                     <label className="text-[11px] text-indigo-300 font-medium">
-                      Creator Handle (optional)
+                      Assign Creator Profile or @Handle (optional)
                     </label>
-                    <input
-                      type="text"
-                      maxLength={64}
-                      value={wsCreatorHandle}
-                      onChange={(e) => setWsCreatorHandle(e.target.value)}
-                      placeholder="e.g. @CreatorName"
-                      className="w-full min-h-[42px] px-3 rounded-lg bg-[#070709] border border-indigo-500/35 text-xs text-[#F6F2E9] placeholder:text-indigo-200/40 focus:outline-none focus:border-indigo-400"
-                    />
+                    <div className="flex flex-col sm:flex-row gap-1.5">
+                      <select
+                        value={wsCreatorId}
+                        onChange={(e) => {
+                          const nextId = e.target.value;
+                          setWsCreatorId(nextId);
+                          const matched = creatorsList.find((c) => c.creatorId === nextId);
+                          if (matched) {
+                            setWsCreatorName(matched.displayName);
+                            setWsCreatorHandle(matched.handle);
+                          } else {
+                            setWsCreatorName('');
+                          }
+                        }}
+                        className="sm:w-44 min-h-[42px] px-2.5 rounded-lg bg-[#070709] border border-indigo-500/35 text-xs text-indigo-100 focus:outline-none focus:border-indigo-400"
+                      >
+                        <option value="">Manual @handle / None</option>
+                        {creatorsList.map((c) => (
+                          <option key={c.creatorId} value={c.creatorId}>
+                            {c.displayName} ({c.handle}){!c.approved ? ' [Hidden]' : ''}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        maxLength={64}
+                        value={wsCreatorHandle}
+                        onChange={(e) => setWsCreatorHandle(e.target.value)}
+                        placeholder="e.g. @CreatorName"
+                        className="flex-1 min-w-0 min-h-[42px] px-3 rounded-lg bg-[#070709] border border-indigo-500/35 text-xs text-[#F6F2E9] placeholder:text-indigo-200/40 focus:outline-none focus:border-indigo-400"
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -2281,6 +2583,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                         videoUrl: row.videoUrl,
                         description: row.description,
                         creatorHandle: row.creatorHandle,
+                        creatorId: row.creatorId,
+                        creatorName: row.creatorName,
                       };
                       const updateDraft = (patch: Partial<typeof draft>) => {
                         setWsDrafts((prev) => ({
@@ -2404,14 +2708,44 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                           </td>
 
                           <td className="py-2.5 px-3">
-                            <input
-                              type="text"
-                              maxLength={64}
-                              value={draft.creatorHandle}
-                              onChange={(e) => updateDraft({ creatorHandle: e.target.value })}
-                              placeholder="@CreatorName"
-                              className="w-full min-h-[36px] px-2.5 rounded-lg bg-[#0D0D13] border border-indigo-500/35 text-xs text-indigo-200 placeholder:text-indigo-200/35 focus:outline-none focus:border-indigo-400"
-                            />
+                            <div className="space-y-1">
+                              <select
+                                value={draft.creatorId}
+                                onChange={(e) => {
+                                  const nextId = e.target.value;
+                                  const matched = creatorsList.find((c) => c.creatorId === nextId);
+                                  if (matched) {
+                                    updateDraft({
+                                      creatorId: matched.creatorId,
+                                      creatorName: matched.displayName,
+                                      creatorHandle: matched.handle,
+                                    });
+                                  } else {
+                                    updateDraft({
+                                      creatorId: '',
+                                      creatorName: '',
+                                    });
+                                  }
+                                }}
+                                aria-label={`Assign creator profile for ${row.seriesName}`}
+                                className="w-full min-h-[32px] px-2 rounded-lg bg-[#0D0D13] border border-indigo-500/30 text-[11px] text-indigo-100 focus:outline-none focus:border-indigo-400"
+                              >
+                                <option value="">Manual / No Profile</option>
+                                {creatorsList.map((c) => (
+                                  <option key={c.creatorId} value={c.creatorId}>
+                                    {c.displayName} ({c.handle})
+                                  </option>
+                                ))}
+                              </select>
+                              <input
+                                type="text"
+                                maxLength={64}
+                                value={draft.creatorHandle}
+                                onChange={(e) => updateDraft({ creatorHandle: e.target.value })}
+                                placeholder="@CreatorName"
+                                className="w-full min-h-[32px] px-2.5 rounded-lg bg-[#0D0D13] border border-indigo-500/35 text-xs text-indigo-200 placeholder:text-indigo-200/35 focus:outline-none focus:border-indigo-400"
+                              />
+                            </div>
                           </td>
 
                           <td className="py-2.5 px-3 text-right">
@@ -2449,6 +2783,339 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                   </tbody>
                 </table>
               </div>
+            </section>
+
+            {/* 0B. Approved Creator Profiles & Featured Creators Manager */}
+            <section className="obsidian-card rounded-2xl p-5 sm:p-6 space-y-5 border border-indigo-500/35">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Users className="w-5 h-5 text-[#D4AF37]" />
+                  <h2 className="text-lg sm:text-xl font-display font-bold text-[#F6F2E9]">
+                    Approved Creators &amp; Featured Directory ({creatorsList.length})
+                  </h2>
+                </div>
+                <span className="text-[11px] font-mono-num text-indigo-300">
+                  Review email applications, create creator profiles &amp; assign to series/episodes
+                </span>
+              </div>
+
+              {creatorError && (
+                <div
+                  role="alert"
+                  className="rounded-xl bg-red-950/90 border border-red-500/70 px-3.5 py-2.5 text-xs text-red-100 flex items-center justify-between gap-2"
+                >
+                  <span>{creatorError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setCreatorError(null)}
+                    className="text-red-300 hover:text-white text-[11px] underline shrink-0"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              )}
+
+              <form
+                onSubmit={handleSaveCreatorProfile}
+                className="rounded-xl bg-[#09090F] border border-indigo-500/30 p-4 space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-[#FCE7A2]">
+                    {editingCreatorId ? 'Edit Creator Profile' : '+ Create / Approve Creator Profile'}
+                  </p>
+                  {editingCreatorId && (
+                    <button
+                      type="button"
+                      onClick={resetCreatorForm}
+                      className="text-xs text-[#A69F91] hover:text-white underline cursor-pointer"
+                    >
+                      Cancel Edit
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-[#A69F91]">Creator Display Name *</label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={80}
+                      value={creatorNameInput}
+                      onChange={(e) => setCreatorNameInput(e.target.value)}
+                      placeholder="e.g. Maya Vance Studios"
+                      className="w-full min-h-[40px] px-3 rounded-lg bg-[#070709] border border-white/[0.12] text-xs text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-indigo-300 font-medium">@Handle *</label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={64}
+                      value={creatorHandleInput}
+                      onChange={(e) => setCreatorHandleInput(e.target.value)}
+                      placeholder="e.g. @MayaVance"
+                      className="w-full min-h-[40px] px-3 rounded-lg bg-[#070709] border border-indigo-500/35 text-xs text-[#F6F2E9] focus:outline-none focus:border-indigo-400"
+                    />
+                  </div>
+                  <div className="sm:col-span-2 space-y-1">
+                    <label className="text-[11px] text-[#A69F91]">Avatar URL or Upload Image</label>
+                    <div className="flex gap-1.5 items-center">
+                      <input
+                        type="text"
+                        value={creatorAvatarInput}
+                        onChange={(e) => setCreatorAvatarInput(e.target.value)}
+                        placeholder="https://... avatar image URL"
+                        className="flex-1 min-w-0 min-h-[40px] px-3 rounded-lg bg-[#070709] border border-white/[0.12] text-xs text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                      />
+                      <label className="min-h-[40px] px-3 rounded-lg border border-[#D4AF37]/40 bg-[#15120A] text-[#FCE7A2] hover:bg-[#1F1A0D] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{uploadingCreatorAvatar ? '...' : 'Upload'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          disabled={uploadingCreatorAvatar}
+                          onChange={(e) => void handleCreatorAvatarUpload(e)}
+                          className="sr-only"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-[#A69F91]">TikTok Handle / URL</label>
+                    <input
+                      type="text"
+                      maxLength={120}
+                      value={creatorTiktokInput}
+                      onChange={(e) => setCreatorTiktokInput(e.target.value)}
+                      placeholder="@creator or https://..."
+                      className="w-full min-h-[38px] px-3 rounded-lg bg-[#070709] border border-white/[0.1] text-xs text-[#F6F2E9] focus:outline-none focus:border-indigo-400"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-[#A69F91]">YouTube Channel / @Handle</label>
+                    <input
+                      type="text"
+                      maxLength={120}
+                      value={creatorYoutubeInput}
+                      onChange={(e) => setCreatorYoutubeInput(e.target.value)}
+                      placeholder="@channel or https://..."
+                      className="w-full min-h-[38px] px-3 rounded-lg bg-[#070709] border border-white/[0.1] text-xs text-[#F6F2E9] focus:outline-none focus:border-indigo-400"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-[#A69F91]">Instagram</label>
+                    <input
+                      type="text"
+                      maxLength={120}
+                      value={creatorInstagramInput}
+                      onChange={(e) => setCreatorInstagramInput(e.target.value)}
+                      placeholder="@creator or https://..."
+                      className="w-full min-h-[38px] px-3 rounded-lg bg-[#070709] border border-white/[0.1] text-xs text-[#F6F2E9] focus:outline-none focus:border-indigo-400"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-[#A69F91]">X / Twitter</label>
+                    <input
+                      type="text"
+                      maxLength={120}
+                      value={creatorXInput}
+                      onChange={(e) => setCreatorXInput(e.target.value)}
+                      placeholder="@creator or https://..."
+                      className="w-full min-h-[38px] px-3 rounded-lg bg-[#070709] border border-white/[0.1] text-xs text-[#F6F2E9] focus:outline-none focus:border-indigo-400"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-[#A69F91]">Website / Portfolio</label>
+                    <input
+                      type="text"
+                      maxLength={180}
+                      value={creatorWebsiteInput}
+                      onChange={(e) => setCreatorWebsiteInput(e.target.value)}
+                      placeholder="https://..."
+                      className="w-full min-h-[38px] px-3 rounded-lg bg-[#070709] border border-white/[0.1] text-xs text-[#F6F2E9] focus:outline-none focus:border-indigo-400"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-end">
+                  <div className="lg:col-span-6 space-y-1">
+                    <label className="text-[11px] text-[#A69F91]">Creator Bio (optional)</label>
+                    <input
+                      type="text"
+                      maxLength={320}
+                      value={creatorBioInput}
+                      onChange={(e) => setCreatorBioInput(e.target.value)}
+                      placeholder="Short creator intro shown on public profile..."
+                      className="w-full min-h-[40px] px-3 rounded-lg bg-[#070709] border border-white/[0.1] text-xs text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                    />
+                  </div>
+                  <div className="lg:col-span-2 space-y-1">
+                    <label className="text-[11px] text-[#A69F91]">Featured Order</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={9999}
+                      value={creatorFeaturedOrderInput}
+                      onChange={(e) => setCreatorFeaturedOrderInput(e.target.value)}
+                      className="w-full min-h-[40px] px-3 rounded-lg bg-[#070709] border border-white/[0.1] text-xs font-mono-num text-[#F6F2E9]"
+                    />
+                  </div>
+                  <div className="lg:col-span-4 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-3 text-xs">
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={creatorApprovedInput}
+                          onChange={(e) => setCreatorApprovedInput(e.target.checked)}
+                          className="accent-[#D4AF37]"
+                        />
+                        <span className="text-[#FCE7A2] font-semibold">Approved</span>
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={creatorFeaturedInput}
+                          onChange={(e) => setCreatorFeaturedInput(e.target.checked)}
+                          className="accent-[#D4AF37]"
+                        />
+                        <span className="text-indigo-200 font-semibold">Featured</span>
+                      </label>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={savingCreator || uploadingCreatorAvatar}
+                      className="min-h-[40px] px-4 rounded-xl gold-gradient-bg text-[#181307] font-bold text-xs inline-flex items-center gap-1.5 hover:brightness-105 disabled:opacity-60 cursor-pointer"
+                    >
+                      {editingCreatorId ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                      <span>
+                        {savingCreator
+                          ? 'Saving...'
+                          : editingCreatorId
+                            ? 'Save Creator'
+                            : 'Publish Creator'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </form>
+
+              {creatorsLoading ? (
+                <p className="text-xs text-[#A69F91]">Loading creator profiles...</p>
+              ) : creatorsList.length === 0 ? (
+                <p className="text-xs text-[#8D867A]">
+                  No creator profiles yet. When you approve an email applicant, add their Creator Profile above and assign them when uploading series or episodes.
+                </p>
+              ) : (
+                <div className="divide-y divide-white/[0.06] rounded-xl border border-white/[0.08] bg-[#070709]">
+                  {creatorsList.map((creator) => {
+                    const linkedSeriesCount = existingSeriesCatalog.filter(
+                      (s) =>
+                        (s.creatorId && s.creatorId === creator.creatorId) ||
+                        normalizeCreatorHandle(s.creatorHandle).toLowerCase() ===
+                          normalizeCreatorHandle(creator.handle).toLowerCase()
+                    ).length;
+                    const linkedEpCount = episodes.filter(
+                      (ep) =>
+                        (ep.creatorId && ep.creatorId === creator.creatorId) ||
+                        normalizeCreatorHandle(ep.creatorHandle).toLowerCase() ===
+                          normalizeCreatorHandle(creator.handle).toLowerCase()
+                    ).length;
+                    return (
+                      <div
+                        key={creator.creatorId}
+                        className="p-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-white/[0.02]"
+                      >
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <div className="w-11 h-11 rounded-xl overflow-hidden border border-[#D4AF37]/40 bg-indigo-950/60 flex items-center justify-center shrink-0">
+                            {creator.avatarUrl ? (
+                              <ResolvedThumb src={creator.avatarUrl} alt={creator.displayName} />
+                            ) : (
+                              <span className="font-display font-bold text-xs text-[#FCE7A2]">
+                                {getCreatorInitials(creator.displayName, creator.handle)}
+                              </span>
+                            )}
+                          </div>
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-sm font-bold text-[#F6F2E9] truncate">
+                                {creator.displayName}
+                              </span>
+                              <span className="text-xs font-semibold text-indigo-300">
+                                {creator.handle}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                  creator.approved
+                                    ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-500/40'
+                                    : 'bg-zinc-800 text-zinc-300 border border-white/10'
+                                }`}
+                              >
+                                {creator.approved ? 'Public' : 'Hidden'}
+                              </span>
+                              {creator.isFeatured && (
+                                <span className="px-2 py-0.5 rounded bg-[#D4AF37]/20 text-[#FCE7A2] border border-[#D4AF37]/40 text-[10px] font-bold uppercase">
+                                  Featured
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] font-mono-num text-[#8D867A] truncate">
+                              {linkedSeriesCount} Series · {linkedEpCount} Videos ·{' '}
+                              {creator.followerCount.toLocaleString()} Followers
+                              {creator.socialLinks?.tiktok ? ` · TikTok: ${creator.socialLinks.tiktok}` : ''}
+                              {creator.socialLinks?.youtube ? ` · YT: ${creator.socialLinks.youtube}` : ''}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={togglingCreatorActionId === `${creator.creatorId}:approved`}
+                            onClick={() => void handleToggleCreatorFlag(creator, 'approved')}
+                            className="min-h-[32px] px-2.5 rounded-lg border border-white/15 text-[11px] font-semibold text-[#F6F2E9] hover:border-[#D4AF37]/50 cursor-pointer disabled:opacity-50"
+                          >
+                            {creator.approved ? 'Hide' : 'Approve'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={togglingCreatorActionId === `${creator.creatorId}:isFeatured`}
+                            onClick={() => void handleToggleCreatorFlag(creator, 'isFeatured')}
+                            className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-semibold cursor-pointer disabled:opacity-50 ${
+                              creator.isFeatured
+                                ? 'border-[#D4AF37]/60 bg-[#D4AF37]/15 text-[#FCE7A2]'
+                                : 'border-indigo-500/35 text-indigo-200 hover:border-indigo-400'
+                            }`}
+                          >
+                            {creator.isFeatured ? 'Unfeature' : 'Feature'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleStartEditCreator(creator)}
+                            className="min-h-[32px] px-2.5 rounded-lg border border-[#D4AF37]/30 text-[#E8C96D] hover:bg-[#D4AF37]/10 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingCreatorId === creator.creatorId}
+                            onClick={() => void handleDeleteCreatorClick(creator)}
+                            aria-label={`Delete creator ${creator.displayName}`}
+                            className="min-h-[32px] px-2.5 rounded-lg border border-red-500/30 text-red-300 hover:bg-red-950/40 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </section>
 
             {/* 1. Create Episode Sections / Categories */}
@@ -3061,7 +3728,35 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                   </div>
                 </div>
 
-                <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="space-y-1">
+                    <label htmlFor="ep-creator-profile" className="text-[11px] font-medium text-indigo-300">
+                      Assign Creator Profile
+                    </label>
+                    <select
+                      id="ep-creator-profile"
+                      value={epCreatorId}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        setEpCreatorId(nextId);
+                        const matched = creatorsList.find((c) => c.creatorId === nextId);
+                        if (matched) {
+                          setEpCreatorName(matched.displayName);
+                          setEpCreatorHandle(matched.handle);
+                        } else {
+                          setEpCreatorName('');
+                        }
+                      }}
+                      className="w-full min-h-[44px] px-3 rounded-xl bg-[#070709] border border-indigo-500/35 text-sm text-indigo-100 focus:outline-none focus:border-indigo-400"
+                    >
+                      <option value="">Manual @handle / None</option>
+                      {creatorsList.map((c) => (
+                        <option key={c.creatorId} value={c.creatorId}>
+                          {c.displayName} ({c.handle}){!c.approved ? ' [Hidden]' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <div className="space-y-1">
                     <label htmlFor="ep-creator-handle" className="text-[11px] font-medium text-indigo-300">
                       Creator Handle (optional)

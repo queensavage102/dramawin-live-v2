@@ -35,13 +35,14 @@ import {
   ensureAdminFirebaseSession,
   reorderDramaEpisodes,
   restoreDefaultEpisodes,
+  subscribeApprovedCreators,
   subscribeEpisodes,
   subscribeSeries,
   unlockAdminAccess,
   updateDramaEpisode,
   upsertDramaSeries,
 } from '../services/dramawinService';
-import { DramaEpisode, DramaSeries } from '../types';
+import { CreatorProfile, DramaEpisode, DramaSeries } from '../types';
 import {
   addLocalEpisode,
   deleteLocalEpisode,
@@ -73,6 +74,8 @@ export interface CatalogEpisodeInput {
   thumbnailUrl?: string;
   synopsis: string;
   creatorHandle?: string;
+  creatorId?: string;
+  creatorName?: string;
   sponsorUrl: string;
   youtubeUrl?: string;
   videoUrl?: string;
@@ -171,6 +174,7 @@ interface CatalogContextValue {
   episodes: DramaEpisode[];
   sections: string[];
   cloudSeries: DramaSeries[];
+  approvedCreators: CreatorProfile[];
   deletedIds: string[];
   catalogError: string | null;
   cloudCatalogLoaded: boolean;
@@ -182,7 +186,9 @@ interface CatalogContextValue {
     posterUrl: string,
     category?: string,
     synopsis?: string,
-    creatorHandle?: string
+    creatorHandle?: string,
+    creatorId?: string,
+    creatorName?: string
   ) => Promise<void>;
   addEpisode: (input: CatalogEpisodeInput & { sortOrder: number }) => Promise<void>;
   updateEpisode: (episodeId: string, input: CatalogEpisodeInput) => Promise<void>;
@@ -203,6 +209,7 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
   );
   const [cloudEpisodes, setCloudEpisodes] = useState<DramaEpisode[]>([]);
   const [cloudSeries, setCloudSeries] = useState<DramaSeries[]>([]);
+  const [approvedCreators, setApprovedCreators] = useState<CreatorProfile[]>([]);
   const [cloudEpisodesLoaded, setCloudEpisodesLoaded] = useState(false);
   const [cloudSeriesLoaded, setCloudSeriesLoaded] = useState(false);
   const [seriesError, setSeriesError] = useState<string | null>(null);
@@ -298,9 +305,19 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     );
 
+    const unsubCreators = subscribeApprovedCreators(
+      (list) => {
+        setApprovedCreators(list);
+      },
+      (err) => {
+        console.warn('Firestore approved creators subscription warning:', err.message);
+      }
+    );
+
     return () => {
       unsubSeries();
       unsubEpisodes();
+      unsubCreators();
     };
   }, []);
 
@@ -360,11 +377,21 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const episodes: DramaEpisode[] = useMemo(() => {
     const invalidYtSet = loadInvalidYouTubeIds();
-    const seriesHandleMap = new Map<string, string>();
+    const seriesCreatorMap = new Map<
+      string,
+      { creatorHandle?: string; creatorId?: string; creatorName?: string }
+    >();
     cloudSeries.forEach((s) => {
+      if (!s.seriesId) return;
       const h = normalizeCreatorHandle(s.creatorHandle);
-      if (h && s.seriesId) {
-        seriesHandleMap.set(s.seriesId, h);
+      const cid = (s.creatorId || '').trim();
+      const cname = (s.creatorName || '').trim();
+      if (h || cid || cname) {
+        seriesCreatorMap.set(s.seriesId, {
+          creatorHandle: h || undefined,
+          creatorId: cid || undefined,
+          creatorName: cname || undefined,
+        });
       }
     });
 
@@ -386,24 +413,56 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
           )
         );
 
-    const epHandleFallback = new Map<string, string>();
+    const epCreatorFallback = new Map<
+      string,
+      { creatorHandle?: string; creatorId?: string; creatorName?: string }
+    >();
     rawList.forEach((ep) => {
       const sId = getEpisodeSeriesId(ep);
+      if (!sId) return;
       const h = normalizeCreatorHandle(ep.creatorHandle);
-      if (h && sId && !epHandleFallback.has(sId)) {
-        epHandleFallback.set(sId, h);
+      const cid = (ep.creatorId || '').trim();
+      const cname = (ep.creatorName || '').trim();
+      if ((h || cid || cname) && !epCreatorFallback.has(sId)) {
+        epCreatorFallback.set(sId, {
+          creatorHandle: h || undefined,
+          creatorId: cid || undefined,
+          creatorName: cname || undefined,
+        });
       }
     });
 
     return rawList.map((ep) => {
       const sId = getEpisodeSeriesId(ep);
+      const seriesMeta = seriesCreatorMap.get(sId);
+      const fallbackMeta = epCreatorFallback.get(sId);
       const resolvedHandle =
         normalizeCreatorHandle(ep.creatorHandle) ||
-        seriesHandleMap.get(sId) ||
-        epHandleFallback.get(sId) ||
+        seriesMeta?.creatorHandle ||
+        fallbackMeta?.creatorHandle ||
         '';
-      if (resolvedHandle && ep.creatorHandle !== resolvedHandle) {
-        return { ...ep, creatorHandle: resolvedHandle };
+      const resolvedCreatorId =
+        (ep.creatorId || '').trim() ||
+        seriesMeta?.creatorId ||
+        fallbackMeta?.creatorId ||
+        '';
+      const resolvedCreatorName =
+        (ep.creatorName || '').trim() ||
+        seriesMeta?.creatorName ||
+        fallbackMeta?.creatorName ||
+        '';
+
+      if (
+        (resolvedHandle && ep.creatorHandle !== resolvedHandle) ||
+        (resolvedCreatorId && ep.creatorId !== resolvedCreatorId) ||
+        (resolvedCreatorName && ep.creatorName !== resolvedCreatorName)
+      ) {
+        return {
+          ...ep,
+          ...(resolvedHandle ? { creatorHandle: resolvedHandle } : {}),
+          ...(resolvedCreatorId ? { creatorId: resolvedCreatorId } : {}),
+          ...(resolvedCreatorName ? { creatorName: resolvedCreatorName } : {}),
+        };
       }
       return ep;
     });
@@ -544,6 +603,8 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
           thumbnailUrl: ep.thumbnailUrl,
           synopsis: ep.synopsis,
           creatorHandle: ep.creatorHandle,
+          creatorId: ep.creatorId,
+          creatorName: ep.creatorName,
           sponsorUrl: ep.sponsorUrl,
           youtubeUrl: ep.youtubeUrl,
           videoUrl: ep.videoUrl,
@@ -563,6 +624,8 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
           coverImage: prevSeries?.coverImage || 'none',
           synopsis: prevSeries?.synopsis || `${cleanNew} drama series.`,
           creatorHandle: prevSeries?.creatorHandle,
+          creatorId: prevSeries?.creatorId,
+          creatorName: prevSeries?.creatorName,
           sortOrder: prevSeries?.sortOrder ?? 1,
         });
       }
@@ -604,7 +667,9 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       rawPosterUrl: string,
       category?: string,
       synopsis?: string,
-      creatorHandle?: string
+      creatorHandle?: string,
+      creatorId?: string,
+      creatorName?: string
     ) => {
       const cleanName = seriesName.trim().slice(0, 60);
       if (!cleanName) return;
@@ -614,6 +679,10 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const resolvedSynopsis = (synopsis?.trim() || `${cleanName} drama series.`).slice(0, 240);
       const hasCreatorHandle = creatorHandle !== undefined;
       const cleanCreatorHandle = normalizeCreatorHandle(creatorHandle);
+      const hasCreatorId = creatorId !== undefined;
+      const cleanCreatorId = (creatorId || '').trim().slice(0, 80);
+      const hasCreatorName = creatorName !== undefined;
+      const cleanCreatorName = (creatorName || '').trim().slice(0, 80);
 
       const activeUser = await ensureFirebaseAdminGrant();
       if (!activeUser) {
@@ -630,6 +699,8 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
         coverImage: cleanPoster || 'none',
         synopsis: resolvedSynopsis,
         creatorHandle: hasCreatorHandle ? cleanCreatorHandle : undefined,
+        creatorId: hasCreatorId ? cleanCreatorId : undefined,
+        creatorName: hasCreatorName ? cleanCreatorName : undefined,
         forcePosterUpdate: true,
       });
 
@@ -652,6 +723,8 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
               coverImage: cleanPoster || 'none',
               synopsis: resolvedSynopsis,
               creatorHandle: cleanCreatorHandle,
+              ...(cleanCreatorId ? { creatorId: cleanCreatorId } : {}),
+              ...(cleanCreatorName ? { creatorName: cleanCreatorName } : {}),
               episodeIds: [],
               sortOrder: prev.length + 1,
               isPublic: true,
@@ -667,6 +740,8 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
                 coverImage: cleanPoster || 'none',
                 synopsis: resolvedSynopsis,
                 ...(hasCreatorHandle ? { creatorHandle: cleanCreatorHandle } : {}),
+                ...(hasCreatorId ? { creatorId: cleanCreatorId } : {}),
+                ...(hasCreatorName ? { creatorName: cleanCreatorName } : {}),
               }
             : s
         );
@@ -769,12 +844,16 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
 
       const cleanCreatorHandle = normalizeCreatorHandle(input.creatorHandle);
+      const cleanCreatorId = (input.creatorId || '').trim().slice(0, 80);
+      const cleanCreatorName = (input.creatorName || '').trim().slice(0, 80);
       const normalizedInput: CatalogEpisodeInput & { sortOrder: number; id: string } = {
         ...input,
         id: episodeId,
         seriesId: resolvedSeriesId,
         category: resolvedCategory,
         creatorHandle: cleanCreatorHandle,
+        creatorId: cleanCreatorId,
+        creatorName: cleanCreatorName,
       };
 
       // Persist to Firestore and await completion
@@ -790,6 +869,8 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
         coverImage: createdPoster || 'none',
         synopsis: input.synopsis,
         creatorHandle: input.creatorHandle !== undefined ? cleanCreatorHandle : undefined,
+        creatorId: input.creatorId !== undefined ? cleanCreatorId : undefined,
+        creatorName: input.creatorName !== undefined ? cleanCreatorName : undefined,
         forcePosterUpdate: !!createdPoster,
       });
 
@@ -815,6 +896,8 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
                 coverImage: createdPoster || 'none',
                 synopsis: createdEp.synopsis,
                 creatorHandle: cleanCreatorHandle,
+                ...(cleanCreatorId ? { creatorId: cleanCreatorId } : {}),
+                ...(cleanCreatorName ? { creatorName: cleanCreatorName } : {}),
                 episodeIds: [episodeId],
                 sortOrder: input.sortOrder,
                 isPublic: true,
@@ -828,6 +911,8 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
                   posterUrl: createdPoster || s.posterUrl || '',
                   coverImage: createdPoster || s.coverImage || 'none',
                   ...(input.creatorHandle !== undefined ? { creatorHandle: cleanCreatorHandle } : {}),
+                  ...(input.creatorId !== undefined ? { creatorId: cleanCreatorId } : {}),
+                  ...(input.creatorName !== undefined ? { creatorName: cleanCreatorName } : {}),
                   episodeIds: Array.from(new Set([...(s.episodeIds || []), episodeId])),
                 }
               : s
@@ -869,11 +954,15 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
         episodes.find((ep) => ep.id === episodeId)?.sortOrder ?? 1;
 
       const cleanCreatorHandle = normalizeCreatorHandle(input.creatorHandle);
+      const cleanCreatorId = (input.creatorId || '').trim().slice(0, 80);
+      const cleanCreatorName = (input.creatorName || '').trim().slice(0, 80);
       const normalizedInput: CatalogEpisodeInput = {
         ...input,
         seriesId: resolvedSeriesId,
         category: resolvedCategory,
         creatorHandle: input.creatorHandle !== undefined ? cleanCreatorHandle : undefined,
+        creatorId: input.creatorId !== undefined ? cleanCreatorId : undefined,
+        creatorName: input.creatorName !== undefined ? cleanCreatorName : undefined,
       };
 
       // Persist to Firestore and await completion
@@ -898,7 +987,7 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const updatedPoster = sanitizePosterUrl(
           updatedEp.posterUrl || updatedEp.thumbnailUrl || updatedEp.coverImage || ''
         );
-        if (updatedPoster || input.creatorHandle !== undefined) {
+        if (updatedPoster || input.creatorHandle !== undefined || input.creatorId !== undefined) {
           setCloudSeries((prev) =>
             prev.map((s) =>
               s.seriesId === resolvedSeriesId
@@ -910,6 +999,12 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
                       : {}),
                     ...(input.creatorHandle !== undefined
                       ? { creatorHandle: cleanCreatorHandle }
+                      : {}),
+                    ...(input.creatorId !== undefined
+                      ? { creatorId: cleanCreatorId }
+                      : {}),
+                    ...(input.creatorName !== undefined
+                      ? { creatorName: cleanCreatorName }
                       : {}),
                     synopsis: updatedEp.synopsis || s.synopsis,
                   }
@@ -1085,6 +1180,7 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       episodes,
       sections,
       cloudSeries,
+      approvedCreators,
       deletedIds,
       catalogError,
       cloudCatalogLoaded,
@@ -1102,6 +1198,7 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       episodes,
       sections,
       cloudSeries,
+      approvedCreators,
       deletedIds,
       catalogError,
       cloudCatalogLoaded,

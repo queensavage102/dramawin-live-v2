@@ -9,13 +9,19 @@ import {
   Film,
   Layers,
   Play,
+  Sparkles,
+  Tv,
   Unlock,
+  UserCheck,
+  UserPlus,
   Users,
   X,
 } from 'lucide-react';
 import {
   extractYouTubeId,
+  formatSocialProfileUrl,
   getCanonicalVideoKey,
+  getCreatorInitials,
   getEffectiveEpisodeNumber,
   getEpisodeSeriesId,
   getYouTubeFallbackThumbnailUrl,
@@ -30,7 +36,14 @@ import {
   sanitizePosterUrl,
 } from '../constants';
 import { episodeFromWatchPartyRoom, isWatchPartyRoomActiveOrEnded } from '../services/watchPartyService';
-import { DramaEpisode, DramaSeries, PlayerPrivate, WatchPartyParticipant, WatchPartyRoom } from '../types';
+import {
+  CreatorProfile,
+  DramaEpisode,
+  DramaSeries,
+  PlayerPrivate,
+  WatchPartyParticipant,
+  WatchPartyRoom,
+} from '../types';
 import {
   MODERN_GENRES,
   ModernGenre,
@@ -40,6 +53,10 @@ import {
   getOfficialDramaShowsByGenre,
   sanitizeVideoTitle,
 } from '../utils/modernCatalog';
+import {
+  findApprovedCreatorForContent,
+  getCreatorPublishedContent,
+} from '../utils/creatorCatalog';
 import { resolveEpisodeCover } from '../utils/localState';
 import { useResolvedMediaUrl } from '../utils/mediaStore';
 import { EpisodeWatchScreen } from './EpisodeWatchScreen';
@@ -115,6 +132,12 @@ interface SeriesFoldersSectionProps {
   onOpenSpinWheel?: () => void;
   onOpenCoinStore?: () => void;
   externalWatchEpisode?: DramaEpisode | null;
+  approvedCreators?: CreatorProfile[];
+  followedCreatorIds?: string[];
+  followPendingCreatorId?: string | null;
+  onToggleFollowCreator?: (creator: CreatorProfile) => void | Promise<void>;
+  onOpenCreatorProfile?: (creator: CreatorProfile) => void;
+  onOpenDiscoverCreators?: () => void;
 }
 
 interface SeriesFolderGroup {
@@ -314,6 +337,35 @@ const ModernShowPosterCard: React.FC<{
   );
 };
 
+const CreatorSpotlightAvatar: React.FC<{
+  creator: CreatorProfile;
+  sizeClass?: string;
+}> = ({ creator, sizeClass = 'w-11 h-11 sm:w-12 sm:h-12' }) => {
+  const cleanUrl = sanitizePosterUrl(creator.avatarUrl || '');
+  const resolved = useResolvedMediaUrl(cleanUrl);
+  const [imgError, setImgError] = useState(false);
+
+  if (resolved && !imgError) {
+    return (
+      <img
+        src={resolved}
+        alt={creator.displayName}
+        referrerPolicy="no-referrer"
+        onError={() => setImgError(true)}
+        className={`${sizeClass} rounded-xl object-cover border border-[#D4AF37]/55 shadow-md shadow-black/60 shrink-0`}
+      />
+    );
+  }
+
+  return (
+    <div
+      className={`${sizeClass} rounded-xl bg-gradient-to-br from-indigo-950 via-[#151328] to-[#2B200B] border border-[#D4AF37]/50 flex items-center justify-center font-display font-bold text-xs sm:text-sm text-[#FCE7A2] shrink-0`}
+    >
+      {getCreatorInitials(creator.displayName, creator.handle)}
+    </div>
+  );
+};
+
 
 export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   sections,
@@ -365,6 +417,12 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   onOpenSpinWheel,
   onOpenCoinStore,
   externalWatchEpisode = null,
+  approvedCreators = [],
+  followedCreatorIds = [],
+  followPendingCreatorId = null,
+  onToggleFollowCreator,
+  onOpenCreatorProfile,
+  onOpenDiscoverCreators,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [selectedSeriesId, setSelectedSeriesId] = useState<string | null>(null);
@@ -417,6 +475,30 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
     () => buildLiveShowsFromCatalog(episodes, cloudSeries, sections),
     [episodes, cloudSeries, sections]
   );
+
+  const visibleApprovedCreators = useMemo(
+    () => approvedCreators.filter((c) => c.approved && c.isPublic),
+    [approvedCreators]
+  );
+
+  const featuredCreators = useMemo(() => {
+    const flagged = visibleApprovedCreators.filter((c) => c.isFeatured);
+    if (flagged.length > 0) return flagged.slice(0, 8);
+    return visibleApprovedCreators.slice(0, 6);
+  }, [visibleApprovedCreators]);
+
+  const followedCreatorSet = useMemo(() => new Set(followedCreatorIds), [followedCreatorIds]);
+
+  const creatorContentMap = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof getCreatorPublishedContent>>();
+    visibleApprovedCreators.forEach((creator) => {
+      map.set(
+        creator.creatorId,
+        getCreatorPublishedContent(creator, liveShows, episodes, cloudSeries)
+      );
+    });
+    return map;
+  }, [visibleApprovedCreators, liveShows, episodes, cloudSeries]);
 
   const heroSlides = useMemo(
     () =>
@@ -1107,6 +1189,117 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           </div>
         )}
 
+        {/* 4. Featured Creators Strip (Below Watch Party Banner, Above Genre Grid) */}
+        {featuredCreators.length > 0 && (
+          <div className="pt-1 pb-1.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 px-0.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500/25 to-[#D4AF37]/20 border border-[#D4AF37]/40 flex items-center justify-center shrink-0">
+                  <Sparkles className="w-3.5 h-3.5 text-[#FCE7A2]" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-sm sm:text-base font-display font-extrabold text-[#F6F2E9] tracking-tight truncate">
+                    Featured Creators
+                  </h2>
+                </div>
+              </div>
+
+              {onOpenDiscoverCreators && (
+                <button
+                  type="button"
+                  onClick={onOpenDiscoverCreators}
+                  className="min-h-[32px] px-3 rounded-lg bg-indigo-950/60 border border-indigo-400/35 hover:border-[#D4AF37]/55 text-[11px] font-bold text-indigo-200 hover:text-[#FCE7A2] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors shrink-0"
+                >
+                  <span>Discover All ({visibleApprovedCreators.length})</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-stretch gap-2.5 overflow-x-auto no-scrollbar pb-1 snap-x">
+              {featuredCreators.map((creator) => {
+                const stats = creatorContentMap.get(creator.creatorId);
+                const isFollowing = followedCreatorSet.has(creator.creatorId);
+                const isPending = followPendingCreatorId === creator.creatorId;
+                const socialHandleBadge =
+                  creator.socialLinks?.tiktok ||
+                  creator.socialLinks?.youtube ||
+                  creator.socialLinks?.instagram ||
+                  creator.socialLinks?.x ||
+                  '';
+
+                return (
+                  <div
+                    key={creator.creatorId}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => onOpenCreatorProfile?.(creator)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onOpenCreatorProfile?.(creator);
+                      }
+                    }}
+                    className="group min-w-[238px] max-w-[260px] sm:min-w-[258px] shrink-0 snap-start rounded-2xl bg-gradient-to-br from-[#0F1021] via-[#0B0B12] to-[#141008] border border-indigo-500/30 hover:border-[#D4AF37]/60 p-3 flex flex-col justify-between gap-2.5 shadow-lg shadow-black/50 cursor-pointer transition-all"
+                  >
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <CreatorSpotlightAvatar creator={creator} />
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex items-center gap-1.5">
+                          <h3 className="text-xs sm:text-sm font-display font-bold text-[#F6F2E9] group-hover:text-[#FCE7A2] transition-colors truncate">
+                            {creator.displayName}
+                          </h3>
+                        </div>
+                        <p className="text-[11px] font-semibold text-indigo-300 truncate">
+                          {creator.handle}
+                        </p>
+                        <div className="flex items-center gap-2 text-[10px] font-mono-num text-[#A69F91]">
+                          <span>{stats?.seriesCount || 0} Series</span>
+                          <span>•</span>
+                          <span>{stats?.episodeCount || 0} Videos</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06]">
+                      <span className="text-[10px] font-mono-num text-[#E8C96D] truncate">
+                        {creator.followerCount.toLocaleString()} followers
+                        {socialHandleBadge ? ` · ${socialHandleBadge}` : ''}
+                      </span>
+
+                      <button
+                        type="button"
+                        disabled={isPending}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void onToggleFollowCreator?.(creator);
+                        }}
+                        className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition disabled:opacity-60 ${
+                          isFollowing
+                            ? 'bg-indigo-500/20 border border-indigo-400/50 text-indigo-100'
+                            : 'gold-gradient-bg text-[#181307] shadow-sm shadow-[#D4AF37]/25 hover:brightness-105'
+                        }`}
+                      >
+                        {isFollowing ? (
+                          <>
+                            <UserCheck className="w-3 h-3 text-[#FCE7A2]" />
+                            <span>Following</span>
+                          </>
+                        ) : (
+                          <>
+                            <UserPlus className="w-3 h-3" />
+                            <span>Follow</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Category Filter Pills (All, Drama, Anime, Horror) */}
         <div
           role="tablist"
@@ -1170,6 +1363,203 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
             ))}
           </div>
         )}
+
+        {/* 5. Discover Creators Section */}
+        <div className="pt-2 pb-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-950 via-[#151326] to-[#2B200B] border border-[#D4AF37]/45 flex items-center justify-center shrink-0">
+                <Users className="w-4 h-4 text-[#FCE7A2]" />
+              </div>
+              <div>
+                <h2 className="text-base sm:text-lg font-display font-extrabold text-[#F6F2E9] tracking-tight leading-tight">
+                  Discover Creators
+                </h2>
+                <p className="text-[11px] text-[#A69F91]">
+                  Browse approved DramaWin partner creators, watch their series, and follow your favorites
+                </p>
+              </div>
+            </div>
+
+            {onOpenDiscoverCreators && visibleApprovedCreators.length > 0 && (
+              <button
+                type="button"
+                onClick={onOpenDiscoverCreators}
+                className="min-h-[36px] px-3.5 rounded-xl bg-indigo-950/65 border border-indigo-400/40 hover:border-[#D4AF37]/60 text-xs font-bold text-indigo-100 hover:text-[#FCE7A2] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <span>Browse All Creators</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {visibleApprovedCreators.length === 0 ? (
+            <div className="rounded-2xl bg-[#0D0D13] border border-indigo-500/25 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <p className="text-sm font-display font-bold text-[#F6F2E9]">
+                  Approved Creators Coming Soon
+                </p>
+                <p className="text-xs text-[#A69F91] max-w-xl leading-relaxed">
+                  Only admin-approved DramaWin partner creators and their published series appear here. Check back soon as new creator channels go live.
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-950/60 border border-indigo-400/35 text-[11px] font-semibold text-indigo-200 shrink-0 self-start sm:self-auto">
+                <Sparkles className="w-3.5 h-3.5 text-[#FCE7A2]" />
+                <span>Curated Lineup</span>
+              </span>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {visibleApprovedCreators.map((creator) => {
+                const stats = creatorContentMap.get(creator.creatorId);
+                const isFollowing = followedCreatorSet.has(creator.creatorId);
+                const isPending = followPendingCreatorId === creator.creatorId;
+                const socialBadges = (
+                  [
+                    { label: 'TikTok', value: creator.socialLinks?.tiktok, key: 'tiktok' as const },
+                    { label: 'YouTube', value: creator.socialLinks?.youtube, key: 'youtube' as const },
+                    { label: 'IG', value: creator.socialLinks?.instagram, key: 'instagram' as const },
+                    { label: 'X', value: creator.socialLinks?.x, key: 'x' as const },
+                  ] as const
+                ).filter((s) => Boolean(s.value));
+
+                return (
+                  <div
+                    key={creator.creatorId}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => onOpenCreatorProfile?.(creator)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onOpenCreatorProfile?.(creator);
+                      }
+                    }}
+                    className="group rounded-2xl bg-[#0B0C14] border border-white/[0.1] hover:border-[#D4AF37]/55 p-4 flex flex-col justify-between gap-3 cursor-pointer transition-all shadow-lg shadow-black/40"
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <CreatorSpotlightAvatar creator={creator} sizeClass="w-12 h-12" />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <h3 className="text-sm font-display font-bold text-[#F6F2E9] group-hover:text-[#FCE7A2] transition-colors truncate">
+                                {creator.displayName}
+                              </h3>
+                              {creator.isFeatured && (
+                                <span className="px-1.5 py-0.5 rounded bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[9px] font-bold uppercase tracking-wider text-[#FCE7A2]">
+                                  Featured
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs font-semibold text-indigo-300 truncate">
+                              {creator.handle}
+                            </p>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={isPending}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void onToggleFollowCreator?.(creator);
+                          }}
+                          className={`min-h-[34px] px-3 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition disabled:opacity-60 ${
+                            isFollowing
+                              ? 'bg-indigo-500/20 border border-indigo-400/50 text-indigo-100'
+                              : 'gold-gradient-bg text-[#181307] hover:brightness-105'
+                          }`}
+                        >
+                          {isFollowing ? (
+                            <>
+                              <UserCheck className="w-3.5 h-3.5 text-[#FCE7A2]" />
+                              <span>Following</span>
+                            </>
+                          ) : (
+                            <>
+                              <UserPlus className="w-3.5 h-3.5" />
+                              <span>Follow</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      {creator.bio && (
+                        <p className="text-xs text-[#A69F91] line-clamp-2 leading-relaxed">
+                          {creator.bio}
+                        </p>
+                      )}
+
+                      {socialBadges.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {socialBadges.slice(0, 3).map((social) => {
+                            const href = formatSocialProfileUrl(social.key, social.value);
+                            return href ? (
+                              <a
+                                key={social.key}
+                                href={href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.09] hover:border-indigo-400/45 text-[10px] font-medium text-indigo-200 truncate max-w-[140px]"
+                              >
+                                {social.label}: {social.value}
+                              </a>
+                            ) : (
+                              <span
+                                key={social.key}
+                                className="px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.09] text-[10px] font-medium text-indigo-200 truncate max-w-[140px]"
+                              >
+                                {social.label}: {social.value}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="pt-2.5 border-t border-white/[0.07] space-y-2">
+                      {stats && stats.seriesList.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {stats.seriesList.slice(0, 2).map((s) => (
+                            <span
+                              key={s.id}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-950/60 border border-indigo-400/30 text-[10px] font-semibold text-indigo-100 truncate max-w-[165px]"
+                            >
+                              <Tv className="w-2.5 h-2.5 text-[#D4AF37] shrink-0" />
+                              <span className="truncate">{s.title}</span>
+                            </span>
+                          ))}
+                          {stats.seriesList.length > 2 && (
+                            <span className="px-1.5 py-0.5 text-[10px] text-[#A69F91] font-mono-num">
+                              +{stats.seriesList.length - 2} more
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-[#8D867A]">
+                          New releases arriving soon
+                        </p>
+                      )}
+
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-mono-num text-[#E8C96D]">
+                          {stats?.seriesCount || 0} Series · {stats?.episodeCount || 0} Videos ·{' '}
+                          {creator.followerCount.toLocaleString()} Followers
+                        </span>
+                        <span className="font-semibold text-indigo-300 group-hover:text-[#FCE7A2] inline-flex items-center gap-0.5">
+                          <span>View Library</span>
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </section>
 
       {/* Universal Indigo & Black Series Detail Landing Page */}
@@ -1187,10 +1577,21 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
             s.seriesId === targetSeriesKey ||
             normalizeSeriesGroupingKey(s.title, s.seriesId) === targetSeriesKey
         );
+        const seriesCreatorId =
+          seriesEpisodes.find((ep) => ep.creatorId)?.creatorId ||
+          seriesCloudMeta?.creatorId ||
+          activePreviewShow.creatorId;
         const seriesCreatorHandle = normalizeCreatorHandle(
           seriesEpisodes.find((ep) => ep.creatorHandle)?.creatorHandle ||
-            seriesCloudMeta?.creatorHandle
+            seriesCloudMeta?.creatorHandle ||
+            activePreviewShow.creatorHandle
         );
+        const matchedPreviewCreator = findApprovedCreatorForContent(visibleApprovedCreators, {
+          creatorId: seriesCreatorId,
+          creatorHandle: seriesCreatorHandle,
+        });
+        const previewBadgeLabel =
+          seriesCreatorHandle || matchedPreviewCreator?.handle || matchedPreviewCreator?.displayName || '';
         return (
           <div
             role="dialog"
@@ -1241,11 +1642,25 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
               {/* Higher Docked Content: Title, Synopsis, Side-by-Side Watch Now + Episodes, Dynamic EP Pills */}
               <div className="relative z-10 px-5 pt-10 pb-[max(2rem,calc(env(safe-area-inset-bottom)+1.5rem))] space-y-4">
                 <div className="space-y-2">
-                  {seriesCreatorHandle && (
+                  {previewBadgeLabel && (
                     <div>
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-950/85 border border-indigo-400/50 text-[11px] font-semibold tracking-wide text-indigo-200 shadow-[0_0_12px_rgba(99,102,241,0.35)]">
-                        Created by {seriesCreatorHandle}
-                      </span>
+                      {matchedPreviewCreator && onOpenCreatorProfile ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPreviewShow(null);
+                            onOpenCreatorProfile(matchedPreviewCreator);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-950/85 border border-indigo-400/50 hover:border-[#D4AF37]/70 text-[11px] font-semibold tracking-wide text-indigo-200 hover:text-[#FCE7A2] shadow-[0_0_12px_rgba(99,102,241,0.35)] cursor-pointer transition-colors"
+                        >
+                          <span>Created by {previewBadgeLabel}</span>
+                          <ChevronRight className="w-3 h-3" />
+                        </button>
+                      ) : (
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-950/85 border border-indigo-400/50 text-[11px] font-semibold tracking-wide text-indigo-200 shadow-[0_0_12px_rgba(99,102,241,0.35)]">
+                          Created by {previewBadgeLabel}
+                        </span>
+                      )}
                     </div>
                   )}
 
@@ -1343,22 +1758,47 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                   {activeSeriesGroup.seriesName}
                 </h2>
                 {(() => {
+                  const seriesCloudMatch = cloudSeries.find(
+                    (s) =>
+                      s.seriesId === activeSeriesGroup.seriesId ||
+                      normalizeSeriesGroupingKey(s.title, s.seriesId) ===
+                        activeSeriesGroup.seriesId
+                  );
+                  const seriesCreatorId =
+                    activeSeriesGroup.episodes.find((ep) => ep.creatorId)?.creatorId ||
+                    seriesCloudMatch?.creatorId;
                   const seriesCreator = normalizeCreatorHandle(
                     activeSeriesGroup.episodes.find((ep) => ep.creatorHandle)?.creatorHandle ||
-                      cloudSeries.find(
-                        (s) =>
-                          s.seriesId === activeSeriesGroup.seriesId ||
-                          normalizeSeriesGroupingKey(s.title, s.seriesId) ===
-                            activeSeriesGroup.seriesId
-                      )?.creatorHandle
+                      seriesCloudMatch?.creatorHandle
                   );
-                  return seriesCreator ? (
+                  const matchedCreator = findApprovedCreatorForContent(visibleApprovedCreators, {
+                    creatorId: seriesCreatorId,
+                    creatorHandle: seriesCreator,
+                  });
+                  const badgeLabel =
+                    seriesCreator || matchedCreator?.handle || matchedCreator?.displayName || '';
+                  if (!badgeLabel) return null;
+                  return (
                     <div className="pt-1">
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-950/85 border border-indigo-400/50 text-[11px] font-semibold tracking-wide text-indigo-200 shadow-[0_0_12px_rgba(99,102,241,0.35)]">
-                        Created by {seriesCreator}
-                      </span>
+                      {matchedCreator && onOpenCreatorProfile ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedSeriesId(null);
+                            onOpenCreatorProfile(matchedCreator);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-950/85 border border-indigo-400/50 hover:border-[#D4AF37]/70 text-[11px] font-semibold tracking-wide text-indigo-200 hover:text-[#FCE7A2] shadow-[0_0_12px_rgba(99,102,241,0.35)] cursor-pointer transition-colors"
+                        >
+                          <span>Created by {badgeLabel}</span>
+                          <ChevronRight className="w-3 h-3" />
+                        </button>
+                      ) : (
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-950/85 border border-indigo-400/50 text-[11px] font-semibold tracking-wide text-indigo-200 shadow-[0_0_12px_rgba(99,102,241,0.35)]">
+                          Created by {badgeLabel}
+                        </span>
+                      )}
                     </div>
-                  ) : null;
+                  );
                 })()}
               </div>
 
@@ -1604,6 +2044,8 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           onAwardCoinPot={onAwardCoinPot}
           onStartSponsorReward={onStartSponsorReward}
           onMarkEpisodeWatched={onMarkEpisodeWatched}
+          approvedCreators={visibleApprovedCreators}
+          onOpenCreatorProfile={onOpenCreatorProfile}
           onClose={() => {
             setActivePlayerEpisode(null);
             if (watchPartyRoom) {

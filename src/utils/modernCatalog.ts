@@ -63,6 +63,9 @@ export interface ModernShowItem {
   videoUrl: string;
   publishedAt?: string;
   seriesId?: string;
+  creatorId?: string;
+  creatorName?: string;
+  creatorHandle?: string;
   totalDurationSeconds?: number;
   episodes?: DramaEpisode[];
 }
@@ -248,6 +251,15 @@ export function buildLiveShowsFromCatalog(
     shows.push({
       id: seriesId,
       seriesId,
+      creatorId:
+        (cloudMeta?.creatorId || sortedEps.map((e) => e.creatorId?.trim()).find(Boolean) || '').trim() ||
+        undefined,
+      creatorName:
+        (cloudMeta?.creatorName || sortedEps.map((e) => e.creatorName?.trim()).find(Boolean) || '').trim() ||
+        undefined,
+      creatorHandle:
+        (cloudMeta?.creatorHandle || sortedEps.map((e) => e.creatorHandle?.trim()).find(Boolean) || '').trim() ||
+        undefined,
       title,
       genre,
       category: inferredCategory || genre,
