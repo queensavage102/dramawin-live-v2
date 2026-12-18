@@ -30,7 +30,9 @@ import {
   Power,
   Loader2,
   Users,
+  BarChart3,
 } from 'lucide-react';
+import { AdminTrafficInsightsPanel } from './AdminTrafficInsightsPanel';
 import {
   getStoredPromoCodes,
   savePromoCode,
@@ -359,6 +361,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
   const [authError, setAuthError] = useState<string | null>(null);
   const [unlocking, setUnlocking] = useState(false);
   const [connectingFirebase, setConnectingFirebase] = useState(false);
+  const [adminViewMode, setAdminViewMode] = useState<'all' | 'analytics' | 'studio'>('all');
 
   const [newSectionInput, setNewSectionInput] = useState('');
   const [renamingSection, setRenamingSection] = useState<string | null>(null);
@@ -2381,6 +2384,61 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
               </div>
             )}
 
+            {/* Admin Workspace View Switcher */}
+            <div
+              role="tablist"
+              aria-label="Admin workspace sections"
+              className="flex flex-wrap items-center gap-2 p-1.5 rounded-xl bg-[#0B0E17] border border-indigo-500/25"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={adminViewMode === 'all'}
+                onClick={() => setAdminViewMode('all')}
+                className={`min-h-[38px] px-3.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                  adminViewMode === 'all'
+                    ? 'gold-gradient-bg text-[#181307]'
+                    : 'text-[#C8C0B2] hover:text-white hover:bg-white/[0.04]'
+                }`}
+              >
+                <span>All Admin Tools</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={adminViewMode === 'analytics'}
+                onClick={() => setAdminViewMode('analytics')}
+                className={`min-h-[38px] px-3.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                  adminViewMode === 'analytics'
+                    ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white'
+                    : 'text-[#C8C0B2] hover:text-white hover:bg-white/[0.04]'
+                }`}
+              >
+                <BarChart3 className="w-3.5 h-3.5" />
+                <span>Traffic Insights</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={adminViewMode === 'studio'}
+                onClick={() => setAdminViewMode('studio')}
+                className={`min-h-[38px] px-3.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                  adminViewMode === 'studio'
+                    ? 'bg-[#1D1B29] border border-[#D4AF37]/40 text-[#FCE7A2]'
+                    : 'text-[#C8C0B2] hover:text-white hover:bg-white/[0.04]'
+                }`}
+              >
+                <Table2 className="w-3.5 h-3.5" />
+                <span>Studio &amp; Catalog</span>
+              </button>
+            </div>
+
+            {adminViewMode !== 'studio' && (
+              <AdminTrafficInsightsPanel unlocked={unlocked} />
+            )}
+
+            {adminViewMode !== 'analytics' && (
+              <>
             {/* 0. Series Watch Sheet — Spreadsheet-Style Fast Manual Series Manager */}
             <section className="obsidian-card rounded-2xl p-5 sm:p-6 space-y-5 border border-[#D4AF37]/40">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -4707,6 +4765,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                 })}
               </div>
             </section>
+              </>
+            )}
           </>
         )}
       </main>

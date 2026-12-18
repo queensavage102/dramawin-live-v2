@@ -22,6 +22,11 @@ import {
 } from '../constants';
 import { DramaEpisode, LeaderboardPlayer, PlayerPrivate } from '../types';
 import { BoostTrackerState } from '../utils/localState';
+import {
+  initAnalyticsVisit,
+  isAnalyticsOptedOut,
+  setAnalyticsOptedOut,
+} from '../services/analyticsService';
 import CreatorSubmissionForm from './CreatorSubmissionForm';
 
 const SERIES_REQUEST_WEB3FORMS_ENDPOINT = 'https://api.web3forms.com/submit';
@@ -74,6 +79,7 @@ export const MeTab: React.FC<MeTabProps> = ({
   const [requestError, setRequestError] = useState<string | null>(null);
   const [requestStatusMsg, setRequestStatusMsg] = useState<string | null>(null);
   const [legalModal, setLegalModal] = useState<LegalModalType>(null);
+  const [analyticsOptOut, setAnalyticsOptOut] = useState<boolean>(() => isAnalyticsOptedOut());
 
   useEffect(() => {
     setNameInput(player.username);
@@ -609,13 +615,33 @@ export const MeTab: React.FC<MeTabProps> = ({
                     </p>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <h4 className="font-display font-bold text-[#E8C96D]">
-                      4. Local Storage, Cookies &amp; Telemetry
-                    </h4>
-                    <p>
-                      We use essential browser storage (<code className="text-[#FCE7A2]">localStorage</code>) and session cookies to remember your Player Tracking ID, saved series (&ldquo;My List&rdquo;), daily spin status, and check-in streak without requiring mandatory registration. Clearing your browser data may reset local-only preferences unless synced to a signed-in Firebase account.
-                    </p>
+                  <div className="space-y-2 rounded-xl bg-[#09090D] border border-[#D4AF37]/25 p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="font-display font-bold text-[#E8C96D]">
+                          4. Local Storage, Anonymous Analytics &amp; Opt-Out
+                        </h4>
+                        <p className="text-xs text-[#A69F91] mt-0.5">
+                          We use essential browser storage and privacy-conscious anonymous visit IDs (never storing emails, phone numbers, or IP addresses) and respect browser Do Not Track settings.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !analyticsOptOut;
+                          setAnalyticsOptedOut(next);
+                          setAnalyticsOptOut(next);
+                          if (!next) initAnalyticsVisit(false);
+                        }}
+                        className={`min-h-[34px] px-3 rounded-lg border text-xs font-bold shrink-0 cursor-pointer transition ${
+                          analyticsOptOut
+                            ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
+                            : 'bg-white/5 border-white/15 text-white hover:border-[#D4AF37]/60'
+                        }`}
+                      >
+                        {analyticsOptOut ? 'Analytics Opted Out' : 'Opt Out of Analytics'}
+                      </button>
+                    </div>
                   </div>
 
                   <div className="space-y-1.5">

@@ -332,3 +332,171 @@ export interface WatchPartyReaction {
   vipLabel?: string;
   createdAt?: Timestamp;
 }
+
+export type AnalyticsPageKey =
+  | 'home'
+  | 'ai_short_dramas'
+  | 'video_page'
+  | 'watch_lobby'
+  | 'creator_profile'
+  | 'creator_discovery'
+  | 'rewards';
+
+export type AnalyticsConversionKey =
+  | 'visit'
+  | 'registration'
+  | 'coin_claim'
+  | 'video_play'
+  | 'watch_room_create'
+  | 'watch_room_join'
+  | 'creator_follow';
+
+export type AnalyticsDeviceType = 'mobile' | 'desktop' | 'tablet';
+
+export interface AnalyticsVisitorRecord {
+  visitorId: string;
+  uid: string;
+  firstSeenAtMs: number;
+  lastSeenAtMs: number;
+  firstDayKey: string;
+  lastDayKey: string;
+  sessionCount: number;
+  isRegistered: boolean;
+  registeredAtMs: number;
+  hasClaimedCoin: boolean;
+  hasPlayedVideo: boolean;
+  hasCreatedRoom: boolean;
+  hasJoinedRoom: boolean;
+  hasFollowedCreator: boolean;
+  utmSource: string;
+  utmMedium: string;
+  utmCampaign: string;
+  refCode: string;
+  referrerHost: string;
+  landingPage: string;
+  deviceType: AnalyticsDeviceType;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface AnalyticsSessionRecord {
+  sessionId: string;
+  visitorId: string;
+  uid: string;
+  dayKey: string;
+  startedAtMs: number;
+  lastActiveAtMs: number;
+  isReturning: boolean;
+  isRegistered: boolean;
+  registeredAtMs: number;
+  utmSource: string;
+  utmMedium: string;
+  utmCampaign: string;
+  refCode: string;
+  referrerHost: string;
+  landingPage: string;
+  deviceType: AnalyticsDeviceType;
+  pagesVisited: string[];
+  pageViewCount: number;
+  conversions: string[];
+  watchRoomsCreated: number;
+  watchRoomsJoined: number;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export type TrafficDateRangePreset = 'today' | '7d' | '30d' | 'all' | 'custom';
+
+export interface TrafficDateFilter {
+  preset: TrafficDateRangePreset;
+  startDate?: string;
+  endDate?: string;
+}
+
+export interface TrafficSourceBreakdownItem {
+  sourceLabel: string;
+  channelType: 'telegram' | 'creator_partner' | 'social' | 'referral' | 'campaign' | 'direct';
+  sessions: number;
+  uniqueVisitors: number;
+  registeredVisitors: number;
+  sharePct: number;
+}
+
+export interface CampaignPerformanceItem {
+  campaignKey: string;
+  utmCampaign: string;
+  utmSource: string;
+  utmMedium: string;
+  refCode: string;
+  sessions: number;
+  uniqueVisitors: number;
+  registeredVisitors: number;
+  videoPlays: number;
+  conversionRatePct: number;
+}
+
+export interface DailyTrafficPoint {
+  dayKey: string;
+  label: string;
+  uniqueVisitors: number;
+  sessions: number;
+  newVisitors: number;
+  returningVisitors: number;
+  registeredUsers: number;
+}
+
+export interface PageActivityItem {
+  pageKey: AnalyticsPageKey;
+  label: string;
+  uniqueVisitors: number;
+  sessions: number;
+  sharePct: number;
+}
+
+export interface ConversionStepItem {
+  key: AnalyticsConversionKey;
+  label: string;
+  uniqueVisitors: number;
+  sessions: number;
+  rateFromVisitPct: number;
+}
+
+export interface TrafficInsightsDashboardData {
+  generatedAtMs: number;
+  rangeStartDay: string;
+  rangeEndDay: string;
+  // Snapshot KPIs (across recent dataset)
+  todayVisitors: number;
+  last7DaysVisitors: number;
+  last30DaysVisitors: number;
+  totalUniqueVisitors: number;
+  totalSessions: number;
+  // Filtered Range KPIs
+  rangeUniqueVisitors: number;
+  rangeSessions: number;
+  returningVisitors: number;
+  newVisitors: number;
+  registeredUsers: number;
+  anonymousVisitors: number;
+  activeRegisteredUsers: number;
+  anonToRegisteredRatePct: number;
+  registeredToActiveRatePct: number;
+  // Breakdowns
+  dailySeries: DailyTrafficPoint[];
+  trafficSources: TrafficSourceBreakdownItem[];
+  campaigns: CampaignPerformanceItem[];
+  topCampaign: CampaignPerformanceItem | null;
+  popularPages: PageActivityItem[];
+  conversions: ConversionStepItem[];
+  deviceBreakdown: { deviceType: AnalyticsDeviceType; label: string; sessions: number; sharePct: number }[];
+  watchRoomStats: {
+    roomsCreatedInRange: number;
+    roomsJoinedInRange: number;
+    liveFreeRoomsCount: number;
+    livePaidRoomsCount: number;
+    livePublicRoomsCount: number;
+    livePrivateRoomsCount: number;
+    activeViewersInRooms: number;
+  };
+}
+

@@ -159,6 +159,84 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidAnalyticsVisitor(data) {
+      return data.keys().hasAll([
+          'visitorId', 'uid', 'firstSeenAtMs', 'lastSeenAtMs', 'firstDayKey', 'lastDayKey',
+          'sessionCount', 'isRegistered', 'registeredAtMs', 'hasClaimedCoin', 'hasPlayedVideo',
+          'hasCreatedRoom', 'hasJoinedRoom', 'hasFollowedCreator', 'utmSource', 'utmMedium',
+          'utmCampaign', 'refCode', 'referrerHost', 'landingPage', 'deviceType', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'visitorId', 'uid', 'firstSeenAtMs', 'lastSeenAtMs', 'firstDayKey', 'lastDayKey',
+          'sessionCount', 'isRegistered', 'registeredAtMs', 'hasClaimedCoin', 'hasPlayedVideo',
+          'hasCreatedRoom', 'hasJoinedRoom', 'hasFollowedCreator', 'utmSource', 'utmMedium',
+          'utmCampaign', 'refCode', 'referrerHost', 'landingPage', 'deviceType', 'createdAt', 'updatedAt'
+        ])
+        && data.visitorId is string && data.visitorId.size() >= 1 && data.visitorId.size() <= 80 && data.visitorId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.firstSeenAtMs is number && data.firstSeenAtMs >= 0
+        && data.lastSeenAtMs is number && data.lastSeenAtMs >= 0
+        && data.firstDayKey is string && data.firstDayKey.size() >= 1 && data.firstDayKey.size() <= 16
+        && data.lastDayKey is string && data.lastDayKey.size() >= 1 && data.lastDayKey.size() <= 16
+        && data.sessionCount is number && data.sessionCount >= 1 && data.sessionCount <= 100000
+        && data.isRegistered is bool
+        && data.registeredAtMs is number && data.registeredAtMs >= 0
+        && data.hasClaimedCoin is bool
+        && data.hasPlayedVideo is bool
+        && data.hasCreatedRoom is bool
+        && data.hasJoinedRoom is bool
+        && data.hasFollowedCreator is bool
+        && data.utmSource is string && data.utmSource.size() <= 80
+        && data.utmMedium is string && data.utmMedium.size() <= 80
+        && data.utmCampaign is string && data.utmCampaign.size() <= 120
+        && data.refCode is string && data.refCode.size() <= 128
+        && data.referrerHost is string && data.referrerHost.size() <= 128
+        && data.landingPage is string && data.landingPage.size() <= 64
+        && data.deviceType in ['mobile', 'desktop', 'tablet']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnalyticsSession(data) {
+      return data.keys().hasAll([
+          'sessionId', 'visitorId', 'uid', 'dayKey', 'startedAtMs', 'lastActiveAtMs',
+          'isReturning', 'isRegistered', 'registeredAtMs', 'utmSource', 'utmMedium',
+          'utmCampaign', 'refCode', 'referrerHost', 'landingPage', 'deviceType',
+          'pagesVisited', 'pageViewCount', 'conversions', 'watchRoomsCreated',
+          'watchRoomsJoined', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sessionId', 'visitorId', 'uid', 'dayKey', 'startedAtMs', 'lastActiveAtMs',
+          'isReturning', 'isRegistered', 'registeredAtMs', 'utmSource', 'utmMedium',
+          'utmCampaign', 'refCode', 'referrerHost', 'landingPage', 'deviceType',
+          'pagesVisited', 'pageViewCount', 'conversions', 'watchRoomsCreated',
+          'watchRoomsJoined', 'createdAt', 'updatedAt'
+        ])
+        && data.sessionId is string && data.sessionId.size() >= 1 && data.sessionId.size() <= 80 && data.sessionId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.visitorId is string && data.visitorId.size() >= 1 && data.visitorId.size() <= 80 && data.visitorId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.dayKey is string && data.dayKey.size() >= 1 && data.dayKey.size() <= 16
+        && data.startedAtMs is number && data.startedAtMs >= 0
+        && data.lastActiveAtMs is number && data.lastActiveAtMs >= 0
+        && data.isReturning is bool
+        && data.isRegistered is bool
+        && data.registeredAtMs is number && data.registeredAtMs >= 0
+        && data.utmSource is string && data.utmSource.size() <= 80
+        && data.utmMedium is string && data.utmMedium.size() <= 80
+        && data.utmCampaign is string && data.utmCampaign.size() <= 120
+        && data.refCode is string && data.refCode.size() <= 128
+        && data.referrerHost is string && data.referrerHost.size() <= 128
+        && data.landingPage is string && data.landingPage.size() <= 64
+        && data.deviceType in ['mobile', 'desktop', 'tablet']
+        && data.pagesVisited is list && data.pagesVisited.size() <= 30 && (data.pagesVisited.size() == 0 || data.pagesVisited[0] is string)
+        && data.pageViewCount is number && data.pageViewCount >= 0 && data.pageViewCount <= 10000
+        && data.conversions is list && data.conversions.size() <= 20 && (data.conversions.size() == 0 || data.conversions[0] is string)
+        && data.watchRoomsCreated is number && data.watchRoomsCreated >= 0 && data.watchRoomsCreated <= 500
+        && data.watchRoomsJoined is number && data.watchRoomsJoined >= 0 && data.watchRoomsJoined <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidAppConfig(data) {
       return data.keys().hasAll(['sponsorAdUrl', 'poolPrizeZar', 'poolTargetCoins', 'qualificationThreshold', 'episodesSeeded', 'isPublic', 'updatedAt'])
         && data.keys().hasOnly([
@@ -1342,6 +1420,53 @@ service cloud.firestore {
             && getAfter(/databases/$(database)/documents/creators/$(existing().creatorId)).data.followerCount == get(/databases/$(database)/documents/creators/$(existing().creatorId)).data.followerCount - 1
           )
         );
+    }
+
+    // Privacy-conscious visitor analytics summaries (admin-only reads; zero public exposure)
+    match /analytics_visitors/{visitorId} {
+      allow get, list: if isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(visitorId)
+        && isValidAnalyticsVisitor(incoming())
+        && incoming().visitorId == visitorId
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(visitorId)
+        && isValidAnalyticsVisitor(incoming())
+        && incoming().visitorId == existing().visitorId
+        && incoming().uid == existing().uid
+        && incoming().firstSeenAtMs == existing().firstSeenAtMs
+        && incoming().firstDayKey == existing().firstDayKey
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || existing().uid == request.auth.uid);
+      allow delete: if isAdmin() && isValidId(visitorId);
+    }
+
+    // Privacy-conscious session & conversion funnel records (admin-only reads; zero public exposure)
+    match /analytics_sessions/{sessionId} {
+      allow get, list: if isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(sessionId)
+        && isValidAnalyticsSession(incoming())
+        && incoming().sessionId == sessionId
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(sessionId)
+        && isValidAnalyticsSession(incoming())
+        && incoming().sessionId == existing().sessionId
+        && incoming().visitorId == existing().visitorId
+        && incoming().uid == existing().uid
+        && incoming().dayKey == existing().dayKey
+        && incoming().startedAtMs == existing().startedAtMs
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || existing().uid == request.auth.uid);
+      allow delete: if isAdmin() && isValidId(sessionId);
     }
   }
 }

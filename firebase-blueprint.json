@@ -912,6 +912,149 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "creatorId", "createdAt"]
+    },
+    "AnalyticsVisitor": {
+      "title": "AnalyticsVisitor",
+      "description": "Privacy-conscious anonymous visitor summary keyed by random browser visitor ID (admin-only reads).",
+      "type": "object",
+      "properties": {
+        "visitorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "firstSeenAtMs": { "type": "number" },
+        "lastSeenAtMs": { "type": "number" },
+        "firstDayKey": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "lastDayKey": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "sessionCount": { "type": "number" },
+        "isRegistered": { "type": "boolean" },
+        "registeredAtMs": { "type": "number" },
+        "hasClaimedCoin": { "type": "boolean" },
+        "hasPlayedVideo": { "type": "boolean" },
+        "hasCreatedRoom": { "type": "boolean" },
+        "hasJoinedRoom": { "type": "boolean" },
+        "hasFollowedCreator": { "type": "boolean" },
+        "utmSource": { "type": "string", "maxLength": 80 },
+        "utmMedium": { "type": "string", "maxLength": 80 },
+        "utmCampaign": { "type": "string", "maxLength": 120 },
+        "refCode": { "type": "string", "maxLength": 128 },
+        "referrerHost": { "type": "string", "maxLength": 128 },
+        "landingPage": { "type": "string", "maxLength": 64 },
+        "deviceType": { "type": "string", "enum": ["mobile", "desktop", "tablet"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "visitorId",
+        "uid",
+        "firstSeenAtMs",
+        "lastSeenAtMs",
+        "firstDayKey",
+        "lastDayKey",
+        "sessionCount",
+        "isRegistered",
+        "registeredAtMs",
+        "hasClaimedCoin",
+        "hasPlayedVideo",
+        "hasCreatedRoom",
+        "hasJoinedRoom",
+        "hasFollowedCreator",
+        "utmSource",
+        "utmMedium",
+        "utmCampaign",
+        "refCode",
+        "referrerHost",
+        "landingPage",
+        "deviceType",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AnalyticsSession": {
+      "title": "AnalyticsSession",
+      "description": "Privacy-conscious visit session capturing attribution, deduplicated page views, and conversion milestones (admin-only reads).",
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "visitorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dayKey": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "startedAtMs": { "type": "number" },
+        "lastActiveAtMs": { "type": "number" },
+        "isReturning": { "type": "boolean" },
+        "isRegistered": { "type": "boolean" },
+        "registeredAtMs": { "type": "number" },
+        "utmSource": { "type": "string", "maxLength": 80 },
+        "utmMedium": { "type": "string", "maxLength": 80 },
+        "utmCampaign": { "type": "string", "maxLength": 120 },
+        "refCode": { "type": "string", "maxLength": 128 },
+        "referrerHost": { "type": "string", "maxLength": 128 },
+        "landingPage": { "type": "string", "maxLength": 64 },
+        "deviceType": { "type": "string", "enum": ["mobile", "desktop", "tablet"] },
+        "pagesVisited": {
+          "type": "array",
+          "maxItems": 30,
+          "items": { "type": "string", "maxLength": 64 }
+        },
+        "pageViewCount": { "type": "number" },
+        "conversions": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "type": "string", "maxLength": 48 }
+        },
+        "watchRoomsCreated": { "type": "number" },
+        "watchRoomsJoined": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "sessionId",
+        "visitorId",
+        "uid",
+        "dayKey",
+        "startedAtMs",
+        "lastActiveAtMs",
+        "isReturning",
+        "isRegistered",
+        "registeredAtMs",
+        "utmSource",
+        "utmMedium",
+        "utmCampaign",
+        "refCode",
+        "referrerHost",
+        "landingPage",
+        "deviceType",
+        "pagesVisited",
+        "pageViewCount",
+        "conversions",
+        "watchRoomsCreated",
+        "watchRoomsJoined",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1062,6 +1205,14 @@
     "/creator_follows/{followId}": {
       "schema": { "$ref": "#/entities/CreatorFollow" },
       "description": "Viewer-to-creator follow records keyed by {uid}_{creatorId}."
+    },
+    "/analytics_visitors/{visitorId}": {
+      "schema": { "$ref": "#/entities/AnalyticsVisitor" },
+      "description": "Admin-only anonymous visitor retention, registration, and milestone summaries."
+    },
+    "/analytics_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/AnalyticsSession" },
+      "description": "Admin-only visit session records with UTM/referral sources, pages visited, and conversions."
     }
   }
 }

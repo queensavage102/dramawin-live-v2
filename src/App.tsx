@@ -127,6 +127,15 @@ import {
   syncWatchPartyViewerCount,
 } from './services/watchPartyService';
 import {
+  captureInitialTrafficAttribution,
+  flushPendingAnalytics,
+  initAnalyticsVisit,
+  isAnalyticsOptedOut,
+  setAnalyticsOptedOut,
+  trackConversion,
+  trackPageView,
+} from './services/analyticsService';
+import {
   FULL_EPISODE_UNLOCK_COINS,
   buildLiveShowsFromCatalog,
   buildModernPlayerEpisode,
@@ -376,6 +385,17 @@ function DramaWinApp() {
   } | null>(null);
   const [isHumanVerified, setIsHumanVerified] = useState<boolean>(() => getIsHumanVerified());
   const [coinStoreOpen, setCoinStoreOpen] = useState(false);
+  const [analyticsOptOutState, setAnalyticsOptOutState] = useState<boolean>(() =>
+    isAnalyticsOptedOut()
+  );
+
+  // Synchronously capture UTM & referral attribution before any URL normalization runs
+  useMemo(() => {
+    if (typeof window !== 'undefined' && !isAdminPath()) {
+      captureInitialTrafficAttribution();
+    }
+    return true;
+  }, []);
 
   useEffect(() => {
     if (activeTab !== 'watch') {
@@ -393,6 +413,7 @@ function DramaWinApp() {
   const capturedPartyCodeRef = useRef<string | null>(extractWatchPartyIdFromLocation());
   const autoJoinedPartyRef = useRef<boolean>(false);
   const recordedIncomingRefSentRef = useRef<boolean>(false);
+  const trackedVideoPlayRef = useRef<boolean>(false);
   const claimingReferralIdsRef = useRef<Set<string>>(new Set());
   const activeWatchPartyRoomRef = useRef<WatchPartyRoom | null>(activeWatchPartyRoom);
   const activeWatchPartyRoleRef = useRef<'host' | 'guest'>(activeWatchPartyRole);
@@ -701,9 +722,12 @@ function DramaWinApp() {
       if (user.isAnonymous) {
         setCloudPrivateProfile(null);
         setCloudOpenedBoxes([]);
+        void flushPendingAnalytics();
         return;
       }
 
+      trackConversion('registration');
+      void flushPendingAnalytics();
       setCloudOpenedBoxes(readCloudOpenedBoxes(user.uid, getTodayDateKey()));
       try {
         const { privateProfile: loadedPrivate } = await fetchPlayerProfile(user.uid);
@@ -714,6 +738,69 @@ function DramaWinApp() {
     });
     return () => unsub();
   }, []);
+
+  // Initialize anonymous visitor session immediately on landing (even before registration/coins)
+  const isRegisteredVisitor = useMemo(() => {
+    if (firebaseUser && !firebaseUser.isAnonymous) return true;
+    const uname = (currentPlayer.username || '').trim();
+    return Boolean(uname && uname !== 'Player' && !/^Player_[A-Za-z0-9]+$/i.test(uname));
+  }, [firebaseUser, currentPlayer.username]);
+
+  useEffect(() => {
+    if (isAdminRoute) return;
+    initAnalyticsVisit(isRegisteredVisitor);
+  }, [isAdminRoute, isRegisteredVisitor]);
+
+  // Deduplicated Page Activity tracking across Homepage, AI Short Dramas, Video Pages, Watch Lobby, Creators & Rewards
+  useEffect(() => {
+    if (isAdminRoute) return;
+    if (watchPartyModalOpen) {
+      trackPageView('watch_lobby');
+      return;
+    }
+    if (selectedCreatorProfile) {
+      trackPageView('creator_profile');
+      return;
+    }
+    if (discoverCreatorsOpen) {
+      trackPageView('creator_discovery');
+      return;
+    }
+    if (
+      watchPlayerOpen ||
+      Boolean(activeWatchPartyRoom && activeWatchPartyRoom.status !== 'ended')
+    ) {
+      trackPageView('video_page');
+      return;
+    }
+    if (activeTab === 'watch') {
+      trackPageView('home');
+    } else if (activeTab === 'foryou') {
+      trackPageView('ai_short_dramas');
+    } else if (activeTab === 'vault' || activeTab === 'boost') {
+      trackPageView('rewards');
+    }
+  }, [
+    isAdminRoute,
+    activeTab,
+    watchPlayerOpen,
+    watchPartyModalOpen,
+    discoverCreatorsOpen,
+    selectedCreatorProfile,
+    activeWatchPartyRoom,
+  ]);
+
+  // Also record video_play conversion once when a player screen opens (covers iframe/embed playback seamlessly)
+  useEffect(() => {
+    if (isAdminRoute || trackedVideoPlayRef.current) return;
+    if (
+      watchPlayerOpen ||
+      Boolean(activeWatchPartyRoom && activeWatchPartyRoom.status !== 'ended')
+    ) {
+      trackedVideoPlayRef.current = true;
+      trackConversion('video_play');
+    }
+  }, [isAdminRoute, watchPlayerOpen, activeWatchPartyRoom]);
 
   const cleanedFirestoreVideosRef = useRef<string | null>(null);
 
@@ -985,6 +1072,7 @@ function DramaWinApp() {
             threshold,
             true
           ).catch(() => {});
+          trackConversion('coin_claim');
         } else {
           setMysteryReveal({
             dateKey: todayKey,
@@ -1029,6 +1117,7 @@ function DramaWinApp() {
         setMysteryReveal(revealPayload);
 
         if (result.outcome.kind === 'jackpot') {
+          trackConversion('coin_claim');
           setConfettiActive(true);
           playCoinPotCashChime(isMutedNow);
           playVictoryFanfare(isMutedNow);
@@ -1121,6 +1210,7 @@ function DramaWinApp() {
         threshold
       );
       if (awarded) {
+        trackConversion('coin_claim');
         playCoinChime(muted);
         showToast(
           `+${reward} Coins Added to Wallet! (${dayKey} Check-In)`,
@@ -1151,6 +1241,7 @@ function DramaWinApp() {
     setGuestPrivate(res.privateProfile);
     setLocalTransactions(res.transactions);
     setLocalLeaderboard(loadLocalLeaderboard(res.player));
+    trackConversion('coin_claim');
     playCoinChime(muted);
     showToast(
       `+${reward} Coins Added to Wallet! (${dayKey} Check-In)`,
@@ -1162,14 +1253,18 @@ function DramaWinApp() {
   };
 
   const handleUpdatePlayerName = async (newName: string) => {
+    const cleanName = newName.trim();
+    if (cleanName.length >= 2 && !/^Player_[A-Za-z0-9]+$/i.test(cleanName)) {
+      trackConversion('registration');
+    }
     if (isCloudMode && firebaseUser) {
       const { doc, updateDoc, serverTimestamp } = await import('firebase/firestore');
       const { db } = await import('./firebase');
       await updateDoc(doc(db, 'leaderboard', firebaseUser.uid), {
-        username: newName.trim().slice(0, 32),
+        username: cleanName.slice(0, 32),
         updatedAt: serverTimestamp(),
       });
-      showToast(`Leaderboard name updated to "${newName.trim()}"`);
+      showToast(`Leaderboard name updated to "${cleanName}"`);
       return;
     }
     const updated = updateLocalGuestUsername(guestPlayer, newName);
@@ -1233,6 +1328,7 @@ function DramaWinApp() {
           episode.title,
           episode.id
         );
+        trackConversion('coin_claim');
         playCoinPotCashChime(mutedNow);
         showToast(`+${safeAmount} Coins Added to Wallet!`, safeAmount, 'gold', undefined, 3000);
         return;
@@ -1256,6 +1352,7 @@ function DramaWinApp() {
       setGuestPrivate(res.privateProfile);
       setLocalTransactions(res.transactions);
       setLocalLeaderboard(loadLocalLeaderboard(res.player));
+      trackConversion('coin_claim');
       playCoinPotCashChime(mutedNow);
       showToast(`+${safeAmount} Coins Added to Wallet!`, safeAmount, 'gold', undefined, 3000);
     },
@@ -1377,6 +1474,7 @@ function DramaWinApp() {
 
     if (cloudNow) {
       await awardHeroBonusCoins(playerNow, privNow, bonusCoins, threshold);
+      trackConversion('coin_claim');
       playCoinChime(mutedNow);
       showToast(`+${bonusCoins} Coins Added to Wallet!`, bonusCoins, 'gold', undefined, 3000);
       return;
@@ -1397,6 +1495,7 @@ function DramaWinApp() {
     setGuestPrivate(res.privateProfile);
     setLocalTransactions(res.transactions);
     setLocalLeaderboard(loadLocalLeaderboard(res.player));
+    trackConversion('coin_claim');
     playCoinChime(mutedNow);
     showToast(`+${bonusCoins} Coins Added to Wallet!`, bonusCoins, 'gold', undefined, 3000);
   }, [showToast]);
@@ -1654,6 +1753,7 @@ function DramaWinApp() {
         setLocalLeaderboard(loadLocalLeaderboard(res.player));
       }
 
+      trackConversion('coin_claim');
       if (safeAmount >= 1000) {
         setConfettiActive(true);
         playVictoryFanfare(mutedNow);
@@ -1840,6 +1940,7 @@ function DramaWinApp() {
 
       const result = await completeBoostSponsorAdInFirestore(uid, threshold, rewardCoins);
       if (result.completedMilestone) {
+        trackConversion('coin_claim');
         setConfettiActive(true);
         playVictoryFanfare(mutedNow);
         showToast(
@@ -1927,6 +2028,7 @@ function DramaWinApp() {
         claimedTasks: { ...(latestBoost.claimedTasks || {}), watch_5_ads: true },
       })
     );
+    trackConversion('coin_claim');
     setConfettiActive(true);
     playVictoryFanfare(mutedNow);
     showToast(
@@ -1946,6 +2048,10 @@ function DramaWinApp() {
   const handleRecordWatchSeconds = useCallback((deltaSeconds: number) => {
     const safeDelta = Math.max(0, Math.round(deltaSeconds));
     if (safeDelta <= 0) return;
+    if (!trackedVideoPlayRef.current) {
+      trackedVideoPlayRef.current = true;
+      trackConversion('video_play');
+    }
     const uid = latestStateRef.current.currentPlayer.uid;
     const todayKey = getTodayDateKey();
     const latest = loadBoostTrackerState(uid, todayKey);
@@ -2273,6 +2379,9 @@ function DramaWinApp() {
       setActiveTab('watch');
       setActiveWatchPartyRole(role);
       setActiveWatchPartyRoom(room);
+      if (role === 'guest') {
+        trackConversion('watch_room_join');
+      }
       void saveWatchPartySessionState(room.roomId, role);
       void joinWatchPartyRoom(
         room.roomId,
@@ -2574,6 +2683,9 @@ function DramaWinApp() {
           isPublic,
           episodeDurations: buildInitialEpisodeDurations(episode),
         });
+        if (created) {
+          trackConversion('watch_room_create');
+        }
         return created;
       } catch (err) {
         const message =
@@ -2610,6 +2722,9 @@ function DramaWinApp() {
           paymentReference: params.paymentReference,
           priceUsd: params.priceUsd,
         });
+        if (created) {
+          trackConversion('watch_room_create');
+        }
         return created;
       } catch (err) {
         const message =
@@ -2631,6 +2746,7 @@ function DramaWinApp() {
           episodeDurations: buildInitialEpisodeDurations(episode),
         });
         if (created) {
+          trackConversion('watch_room_create');
           setWatchPartyModalInitialEpisode(episode);
           setWatchPartyModalInitialTab('create');
           setWatchPartyModalInitialRoom(created);
@@ -2948,6 +3064,7 @@ function DramaWinApp() {
         setLocalLeaderboard(loadLocalLeaderboard(res.player));
       }
 
+      trackConversion('coin_claim');
       if (safeCoins >= 500) {
         setConfettiActive(true);
         playVictoryFanfare(mutedNow);
@@ -3041,6 +3158,9 @@ function DramaWinApp() {
       setFollowPendingCreatorId(creator.creatorId);
       try {
         const res = await toggleCreatorFollow(creator.creatorId, nextFollowing);
+        if (res.following) {
+          trackConversion('creator_follow');
+        }
         setSelectedCreatorProfile((prev) =>
           prev && prev.creatorId === creator.creatorId
             ? { ...prev, followerCount: res.followerCount }
@@ -4018,8 +4138,39 @@ function DramaWinApp() {
                 </p>
               </section>
 
+              <section className="space-y-2 rounded-xl bg-[#09090D] border border-white/10 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-semibold text-[#E8C96D] text-xs sm:text-sm">
+                      4. Anonymous Traffic Analytics &amp; Privacy Choice
+                    </h3>
+                    <p className="text-[11px] text-[#9E978B] mt-0.5">
+                      {BRAND_NAME} uses privacy-conscious, non-PII session identifiers (no email, phone, or IP stored) and honors browser Do Not Track settings.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextOptOut = !analyticsOptOutState;
+                      setAnalyticsOptedOut(nextOptOut);
+                      setAnalyticsOptOutState(nextOptOut);
+                      if (!nextOptOut) {
+                        initAnalyticsVisit(isRegisteredVisitor);
+                      }
+                    }}
+                    className={`min-h-[34px] px-3 rounded-lg border text-[11px] font-bold shrink-0 cursor-pointer transition ${
+                      analyticsOptOutState
+                        ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
+                        : 'bg-white/5 border-white/15 text-zinc-200 hover:border-[#D4AF37]/50'
+                    }`}
+                  >
+                    {analyticsOptOutState ? 'Analytics Opted Out' : 'Opt Out'}
+                  </button>
+                </div>
+              </section>
+
               <section className="space-y-1">
-                <h3 className="font-semibold text-[#E8C96D]">4. Support &amp; Inquiries</h3>
+                <h3 className="font-semibold text-[#E8C96D]">5. Support &amp; Inquiries</h3>
                 <p className="text-[#9E978B]">
                   For privacy questions or support inquiries, contact{' '}
                   <span className="text-white font-medium">gerinaicker04@gmail.com</span> or use the
