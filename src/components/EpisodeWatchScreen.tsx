@@ -489,6 +489,9 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     const [isRecovering, setIsRecovering] = useState(false);
     const [isDirectBuffering, setIsDirectBuffering] = useState(false);
     const [recoveryFailed, setRecoveryFailed] = useState(false);
+    const [debugState, setDebugState] = useState<string>('idle');
+    const [debugDur, setDebugDur] = useState<number>(0);
+    const [debugErrorCode, setDebugErrorCode] = useState<string>('none');
     const prevPausedRef = useRef(paused);
 
     const clearStallPill = useCallback(() => {
@@ -632,6 +635,9 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         }
       }
       lastProgressTimeRef.current = -1;
+      setDebugState('idle');
+      setDebugDur(0);
+      setDebugErrorCode('none');
       if (!wpSameIframe && !sameRawUrl) {
         introSkippedKeyRef.current = '';
       }
@@ -1270,13 +1276,13 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
               onPreviewLimitReachedRef.current?.();
               return;
             }
-            if (episodeSliceEndSecRef.current > 0 && sec >= episodeSliceEndSecRef.current) {
+            if (episodeSliceEndSecRef.current > 2 && sec >= episodeSliceEndSecRef.current - 0.5) {
               savedTimeRef.current = episodeSliceEndSecRef.current;
               postVimeoCommand(iframeRef.current, 'pause');
               clearRecoveryTimers();
               clearStallPill();
               onPlayingChangeRef.current?.(false);
-              onSliceEndReachedRef.current?.();
+              onSliceEndReachedRef.current?.(sec, episodeSliceEndSecRef.current);
               return;
             }
             if (!pausedRef.current && sec > savedTimeRef.current + 0.05) {
@@ -1366,13 +1372,13 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
               onPreviewLimitReachedRef.current?.();
               return;
             }
-            if (episodeSliceEndSecRef.current > 0 && ytTime >= episodeSliceEndSecRef.current) {
+            if (episodeSliceEndSecRef.current > 2 && ytTime >= episodeSliceEndSecRef.current - 0.5) {
               savedTimeRef.current = episodeSliceEndSecRef.current;
               postYouTubeCommand(iframeRef.current, 'pauseVideo');
               clearRecoveryTimers();
               clearStallPill();
               onPlayingChangeRef.current?.(false);
-              onSliceEndReachedRef.current?.();
+              onSliceEndReachedRef.current?.(ytTime, episodeSliceEndSecRef.current);
               return;
             }
             if (!pausedRef.current && ytTime > savedTimeRef.current + 0.05) {
@@ -1876,8 +1882,10 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       e.currentTarget.playbackRate = playbackRateRef.current;
       if (Number.isFinite(e.currentTarget.duration) && e.currentTarget.duration > 0) {
         knownDurationRef.current = e.currentTarget.duration;
+        setDebugDur(e.currentTarget.duration);
         onTimeUpdateRef.current?.(e.currentTarget.currentTime || 0, e.currentTarget.duration);
       }
+      setDebugState('metadata');
       const targetSeek = pendingSeekRef.current ?? savedTimeRef.current;
       if (targetSeek > 0.5 && Number.isFinite(e.currentTarget.duration)) {
         const targetTime = Math.min(targetSeek, Math.max(0, e.currentTarget.duration - 1));
@@ -1899,6 +1907,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       setIsDirectBuffering(false);
       setIsRecovering(false);
       setRecoveryFailed(false);
+      setDebugState('canplay');
       if (videoRef.current && !pausedRef.current && videoRef.current.paused) {
         attemptDirectVideoPlay(videoRef.current);
       }
@@ -1910,6 +1919,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       setIsDirectBuffering(false);
       setIsRecovering(false);
       setRecoveryFailed(false);
+      setDebugState('loadeddata');
       if (videoRef.current && !pausedRef.current && videoRef.current.paused) {
         attemptDirectVideoPlay(videoRef.current);
       }
@@ -1921,6 +1931,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       setIsDirectBuffering(false);
       setIsRecovering(false);
       setRecoveryFailed(false);
+      setDebugState('playing');
       if (pausedRef.current && videoRef.current) {
         videoRef.current.pause();
         return;
@@ -1928,7 +1939,10 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       if (videoRef.current) {
         const vid = videoRef.current;
         const vidDur = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : knownDurationRef.current;
-        if (vidDur > 0) knownDurationRef.current = vidDur;
+        if (vidDur > 0) {
+          knownDurationRef.current = vidDur;
+          setDebugDur(vidDur);
+        }
         maybeAutoSkipLongIntro(vid.currentTime || 0, vidDur, (sec) => {
           try {
             vid.currentTime = sec;
@@ -2054,6 +2068,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     );
 
     const handleVideoWaitingOrStalled = useCallback(() => {
+      setDebugState('waiting');
       if (!pausedRef.current) {
         setIsDirectBuffering(true);
         scheduleStallPill();
@@ -2082,6 +2097,9 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           // Ignore pause error on broken media element
         }
       }
+      const errCode = e?.currentTarget?.error?.code;
+      setDebugState('error');
+      setDebugErrorCode(errCode ? String(errCode) : 'unknown');
       onPlayingChangeRef.current?.(false);
       setIsDirectBuffering(false);
       setIsRecovering(false);
@@ -2102,6 +2120,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         clearRecoveryTimers();
         clearStallPill();
         setIsDirectBuffering(false);
+        setDebugState('paused');
         onPlayingChangeRef.current?.(false);
         if (!e.currentTarget.ended && !pausedRef.current) {
           onNativePauseRef.current?.(pausedAt);
@@ -2129,6 +2148,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         clearRecoveryTimers();
         clearStallPill();
         setIsDirectBuffering(false);
+        setDebugState('ended');
         onPlayingChangeRef.current?.(false);
         onVideoEndedRef.current?.(liveTime, liveDur);
       },
@@ -2234,6 +2254,18 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       [inWatchParty, fitMode]
     );
 
+    const debugUrlPreview = (
+      videoSource.kind === 'direct'
+        ? effectiveDirectUrl || rawVideoUrl
+        : videoSource.url || rawVideoUrl || ''
+    ).slice(0, 35);
+    const debugDurLabel = (debugDur > 0 ? debugDur : knownDurationRef.current > 0 ? knownDurationRef.current : 0).toFixed(1);
+    const debugPill = (
+      <div className="pointer-events-none absolute bottom-12 left-2 z-[45] max-w-[92vw] truncate rounded bg-black/75 border border-white/15 px-2 py-0.5 font-mono text-[9px] leading-tight text-white/85">
+        {`Status: ${videoSource.kind === 'direct' ? debugState : recoveryFailed ? 'error' : videoSource.kind} | Dur: ${debugDurLabel}s | Err: ${debugErrorCode} | URL: ${debugUrlPreview}`}
+      </div>
+    );
+
     if (inWatchParty && resolvedWatchPartyYoutubeId) {
       return (
         <div className="absolute inset-0 w-screen h-[100dvh] z-0 overflow-hidden bg-black flex items-center justify-center">
@@ -2243,6 +2275,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
             style={iframeScaleStyle}
           />
           {recoveryOverlay}
+          {debugPill}
         </div>
       );
     }
@@ -2269,6 +2302,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
             style={iframeScaleStyle}
           />
           {recoveryOverlay}
+          {debugPill}
         </div>
       );
     }
@@ -2300,6 +2334,8 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
             muted={muted}
             onLoadStart={() => {
               setRecoveryFailed(false);
+              setDebugState('loading');
+              setDebugErrorCode('none');
               if (!pausedRef.current) {
                 setIsDirectBuffering(true);
               }
@@ -2325,6 +2361,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
             className={`relative z-[1] ${directVideoClassName}`}
           />
           {recoveryOverlay}
+          {debugPill}
         </div>
       );
     }
@@ -2951,13 +2988,6 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       );
       if (nextByOrder) {
         nextEp = nextByOrder;
-      } else {
-        const otherSeries = list.filter(
-          (e) => normalizeSeriesGroupingKey(e.series, e.seriesId) !== activeGroupKey
-        );
-        if (otherSeries.length > 0) {
-          nextEp = otherSeries[0];
-        }
       }
     }
     if (nextEp && nextEp.id === episode.id) {
@@ -3217,7 +3247,11 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       setUserPaused(false);
       userPausedRef.current = false;
       isVideoPlayingRef.current = true;
-      if (resolvedNextEpisode && (onSelectEpisode || onNextEpisode)) {
+      const nextIsSameSeries =
+        resolvedNextEpisode &&
+        normalizeSeriesGroupingKey(resolvedNextEpisode.series, resolvedNextEpisode.seriesId) ===
+          normalizeSeriesGroupingKey(episode.series, episode.seriesId);
+      if (nextIsSameSeries && (onSelectEpisode || onNextEpisode)) {
         if (onSelectEpisode) {
           onSelectEpisode(resolvedNextEpisode);
         } else if (onNextEpisode) {
@@ -5055,8 +5089,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                 if (resolvedNextEpisode && (onSelectEpisode || onNextEpisode)) {
                   if (onSelectEpisode) {
                     onSelectEpisode(resolvedNextEpisode);
-                  }
-                  if (onNextEpisode) {
+                  } else if (onNextEpisode) {
                     onNextEpisode(undefined, resolvedNextEpisode);
                   }
                 } else {
@@ -5103,8 +5136,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                 if (resolvedNextEpisode && (onSelectEpisode || onNextEpisode)) {
                   if (onSelectEpisode) {
                     onSelectEpisode(resolvedNextEpisode);
-                  }
-                  if (onNextEpisode) {
+                  } else if (onNextEpisode) {
                     onNextEpisode(undefined, resolvedNextEpisode);
                   }
                 } else {

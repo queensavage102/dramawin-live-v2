@@ -199,6 +199,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   const [durationSec, setDurationSec] = useState(0);
   const [seekRequest, setSeekRequest] = useState<{ time: number; nonce: number } | null>(null);
   const [replayNonce, setReplayNonce] = useState(0);
+  const [debugState, setDebugState] = useState<string>('idle');
+  const [debugErrorCode, setDebugErrorCode] = useState<string>('none');
 
   const playerContainerRef = useRef<HTMLElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -661,8 +663,20 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     markEpisodeFullyCompleted();
 
     if (decision === 'skip_banner_short_clip') {
-      if (feedLengthRef.current > 1) {
-        handleNextRef.current();
+      const curEp = currentEpisodeRef.current;
+      const nextSameSeriesIdx = curEp
+        ? feedEpisodes.findIndex(
+            (ep, idx) =>
+              idx > activeIndex &&
+              normalizeSeriesGroupingKey(ep.series, ep.seriesId) ===
+                normalizeSeriesGroupingKey(curEp.series, curEp.seriesId)
+          )
+        : -1;
+      if (nextSameSeriesIdx >= 0) {
+        userPausedRef.current = false;
+        setIsPlaying(true);
+        isPlayingRef.current = true;
+        setActiveIndex(nextSameSeriesIdx);
       } else {
         hasEndedRef.current = false;
         replayIgnoreUntilRef.current = Date.now() + 2000;
@@ -705,7 +719,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
 
     nextEpUnlockOpenRef.current = true;
     setNextEpUnlockOpen(true);
-  }, [markEpisodeFullyCompleted]);
+  }, [markEpisodeFullyCompleted, feedEpisodes, activeIndex]);
 
   const handleSliceEndReachedRef = useRef(handleSliceEndReached);
   useEffect(() => {
@@ -821,6 +835,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   const handleVideoLoadedMetadata = useCallback((e: React.SyntheticEvent<HTMLVideoElement>) => {
     e.currentTarget.muted = autoplayMutedFallbackRef.current || mutedRef.current;
     e.currentTarget.volume = 1;
+    setDebugState('metadata');
     if (Number.isFinite(e.currentTarget.duration) && e.currentTarget.duration > 0) {
       knownDurationRef.current = e.currentTarget.duration;
       handleTimeProgress(e.currentTarget.currentTime || 0, e.currentTarget.duration);
@@ -841,6 +856,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     setIsDirectBuffering(false);
     setIsRecovering(false);
     setRecoveryFailed(false);
+    setDebugState('canplay');
     if (videoRef.current && isPlayingRef.current && !userPausedRef.current && videoRef.current.paused) {
       attemptForYouVideoPlay(videoRef.current);
     }
@@ -852,6 +868,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     setIsDirectBuffering(false);
     setIsRecovering(false);
     setRecoveryFailed(false);
+    setDebugState('playing');
     setIsPlaying(true);
     activePlaybackConfirmedRef.current = true;
     if (videoRef.current) {
@@ -1022,6 +1039,9 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       setIsDirectBuffering(false);
       setIsRecovering(false);
       setRecoveryFailed(true);
+      setDebugState('error');
+      const errCode = e?.currentTarget?.error?.code;
+      setDebugErrorCode(errCode ? String(errCode) : 'unknown');
       setIsPlaying(false);
       isPlayingRef.current = false;
       activePlaybackConfirmedRef.current = false;
@@ -1037,6 +1057,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       clearRecoveryTimers();
       clearStallPill();
       setIsDirectBuffering(false);
+      setDebugState('paused');
       activePlaybackConfirmedRef.current = false;
       setIsPlaying(false);
       isPlayingRef.current = false;
@@ -1919,6 +1940,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                     controls={false}
                     onLoadStart={() => {
                       setRecoveryFailed(false);
+                      setDebugState('loading');
+                      setDebugErrorCode('none');
                       if (isPlayingRef.current) {
                         setIsDirectBuffering(true);
                       }
@@ -1941,6 +1964,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                       if (!Number.isFinite(dur) || dur <= 2 || cur < dur - 0.5) {
                         return;
                       }
+                      setDebugState('ended');
                       setIsDirectBuffering(false);
                       handleSliceEndReachedRef.current(cur, dur);
                     }}
@@ -2122,6 +2146,11 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
 
           {/* Brand Watermark Overlay Alternating Upper-Left / Upper-Right Every 20s */}
           <BrandWatermarkOverlay topClassName="top-[max(6.25rem,calc(env(safe-area-inset-top)+5.5rem))]" />
+
+          {/* Temporary Player Debug Pill (bottom-left) */}
+          <div className="pointer-events-none absolute bottom-12 left-2 z-[45] max-w-[92vw] truncate rounded bg-black/75 border border-white/15 px-2 py-0.5 font-mono text-[9px] leading-tight text-white/85">
+            {`Status: ${videoSource.kind === 'direct' ? debugState : recoveryFailed ? 'error' : isPlaying ? 'playing' : videoSource.kind} | Dur: ${durationSec > 0 ? durationSec.toFixed(1) : '0'}s | Err: ${debugErrorCode} | URL: ${(videoSource.kind === 'direct' ? effectiveDirectMediaUrl || rawVideoUrl : videoSource.url || rawVideoUrl || '').slice(0, 35)}`}
+          </div>
 
           {/* Floating Right Action Stack: SPIN + Interactive Series Toggle */}
           <div

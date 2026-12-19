@@ -994,12 +994,6 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
         return nextByOrder;
       }
     }
-    const otherSeries = combinedEpisodesForPlayer.filter(
-      (ep) => normalizeSeriesGroupingKey(ep.series, ep.seriesId) !== activeGroupKey
-    );
-    if (otherSeries.length > 0) {
-      return otherSeries[0];
-    }
     return null;
   }, [activePlayerEpisode, combinedEpisodesForPlayer]);
 
@@ -2233,7 +2227,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           qualificationThreshold={qualificationThreshold}
           muted={muted}
           resumePlaybackSignal={resumePlaybackSignal}
-          hasNextEpisode={Boolean(nextEpisodeForActivePlayer || combinedEpisodesForPlayer.length > 1)}
+          hasNextEpisode={Boolean(nextEpisodeForActivePlayer)}
           nextEpisodeLabel={nextEpisodeForActivePlayer?.episodeLabel}
           isArchiveLocked={Boolean(
             effectivePlayerEpisode.archiveIdentifier &&
@@ -2268,29 +2262,34 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           onOpenCoinStore={onOpenCoinStore}
           onNextEpisode={(failedVideoId?: string, targetEpisode?: DramaEpisode) => {
             if (failedVideoId) {
-              const filteredPool = combinedEpisodesForPlayer.filter((ep) => {
+              const currGroupKey = activePlayerEpisode
+                ? normalizeSeriesGroupingKey(activePlayerEpisode.series, activePlayerEpisode.seriesId)
+                : '';
+              const sameSeriesPool = combinedEpisodesForPlayer.filter((ep) => {
                 if (ep.id === activePlayerEpisode?.id) return false;
+                if (
+                  currGroupKey &&
+                  normalizeSeriesGroupingKey(ep.series, ep.seriesId) !== currGroupKey
+                ) {
+                  return false;
+                }
                 const epYt = extractYouTubeId(ep.videoUrl || ep.youtubeUrl || '');
                 return epYt !== failedVideoId;
               });
               const currIdx = activePlayerEpisode
-                ? combinedEpisodesForPlayer.findIndex((ep) => ep.id === activePlayerEpisode.id)
+                ? sameSeriesPool.findIndex(
+                    (ep) =>
+                      getEffectiveEpisodeNumber(ep) >
+                      getEffectiveEpisodeNumber(activePlayerEpisode)
+                  )
                 : -1;
-              const afterCandidate =
-                currIdx >= 0
-                  ? combinedEpisodesForPlayer.slice(currIdx + 1).find((ep) => {
-                      const epYt = extractYouTubeId(ep.videoUrl || ep.youtubeUrl || '');
-                      return epYt !== failedVideoId;
-                    })
-                  : undefined;
-              const nextCandidate = afterCandidate || filteredPool[0] || null;
+              const nextCandidate =
+                currIdx >= 0 ? sameSeriesPool[currIdx] : sameSeriesPool[0] || null;
               if (nextCandidate) {
                 setActivePlayerEpisode(nextCandidate);
                 if (selectedSeriesId) {
                   setSelectedSeriesId(getEpisodeSeriesId(nextCandidate));
                 }
-              } else {
-                setActivePlayerEpisode(null);
               }
               return;
             }
