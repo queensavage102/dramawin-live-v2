@@ -89,7 +89,7 @@ export function buildWatchPartyInviteLink(roomId: string): string {
   return cleanRoom ? `${origin}/?room=${cleanRoom}` : origin;
 }
 
-export const ADMIN_PASSCODE = 'Gideon_123';
+export const ADMIN_PASSCODE = 'krishnaveni';
 export const ADMIN_NOTIFICATION_EMAIL = 'gerinaicker04@gmail.com';
 export const DEFAULT_POOL_PRIZE_ZAR = 50;
 export const DEFAULT_POOL_TARGET_COINS = 500000;
