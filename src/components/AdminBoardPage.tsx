@@ -280,8 +280,8 @@ const AdminVideoPreview: React.FC<{ videoUrl: string; title: string }> = ({
   if (source.kind === 'direct' && resolvedDirect && !hasError) {
     return (
       <video
-        key={`vid-preview-${resolvedDirect}`}
-        src={resolvedDirect}
+        key={`vid-preview-${resolvedDirect.trim()}`}
+        src={resolvedDirect.trim()}
         controls
         playsInline
         preload="auto"

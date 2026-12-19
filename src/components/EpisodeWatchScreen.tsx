@@ -430,17 +430,31 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
 
     const attemptDirectVideoPlay = useCallback((vid: HTMLVideoElement | null) => {
       if (!vid || pausedRef.current) return;
-      vid.muted = autoplayMutedFallbackRef.current || mutedRef.current;
-      vid.volume = 1;
-      vid.playbackRate = playbackRateRef.current;
-      void vid.play().catch((err: unknown) => {
-        if (err instanceof DOMException && err.name === 'NotAllowedError') {
-          autoplayMutedFallbackRef.current = true;
-          vid.muted = true;
-          onAutoplayMutedFallbackRef.current?.();
-          void vid.play().catch(() => {});
-        }
-      });
+      const startPlay = () => {
+        if (pausedRef.current) return;
+        vid.muted = autoplayMutedFallbackRef.current || mutedRef.current;
+        vid.volume = 1;
+        vid.playbackRate = playbackRateRef.current;
+        void vid.play().catch((err: unknown) => {
+          if (err instanceof DOMException && err.name === 'NotAllowedError') {
+            autoplayMutedFallbackRef.current = true;
+            vid.muted = true;
+            onAutoplayMutedFallbackRef.current?.();
+            void vid.play().catch(() => {});
+          }
+        });
+      };
+      if (vid.readyState < 3) {
+        if (vid.dataset.awaitingCanPlay === '1') return;
+        vid.dataset.awaitingCanPlay = '1';
+        const onReady = () => {
+          delete vid.dataset.awaitingCanPlay;
+          startPlay();
+        };
+        vid.addEventListener('canplay', onReady, { once: true });
+        return;
+      }
+      startPlay();
     }, []);
 
     const maybeAutoSkipLongIntro = useCallback(
@@ -1329,15 +1343,9 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           clearRecoveryTimers();
           clearStallPill();
           onPlayingChangeRef.current?.(false);
-          if (currentYouTubeId) {
-            markYouTubeVideoInvalid(currentYouTubeId);
-          }
-          if (onFallbackNextEpisodeRef.current) {
-            onFallbackNextEpisodeRef.current(currentYouTubeId || undefined);
-            return;
-          }
-          setRecoveryFailed(true);
+          setIsDirectBuffering(false);
           setIsRecovering(false);
+          setRecoveryFailed(true);
           return;
         }
 
@@ -1574,16 +1582,9 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           clearRecoveryTimers();
           clearStallPill();
           onPlayingChangeRef.current?.(false);
-          const failedId = latestWpVideoIdRef.current || mountVideoId;
-          if (failedId) {
-            markYouTubeVideoInvalid(failedId);
-          }
-          if (onFallbackNextEpisodeRef.current) {
-            onFallbackNextEpisodeRef.current(failedId || undefined);
-            return;
-          }
-          setRecoveryFailed(true);
+          setIsDirectBuffering(false);
           setIsRecovering(false);
+          setRecoveryFailed(true);
         },
       });
 
@@ -1735,15 +1736,9 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           clearRecoveryTimers();
           clearStallPill();
           onPlayingChangeRef.current?.(false);
-          if (currentYouTubeId) {
-            markYouTubeVideoInvalid(currentYouTubeId);
-          }
-          if (onFallbackNextEpisodeRef.current) {
-            onFallbackNextEpisodeRef.current(currentYouTubeId || undefined);
-            return;
-          }
-          setRecoveryFailed(true);
+          setIsDirectBuffering(false);
           setIsRecovering(false);
+          setRecoveryFailed(true);
         },
       });
       return () => {
@@ -1895,10 +1890,8 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       }
       if (pausedRef.current) {
         e.currentTarget.pause();
-      } else if (e.currentTarget.paused) {
-        attemptDirectVideoPlay(e.currentTarget);
       }
-    }, [attemptDirectVideoPlay]);
+    }, []);
 
     const handleVideoCanPlay = useCallback(() => {
       clearRecoveryTimers();
@@ -2082,35 +2075,18 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       }
       clearRecoveryTimers();
       clearStallPill();
-      if (sourceKindRef.current === 'direct') {
-        const elTime = e?.currentTarget?.currentTime ?? savedTimeRef.current;
-        if (!directCacheBustRef.current && resolvedDirectUrl && elTime < 0.5) {
-          const token = String(Date.now());
-          directCacheBustRef.current = token;
-          setDirectCacheBustToken(token);
-          setRecoveryFailed(false);
-          setIsRecovering(false);
-          setIsDirectBuffering(true);
-          return;
+      if (sourceKindRef.current === 'direct' && e?.currentTarget) {
+        try {
+          e.currentTarget.pause();
+        } catch {
+          // Ignore pause error on broken media element
         }
-        onPlayingChangeRef.current?.(false);
-        setIsDirectBuffering(false);
-        setIsRecovering(false);
-        setRecoveryFailed(true);
-        return;
       }
       onPlayingChangeRef.current?.(false);
-      if (currentYouTubeId) {
-        markYouTubeVideoInvalid(currentYouTubeId);
-      }
-      if (onFallbackNextEpisodeRef.current) {
-        onFallbackNextEpisodeRef.current(currentYouTubeId || undefined);
-      } else {
-        setIsDirectBuffering(false);
-        setIsRecovering(false);
-        setRecoveryFailed(true);
-      }
-    }, [clearRecoveryTimers, clearStallPill, currentYouTubeId, resolvedDirectUrl]);
+      setIsDirectBuffering(false);
+      setIsRecovering(false);
+      setRecoveryFailed(true);
+    }, [clearRecoveryTimers, clearStallPill]);
 
     const handleVideoPause = useCallback(
       (e: React.SyntheticEvent<HTMLVideoElement>) => {
@@ -2136,10 +2112,6 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
 
     const handleVideoEnded = useCallback(
       (e?: React.SyntheticEvent<HTMLVideoElement>) => {
-        clearRecoveryTimers();
-        clearStallPill();
-        setIsDirectBuffering(false);
-        onPlayingChangeRef.current?.(false);
         const liveTime =
           e?.currentTarget && Number.isFinite(e.currentTarget.currentTime)
             ? e.currentTarget.currentTime
@@ -2148,6 +2120,16 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           e?.currentTarget && Number.isFinite(e.currentTarget.duration)
             ? e.currentTarget.duration
             : knownDurationRef.current;
+        if (
+          e?.currentTarget &&
+          (!Number.isFinite(liveDur) || liveDur <= 2 || liveTime < liveDur - 0.5)
+        ) {
+          return;
+        }
+        clearRecoveryTimers();
+        clearStallPill();
+        setIsDirectBuffering(false);
+        onPlayingChangeRef.current?.(false);
         onVideoEndedRef.current?.(liveTime, liveDur);
       },
       [clearRecoveryTimers, clearStallPill]
@@ -2189,9 +2171,11 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           <div className="relative flex flex-col items-center text-center gap-3 max-w-xs rounded-2xl border border-amber-400/40 bg-black/85 p-5 shadow-2xl">
             <AlertTriangle className="w-8 h-8 text-amber-400" />
             <div className="space-y-1">
-              <p className="text-sm font-extrabold text-[#FFF8E7]">Stream Unavailable</p>
+              <p className="text-sm font-extrabold text-[#FFF8E7]">
+                Video failed to load — Tap to Retry
+              </p>
               <p className="text-xs text-zinc-400">
-                This stream may be temporarily unavailable or restricted from embedding. Tap retry or skip to another episode.
+                Check the video link or tap Retry to try loading this episode again.
               </p>
               {videoSource.kind === 'direct' && resolvedDirectUrl && (
                 <p className="font-mono text-[10px] text-red-200 break-all bg-black/60 p-2 rounded border border-red-900/50 mt-1">
@@ -2206,7 +2190,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
                 className="pointer-events-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-full gold-gradient-bg text-[#181307] text-xs font-extrabold shadow-lg cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Retry Stream</span>
+                <span>Retry</span>
               </button>
               {onFallbackNextEpisode && (
                 <button
@@ -2306,14 +2290,13 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           <IsolatedHtml5Video
             videoRef={videoRef}
             videoKey={episode.id}
-            src={useHlsJs ? undefined : effectiveDirectUrl}
+            src={useHlsJs ? undefined : effectiveDirectUrl.trim()}
             poster={hasPoster ? resolvedPosterUrl : undefined}
-            autoPlay
+            autoPlay={false}
             controls={false}
             loop={false}
             playsInline
             preload="auto"
-            disableCrossOrigin={/^https?:\/\//i.test(effectiveDirectUrl)}
             muted={muted}
             onLoadStart={() => {
               setRecoveryFailed(false);

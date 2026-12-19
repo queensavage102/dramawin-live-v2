@@ -790,18 +790,32 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
 
   const attemptForYouVideoPlay = useCallback((vid: HTMLVideoElement | null) => {
     if (!vid || !isPlayingRef.current || userPausedRef.current) return;
-    vid.muted = autoplayMutedFallbackRef.current || mutedRef.current;
-    vid.volume = 1;
-    void vid.play().catch((err: unknown) => {
-      if (err instanceof DOMException && err.name === 'NotAllowedError') {
-        autoplayMutedFallbackRef.current = true;
-        vid.muted = true;
-        setTapToUnmute(true);
-        if (isPlayingRef.current && !userPausedRef.current) {
-          void vid.play().catch(() => {});
+    const startPlay = () => {
+      if (!isPlayingRef.current || userPausedRef.current) return;
+      vid.muted = autoplayMutedFallbackRef.current || mutedRef.current;
+      vid.volume = 1;
+      void vid.play().catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === 'NotAllowedError') {
+          autoplayMutedFallbackRef.current = true;
+          vid.muted = true;
+          setTapToUnmute(true);
+          if (isPlayingRef.current && !userPausedRef.current) {
+            void vid.play().catch(() => {});
+          }
         }
-      }
-    });
+      });
+    };
+    if (vid.readyState < 3) {
+      if (vid.dataset.awaitingCanPlay === '1') return;
+      vid.dataset.awaitingCanPlay = '1';
+      const onReady = () => {
+        delete vid.dataset.awaitingCanPlay;
+        startPlay();
+      };
+      vid.addEventListener('canplay', onReady, { once: true });
+      return;
+    }
+    startPlay();
   }, []);
 
   const handleVideoLoadedMetadata = useCallback((e: React.SyntheticEvent<HTMLVideoElement>) => {
@@ -819,10 +833,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         // Ignore seek errors before readyState
       }
     }
-    if (isPlayingRef.current && !userPausedRef.current && e.currentTarget.paused) {
-      attemptForYouVideoPlay(e.currentTarget);
-    }
-  }, [handleTimeProgress, attemptForYouVideoPlay]);
+  }, [handleTimeProgress]);
 
   const handleVideoCanPlay = useCallback(() => {
     clearRecoveryTimers();
@@ -999,29 +1010,23 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       if (e?.currentTarget?.error?.code === 1) {
         return;
       }
-      if (sourceKindRef.current === 'direct') {
-        clearRecoveryTimers();
-        clearStallPill();
-        const elTime = e?.currentTarget?.currentTime ?? savedTimeRef.current;
-        if (!directCacheBustRef.current && resolvedMediaUrl && elTime < 0.5) {
-          const token = String(Date.now());
-          directCacheBustRef.current = token;
-          setDirectCacheBustToken(token);
-          setRecoveryFailed(false);
-          setIsRecovering(false);
-          setIsDirectBuffering(true);
-          return;
+      clearRecoveryTimers();
+      clearStallPill();
+      if (sourceKindRef.current === 'direct' && e?.currentTarget) {
+        try {
+          e.currentTarget.pause();
+        } catch {
+          // Ignore pause error on broken media element
         }
-        setIsDirectBuffering(false);
-        setIsRecovering(false);
-        setRecoveryFailed(true);
-        setIsPlaying(false);
-        isPlayingRef.current = false;
-        return;
       }
-      skipBrokenYouTubeVideoRef.current(currentYouTubeId);
+      setIsDirectBuffering(false);
+      setIsRecovering(false);
+      setRecoveryFailed(true);
+      setIsPlaying(false);
+      isPlayingRef.current = false;
+      activePlaybackConfirmedRef.current = false;
     },
-    [clearRecoveryTimers, clearStallPill, currentYouTubeId, resolvedMediaUrl]
+    [clearRecoveryTimers, clearStallPill]
   );
 
   const handleVideoPause = useCallback(
@@ -1287,7 +1292,14 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         payload.event === 'error' ||
         (typeof payload.info === 'number' && [2, 5, 100, 101, 150, 153].includes(payload.info))
       ) {
-        skipBrokenYouTubeVideoRef.current(currentYouTubeId);
+        clearRecoveryTimers();
+        clearStallPill();
+        setIsDirectBuffering(false);
+        setIsRecovering(false);
+        setRecoveryFailed(true);
+        setIsPlaying(false);
+        isPlayingRef.current = false;
+        activePlaybackConfirmedRef.current = false;
         return;
       }
 
@@ -1451,7 +1463,14 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       },
       onError: (code) => {
         if ([2, 5, 100, 101, 150, 153].includes(code)) {
-          skipBrokenYouTubeVideoRef.current(currentYouTubeId);
+          clearRecoveryTimers();
+          clearStallPill();
+          setIsDirectBuffering(false);
+          setIsRecovering(false);
+          setRecoveryFailed(true);
+          setIsPlaying(false);
+          isPlayingRef.current = false;
+          activePlaybackConfirmedRef.current = false;
         }
       },
     });
@@ -1890,9 +1909,9 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                   <IsolatedHtml5Video
                     videoRef={handleDirectVideoRef}
                     videoKey={currentEpisode.id}
-                    src={effectiveDirectMediaUrl}
+                    src={effectiveDirectMediaUrl.trim()}
                     poster={posterStr}
-                    autoPlay
+                    autoPlay={false}
                     loop={false}
                     playsInline
                     preload="auto"
@@ -1917,11 +1936,13 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                     onError={handleVideoError}
                     onPause={handleVideoPause}
                     onEnded={(e) => {
+                      const cur = e.currentTarget.currentTime;
+                      const dur = e.currentTarget.duration;
+                      if (!Number.isFinite(dur) || dur <= 2 || cur < dur - 0.5) {
+                        return;
+                      }
                       setIsDirectBuffering(false);
-                      handleSliceEndReachedRef.current(
-                        e.currentTarget.currentTime,
-                        e.currentTarget.duration
-                      );
+                      handleSliceEndReachedRef.current(cur, dur);
                     }}
                     className={`relative z-[1] ${isFitMode ? FORYOU_VIDEO_FIT_CLASS : FORYOU_VIDEO_FILL_CLASS}`}
                   />
@@ -1983,9 +2004,11 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                 <div className="relative flex flex-col items-center text-center gap-3 max-w-xs rounded-2xl border border-amber-400/40 bg-black/85 p-5 shadow-2xl">
                   <Film className="w-8 h-8 text-amber-400" />
                   <div className="space-y-1">
-                    <p className="text-sm font-extrabold text-[#FFF8E7]">Stream Unavailable</p>
+                    <p className="text-sm font-extrabold text-[#FFF8E7]">
+                      Video failed to load — Tap to Retry
+                    </p>
                     <p className="text-xs text-zinc-400">
-                      This stream may be unavailable or restricted from embedding. Tap retry or skip to the next episode.
+                      Check the video link or tap Retry to try loading this episode again.
                     </p>
                   </div>
                   <div className="flex items-center gap-2 pt-1">
@@ -2011,7 +2034,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                       className="pointer-events-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-full gold-gradient-bg text-[#181307] text-xs font-extrabold shadow-lg cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Retry Stream</span>
+                      <span>Retry</span>
                     </button>
                     {feedEpisodes.length > 1 && (
                       <button

@@ -296,16 +296,30 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
 
   const attemptDirectPlayWithFallback = useCallback((vid: HTMLVideoElement | null) => {
     if (!vid || userPausedRef.current) return;
-    vid.muted = tapToUnmuteRef.current;
-    vid.volume = 1;
-    void vid.play().catch((err: unknown) => {
-      if (err instanceof DOMException && err.name === 'NotAllowedError') {
-        tapToUnmuteRef.current = true;
-        vid.muted = true;
-        setTapToUnmute(true);
-        void vid.play().catch(() => {});
-      }
-    });
+    const startPlay = () => {
+      if (userPausedRef.current) return;
+      vid.muted = tapToUnmuteRef.current;
+      vid.volume = 1;
+      void vid.play().catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === 'NotAllowedError') {
+          tapToUnmuteRef.current = true;
+          vid.muted = true;
+          setTapToUnmute(true);
+          void vid.play().catch(() => {});
+        }
+      });
+    };
+    if (vid.readyState < 3) {
+      if (vid.dataset.awaitingCanPlay === '1') return;
+      vid.dataset.awaitingCanPlay = '1';
+      const onReady = () => {
+        delete vid.dataset.awaitingCanPlay;
+        startPlay();
+      };
+      vid.addEventListener('canplay', onReady, { once: true });
+      return;
+    }
+    startPlay();
   }, []);
 
   useEffect(() => {
@@ -515,9 +529,6 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
       },
       onError: (code) => {
         if ([2, 5, 100, 101, 150, 153].includes(code)) {
-          if (currentYouTubeId) {
-            markYouTubeVideoInvalid(currentYouTubeId);
-          }
           setIsVideoPlaying(false);
           isVideoPlayingRef.current = false;
           setVideoError(`${rawStreamUrl} (YouTube embed error ${code})`);
@@ -928,9 +939,9 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
           <video
             key={currentEpisode.id}
             ref={videoRef}
-            src={effectiveDirectStreamUrl}
+            src={effectiveDirectStreamUrl.trim()}
             poster={posterUrl}
-            autoPlay
+            autoPlay={false}
             playsInline
             preload="auto"
             controls={false}
@@ -968,14 +979,10 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
             onError={(e) => {
               const err = e.currentTarget.error;
               if (err?.code === 1) return;
-              const elTime = e.currentTarget.currentTime ?? currentTimeRef.current;
-              if (!streamCacheBustRef.current && sanitizedStreamUrl && elTime < 0.5) {
-                const token = String(Date.now());
-                streamCacheBustRef.current = token;
-                setStreamCacheBustToken(token);
-                setVideoError(null);
-                setIsBuffering(true);
-                return;
+              try {
+                e.currentTarget.pause();
+              } catch {
+                // Ignore pause error on broken media element
               }
               setIsBuffering(false);
               setIsVideoPlaying(false);
@@ -991,9 +998,6 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
               if (Number.isFinite(d) && d > 0) {
                 knownDurationRef.current = d;
                 setDuration(d);
-              }
-              if (e.currentTarget.paused && !userPausedRef.current) {
-                attemptDirectPlayWithFallback(e.currentTarget);
               }
             }}
             onDurationChange={(e) => {
@@ -1078,9 +1082,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         <div className="absolute inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-sm p-5 rounded-2xl bg-[#120d10]/95 border border-red-500/60 text-white text-xs sm:text-sm font-semibold shadow-2xl flex flex-col items-center text-center gap-3">
             <p className="font-bold text-red-300">
-              {videoSource.kind === 'direct'
-                ? 'Stream Unavailable'
-                : 'Stream failed to load'}
+              Video failed to load — Tap to Retry
             </p>
             <p className="font-mono text-[11px] text-red-200 break-all bg-black/60 p-2.5 rounded border border-red-900/50 w-full">
               {videoError}
@@ -1105,7 +1107,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
               className="px-5 py-2.5 rounded-full gold-gradient-bg text-[#181307] text-xs font-black inline-flex items-center gap-1.5 shadow-lg hover:brightness-105 transition cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Retry Stream</span>
+              <span>Retry</span>
             </button>
           </div>
         </div>

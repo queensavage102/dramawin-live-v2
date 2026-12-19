@@ -92,8 +92,6 @@ export const IsolatedHtml5Video = React.memo<IsolatedHtml5VideoProps>(
     controls = true,
     playsInline = true,
     preload = 'auto',
-    crossOrigin = 'anonymous',
-    disableCrossOrigin = false,
     videoRef,
     onLoadStart,
     onLoadedMetadata,
@@ -110,16 +108,16 @@ export const IsolatedHtml5Video = React.memo<IsolatedHtml5VideoProps>(
     onPause,
     onEnded,
   }) => {
+    const cleanSrc = typeof src === 'string' ? src.trim() : '';
     return (
       <video
         ref={videoRef}
         key={videoKey}
-        src={src || undefined}
+        src={cleanSrc || undefined}
         poster={poster || undefined}
         controls={controls}
         playsInline={playsInline}
         preload={preload}
-        crossOrigin={disableCrossOrigin ? undefined : crossOrigin}
         autoPlay={autoPlay}
         loop={loop ? true : undefined}
         muted={muted}
