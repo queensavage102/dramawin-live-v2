@@ -42,6 +42,7 @@ import {
   markYouTubeVideoInvalid,
   sanitizeVideoTitle,
 } from '../utils/modernCatalog';
+import { evaluateEpisodeCompletion } from '../utils/episodeCompletion';
 import {
   attachYouTubeIframeApiPlayer,
   getYouTubePlayerDuration,
@@ -216,6 +217,18 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     }
   }, []);
 
+  const handleDirectVideoRef = useCallback(
+    (el: HTMLVideoElement | null) => {
+      const epId = currentEpisodeRef.current?.id;
+      if (epId) {
+        setVideoNodeForEpisode(epId, el);
+      } else {
+        videoRef.current = el;
+      }
+    },
+    [setVideoNodeForEpisode]
+  );
+
   const touchStartYRef = useRef<number | null>(null);
   const previewElapsedMsRef = useRef(0);
   const watchSecondsBufferRef = useRef(0);
@@ -242,6 +255,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   const lastRemoteTimeUpdateRef = useRef<number>(0);
   const activeEpisodeWatchMsRef = useRef<number>(0);
   const episodeCompletedFiredRef = useRef<boolean>(false);
+  const hasEndedRef = useRef<boolean>(false);
   const activePlaybackConfirmedRef = useRef<boolean>(false);
   const topOverlayHideTimerRef = useRef<number | null>(null);
   const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
@@ -325,8 +339,12 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       }
       if (retryDelayTimerRef.current !== null) return;
 
-      if (isDirect && videoRef.current && Number.isFinite(videoRef.current.currentTime)) {
-        savedTimeRef.current = videoRef.current.currentTime;
+      // For direct HTML5 <video>, never call load() or increment retryCount automatically
+      // while buffering — doing so interrupts/remounts playback and cuts off around ~13s.
+      if (isDirect) {
+        setIsDirectBuffering(true);
+        scheduleStallPill();
+        return;
       }
 
       setRetryCount((prev) => {
@@ -341,15 +359,6 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         scheduleStallPill();
         retryDelayTimerRef.current = window.setTimeout(() => {
           retryDelayTimerRef.current = null;
-          if (!isPlayingRef.current || userPausedRef.current) return;
-          if (isDirect && videoRef.current) {
-            try {
-              videoRef.current.load();
-              void videoRef.current.play().catch(() => {});
-            } catch {
-              // Remount handles fallback
-            }
-          }
         }, 900);
         return prev + 1;
       });
@@ -463,6 +472,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     lastRemoteTimeUpdateRef.current = 0;
     activeEpisodeWatchMsRef.current = 0;
     episodeCompletedFiredRef.current = false;
+    hasEndedRef.current = false;
     directCacheBustRef.current = null;
     setDirectCacheBustToken(null);
     setIsDirectBuffering(false);
@@ -475,6 +485,13 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     isPlayingRef.current = true;
     userPausedRef.current = false;
     videoRef.current = currentEpisode ? videoRefsMap.current.get(currentEpisode.id) || null : null;
+    if (videoRef.current && customStartSeconds === 0) {
+      try {
+        videoRef.current.currentTime = 0;
+      } catch {
+        // Ignore seek reset before metadata ready
+      }
+    }
     activePlaybackConfirmedRef.current = false;
     introSkippedKeyRef.current = '';
     previewLockOpenRef.current = false;
@@ -607,10 +624,73 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     onRecordEpisodeCompletedRef.current?.(ep.id);
   }, []);
 
-  const handleSliceEndReached = useCallback(() => {
+  const handleSliceEndReached = useCallback((liveTime?: number, liveDur?: number) => {
     if (isCurrentArchiveLockedRef.current) return;
-    if (nextEpUnlockOpenRef.current) return;
+    if (nextEpUnlockOpenRef.current || hasEndedRef.current) return;
+
+    const resolvedTime =
+      typeof liveTime === 'number' && Number.isFinite(liveTime)
+        ? liveTime
+        : sourceKindRef.current === 'direct' && videoRef.current
+          ? videoRef.current.currentTime
+          : sourceKindRef.current === 'youtube' && ytPlayerRef.current
+            ? getYouTubePlayerTime(ytPlayerRef.current) ?? savedTimeRef.current
+            : savedTimeRef.current;
+
+    const rawDur =
+      typeof liveDur === 'number' && Number.isFinite(liveDur) && liveDur > 0
+        ? liveDur
+        : sourceKindRef.current === 'direct' && videoRef.current && Number.isFinite(videoRef.current.duration)
+          ? videoRef.current.duration
+          : sourceKindRef.current === 'youtube' && ytPlayerRef.current
+            ? getYouTubePlayerDuration(ytPlayerRef.current) ?? knownDurationRef.current
+            : knownDurationRef.current;
+
+    const sliceEnd = episodeSliceEndSecRef.current;
+    const effectiveDur =
+      sourceKindRef.current !== 'direct' && sliceEnd > 0 && (!rawDur || sliceEnd < rawDur - 1)
+        ? sliceEnd
+        : rawDur;
+
+    const decision = evaluateEpisodeCompletion(resolvedTime, effectiveDur);
+    if (decision === 'ignore_premature') {
+      return;
+    }
+
+    hasEndedRef.current = true;
     markEpisodeFullyCompleted();
+
+    if (decision === 'skip_banner_short_clip') {
+      if (feedLengthRef.current > 1) {
+        handleNextRef.current();
+      } else {
+        hasEndedRef.current = false;
+        replayIgnoreUntilRef.current = Date.now() + 2000;
+        savedTimeRef.current = 0;
+        setCurrentTimeSec(0);
+        setSeekRequest({ time: 0, nonce: Date.now() });
+        if (videoRef.current) {
+          try {
+            videoRef.current.currentTime = 0;
+            void videoRef.current.play().catch(() => {});
+          } catch {
+            // Ignore seek error
+          }
+        } else if (sourceKindRef.current === 'youtube') {
+          ytPlayerRef.current?.seekTo?.(0, true);
+          ytPlayerRef.current?.playVideo?.();
+          postYouTubeCommand(iframeRef.current, 'seekTo', [0, true]);
+          postYouTubeCommand(iframeRef.current, 'playVideo');
+        } else if (sourceKindRef.current === 'vimeo') {
+          postVimeoCommand(iframeRef.current, 'setCurrentTime', 0);
+          postVimeoCommand(iframeRef.current, 'play');
+        }
+        isPlayingRef.current = true;
+        setIsPlaying(true);
+      }
+      return;
+    }
+
     setIsPlaying(false);
     isPlayingRef.current = false;
     if (sourceKindRef.current === 'youtube') {
@@ -646,15 +726,20 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         setDurationSec(durSec);
       }
       const sliceEnd = episodeSliceEndSecRef.current;
-      if (!isCurrentArchiveLockedRef.current && sliceEnd > 0 && (!durSec || sliceEnd < durSec - 1)) {
+      if (
+        !isCurrentArchiveLockedRef.current &&
+        sourceKindRef.current !== 'direct' &&
+        sliceEnd > 2 &&
+        (!durSec || sliceEnd < durSec - 1)
+      ) {
         if (timeSec >= Math.max(sliceEnd - 45, sliceEnd * 0.85)) {
           markEpisodeFullyCompleted();
         }
-        const sliceTriggerSec = sliceEnd - 0.25;
+        const sliceTriggerSec = sliceEnd - 0.5;
         if (timeSec >= sliceTriggerSec) {
           savedTimeRef.current = sliceEnd;
           setCurrentTimeSec(sliceEnd);
-          handleSliceEndReachedRef.current();
+          handleSliceEndReachedRef.current(timeSec, sliceEnd);
           return;
         }
       } else if (!isCurrentArchiveLockedRef.current && Number.isFinite(durSec) && durSec >= 10) {
@@ -917,7 +1002,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       if (sourceKindRef.current === 'direct') {
         clearRecoveryTimers();
         clearStallPill();
-        if (!directCacheBustRef.current && resolvedMediaUrl) {
+        const elTime = e?.currentTarget?.currentTime ?? savedTimeRef.current;
+        if (!directCacheBustRef.current && resolvedMediaUrl && elTime < 0.5) {
           const token = String(Date.now());
           directCacheBustRef.current = token;
           setDirectCacheBustToken(token);
@@ -1802,10 +1888,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                     />
                   )}
                   <IsolatedHtml5Video
-                    videoRef={(el: HTMLVideoElement | null) => {
-                      setVideoNodeForEpisode(currentEpisode.id, el);
-                    }}
-                    videoKey={`fy-vid-${currentEpisode.id}-${effectiveDirectMediaUrl}-r${retryCount}`}
+                    videoRef={handleDirectVideoRef}
+                    videoKey={currentEpisode.id}
                     src={effectiveDirectMediaUrl}
                     poster={posterStr}
                     autoPlay
@@ -1832,10 +1916,12 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                     onStalled={handleVideoWaitingOrStalled}
                     onError={handleVideoError}
                     onPause={handleVideoPause}
-                    onEnded={() => {
+                    onEnded={(e) => {
                       setIsDirectBuffering(false);
-                      markEpisodeFullyCompleted();
-                      handleSliceEndReachedRef.current();
+                      handleSliceEndReachedRef.current(
+                        e.currentTarget.currentTime,
+                        e.currentTarget.duration
+                      );
                     }}
                     className={`relative z-[1] ${isFitMode ? FORYOU_VIDEO_FIT_CLASS : FORYOU_VIDEO_FILL_CLASS}`}
                   />
@@ -2350,6 +2436,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         }}
         onContinueAfterAd={() => {
           nextEpUnlockOpenRef.current = false;
+          hasEndedRef.current = false;
           setNextEpUnlockOpen(false);
           if (feedEpisodes.length > 1) {
             handleNext();
@@ -2398,6 +2485,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
             setFlyingBurst((curr) => (curr?.id === burstId ? null : curr));
           }, 1250);
           nextEpUnlockOpenRef.current = false;
+          hasEndedRef.current = false;
           setNextEpUnlockOpen(false);
           if (feedEpisodes.length > 1) {
             handleNext();

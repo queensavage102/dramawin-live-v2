@@ -76,7 +76,7 @@ export interface IsolatedHtml5VideoProps {
   onStalled?: () => void;
   onError?: (e: React.SyntheticEvent<HTMLVideoElement>) => void;
   onPause?: (e: React.SyntheticEvent<HTMLVideoElement>) => void;
-  onEnded?: () => void;
+  onEnded?: (e: React.SyntheticEvent<HTMLVideoElement>) => void;
 }
 
 export const IsolatedHtml5Video = React.memo<IsolatedHtml5VideoProps>(

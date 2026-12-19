@@ -25,6 +25,7 @@ import {
   markYouTubeVideoInvalid,
   sanitizeVideoTitle,
 } from '../utils/modernCatalog';
+import { evaluateEpisodeCompletion } from '../utils/episodeCompletion';
 import {
   attachYouTubeIframeApiPlayer,
   getYouTubePlayerDuration,
@@ -165,6 +166,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   const knownDurationRef = useRef(0);
   const watchSecondsBufferRef = useRef(0);
   const nextEpUnlockOpenRef = useRef(false);
+  const hasEndedRef = useRef(false);
   const isVideoPlayingRef = useRef(false);
   const completedEpisodesRef = useRef<Set<string>>(new Set());
 
@@ -234,6 +236,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
     setDuration(0);
     currentTimeRef.current = 0;
     knownDurationRef.current = 0;
+    hasEndedRef.current = false;
     userPausedRef.current = !heroCoverDismissedRef.current;
     tapToUnmuteRef.current = false;
     setTapToUnmute(false);
@@ -242,6 +245,13 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
     setStreamCacheBustToken(null);
     setVideoError(null);
     nextEpUnlockOpenRef.current = false;
+    if (videoRef.current) {
+      try {
+        videoRef.current.currentTime = 0;
+      } catch {
+        // Ignore seek reset before metadata ready
+      }
+    }
   }, [activeIndex, open]);
 
   useEffect(() => {
@@ -379,10 +389,13 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
 
   const handleWatchNextEpisode = useCallback(() => {
     nextEpUnlockOpenRef.current = false;
+    hasEndedRef.current = false;
     setNextEpUnlockOpen(false);
     setDrawerOpen(false);
     userPausedRef.current = false;
     if (episodes.length <= 1) {
+      currentTimeRef.current = 0;
+      setCurrentTime(0);
       if (videoRef.current) {
         try {
           videoRef.current.currentTime = 0;
@@ -404,13 +417,48 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
     setActiveIndex((prev) => (prev + 1) % episodes.length);
   }, [episodes.length, videoSource.kind]);
 
-  const handleVideoEnded = useCallback(() => {
-    userPausedRef.current = true;
-    pauseCurrentPlayback();
-    markEpisodeDone(currentEpisodeRef.current);
-    nextEpUnlockOpenRef.current = true;
-    setNextEpUnlockOpen(true);
-  }, [pauseCurrentPlayback, markEpisodeDone]);
+  const handleVideoEnded = useCallback(
+    (e?: React.SyntheticEvent<HTMLVideoElement>) => {
+      const liveTime =
+        e?.currentTarget && Number.isFinite(e.currentTarget.currentTime)
+          ? e.currentTarget.currentTime
+          : videoSource.kind === 'direct' && videoRef.current
+            ? videoRef.current.currentTime
+            : videoSource.kind === 'youtube' && ytPlayerRef.current
+              ? getYouTubePlayerTime(ytPlayerRef.current) ?? currentTimeRef.current
+              : currentTimeRef.current;
+      const liveDur =
+        e?.currentTarget && Number.isFinite(e.currentTarget.duration)
+          ? e.currentTarget.duration
+          : videoSource.kind === 'direct' && videoRef.current
+            ? videoRef.current.duration
+            : videoSource.kind === 'youtube' && ytPlayerRef.current
+              ? getYouTubePlayerDuration(ytPlayerRef.current) ?? knownDurationRef.current
+              : knownDurationRef.current;
+
+      if (Number.isFinite(liveDur) && liveDur > 0) {
+        knownDurationRef.current = liveDur;
+        setDuration(liveDur);
+      }
+      const decision = evaluateEpisodeCompletion(liveTime, liveDur);
+      if (decision === 'ignore_premature' || hasEndedRef.current) {
+        return;
+      }
+      hasEndedRef.current = true;
+      markEpisodeDone(currentEpisodeRef.current);
+
+      if (decision === 'skip_banner_short_clip') {
+        handleWatchNextEpisode();
+        return;
+      }
+
+      userPausedRef.current = true;
+      pauseCurrentPlayback();
+      nextEpUnlockOpenRef.current = true;
+      setNextEpUnlockOpen(true);
+    },
+    [videoSource.kind, pauseCurrentPlayback, markEpisodeDone, handleWatchNextEpisode]
+  );
 
   const handleVideoEndedRef = useRef(handleVideoEnded);
   useEffect(() => {
@@ -878,7 +926,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
             />
           )}
           <video
-            key={`${currentEpisode.id}-${effectiveDirectStreamUrl}`}
+            key={currentEpisode.id}
             ref={videoRef}
             src={effectiveDirectStreamUrl}
             poster={posterUrl}
@@ -920,7 +968,8 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
             onError={(e) => {
               const err = e.currentTarget.error;
               if (err?.code === 1) return;
-              if (!streamCacheBustRef.current && sanitizedStreamUrl) {
+              const elTime = e.currentTarget.currentTime ?? currentTimeRef.current;
+              if (!streamCacheBustRef.current && sanitizedStreamUrl && elTime < 0.5) {
                 const token = String(Date.now());
                 streamCacheBustRef.current = token;
                 setStreamCacheBustToken(token);

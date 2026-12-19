@@ -6,6 +6,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Copy,
+  Crown,
   Film,
   Layers,
   Play,
@@ -35,7 +37,14 @@ import {
   resolveVideoSource,
   sanitizePosterUrl,
 } from '../constants';
-import { episodeFromWatchPartyRoom, isWatchPartyRoomActiveOrEnded } from '../services/watchPartyService';
+import {
+  ensureWatchPartyAuth,
+  episodeFromWatchPartyRoom,
+  getWatchPartyCapacity,
+  isPaidCustomRoomData,
+  isWatchPartyRoomActiveOrEnded,
+  subscribePublicWatchParties,
+} from '../services/watchPartyService';
 import {
   CreatorProfile,
   DramaEpisode,
@@ -91,6 +100,7 @@ interface SeriesFoldersSectionProps {
     currentEpisode?: DramaEpisode | null,
     options?: { tab?: 'create' | 'join'; precreatedRoom?: WatchPartyRoom | null }
   ) => void;
+  onJoinPublicWatchRoom?: (room: WatchPartyRoom) => void | Promise<void>;
   onCreateAndShareLobby?: (
     episode: DramaEpisode,
     isPublic?: boolean
@@ -390,6 +400,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   onUnlockWatchPartyWithAd,
   onUnlockWatchPartyWithCoins,
   onOpenWatchPartyLobby,
+  onJoinPublicWatchRoom,
   onCreateAndShareLobby,
   onLeaveWatchParty,
   onEndWatchParty,
@@ -428,6 +439,78 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   const [selectedSeriesId, setSelectedSeriesId] = useState<string | null>(null);
   const [previewShow, setPreviewShow] = useState<ModernShowItem | null>(null);
   const [activePlayerEpisode, setActivePlayerEpisode] = useState<DramaEpisode | null>(null);
+  const [vipCodeCopied, setVipCodeCopied] = useState(false);
+  const [livePublicRooms, setLivePublicRooms] = useState<WatchPartyRoom[]>([]);
+  const [joiningRoomId, setJoiningRoomId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!onOpenWatchPartyLobby) return;
+    let active = true;
+    let unsub: (() => void) | null = null;
+    void ensureWatchPartyAuth()
+      .then(() => {
+        if (!active) return;
+        unsub = subscribePublicWatchParties(
+          (rooms) => {
+            if (active) setLivePublicRooms(rooms.slice(0, 3));
+          },
+          () => {
+            if (active) setLivePublicRooms([]);
+          }
+        );
+      })
+      .catch(() => {
+        if (active) setLivePublicRooms([]);
+      });
+
+    return () => {
+      active = false;
+      unsub?.();
+    };
+  }, [onOpenWatchPartyLobby]);
+
+  const handleCopyVipCode = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const code = 'ADMIN_VIP';
+    const markCopied = () => {
+      setVipCodeCopied(true);
+      onNotifyWatchParty?.('Copied!', 'gold');
+      window.setTimeout(() => setVipCodeCopied(false), 2000);
+    };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(code).then(markCopied).catch(() => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = code;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch {
+          // Ignore clipboard fallback error
+        }
+        markCopied();
+      });
+      return;
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = code;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    } catch {
+      // Ignore clipboard fallback error
+    }
+    markCopied();
+  };
   const [sovereignPlayerOpen, setSovereignPlayerOpen] = useState(false);
   const [sovereignInitialIndex, setSovereignInitialIndex] = useState(0);
   const [bigScreenEpisodes, setBigScreenEpisodes] = useState<DramaEpisode[] | null>(null);
@@ -1095,12 +1178,19 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
 
         {/* 3. Standout Watch Party Lobby Banner */}
         {onOpenWatchPartyLobby && (
-          <div className="pt-1 pb-1.5">
+          <div className="pt-1 pb-1.5 space-y-2.5">
             <div className="watch-party-banner-glow relative rounded-2xl p-[1.5px]">
-              <button
-                type="button"
+              <div
+                role="button"
+                tabIndex={0}
                 data-tour-id="tour-watch-party"
                 onClick={() => onOpenWatchPartyLobby(null)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onOpenWatchPartyLobby(null);
+                  }
+                }}
                 className="group relative w-full min-h-[88px] sm:min-h-[98px] rounded-[calc(1rem-1.5px)] overflow-hidden text-left cursor-pointer px-3 sm:px-5 py-3.5 flex items-center justify-between gap-2.5 sm:gap-4 bg-gradient-to-r from-[#0B0E17] via-[#171133] to-[#0E1726] border border-violet-500/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] active:scale-[0.995] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 {/* Ambient Radial Midnight/Violet/Cyan Glow */}
@@ -1162,8 +1252,28 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                       </span>
                     </div>
                     <p className="text-[11px] sm:text-xs font-medium text-slate-300 leading-snug">
-                      Watch in sync with friends or host custom movies
+                      Bring any movie/video URL to watch synced with friends — use code{' '}
+                      <span className="font-mono font-bold text-[#FCE7A2]">ADMIN_VIP</span> for 1 free custom room!
                     </p>
+                    <div className="pt-0.5">
+                      <button
+                        type="button"
+                        onClick={handleCopyVipCode}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/50 text-[#FCE7A2] text-[10px] font-extrabold tracking-wide cursor-pointer transition-colors"
+                      >
+                        {vipCodeCopied ? (
+                          <>
+                            <Check className="w-3 h-3 text-emerald-300" />
+                            <span className="text-emerald-200">Copied!</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3" />
+                            <span>Copy ADMIN_VIP</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -1184,8 +1294,117 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                     <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7Z" />
                   </svg>
                 </div>
-              </button>
+              </div>
             </div>
+
+            {/* Active Public Watch Rooms Row (up to 3) */}
+            {livePublicRooms.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between px-0.5">
+                  <div className="flex items-center gap-1.5">
+                    <span className="relative flex h-2 w-2">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-80" />
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+                    </span>
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">
+                      Live Public Rooms
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenWatchPartyLobby(null, { tab: 'join' })}
+                    className="text-[11px] font-bold text-cyan-300 hover:text-cyan-200 cursor-pointer transition-colors"
+                  >
+                    See All
+                  </button>
+                </div>
+
+                <div className="flex gap-2.5 overflow-x-auto pb-1 no-scrollbar sm:grid sm:grid-cols-3 sm:overflow-visible">
+                  {livePublicRooms.map((room) => {
+                    const capacity = getWatchPartyCapacity(room);
+                    const viewerCount = Math.max(1, room.viewerCount || 1);
+                    const isVipHost = isPaidCustomRoomData(room);
+                    const roomTitle =
+                      room.title || room.episodeTitle || room.seriesTitle || 'Watch Party';
+                    const isJoining = joiningRoomId === room.roomId;
+
+                    return (
+                      <div
+                        key={room.roomId}
+                        className={`min-w-[238px] sm:min-w-0 shrink-0 sm:shrink rounded-xl p-2.5 border flex items-center gap-2.5 transition-colors ${
+                          isVipHost
+                            ? 'bg-gradient-to-r from-violet-950/60 via-[#12172D] to-[#0B0E17] border-violet-400/50'
+                            : 'bg-[#0E1322] border-white/10 hover:border-cyan-400/40'
+                        }`}
+                      >
+                        <div className="w-11 h-14 rounded-lg overflow-hidden bg-gradient-to-br from-violet-950 via-[#11162B] to-[#080B14] border border-white/10 shrink-0 flex items-center justify-center">
+                          {room.coverImage ? (
+                            <img
+                              src={room.coverImage}
+                              alt=""
+                              referrerPolicy="no-referrer"
+                              onError={(e) => {
+                                e.currentTarget.style.display = 'none';
+                              }}
+                              className="w-full h-full object-cover object-top"
+                            />
+                          ) : isVipHost ? (
+                            <Crown className="w-4 h-4 text-[#FCE7A2]" />
+                          ) : (
+                            <Film className="w-4 h-4 text-cyan-400" />
+                          )}
+                        </div>
+
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/45 text-[9px] font-black uppercase tracking-wider text-emerald-300">
+                              <span className="relative flex h-1.5 w-1.5">
+                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-85" />
+                                <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-400" />
+                              </span>
+                              <span>LIVE</span>
+                            </span>
+                            <span className="inline-flex items-center gap-0.5 text-[10px] font-mono-num font-bold text-slate-300">
+                              <Users className="w-2.5 h-2.5 text-cyan-300" />
+                              <span>{viewerCount}/{capacity}</span>
+                            </span>
+                          </div>
+
+                          <p className="text-xs font-extrabold text-white truncate leading-tight">
+                            {roomTitle}
+                          </p>
+
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-semibold text-slate-400 truncate">
+                              {room.hostName ? `Host: ${room.hostName}` : room.category || 'Public'}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={isJoining}
+                              onClick={async () => {
+                                if (!onJoinPublicWatchRoom) {
+                                  onOpenWatchPartyLobby(null, { tab: 'join' });
+                                  return;
+                                }
+                                setJoiningRoomId(room.roomId);
+                                try {
+                                  await onJoinPublicWatchRoom(room);
+                                } finally {
+                                  setJoiningRoomId(null);
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-violet-600 to-cyan-500 hover:brightness-110 disabled:opacity-60 text-white text-[10px] font-extrabold whitespace-nowrap cursor-pointer shrink-0 transition"
+                            >
+                              {isJoining ? 'Joining...' : 'Join Free'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

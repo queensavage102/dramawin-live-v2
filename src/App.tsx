@@ -2804,6 +2804,30 @@ function DramaWinApp() {
     [handleEnterWatchPartyRoom, showToast]
   );
 
+  const handleJoinPublicWatchRoomFromHome = useCallback(
+    async (room: WatchPartyRoom) => {
+      const isHost = isWatchPartyRoomHost(room);
+      if (!isHost) {
+        const capacityCheck = await isWatchPartyRoomFull(room);
+        if (capacityCheck.full) {
+          showToast(
+            `Watch Lobby is full (${capacityCheck.viewerCount}/${capacityCheck.capacity} watching).`,
+            undefined,
+            'error',
+            undefined,
+            3200
+          );
+          return;
+        }
+      }
+      handleEnterWatchPartyRoom(room, isHost ? 'host' : 'guest', {
+        skipGate: true,
+        skipCoinStorePrompt: true,
+      });
+    },
+    [handleEnterWatchPartyRoom, showToast]
+  );
+
   // Ensure persistent dramawin_user_id exists on startup and lock host role when creator returns
   useEffect(() => {
     getOrCreateDramawinUserId();
@@ -3757,6 +3781,7 @@ function DramaWinApp() {
             onUnlockWatchPartyWithAd={handleUnlockWatchPartyWithAd}
             onUnlockWatchPartyWithCoins={handleUnlockWatchPartyWithCoins}
             onOpenWatchPartyLobby={handleOpenWatchPartyLobby}
+            onJoinPublicWatchRoom={handleJoinPublicWatchRoomFromHome}
             onCreateAndShareLobby={handleCreateAndShareLobbyForEpisode}
             onLeaveWatchParty={handleLeaveWatchParty}
             onEndWatchParty={handleEndWatchParty}

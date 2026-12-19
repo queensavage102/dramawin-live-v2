@@ -70,6 +70,7 @@ import {
   markYouTubeVideoInvalid,
   sanitizeVideoTitle,
 } from '../utils/modernCatalog';
+import { evaluateEpisodeCompletion } from '../utils/episodeCompletion';
 import {
   attachYouTubeIframeApiPlayer,
   createYouTubeIframeApiPlayer,
@@ -248,10 +249,10 @@ interface WatchVideoStageProps {
   playerTimeGetterRef?: React.MutableRefObject<(() => number | null) | null>;
   onTimeUpdate?: (currentTime: number, duration: number) => void;
   onPreviewLimitReached?: () => void;
-  onSliceEndReached?: () => void;
+  onSliceEndReached?: (currentTime?: number, duration?: number) => void;
   onPlayingChange?: (playing: boolean) => void;
   onNativePause?: (pausedAtTime: number) => void;
-  onVideoEnded?: () => void;
+  onVideoEnded?: (currentTime?: number, duration?: number) => void;
   onStallStateChange?: (stalledOver5s: boolean) => void;
   onFallbackNextEpisode?: (failedVideoId?: string) => void;
   onAutoplayMutedFallback?: () => void;
@@ -601,10 +602,19 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         } else if (!wpSameIframe && !sameRawUrl) {
           iframeReadyRef.current = false;
           knownDurationRef.current = 0;
+          savedTimeRef.current = customStart || 0;
         } else if (!inWatchParty) {
           iframeReadyRef.current = false;
           isYtPlayerReadyRef.current = false;
           knownDurationRef.current = 0;
+          savedTimeRef.current = customStart || 0;
+        }
+      }
+      if (!inWatchParty && videoRef.current && (!customStart || customStart === 0)) {
+        try {
+          videoRef.current.currentTime = 0;
+        } catch {
+          // Ignore seek reset before metadata ready
         }
       }
       lastProgressTimeRef.current = -1;
@@ -791,8 +801,12 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       }
       if (retryDelayTimerRef.current !== null) return;
 
-      if (isDirect && videoRef.current && Number.isFinite(videoRef.current.currentTime)) {
-        savedTimeRef.current = videoRef.current.currentTime;
+      // For direct HTML5 <video>, never call load() or increment retryCount automatically
+      // while buffering — doing so interrupts/remounts playback and cuts off around ~13s.
+      if (isDirect) {
+        setIsDirectBuffering(true);
+        scheduleStallPill();
+        return;
       }
 
       setRetryCount((prev) => {
@@ -807,15 +821,6 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         scheduleStallPill();
         retryDelayTimerRef.current = window.setTimeout(() => {
           retryDelayTimerRef.current = null;
-          if (pausedRef.current || inWatchParty) return;
-          if (isDirect && videoRef.current) {
-            try {
-              videoRef.current.load();
-              void videoRef.current.play().catch(() => {});
-            } catch {
-              // Remount via retryCount increment handles fallback
-            }
-          }
         }, 900);
         return prev + 1;
       });
@@ -992,7 +997,6 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       resolvedDirectUrl,
       muted,
       playbackRate,
-      retryCount,
       clearRecoveryTimers,
       clearStallPill,
       attemptDirectVideoPlay,
@@ -1130,7 +1134,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           hlsInstanceRef.current = null;
         }
       };
-    }, [useHlsJs, videoSource.kind, effectiveDirectUrl, retryCount, clearRecoveryTimers, clearStallPill, attemptDirectVideoPlay]);
+    }, [useHlsJs, videoSource.kind, effectiveDirectUrl, clearRecoveryTimers, clearStallPill, attemptDirectVideoPlay]);
 
     useEffect(() => {
       if (
@@ -1790,7 +1794,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           return;
         }
 
-        if (episodeSliceEndSecRef.current > 0 && ytTime >= episodeSliceEndSecRef.current) {
+        if (episodeSliceEndSecRef.current > 2 && ytTime >= episodeSliceEndSecRef.current - 0.5) {
           savedTimeRef.current = episodeSliceEndSecRef.current;
           try {
             ytPlayerRef.current.pauseVideo?.();
@@ -1800,7 +1804,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           clearRecoveryTimers();
           clearStallPill();
           onPlayingChangeRef.current?.(false);
-          onSliceEndReachedRef.current?.();
+          onSliceEndReachedRef.current?.(ytTime, episodeSliceEndSecRef.current);
           return;
         }
 
@@ -2022,15 +2026,6 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           onPreviewLimitReachedRef.current?.();
           return;
         }
-        if (episodeSliceEndSecRef.current > 0 && nowTime >= episodeSliceEndSecRef.current) {
-          savedTimeRef.current = episodeSliceEndSecRef.current;
-          e.currentTarget.pause();
-          clearRecoveryTimers();
-          clearStallPill();
-          onPlayingChangeRef.current?.(false);
-          onSliceEndReachedRef.current?.();
-          return;
-        }
         if (nowTime >= 0) {
           savedTimeRef.current = nowTime;
           onTimeUpdateRef.current?.(nowTime, knownDurationRef.current);
@@ -2088,7 +2083,8 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       clearRecoveryTimers();
       clearStallPill();
       if (sourceKindRef.current === 'direct') {
-        if (!directCacheBustRef.current && resolvedDirectUrl) {
+        const elTime = e?.currentTarget?.currentTime ?? savedTimeRef.current;
+        if (!directCacheBustRef.current && resolvedDirectUrl && elTime < 0.5) {
           const token = String(Date.now());
           directCacheBustRef.current = token;
           setDirectCacheBustToken(token);
@@ -2138,13 +2134,24 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       [clearRecoveryTimers, clearStallPill]
     );
 
-    const handleVideoEnded = useCallback(() => {
-      clearRecoveryTimers();
-      clearStallPill();
-      setIsDirectBuffering(false);
-      onPlayingChangeRef.current?.(false);
-      onVideoEndedRef.current?.();
-    }, [clearRecoveryTimers, clearStallPill]);
+    const handleVideoEnded = useCallback(
+      (e?: React.SyntheticEvent<HTMLVideoElement>) => {
+        clearRecoveryTimers();
+        clearStallPill();
+        setIsDirectBuffering(false);
+        onPlayingChangeRef.current?.(false);
+        const liveTime =
+          e?.currentTarget && Number.isFinite(e.currentTarget.currentTime)
+            ? e.currentTarget.currentTime
+            : savedTimeRef.current;
+        const liveDur =
+          e?.currentTarget && Number.isFinite(e.currentTarget.duration)
+            ? e.currentTarget.duration
+            : knownDurationRef.current;
+        onVideoEndedRef.current?.(liveTime, liveDur);
+      },
+      [clearRecoveryTimers, clearStallPill]
+    );
 
     const iframeClassName = fitMode
       ? 'pointer-events-none absolute inset-0 z-0 w-full h-full border-0 block bg-black origin-center scale-100 transition-transform duration-300 ease-out'
@@ -2298,7 +2305,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           )}
           <IsolatedHtml5Video
             videoRef={videoRef}
-            videoKey={`${episode.id}-${effectiveDirectUrl}-${useHlsJs ? 'hls' : 'native'}-r${retryCount}`}
+            videoKey={episode.id}
             src={useHlsJs ? undefined : effectiveDirectUrl}
             poster={hasPoster ? resolvedPosterUrl : undefined}
             autoPlay
@@ -2671,6 +2678,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   const watchSecondsBufferRef = useRef(0);
   const lastRemoteTimeUpdateRef = useRef(0);
   const episodeCompletedFiredRef = useRef(false);
+  const hasEndedRef = useRef(false);
   const activeEpisodeWatchMsRef = useRef(0);
   const currentTimeSecRef = useRef(initialPartyLiveSec);
   const prevGuestEpisodeIdRef = useRef<string | undefined>(watchPartyRoom?.episodeId);
@@ -3125,7 +3133,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     }
   }, [inWatchParty, initialPartyTimeline.isEnded]);
 
-  const handleSliceBoundaryReached = useCallback(() => {
+  const handleSliceBoundaryReached = useCallback((liveTime?: number, liveDur?: number) => {
     if (effectiveArchiveLocked) return;
     if (
       nextEpUnlockOpenRef.current ||
@@ -3134,9 +3142,9 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     ) {
       return;
     }
-    markEpisodeFullyCompleted();
 
     if (inWatchParty) {
+      markEpisodeFullyCompleted();
       if (watchPartyRoomRef.current?.status === 'ended') {
         handleTriggerWatchPartyEnded();
         return;
@@ -3195,6 +3203,53 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       return;
     }
 
+    // Solo playback: enforce metadata validity, actual end threshold, and >60s rule
+    const rawTime =
+      typeof liveTime === 'number' && Number.isFinite(liveTime)
+        ? liveTime
+        : currentTimeSecRef.current;
+    const rawDur =
+      typeof liveDur === 'number' && Number.isFinite(liveDur) && liveDur > 0
+        ? liveDur
+        : durationSec;
+    const sliceEnd = episodeSliceEndRef.current;
+    const isDirectEpisode = resolveVideoSource(
+      (episode.videoUrl || episode.youtubeUrl || '').trim()
+    ).kind === 'direct';
+    const effectiveDur =
+      !isDirectEpisode && sliceEnd > 0 && (!rawDur || sliceEnd < rawDur - 1)
+        ? sliceEnd
+        : rawDur;
+
+    const decision = evaluateEpisodeCompletion(rawTime, effectiveDur);
+    if (decision === 'ignore_premature' || hasEndedRef.current) {
+      return;
+    }
+
+    hasEndedRef.current = true;
+    markEpisodeFullyCompleted();
+
+    if (decision === 'skip_banner_short_clip') {
+      setPartyMovieFinished(false);
+      setUserPaused(false);
+      userPausedRef.current = false;
+      isVideoPlayingRef.current = true;
+      if (resolvedNextEpisode && (onSelectEpisode || onNextEpisode)) {
+        if (onSelectEpisode) {
+          onSelectEpisode(resolvedNextEpisode);
+        } else if (onNextEpisode) {
+          onNextEpisode(undefined, resolvedNextEpisode);
+        }
+      } else {
+        hasEndedRef.current = false;
+        replayIgnoreUntilRef.current = Date.now() + 2000;
+        currentTimeSecRef.current = 0;
+        setCurrentTimeSec(0);
+        setSeekRequest({ time: 0, nonce: Date.now(), force: true });
+      }
+      return;
+    }
+
     setUserPaused(true);
     userPausedRef.current = true;
     isVideoPlayingRef.current = false;
@@ -3210,6 +3265,9 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     episode.videoUrl,
     episode.youtubeUrl,
     durationSec,
+    resolvedNextEpisode,
+    onSelectEpisode,
+    onNextEpisode,
     onSwitchWatchPartyEpisode,
     handleHostRequestSwitchEpisode,
     handleTriggerWatchPartyEnded,
@@ -3476,8 +3534,8 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     onNotifyWatchParty,
   ]);
 
-  const handleVideoEnded = useCallback(() => {
-    handleSliceBoundaryReachedRef.current();
+  const handleVideoEnded = useCallback((liveTime?: number, liveDur?: number) => {
+    handleSliceBoundaryReachedRef.current(liveTime, liveDur);
   }, []);
 
   const handleStageTimeUpdate = useCallback(
@@ -3542,15 +3600,19 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       }
 
       const sliceEnd = episodeSliceEndRef.current;
-      if (!effectiveArchiveLocked && sliceEnd > 0 && (!durSec || sliceEnd < durSec - 1)) {
+      const isDirectVideo = resolveVideoSource(
+        (episodeRef.current.videoUrl || episodeRef.current.youtubeUrl || '').trim(),
+        { startSeconds: episodeStartSec }
+      ).kind === 'direct';
+      if (!effectiveArchiveLocked && !isDirectVideo && sliceEnd > 2 && (!durSec || sliceEnd < durSec - 1)) {
         if (timeSec >= Math.max(sliceEnd - 45, sliceEnd * 0.85)) {
           markEpisodeFullyCompleted();
         }
-        const sliceTriggerSec = sliceEnd - 0.25;
+        const sliceTriggerSec = sliceEnd - 0.5;
         if (timeSec >= sliceTriggerSec) {
           currentTimeSecRef.current = sliceEnd;
           setCurrentTimeSec(sliceEnd);
-          handleSliceBoundaryReachedRef.current();
+          handleSliceBoundaryReachedRef.current(timeSec, sliceEnd);
           return;
         }
       } else if (!effectiveArchiveLocked && Number.isFinite(durSec) && durSec >= 10) {
@@ -3895,6 +3957,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     previewElapsedMsRef.current = 0;
     lastRemoteTimeUpdateRef.current = 0;
     episodeCompletedFiredRef.current = false;
+    hasEndedRef.current = false;
     activeEpisodeWatchMsRef.current = 0;
     setPartyMovieFinished(false);
     setGuestLocalPaused(false);
@@ -3950,12 +4013,6 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       if (now - lastRemoteTimeUpdateRef.current > 1100) {
         setCurrentTimeSec((prev) => {
           const next = prev + delta / 1000;
-          const sliceEnd = episodeSliceEndRef.current;
-          if (!effectiveArchiveLocked && !inWatchParty && sliceEnd > 0 && next >= sliceEnd - 0.25) {
-            currentTimeSecRef.current = sliceEnd;
-            handleSliceBoundaryReachedRef.current();
-            return sliceEnd;
-          }
           const clamped = effectiveArchiveLocked ? Math.min(PREVIEW_FREE_SECONDS, next) : next;
           currentTimeSecRef.current = clamped;
           return clamped;
@@ -5006,6 +5063,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
               }}
               onContinueAfterAd={() => {
                 nextEpUnlockOpenRef.current = false;
+                hasEndedRef.current = false;
                 setNextEpUnlockOpen(false);
                 setPartyMovieFinished(false);
                 setUserPaused(false);
@@ -5053,6 +5111,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                   setFlyingBurst((curr) => (curr?.id === burstId ? null : curr));
                 }, 1250);
                 nextEpUnlockOpenRef.current = false;
+                hasEndedRef.current = false;
                 setNextEpUnlockOpen(false);
                 setPartyMovieFinished(false);
                 setUserPaused(false);
