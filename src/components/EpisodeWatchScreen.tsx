@@ -84,7 +84,12 @@ import { BrandWatermarkOverlay } from './BrandWatermarkOverlay';
 import { DoubleRewardModal } from './DoubleRewardModal';
 import { IsolatedHtml5Video, IsolatedYouTubeIframe } from './IsolatedYouTubeIframe';
 import { LuckySpinFloatingButton } from './LuckySpinFloatingButton';
-import { PlaybackCoinPot, TournamentProgressBar } from './PlayerMonetizationOverlays';
+import {
+  CINEMA_TOOLBAR_GLASS_CLASS,
+  CinemaEpisodeMetadata,
+  PlaybackCoinPot,
+  TournamentProgressBar,
+} from './PlayerMonetizationOverlays';
 import { RealisticGoldCoin } from './RealisticGoldCoin';
 import {
   SeriesEpisodeGridDrawer,
@@ -5005,9 +5010,11 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             />
           </div>
 
-          {/* Floating Gold Coin Pot (+300) Inside Watch Party Lobbies (Positioned Above Scrubber & Emoji Bar) */}
+          {/* Floating Gold Coin Pot (+300) Inside Watch Party Lobbies (Unified Frosted Glass Backing) */}
           {inWatchParty && watchPartyRoom && !partyEndedOverlayOpen && (
-            <div className="pointer-events-none absolute right-3 bottom-[max(8.1rem,calc(env(safe-area-inset-bottom)+7.85rem))] z-30">
+            <div
+              className={`pointer-events-none absolute right-2.5 bottom-[max(8.1rem,calc(env(safe-area-inset-bottom)+7.85rem))] z-30 px-1.5 py-2 ${CINEMA_TOOLBAR_GLASS_CLASS}`}
+            >
               <PlaybackCoinPot
                 isPlaying={
                   !userPaused &&
@@ -5023,11 +5030,11 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             </div>
           )}
 
-          {/* Persistent Floating Right Action Stack: Coin Pot (+300) + SPIN + Interactive Series Toggle (Solo Watch) */}
+          {/* Persistent Floating Right Action Stack: Unified Glassmorphic Luxury Toolbar (+300 Coin Pot, SPIN, Series) */}
           {!inWatchParty && !watchPartyRoom && (
             <>
               <div
-                className={`pointer-events-none absolute right-3 bottom-16 z-20 flex flex-col items-center gap-3 transition-opacity duration-200 ${
+                className={`pointer-events-none absolute right-2.5 bottom-16 z-20 flex flex-col items-center gap-3 px-1.5 py-2.5 transition-opacity duration-200 ${CINEMA_TOOLBAR_GLASS_CLASS} ${
                   seriesDrawerOpen ? 'opacity-0' : 'opacity-100'
                 }`}
               >
@@ -5050,10 +5057,10 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
               </div>
 
               <div
-                className={`pointer-events-none absolute right-3 transition-all duration-200 ${
+                className={`pointer-events-none absolute right-2.5 px-1.5 transition-all duration-200 ${
                   seriesDrawerOpen
-                    ? 'bottom-[calc(48dvh+0.75rem)] sm:bottom-16 z-[80]'
-                    : 'bottom-16 z-20'
+                    ? 'bottom-[calc(48dvh+0.75rem)] sm:bottom-[4.625rem] z-[80]'
+                    : 'bottom-[4.625rem] z-20'
                 }`}
               >
                 <SeriesRightBarButton
@@ -5451,12 +5458,17 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             </div>
           )}
 
-          {/* 3. Solo Watch: Slim, Clean Bottom Playback Bar (Play/Pause, Scrubber, Timestamp Only — Subtitles Uncovered) */}
+          {/* 3. Solo Watch: Cinema Bottom Vignette, Series Metadata & Slim Playback Bar */}
           {!inWatchParty && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className="absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-black/85 via-black/40 to-transparent pt-4 pb-[max(0.65rem,env(safe-area-inset-bottom))] px-3 sm:px-5"
+              className="cinema-bottom-vignette absolute inset-x-0 bottom-0 z-30 pt-14 pb-[max(0.65rem,env(safe-area-inset-bottom))] px-3 sm:px-5"
             >
+              <CinemaEpisodeMetadata
+                seriesTitle={normalizeSeriesTitle(episode.series || episode.title)}
+                episodeLabel={episode.episodeLabel}
+                category={episode.category}
+              />
               <div className="w-full max-w-2xl mx-auto flex items-center gap-2.5">
                 <button
                   type="button"

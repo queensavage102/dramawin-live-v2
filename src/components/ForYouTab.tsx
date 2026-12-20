@@ -55,7 +55,12 @@ import { DoubleRewardModal } from './DoubleRewardModal';
 import { BottomAdBanner } from './BottomAdBanner';
 import { IsolatedHtml5Video, IsolatedYouTubeIframe } from './IsolatedYouTubeIframe';
 import { LuckySpinFloatingButton } from './LuckySpinFloatingButton';
-import { PlaybackCoinPot, TournamentProgressBar } from './PlayerMonetizationOverlays';
+import {
+  CINEMA_TOOLBAR_GLASS_CLASS,
+  CinemaEpisodeMetadata,
+  PlaybackCoinPot,
+  TournamentProgressBar,
+} from './PlayerMonetizationOverlays';
 import { RealisticGoldCoin } from './RealisticGoldCoin';
 import {
   SeriesEpisodeGridDrawer,
@@ -2165,9 +2170,9 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
           {/* Brand Watermark Overlay Alternating Upper-Left / Upper-Right Every 20s */}
           <BrandWatermarkOverlay topClassName="top-[max(8.1rem,calc(env(safe-area-inset-top)+7.7rem))]" />
 
-          {/* Floating Right Action Stack: Coin Pot (+300) + SPIN + Interactive Series Toggle */}
+          {/* Floating Right Action Stack: Unified Glassmorphic Luxury Toolbar (+300 Coin Pot, SPIN, Series) */}
           <div
-            className={`pointer-events-none absolute right-3 bottom-20 z-30 flex flex-col items-center gap-3 transition-opacity duration-200 ${
+            className={`pointer-events-none absolute right-2.5 bottom-[max(4.5rem,4.75rem)] z-30 flex flex-col items-center gap-3 px-1.5 py-2.5 transition-opacity duration-200 ${CINEMA_TOOLBAR_GLASS_CLASS} ${
               seriesDrawerOpen ? 'opacity-0' : 'opacity-100'
             }`}
           >
@@ -2192,10 +2197,10 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
           </div>
 
           <div
-            className={`pointer-events-none absolute right-3 transition-all duration-200 ${
+            className={`pointer-events-none absolute right-2.5 px-1.5 transition-all duration-200 ${
               seriesDrawerOpen
-                ? 'bottom-[calc(48dvh+0.75rem)] sm:bottom-20 z-[80]'
-                : 'bottom-20 z-30'
+                ? 'bottom-[calc(48dvh+0.75rem)] sm:bottom-[5.375rem] z-[80]'
+                : 'bottom-[5.375rem] z-30'
             }`}
           >
             <SeriesRightBarButton
@@ -2414,11 +2419,18 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
             </div>
           )}
 
-          {/* 3. Slim, Clean Bottom Playback Bar (Play/Pause, Scrubber, Timestamp Only — Subtitles Uncovered) */}
+          {/* 3. Cinema Bottom Vignette, Series Metadata & Slim Playback Bar */}
           <div
             onClick={(e) => e.stopPropagation()}
-            className="absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-black/85 via-black/40 to-transparent pt-4 pb-2 px-3 sm:px-5"
+            className="cinema-bottom-vignette absolute inset-x-0 bottom-0 z-30 pt-14 pb-2.5 px-3 sm:px-5"
           >
+            {!isFeaturedPreviewSlide && (
+              <CinemaEpisodeMetadata
+                seriesTitle={normalizeSeriesTitle(currentEpisode.series || currentEpisode.title)}
+                episodeLabel={currentEpisode.episodeLabel}
+                category={currentEpisode.category}
+              />
+            )}
             {!isFeaturedPreviewSlide && (
               <div className="w-full max-w-2xl mx-auto flex items-center gap-2.5">
                 <button
