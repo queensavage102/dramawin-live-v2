@@ -29,6 +29,7 @@ import {
   WATCH_PARTY_PUBLIC_CAPACITY,
   buildWatchPartyInviteLink,
   describeVideoSourceLabel,
+  getEffectiveEpisodeNumber,
   getEpisodeSeriesId,
   resolveVideoSource,
   sanitizeCustomStreamUrl,
@@ -383,7 +384,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     return episodes.filter((ep) => ep.isLobbyMovie === true);
   }, [episodes]);
 
-  const { filteredEpisodes, seriesCountMap } = useMemo(() => {
+  const { filteredEpisodes, seriesCountMap, episodeLabelMap } = useMemo(() => {
     const genreFiltered =
       lobbyGenre === 'All'
         ? allPlayableEpisodes
@@ -392,14 +393,44 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
           );
 
     const counts = new Map<string, number>();
+    const bySeries = new Map<string, DramaEpisode[]>();
     for (const ep of allPlayableEpisodes) {
       const sId = getEpisodeSeriesId(ep);
       counts.set(sId, (counts.get(sId) || 0) + 1);
+      const list = bySeries.get(sId);
+      if (list) {
+        list.push(ep);
+      } else {
+        bySeries.set(sId, [ep]);
+      }
+    }
+
+    const labelMap = new Map<string, string>();
+    for (const group of bySeries.values()) {
+      const sorted = [...group].sort((a, b) => {
+        const diff = getEffectiveEpisodeNumber(a) - getEffectiveEpisodeNumber(b);
+        return diff !== 0 ? diff : (a.sortOrder || 0) - (b.sortOrder || 0);
+      });
+      const seenNums = new Set<number>();
+      let hasDuplicateNums = false;
+      for (const ep of sorted) {
+        const rawNum = getEffectiveEpisodeNumber(ep, 0);
+        if (rawNum <= 0 || seenNums.has(rawNum)) {
+          hasDuplicateNums = true;
+          break;
+        }
+        seenNums.add(rawNum);
+      }
+      sorted.forEach((ep, idx) => {
+        const num = hasDuplicateNums ? idx + 1 : getEffectiveEpisodeNumber(ep, idx);
+        labelMap.set(ep.id, `EP ${String(num).padStart(2, '0')}`);
+      });
     }
 
     return {
       filteredEpisodes: genreFiltered.slice(0, 120),
       seriesCountMap: counts,
+      episodeLabelMap: labelMap,
     };
   }, [allPlayableEpisodes, lobbyGenre]);
 
@@ -899,14 +930,14 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                         setErrorMsg(null);
                         setCreateMode('library');
                       }}
-                      className={`min-h-[38px] px-2.5 rounded-lg text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                      className={`min-h-[38px] px-2 py-1 rounded-lg text-[10.5px] sm:text-xs font-extrabold leading-tight text-center inline-flex items-center justify-center gap-1 transition cursor-pointer ${
                         createMode === 'library'
                           ? 'bg-cyan-400 text-slate-950 shadow-[0_0_16px_rgba(34,211,238,0.32)]'
                           : 'text-slate-300 hover:text-white hover:bg-white/5'
                       }`}
                     >
                       <Film className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">DramaWin Library (Free)</span>
+                      <span>Free Library</span>
                     </button>
 
                     <button
@@ -917,14 +948,14 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                         setErrorMsg(null);
                         setCreateMode('custom');
                       }}
-                      className={`min-h-[38px] px-2.5 rounded-lg text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                      className={`min-h-[38px] px-2 py-1 rounded-lg text-[10.5px] sm:text-xs font-extrabold leading-tight text-center inline-flex items-center justify-center gap-1 transition cursor-pointer ${
                         createMode === 'custom'
                           ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-[0_0_16px_rgba(168,85,247,0.42)]'
                           : 'text-slate-300 hover:text-white hover:bg-white/5'
                       }`}
                     >
                       <Crown className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">Custom Movie / VIP Host</span>
+                      <span>Custom URL (Free VIP)</span>
                     </button>
                   </div>
 
@@ -1114,7 +1145,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                           {ep.category || 'Drama'}
                                         </span>
                                         <span className="font-mono-num text-[10px] font-bold text-cyan-300">
-                                          {ep.episodeLabel}
+                                          {episodeLabelMap.get(ep.id) || ep.episodeLabel}
                                         </span>
                                         {(seriesCountMap.get(getEpisodeSeriesId(ep)) || 0) >= 2 && (
                                           <span className="font-mono-num text-[10px] text-slate-400">
@@ -1304,6 +1335,11 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                               VIP Pass Applied — $0.00
                             </span>
                           )}
+                        </div>
+
+                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-400/10 border border-amber-300/35 text-[11px] font-semibold text-amber-100">
+                          <Sparkles className="w-3 h-3 text-amber-300 shrink-0" />
+                          <span>Have a VIP pass? Enter ADMIN_VIP for 1 free custom room</span>
                         </div>
 
                         <div className="flex items-center gap-2 w-full">
