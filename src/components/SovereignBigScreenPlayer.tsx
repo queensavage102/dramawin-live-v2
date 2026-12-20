@@ -149,8 +149,6 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   const [streamCacheBustToken, setStreamCacheBustToken] = useState<string | null>(null);
   const [videoError, setVideoError] = useState<string | null>(null);
   const [iframeRetryNonce, setIframeRetryNonce] = useState(0);
-  const [debugState, setDebugState] = useState<string>('idle');
-  const [debugErrorCode, setDebugErrorCode] = useState<string>('none');
 
   const [heroCoverDismissed, setHeroCoverDismissed] = useState(false);
   const heroCoverDismissedRef = useRef(false);
@@ -246,8 +244,6 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
     streamCacheBustRef.current = null;
     setStreamCacheBustToken(null);
     setVideoError(null);
-    setDebugState('idle');
-    setDebugErrorCode('none');
     nextEpUnlockOpenRef.current = false;
     if (videoRef.current) {
       try {
@@ -955,8 +951,6 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
             }}
             onLoadStart={() => {
               setVideoError(null);
-              setDebugState('loading');
-              setDebugErrorCode('none');
               if (!userPausedRef.current) {
                 setIsBuffering(true);
               }
@@ -964,24 +958,20 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
             onLoadedData={() => {
               setVideoError(null);
               setIsBuffering(false);
-              setDebugState('loadeddata');
             }}
             onCanPlay={() => {
               setVideoError(null);
               setIsBuffering(false);
-              setDebugState('canplay');
               if (videoRef.current && videoRef.current.paused && !userPausedRef.current) {
                 attemptDirectPlayWithFallback(videoRef.current);
               }
             }}
             onWaiting={() => {
-              setDebugState('waiting');
               if (!userPausedRef.current) {
                 setIsBuffering(true);
               }
             }}
             onStalled={() => {
-              setDebugState('stalled');
               if (!userPausedRef.current) {
                 setIsBuffering(true);
               }
@@ -997,8 +987,6 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
               setIsBuffering(false);
               setIsVideoPlaying(false);
               isVideoPlayingRef.current = false;
-              setDebugState('error');
-              setDebugErrorCode(err?.code ? String(err.code) : 'unknown');
               setVideoError(
                 err?.code
                   ? `${sanitizedStreamUrl} (MediaError code ${err.code})`
@@ -1011,7 +999,6 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
                 knownDurationRef.current = d;
                 setDuration(d);
               }
-              setDebugState('metadata');
             }}
             onDurationChange={(e) => {
               const d = e.currentTarget.duration;
@@ -1042,7 +1029,6 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
               setIsBuffering(false);
               setIsVideoPlaying(true);
               isVideoPlayingRef.current = true;
-              setDebugState('play');
             }}
             onPlaying={(e) => {
               if (userPausedRef.current) {
@@ -1053,18 +1039,13 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
               setIsBuffering(false);
               setIsVideoPlaying(true);
               isVideoPlayingRef.current = true;
-              setDebugState('playing');
             }}
             onPause={() => {
               setIsBuffering(false);
               setIsVideoPlaying(false);
               isVideoPlayingRef.current = false;
-              setDebugState('paused');
             }}
-            onEnded={(e) => {
-              setDebugState('ended');
-              handleVideoEnded(e);
-            }}
+            onEnded={handleVideoEnded}
             className="relative z-[1] w-full h-full object-cover cursor-pointer"
           />
         </div>
@@ -1299,11 +1280,6 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
             </div>
           );
         })()}
-      </div>
-
-      {/* Temporary Player Debug Pill (bottom-left) */}
-      <div className="pointer-events-none absolute bottom-12 left-2 z-[45] max-w-[92vw] truncate rounded bg-black/75 border border-white/15 px-2 py-0.5 font-mono text-[9px] leading-tight text-white/85">
-        {`Status: ${videoSource.kind === 'direct' ? debugState : videoError ? 'error' : isVideoPlaying ? 'playing' : videoSource.kind} | Dur: ${duration > 0 ? duration.toFixed(1) : '0'}s | Err: ${debugErrorCode} | URL: ${(videoSource.kind === 'direct' ? effectiveDirectStreamUrl || rawStreamUrl : videoSource.url || rawStreamUrl || '').slice(0, 35)}`}
       </div>
 
       {/* Episode Finish -> Congratulations! +1,000 / AD Double Rewards (x2) / Claim +1000 & Continue */}
