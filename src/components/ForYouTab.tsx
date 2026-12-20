@@ -52,8 +52,10 @@ import {
 import { useResolvedMediaUrl } from '../utils/mediaStore';
 import { BrandWatermarkOverlay } from './BrandWatermarkOverlay';
 import { DoubleRewardModal } from './DoubleRewardModal';
+import { BottomAdBanner } from './BottomAdBanner';
 import { IsolatedHtml5Video, IsolatedYouTubeIframe } from './IsolatedYouTubeIframe';
 import { LuckySpinFloatingButton } from './LuckySpinFloatingButton';
+import { PlaybackCoinPot, TournamentProgressBar } from './PlayerMonetizationOverlays';
 import { RealisticGoldCoin } from './RealisticGoldCoin';
 import {
   SeriesEpisodeGridDrawer,
@@ -164,6 +166,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   muted,
   onToggleMute,
   onAwardCoinPot,
+  onClaimGiftBoxCoins,
   onStartSponsorReward,
   onMarkEpisodeWatched,
   onUnlockArchiveMovie,
@@ -2160,14 +2163,21 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
           )}
 
           {/* Brand Watermark Overlay Alternating Upper-Left / Upper-Right Every 20s */}
-          <BrandWatermarkOverlay topClassName="top-[max(6.25rem,calc(env(safe-area-inset-top)+5.5rem))]" />
+          <BrandWatermarkOverlay topClassName="top-[max(8.1rem,calc(env(safe-area-inset-top)+7.7rem))]" />
 
-          {/* Floating Right Action Stack: SPIN + Interactive Series Toggle */}
+          {/* Floating Right Action Stack: Coin Pot (+300) + SPIN + Interactive Series Toggle */}
           <div
             className={`pointer-events-none absolute right-3 bottom-20 z-30 flex flex-col items-center gap-3 transition-opacity duration-200 ${
               seriesDrawerOpen ? 'opacity-0' : 'opacity-100'
             }`}
           >
+            {!isFeaturedPreviewSlide && (
+              <PlaybackCoinPot
+                isPlaying={isPlaying && !nextEpUnlockOpen && !sovereignBigScreenOpen}
+                rewardAmount={300}
+                onClaimCoins={onClaimGiftBoxCoins}
+              />
+            )}
             {onOpenSpinWheel && (
               <LuckySpinFloatingButton
                 onClick={(e) => {
@@ -2357,6 +2367,20 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
             </div>
           </header>
 
+          {/* Persistent Tournament Progress Bar */}
+          <div
+            className={`pointer-events-none absolute inset-x-3 z-25 flex justify-center transition-all duration-300 ${
+              topOverlayVisible
+                ? 'top-[max(5.55rem,calc(env(safe-area-inset-top)+5.2rem))]'
+                : 'top-[max(0.6rem,env(safe-area-inset-top))]'
+            }`}
+          >
+            <TournamentProgressBar
+              weeklyCoins={playerWeeklyCoins}
+              threshold={safeThreshold}
+            />
+          </div>
+
           {!isFeaturedPreviewSlide && isStalledOver5s && (
             <div className="pointer-events-none absolute top-[max(6.25rem,calc(env(safe-area-inset-top)+5.75rem))] right-3 z-30">
               <button
@@ -2455,6 +2479,15 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
               </div>
             )}
           </div>
+        </div>
+
+        {/* Bottom Ad Banner cleanly anchored below video stage & scrubber, above BottomNavBar */}
+        <div
+          aria-label="Sponsored banner"
+          onClick={(e) => e.stopPropagation()}
+          className="w-full shrink-0 bg-[#09090b] border-t border-white/[0.08] flex items-center justify-center z-30"
+        >
+          <BottomAdBanner />
         </div>
       </section>
 
