@@ -1128,7 +1128,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
 
   return (
     <>
-      <section className="space-y-1.5 pb-36 sm:pb-40">
+      <section className="space-y-1 pb-36 sm:pb-40">
         {catalogError && (
           <div
             role="alert"
@@ -1153,7 +1153,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
               onMouseLeave={() => setIsHeroHovered(false)}
               onTouchStart={() => setIsHeroHovered(true)}
               onTouchEnd={() => setIsHeroHovered(false)}
-              className="relative w-full aspect-[4/3] min-h-[300px] sm:aspect-auto sm:h-[360px] rounded-2xl overflow-hidden border border-white/[0.1] bg-[#111116] shadow-[0_16px_48px_rgba(0,0,0,0.7)] group"
+              className="relative w-full h-[255px] sm:h-[320px] rounded-2xl overflow-hidden border border-white/[0.1] bg-[#111116] shadow-[0_16px_48px_rgba(0,0,0,0.7)] group"
             >
               <div
                 ref={heroScrollRef}
@@ -1322,290 +1322,75 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
         ) : null}
 
         {/* 3. Standout Watch Party Lobby Card */}
-        {onOpenWatchPartyLobby && (() => {
-          const findCatalogCover = (keywords: string[], fallbackIndex: number): { cover: string; ep: DramaEpisode | null } => {
-            const match = episodes.find((ep) => {
-              const hay = `${ep.category || ''} ${ep.series || ''} ${ep.title || ''}`.toLowerCase();
-              const cover = sanitizePosterUrl(ep.coverImage || ep.posterUrl || ep.thumbnailUrl || '');
-              return Boolean(cover && cover !== 'none' && keywords.some((kw) => hay.includes(kw)));
-            });
-            if (match) {
-              return {
-                cover: sanitizePosterUrl(match.coverImage || match.posterUrl || match.thumbnailUrl || ''),
-                ep: match,
-              };
-            }
-            const withCover = episodes.filter((ep) => {
-              const cover = sanitizePosterUrl(ep.coverImage || ep.posterUrl || ep.thumbnailUrl || '');
-              return Boolean(cover && cover !== 'none');
-            });
-            const picked = withCover[fallbackIndex % Math.max(1, withCover.length)] || null;
-            return {
-              cover: picked
-                ? sanitizePosterUrl(picked.coverImage || picked.posterUrl || picked.thumbnailUrl || '')
-                : '',
-              ep: picked,
-            };
-          };
-
-          const thrillerFallback = findCatalogCover(['horror', 'thriller', 'mystery', 'sci-fi'], 0);
-          const animeFallback = findCatalogCover(['anime', 'manga', 'action'], 1);
-          const movieFallback = findCatalogCover(['drama', 'romance', 'movie'], 2);
-
-          type LobbyStripItem = {
-            id: string;
-            title: string;
-            watchingText: string;
-            coverImage: string;
-            isVip: boolean;
-            liveRoom: WatchPartyRoom | null;
-            fallbackEpisode: DramaEpisode | null;
-            iconKind: 'crown' | 'sparkles' | 'film';
-          };
-
-          const lobbyStripItems: LobbyStripItem[] =
-            livePublicRooms.length > 0
-              ? livePublicRooms.slice(0, 3).map((room) => ({
-                  id: room.roomId,
-                  title: room.title || room.episodeTitle || room.seriesTitle || 'Watch Party',
-                  watchingText: `${Math.max(1, room.viewerCount || 1)} watching`,
-                  coverImage: sanitizePosterUrl(room.coverImage || ''),
-                  isVip: isPaidCustomRoomData(room),
-                  liveRoom: room,
-                  fallbackEpisode: null,
-                  iconKind: isPaidCustomRoomData(room) ? 'crown' : 'film',
-                }))
-              : [
-                  {
-                    id: 'default-ai-thrillers',
-                    title: 'Late Night AI Thrillers',
-                    watchingText: '12 watching',
-                    coverImage: thrillerFallback.cover,
-                    isVip: false,
-                    liveRoom: null,
-                    fallbackEpisode: thrillerFallback.ep,
-                    iconKind: 'sparkles',
-                  },
-                  {
-                    id: 'default-anime-room',
-                    title: 'Anime Watch Room',
-                    watchingText: '8 watching',
-                    coverImage: animeFallback.cover,
-                    isVip: false,
-                    liveRoom: null,
-                    fallbackEpisode: animeFallback.ep,
-                    iconKind: 'film',
-                  },
-                  {
-                    id: 'default-open-movie',
-                    title: 'Open Movie Lobby',
-                    watchingText: '5 watching',
-                    coverImage: movieFallback.cover,
-                    isVip: true,
-                    liveRoom: null,
-                    fallbackEpisode: movieFallback.ep,
-                    iconKind: 'crown',
-                  },
-                ];
-
-          return (
-            <div className="pt-1 pb-1.5">
-              <div className="watch-party-banner-glow relative rounded-2xl p-[1.5px]">
+        {onOpenWatchPartyLobby && (
+          <div className="pt-0 pb-0">
+            <div className="watch-party-banner-glow relative rounded-2xl p-[1.5px]">
+              <button
+                type="button"
+                data-tour-id="tour-watch-party"
+                onClick={() => onOpenWatchPartyLobby(null)}
+                aria-label="Open Watch Party Lobby"
+                className="group relative w-full rounded-[calc(1rem-1.5px)] overflow-hidden text-left px-3 py-2.5 sm:px-4 sm:py-3 flex items-center gap-2.5 sm:gap-3 bg-gradient-to-r from-[#0B0E17] via-[#171133] to-[#0D1A2B] border border-violet-500/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] cursor-pointer active:scale-[0.99] transition"
+              >
+                {/* Ambient Radial Midnight/Violet/Cyan Glow */}
                 <div
-                  data-tour-id="tour-watch-party"
-                  className="group relative w-full rounded-[calc(1rem-1.5px)] overflow-hidden text-left px-3.5 sm:px-5 pt-3.5 pb-3 space-y-3 bg-gradient-to-br from-[#0B0E17] via-[#171133] to-[#0D1A2B] border border-violet-500/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_10%_50%,rgba(34,211,238,0.16)_0%,transparent_45%),radial-gradient(circle_at_90%_50%,rgba(124,58,237,0.28)_0%,transparent_48%)]"
+                />
+
+                {/* Animated Diagonal Light-Beam Shimmer Sweep */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 overflow-hidden rounded-[calc(1rem-1.5px)]"
                 >
-                  {/* Ambient Radial Midnight/Violet/Cyan Glow */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_10%_18%,rgba(34,211,238,0.16)_0%,transparent_45%),radial-gradient(circle_at_90%_20%,rgba(124,58,237,0.28)_0%,transparent_48%)]"
-                  />
-
-                  {/* Animated Diagonal Light-Beam Shimmer Sweep */}
-                  <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-[calc(1rem-1.5px)]">
-                    <div className="watch-party-banner-shimmer absolute inset-y-0 left-0 w-[55%]" />
-                  </div>
-
-                  {/* Top Half: Full-Width Compact Header + Side-by-Side Buttons */}
-                  <div className="relative z-10 space-y-2.5">
-                    <div className="flex items-start gap-2.5 sm:gap-3">
-                      <div className="relative shrink-0 mt-0.5">
-                        <div className="p-[1.5px] rounded-xl bg-gradient-to-br from-violet-500 via-indigo-400/70 to-cyan-400 shadow-[0_0_14px_rgba(34,211,238,0.25)]">
-                          <div className="w-10 h-10 rounded-[10.5px] bg-[#0B0E17]/85 backdrop-blur-md flex items-center justify-center text-cyan-300 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]">
-                            <Users className="w-5 h-5 drop-shadow-[0_0_8px_rgba(34,211,238,0.75)]" />
-                          </div>
-                        </div>
-                        <span className="absolute -top-0.5 -right-0.5 flex h-2.5 w-2.5 z-20">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-85" />
-                          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400 ring-2 ring-[#0B0E17]" />
-                        </span>
-                      </div>
-
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <h2 className="text-base sm:text-lg font-display font-extrabold text-white tracking-tight leading-none">
-                            Watch Party
-                          </h2>
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-400/40 text-[9px] sm:text-[10px] font-black uppercase tracking-wider whitespace-nowrap">
-                            LIVE SYNC
-                          </span>
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-gradient-to-r from-[#D4AF37]/20 to-violet-500/20 text-[#FCE7A2] border border-[#D4AF37]/45 text-[9px] sm:text-[10px] font-black uppercase tracking-wider whitespace-nowrap">
-                            FREE VIP PASS
-                          </span>
-                        </div>
-                        <p className="text-xs sm:text-[13px] font-medium text-slate-300 leading-snug max-w-2xl">
-                          Bring your own movie/video URL to watch synced with friends.
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Side-by-Side Action Buttons Row */}
-                    <div className="flex items-center gap-2 sm:gap-2.5">
-                      <button
-                        type="button"
-                        onClick={handleCopyVipCode}
-                        className="flex-1 sm:flex-none min-h-[38px] px-3 sm:px-4 rounded-full bg-gradient-to-r from-[#D4AF37]/12 via-violet-500/15 to-[#D4AF37]/12 hover:from-[#D4AF37]/22 hover:to-violet-500/25 border border-[#D4AF37]/55 text-[#FCE7A2] text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-[0.98] transition"
-                      >
-                        {vipCodeCopied ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-                            <span className="text-emerald-200">Copied!</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5 shrink-0" />
-                            <span>Copy ADMIN_VIP</span>
-                          </>
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => onOpenWatchPartyLobby(null)}
-                        className="watch-party-cta-aura relative overflow-hidden flex-1 sm:flex-none min-h-[38px] px-4 sm:px-5 rounded-full bg-gradient-to-r from-violet-600 via-indigo-500 to-cyan-500 hover:brightness-110 text-white text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-[0.98] transition shadow-[0_6px_20px_rgba(99,102,241,0.35)]"
-                      >
-                        <span aria-hidden="true" className="watch-party-btn-shine pointer-events-none absolute inset-y-0 left-0 w-[68%]" />
-                        <span className="relative z-10">Host / Join</span>
-                        <Play className="relative z-10 w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current shrink-0" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Subtle Divider */}
-                  <div className="relative z-10 border-t border-white/10" />
-
-                  {/* Bottom Half: Embedded Sleek Live Lobbies Mini-Row */}
-                  <div className="relative z-10 space-y-2">
-                    <div className="flex items-center justify-between px-0.5">
-                      <div className="flex items-center gap-1.5">
-                        <span className="relative flex h-2 w-2">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-85" />
-                          <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
-                        </span>
-                        <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-slate-200">
-                          Live Lobbies
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => onOpenWatchPartyLobby(null, { tab: 'join' })}
-                        className="inline-flex items-center gap-0.5 text-[10px] sm:text-[11px] font-bold text-cyan-300 hover:text-cyan-200 cursor-pointer transition-colors"
-                      >
-                        <span>View All</span>
-                        <ChevronRight className="w-3 h-3" />
-                      </button>
-                    </div>
-
-                    <div className="flex gap-2 overflow-x-auto pb-0.5 no-scrollbar sm:grid sm:grid-cols-3 sm:overflow-visible">
-                      {lobbyStripItems.map((item) => {
-                        const isJoining = item.liveRoom ? joiningRoomId === item.liveRoom.roomId : false;
-
-                        return (
-                          <div
-                            key={item.id}
-                            className={`min-w-[228px] sm:min-w-0 shrink-0 sm:shrink rounded-xl p-2 bg-black/35 backdrop-blur-md border flex items-center gap-2.5 transition-colors ${
-                              item.isVip
-                                ? 'border-violet-400/40 hover:border-[#D4AF37]/55'
-                                : 'border-white/[0.1] hover:border-cyan-400/45'
-                            }`}
-                          >
-                            {/* Small Thumbnail Preview */}
-                            <div className="relative w-11 h-12 rounded-lg overflow-hidden bg-gradient-to-br from-violet-950 via-[#151832] to-[#080B14] border border-white/10 shrink-0 flex items-center justify-center">
-                              {item.coverImage && item.coverImage !== 'none' ? (
-                                <img
-                                  src={item.coverImage}
-                                  alt=""
-                                  referrerPolicy="no-referrer"
-                                  onError={(e) => {
-                                    e.currentTarget.style.display = 'none';
-                                  }}
-                                  className="w-full h-full object-cover object-top"
-                                />
-                              ) : item.iconKind === 'crown' ? (
-                                <Crown className="w-4 h-4 text-[#FCE7A2]" />
-                              ) : item.iconKind === 'sparkles' ? (
-                                <Sparkles className="w-4 h-4 text-violet-300" />
-                              ) : (
-                                <Film className="w-4 h-4 text-cyan-300" />
-                              )}
-                            </div>
-
-                            {/* Lobby Meta + One-Tap Join */}
-                            <div className="min-w-0 flex-1 space-y-1">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-[8.5px] font-black uppercase tracking-wider text-emerald-300 leading-none">
-                                  <span className="relative flex h-1.5 w-1.5">
-                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-85" />
-                                    <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-400" />
-                                  </span>
-                                  <span>LIVE</span>
-                                </span>
-                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.08] text-[9px] font-mono-num font-semibold text-slate-300 leading-none">
-                                  {item.watchingText}
-                                </span>
-                              </div>
-
-                              <div className="flex items-center justify-between gap-2">
-                                <p className="text-[11px] font-extrabold text-white truncate leading-tight">
-                                  {item.title}
-                                </p>
-                                <button
-                                  type="button"
-                                  disabled={isJoining}
-                                  onClick={async () => {
-                                    if (item.liveRoom && onJoinPublicWatchRoom) {
-                                      setJoiningRoomId(item.liveRoom.roomId);
-                                      try {
-                                        await onJoinPublicWatchRoom(item.liveRoom);
-                                      } finally {
-                                        setJoiningRoomId(null);
-                                      }
-                                      return;
-                                    }
-                                    onOpenWatchPartyLobby(item.fallbackEpisode, {
-                                      tab: 'join',
-                                    });
-                                  }}
-                                  className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-violet-600/90 to-cyan-500/90 hover:from-violet-500 hover:to-cyan-400 disabled:opacity-60 text-white text-[10px] font-extrabold whitespace-nowrap cursor-pointer shrink-0 transition"
-                                >
-                                  {isJoining ? '...' : 'Join'}
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  <div className="watch-party-banner-shimmer absolute inset-y-0 left-0 w-[55%]" />
                 </div>
-              </div>
+
+                {/* Left: Glowing Icon with Live Dot */}
+                <div className="relative z-10 shrink-0">
+                  <div className="p-[1.5px] rounded-xl bg-gradient-to-br from-violet-500 via-indigo-400/70 to-cyan-400 shadow-[0_0_12px_rgba(34,211,238,0.25)]">
+                    <div className="w-9 h-9 rounded-[10px] bg-[#0B0E17]/85 backdrop-blur-md flex items-center justify-center text-cyan-300 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]">
+                      <Users className="w-4 h-4 drop-shadow-[0_0_8px_rgba(34,211,238,0.75)]" />
+                    </div>
+                  </div>
+                  <span className="absolute -top-0.5 -right-0.5 flex h-2 w-2 z-20">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-85" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400 ring-2 ring-[#0B0E17]" />
+                  </span>
+                </div>
+
+                {/* Middle: Title + Small LIVE SYNC Badge + One-Line Subtitle */}
+                <div className="relative z-10 min-w-0 flex-1 space-y-0.5">
+                  <div className="flex items-center gap-1.5">
+                    <h2 className="text-sm sm:text-base font-display font-extrabold text-white tracking-tight leading-none truncate">
+                      Watch Party
+                    </h2>
+                    <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-400/40 text-[8.5px] sm:text-[9.5px] font-black uppercase tracking-wider leading-none whitespace-nowrap shrink-0">
+                      LIVE SYNC
+                    </span>
+                  </div>
+                  <p className="text-[11px] sm:text-xs font-medium text-slate-300 leading-tight truncate">
+                    Watch series &amp; YouTube synced with friends
+                  </p>
+                </div>
+
+                {/* Right: Compact Join / Host Pill Button */}
+                <span className="watch-party-cta-aura relative z-10 overflow-hidden shrink-0 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-full bg-gradient-to-r from-violet-600 via-indigo-500 to-cyan-500 group-hover:brightness-110 text-white text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1 whitespace-nowrap shadow-[0_4px_16px_rgba(99,102,241,0.35)] transition">
+                  <span
+                    aria-hidden="true"
+                    className="watch-party-btn-shine pointer-events-none absolute inset-y-0 left-0 w-[68%]"
+                  />
+                  <span className="relative z-10">Join / Host</span>
+                  <Play className="relative z-10 w-2.5 h-2.5 sm:w-3 sm:h-3 fill-current shrink-0" />
+                </span>
+              </button>
             </div>
-          );
-        })()}
+          </div>
+        )}
 
         {/* 4. Featured Creators Strip (Below Watch Party Banner, Above Genre Grid) */}
         {featuredCreators.length > 0 && (
-          <div className="pt-1 pb-1.5 space-y-2.5">
+          <div className="pt-0.5 pb-0.5 space-y-1.5">
             <div className="flex items-center justify-between gap-2 px-0.5">
               <div className="flex items-center gap-2 min-w-0">
                 <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500/25 to-[#D4AF37]/20 border border-[#D4AF37]/40 flex items-center justify-center shrink-0">
@@ -1718,7 +1503,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
         <div
           role="tablist"
           aria-label="Filter shows by genre"
-          className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar pt-1"
+          className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar pt-0"
         >
           {HOME_GENRE_PILLS.map((genre) => {
             const isSelected = selectedCategory.toLowerCase() === genre.toLowerCase();
@@ -1729,7 +1514,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => setSelectedCategory(genre)}
-                className={`min-h-[40px] px-4 rounded-full border text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                className={`px-3.5 py-1.5 rounded-full border text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer inline-flex items-center gap-1.5 leading-tight ${
                   isSelected
                     ? 'bg-gradient-to-r from-amber-400 to-yellow-500 border-amber-200 text-zinc-950 shadow-[0_0_16px_rgba(251,191,36,0.35)]'
                     : 'bg-white/[0.05] border-white/[0.1] text-zinc-300 hover:text-white hover:border-amber-400/40'
