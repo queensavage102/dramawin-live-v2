@@ -3983,7 +3983,7 @@ function DramaWinApp() {
         !pendingWatchPartyGate && (
           <div
             aria-label="Sponsored banner"
-            className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-30 bg-[#09090b]/95 backdrop-blur-md border-t border-white/[0.08] flex items-center justify-center"
+            className="fixed bottom-[calc(3.25rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-30 bg-[#09090b]/95 backdrop-blur-md border-t border-white/[0.08] flex items-center justify-center"
           >
             <BottomAdBanner />
           </div>

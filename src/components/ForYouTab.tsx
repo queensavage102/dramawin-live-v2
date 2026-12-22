@@ -1877,7 +1877,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
           else if (diff < -55) handlePrev();
         }}
         className={`fixed inset-x-0 top-0 w-full overflow-hidden bg-[#060608] select-none flex flex-col ${
-          isExpandedFull ? 'h-[100dvh] z-[75]' : 'h-[calc(100dvh-64px)] z-[35]'
+          isExpandedFull ? 'h-[100dvh] z-[75]' : 'h-[calc(100dvh-52px)] z-[35]'
         }`}
       >
 

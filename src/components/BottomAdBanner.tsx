@@ -1,9 +1,12 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 
 export const BottomAdBanner: React.FC = () => {
   const adContainerRef = useRef<HTMLDivElement | null>(null);
+  const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
+    if (dismissed) return;
     const container = adContainerRef.current;
     if (!container) return;
 
@@ -32,17 +35,28 @@ export const BottomAdBanner: React.FC = () => {
     return () => {
       container.innerHTML = '';
     };
-  }, []);
+  }, [dismissed]);
+
+  if (dismissed) return null;
 
   return (
-    <div className="w-full h-[66px] min-h-[66px] flex flex-col items-center justify-between bg-[#09090b] shrink-0">
-      <p className="w-full h-[14px] text-[10px] leading-none uppercase tracking-wider text-zinc-500 text-center py-0.5 select-none">
-        ADVERTISEMENT
-      </p>
+    <div className="relative w-full h-[52px] min-h-[52px] flex items-center justify-center bg-[#09090b] shrink-0">
       <div
         ref={adContainerRef}
         className="w-full max-w-[320px] h-[50px] mx-auto flex items-center justify-center bg-[#09090b] overflow-hidden shrink-0 [&_img]:max-w-full [&_img]:max-h-full [&_img]:object-contain"
       />
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          setDismissed(true);
+        }}
+        aria-label="Close banner advertisement"
+        title="Hide ad"
+        className="absolute top-0.5 right-1 z-10 w-5 h-5 rounded-full bg-black/75 hover:bg-black border border-white/20 text-zinc-400 hover:text-white flex items-center justify-center cursor-pointer transition"
+      >
+        <X className="w-3 h-3" />
+      </button>
     </div>
   );
 };
