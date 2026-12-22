@@ -19,6 +19,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import Hls from 'hls.js';
 import {
   extractYouTubeId,
   formatSocialProfileUrl,
@@ -35,6 +36,7 @@ import {
   normalizeSeriesGroupingKey,
   normalizeSeriesTitle,
   resolveVideoSource,
+  sanitizeMediaUrl,
   sanitizePosterUrl,
 } from '../constants';
 import {
@@ -255,6 +257,116 @@ const EpisodeCover: React.FC<{
       }}
       className={className}
     />
+  );
+};
+
+const HeroSlidePreview: React.FC<{
+  show: ModernShowItem;
+  isActive: boolean;
+  isPausedByModal: boolean;
+}> = ({ show, isActive, isPausedByModal }) => {
+  const leadEp = show.episodes?.[0];
+  const rawVideoUrl = sanitizeMediaUrl(
+    (leadEp?.videoUrl || leadEp?.youtubeUrl || show.videoUrl || '').trim()
+  );
+  const resolvedVideoUrl = useResolvedMediaUrl(rawVideoUrl);
+  const effectiveVideoUrl = (resolvedVideoUrl || rawVideoUrl || '').trim();
+  const videoSource = useMemo(
+    () => resolveVideoSource(effectiveVideoUrl),
+    [effectiveVideoUrl]
+  );
+
+  const rawPoster = sanitizePosterUrl(
+    show.coverUrl || leadEp?.posterUrl || leadEp?.thumbnailUrl || leadEp?.coverImage || ''
+  );
+  const resolvedPoster = useResolvedMediaUrl(rawPoster);
+  const posterUrl = resolvedPoster || getYouTubeFallbackThumbnailUrl(rawPoster) || undefined;
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [videoReady, setVideoReady] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
+
+  const shouldRenderVideo =
+    isActive &&
+    !isPausedByModal &&
+    !videoFailed &&
+    videoSource.kind === 'direct' &&
+    Boolean(effectiveVideoUrl);
+
+  useEffect(() => {
+    setVideoReady(false);
+    setVideoFailed(false);
+  }, [effectiveVideoUrl, isActive]);
+
+  useEffect(() => {
+    if (!shouldRenderVideo) return;
+    const videoEl = videoRef.current;
+    if (!videoEl) return;
+
+    const isHls = /\.m3u8(\?|#|$)/i.test(effectiveVideoUrl);
+    let hlsInstance: Hls | null = null;
+
+    if (isHls && !videoEl.canPlayType('application/vnd.apple.mpegurl') && Hls.isSupported()) {
+      hlsInstance = new Hls({
+        enableWorker: true,
+        lowLatencyMode: false,
+      });
+      hlsInstance.loadSource(effectiveVideoUrl);
+      hlsInstance.attachMedia(videoEl);
+      hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
+        videoEl.muted = true;
+        void videoEl.play().catch(() => {});
+      });
+      hlsInstance.on(Hls.Events.ERROR, (_evt, data) => {
+        if (data?.fatal) {
+          setVideoFailed(true);
+        }
+      });
+    } else {
+      videoEl.muted = true;
+      void videoEl.play().catch(() => {});
+    }
+
+    return () => {
+      if (hlsInstance) {
+        hlsInstance.destroy();
+      }
+      videoEl.pause();
+    };
+  }, [shouldRenderVideo, effectiveVideoUrl]);
+
+  const isHlsStream = /\.m3u8(\?|#|$)/i.test(effectiveVideoUrl);
+
+  return (
+    <div className="absolute inset-0 w-full h-full overflow-hidden bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c]">
+      <EpisodeCover
+        src={show.coverUrl}
+        fallbackSrc={getYouTubeFallbackThumbnailUrl(show.coverUrl) || ''}
+        alt=""
+        className={`w-full h-full object-cover object-top opacity-100 brightness-125 contrast-105 saturate-110 transition-opacity duration-500 ${
+          isActive && !videoReady ? 'hero-ken-burns' : ''
+        }`}
+      />
+      {shouldRenderVideo && (
+        <video
+          ref={videoRef}
+          key={`hero-preview-${show.id}-${effectiveVideoUrl}`}
+          src={isHlsStream ? undefined : effectiveVideoUrl}
+          poster={posterUrl}
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="auto"
+          onCanPlay={() => setVideoReady(true)}
+          onPlaying={() => setVideoReady(true)}
+          onError={() => setVideoFailed(true)}
+          className={`pointer-events-none absolute inset-0 w-full h-full object-cover object-[50%_20%] transition-opacity duration-500 ${
+            videoReady ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+      )}
+    </div>
   );
 };
 
@@ -594,6 +706,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   );
 
   const [activePlayerProviderShow, setActivePlayerProviderShow] = useState<ModernShowItem | null>(null);
+  const [directLaunchFromHero, setDirectLaunchFromHero] = useState(false);
 
   useEffect(() => {
     if (heroIndex >= heroSlides.length && heroSlides.length > 0) {
@@ -604,23 +717,6 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   const heroTouchStartX = useRef<number | null>(null);
   const heroScrollRef = useRef<HTMLDivElement | null>(null);
   const [isHeroHovered, setIsHeroHovered] = useState(false);
-
-  useEffect(() => {
-    if (heroSlides.length <= 1 || isHeroHovered) return;
-    const timer = window.setInterval(() => {
-      setHeroIndex((prev) => {
-        const next = (prev + 1) % heroSlides.length;
-        if (heroScrollRef.current) {
-          heroScrollRef.current.scrollTo({
-            left: next * heroScrollRef.current.clientWidth,
-            behavior: 'smooth',
-          });
-        }
-        return next;
-      });
-    }, 4500);
-    return () => window.clearInterval(timer);
-  }, [heroSlides.length, isHeroHovered]);
 
   const unlockedSet = useMemo(() => new Set(unlockedMovieIds), [unlockedMovieIds]);
 
@@ -713,13 +809,21 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
     combinedEpisodesForPlayerRef.current = combinedEpisodesForPlayer;
   }, [combinedEpisodesForPlayer]);
 
-  const launchModernShowPlayback = (show: ModernShowItem, startEpisodeIndex = 0) => {
+  const launchModernShowPlayback = (
+    show: ModernShowItem,
+    startEpisodeIndex = 0,
+    fromHero = false
+  ) => {
     const targetSeriesId = show.seriesId || show.id;
     const epList =
       show.episodes && show.episodes.length > 0
         ? show.episodes
         : [buildModernPlayerEpisode(show)];
     const safeIdx = Math.max(0, Math.min(startEpisodeIndex, epList.length - 1));
+    setDirectLaunchFromHero(fromHero);
+    if (fromHero && muted) {
+      onToggleMute();
+    }
     setPreviewShow(null);
     if (isVerticalBigScreenSeries(targetSeriesId, show.genre)) {
       setSelectedSeriesId(null);
@@ -734,8 +838,8 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
     setActivePlayerEpisode(epList[safeIdx] || epList[0]);
   };
 
-  const handleWatchModernShow = (show: ModernShowItem) => {
-    launchModernShowPlayback(show, 0);
+  const handleWatchModernShow = (show: ModernShowItem, fromHero = false) => {
+    launchModernShowPlayback(show, 0, fromHero);
   };
 
   const watchedEpisodeIdSet = useMemo(() => {
@@ -922,7 +1026,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
       if (heroScrollRef.current) {
         heroScrollRef.current.scrollTo({ left: next * heroScrollRef.current.clientWidth, behavior: 'smooth' });
       }
-    }, 4500);
+    }, 7000);
     return () => window.clearInterval(interval);
   }, [heroSlides.length, heroIndex, isHeroHovered, isModalOpen]);
   useEffect(() => {
@@ -1064,23 +1168,18 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                     key={slide.key}
                     className="relative w-full h-full shrink-0 snap-start overflow-hidden pointer-events-auto"
                   >
-                    <div className="absolute inset-0 w-full h-full overflow-hidden bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c]">
-                      <EpisodeCover
-                        key={`hero-show-${idx}-${slide.show.id}-${heroIndex === idx ? 'active' : 'idle'}`}
-                        src={slide.show.coverUrl}
-                        fallbackSrc={getYouTubeFallbackThumbnailUrl(slide.show.coverUrl) || ''}
-                        alt=""
-                        className={`w-full h-full object-cover object-top opacity-100 brightness-125 contrast-105 saturate-110 ${
-                          heroIndex === idx ? 'hero-ken-burns' : ''
-                        }`}
-                      />
-                    </div>
+                    <HeroSlidePreview
+                      show={slide.show}
+                      isActive={heroIndex === idx}
+                      isPausedByModal={isModalOpen}
+                    />
 
                     <button
                       type="button"
                       onClick={() => {
-                        handleWatchModernShow(slide.show);
+                        handleWatchModernShow(slide.show, true);
                       }}
+                      aria-label={`Watch ${sanitizeVideoTitle(slide.show.title)} now`}
                       className="relative z-10 w-full h-full text-left block cursor-pointer group bg-transparent"
                     >
                       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[38%] bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
@@ -2229,6 +2328,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           resumePlaybackSignal={resumePlaybackSignal}
           hasNextEpisode={Boolean(nextEpisodeForActivePlayer)}
           nextEpisodeLabel={nextEpisodeForActivePlayer?.episodeLabel}
+          autoStartPlayback={directLaunchFromHero}
           isArchiveLocked={Boolean(
             effectivePlayerEpisode.archiveIdentifier &&
               !unlockedSet.has(effectivePlayerEpisode.archiveIdentifier)
@@ -2315,6 +2415,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           approvedCreators={visibleApprovedCreators}
           onOpenCreatorProfile={onOpenCreatorProfile}
           onClose={() => {
+            setDirectLaunchFromHero(false);
             setActivePlayerEpisode(null);
             if (watchPartyRoom) {
               onLeaveWatchParty?.();
@@ -2334,6 +2435,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
               : combinedEpisodesForPlayer
         }
         initialEpisodeIndex={sovereignInitialIndex}
+        autoStartPlayback={directLaunchFromHero}
         unlockedMovieIds={unlockedMovieIds}
         playerTotalCoins={playerTotalCoins}
         sponsorAdUrl={sponsorAdUrl}
@@ -2347,6 +2449,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
         onMarkEpisodeWatched={onMarkEpisodeWatched}
         onRecordEpisodeCompleted={onRecordEpisodeCompleted}
         onClose={() => {
+          setDirectLaunchFromHero(false);
           setSovereignPlayerOpen(false);
           setBigScreenEpisodes(null);
         }}

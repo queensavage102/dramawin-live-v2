@@ -47,6 +47,7 @@ interface SovereignBigScreenPlayerProps {
   open: boolean;
   episodes: DramaEpisode[];
   initialEpisodeIndex?: number;
+  autoStartPlayback?: boolean;
   unlockedMovieIds?: string[];
   playerTotalCoins?: number;
   sponsorAdUrl?: string;
@@ -127,6 +128,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   open,
   episodes,
   initialEpisodeIndex = 0,
+  autoStartPlayback = false,
   unlockedMovieIds = [],
   sponsorAdUrl,
   onAwardCoinPot,
@@ -224,11 +226,12 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
     nextEpUnlockOpenRef.current = false;
     if (openedFresh || seriesChanged) {
       setActiveIndex(clamped);
-      heroCoverDismissedRef.current = false;
-      setHeroCoverDismissed(false);
-      userPausedRef.current = true;
+      const startImmediately = Boolean(autoStartPlayback);
+      heroCoverDismissedRef.current = startImmediately;
+      setHeroCoverDismissed(startImmediately);
+      userPausedRef.current = !startImmediately;
     }
-  }, [open, initialEpisodeIndex, episodes.length, seriesGroupKey]);
+  }, [open, initialEpisodeIndex, episodes.length, seriesGroupKey, autoStartPlayback]);
 
   useEffect(() => {
     setNextEpUnlockOpen(false);

@@ -112,6 +112,7 @@ interface EpisodeWatchScreenProps {
   hasNextEpisode?: boolean;
   nextEpisodeLabel?: string;
   isArchiveLocked?: boolean;
+  autoStartPlayback?: boolean;
   watchPartyRoom?: WatchPartyRoom | null;
   watchPartyRole?: 'host' | 'guest';
   watchPartyViewerCount?: number;
@@ -2416,6 +2417,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   muted,
   resumePlaybackSignal = 0,
   isArchiveLocked: _isArchiveLocked = false,
+  autoStartPlayback = false,
   watchPartyRoom = null,
   watchPartyRole = 'guest',
   watchPartyViewerCount = 1,
@@ -2552,11 +2554,11 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     [episode.series, episode.seriesId]
   );
   const [heroCoverDismissed, setHeroCoverDismissed] = useState(
-    () => Boolean(inWatchParty || watchPartyRoom)
+    () => Boolean(inWatchParty || watchPartyRoom || autoStartPlayback)
   );
   const prevSoloSeriesKeyRef = useRef(soloSeriesKey);
   useEffect(() => {
-    if (inWatchParty || watchPartyRoom) {
+    if (inWatchParty || watchPartyRoom || autoStartPlayback) {
       setHeroCoverDismissed(true);
       prevSoloSeriesKeyRef.current = soloSeriesKey;
       return;
@@ -2565,7 +2567,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       prevSoloSeriesKeyRef.current = soloSeriesKey;
       setHeroCoverDismissed(false);
     }
-  }, [inWatchParty, watchPartyRoom?.roomId, soloSeriesKey]);
+  }, [inWatchParty, watchPartyRoom?.roomId, soloSeriesKey, autoStartPlayback]);
   const heroCoverVisible = !inWatchParty && !watchPartyRoom && !heroCoverDismissed;
   const heroCoverVisibleRef = useRef(heroCoverVisible);
   heroCoverVisibleRef.current = heroCoverVisible;
