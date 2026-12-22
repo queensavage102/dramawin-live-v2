@@ -17,6 +17,8 @@ import {
   UserCheck,
   UserPlus,
   Users,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import Hls from 'hls.js';
@@ -264,7 +266,8 @@ const HeroSlidePreview: React.FC<{
   show: ModernShowItem;
   isActive: boolean;
   isPausedByModal: boolean;
-}> = ({ show, isActive, isPausedByModal }) => {
+  isMuted: boolean;
+}> = ({ show, isActive, isPausedByModal, isMuted }) => {
   const leadEp = show.episodes?.[0];
   const rawVideoUrl = sanitizeMediaUrl(
     (leadEp?.videoUrl || leadEp?.youtubeUrl || show.videoUrl || '').trim()
@@ -283,6 +286,8 @@ const HeroSlidePreview: React.FC<{
   const posterUrl = resolvedPoster || getYouTubeFallbackThumbnailUrl(rawPoster) || undefined;
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const isMutedRef = useRef(isMuted);
+  isMutedRef.current = isMuted;
   const [videoReady, setVideoReady] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
 
@@ -314,7 +319,7 @@ const HeroSlidePreview: React.FC<{
       hlsInstance.loadSource(effectiveVideoUrl);
       hlsInstance.attachMedia(videoEl);
       hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
-        videoEl.muted = true;
+        videoEl.muted = isMutedRef.current;
         void videoEl.play().catch(() => {});
       });
       hlsInstance.on(Hls.Events.ERROR, (_evt, data) => {
@@ -323,7 +328,7 @@ const HeroSlidePreview: React.FC<{
         }
       });
     } else {
-      videoEl.muted = true;
+      videoEl.muted = isMutedRef.current;
       void videoEl.play().catch(() => {});
     }
 
@@ -334,6 +339,15 @@ const HeroSlidePreview: React.FC<{
       videoEl.pause();
     };
   }, [shouldRenderVideo, effectiveVideoUrl]);
+
+  useEffect(() => {
+    const videoEl = videoRef.current;
+    if (!videoEl) return;
+    videoEl.muted = isMuted;
+    if (!isMuted && videoEl.paused && shouldRenderVideo) {
+      void videoEl.play().catch(() => {});
+    }
+  }, [isMuted, shouldRenderVideo]);
 
   const isHlsStream = /\.m3u8(\?|#|$)/i.test(effectiveVideoUrl);
 
@@ -354,7 +368,7 @@ const HeroSlidePreview: React.FC<{
           src={isHlsStream ? undefined : effectiveVideoUrl}
           poster={posterUrl}
           autoPlay
-          muted
+          muted={isMuted}
           loop
           playsInline
           preload="auto"
@@ -717,6 +731,17 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   const heroTouchStartX = useRef<number | null>(null);
   const heroScrollRef = useRef<HTMLDivElement | null>(null);
   const [isHeroHovered, setIsHeroHovered] = useState(false);
+  const [heroPreviewMuted, setHeroPreviewMuted] = useState(true);
+
+  const activeHeroHasVideo = useMemo(() => {
+    const activeSlide = heroSlides[heroIndex];
+    if (!activeSlide) return false;
+    const leadEp = activeSlide.show.episodes?.[0];
+    const rawUrl = sanitizeMediaUrl(
+      (leadEp?.videoUrl || leadEp?.youtubeUrl || activeSlide.show.videoUrl || '').trim()
+    );
+    return resolveVideoSource(rawUrl).kind === 'direct' || rawUrl.startsWith('media://');
+  }, [heroSlides, heroIndex]);
 
   const unlockedSet = useMemo(() => new Set(unlockedMovieIds), [unlockedMovieIds]);
 
@@ -1172,6 +1197,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                       show={slide.show}
                       isActive={heroIndex === idx}
                       isPausedByModal={isModalOpen}
+                      isMuted={heroPreviewMuted}
                     />
 
                     <button
@@ -1210,6 +1236,32 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                   </div>
                 ))}
               </div>
+
+              {activeHeroHasVideo && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setHeroPreviewMuted((prev) => !prev);
+                  }}
+                  onTouchStart={(e) => e.stopPropagation()}
+                  onTouchEnd={(e) => e.stopPropagation()}
+                  aria-pressed={!heroPreviewMuted}
+                  aria-label={heroPreviewMuted ? 'Unmute preview video' : 'Mute preview video'}
+                  title={heroPreviewMuted ? 'Unmute preview' : 'Mute preview'}
+                  className={`absolute top-3 right-3 z-20 w-8 h-8 rounded-full backdrop-blur-md border flex items-center justify-center shadow-[0_4px_14px_rgba(0,0,0,0.55)] cursor-pointer active:scale-95 transition ${
+                    heroPreviewMuted
+                      ? 'bg-black/55 border-white/25 text-white hover:border-amber-400/60'
+                      : 'bg-black/65 border-[#D4AF37]/70 text-[#FCE7A2] shadow-[0_0_12px_rgba(251,191,36,0.3)]'
+                  }`}
+                >
+                  {heroPreviewMuted ? (
+                    <VolumeX className="w-4 h-4" />
+                  ) : (
+                    <Volume2 className="w-4 h-4 text-[#FBBF24]" />
+                  )}
+                </button>
+              )}
 
               {heroSlides.length > 1 && (
                 <>
