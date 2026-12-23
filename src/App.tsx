@@ -152,7 +152,7 @@ import {
   DramaEpisode,
   LeaderboardPlayer,
   MysteryWinnerRecord,
-  PaystackCoinPack,
+  CoinPack,
   PlayerPrivate,
   PrizeWinRecord,
   ToastNotice,
@@ -1817,8 +1817,8 @@ function DramaWinApp() {
     claimBoostReward,
   ]);
 
-  const handlePaystackCoinPurchaseSuccess = useCallback(
-    async (pack: PaystackCoinPack, reference: string): Promise<void> => {
+  const handlePayPalCoinPurchaseSuccess = useCallback(
+    async (pack: CoinPack, reference: string): Promise<void> => {
       const {
         isCloudMode: cloudNow,
         currentPlayer: playerNow,
@@ -1866,7 +1866,7 @@ function DramaWinApp() {
           qualificationThreshold: threshold,
           txMeta: {
             category: 'coin-store',
-            title: `${pack.name} (${reference.toLowerCase().startsWith('paypal') ? `PayPal ${reference.replace(/^paypal_?/i, '')}` : `Paystack ${reference}`})`.slice(0, 100),
+            title: `${pack.name} (PayPal ${reference.replace(/^paypal_?/i, '') || reference})`.slice(0, 100),
           },
         });
         setGuestPlayer(res.player);
@@ -2390,6 +2390,16 @@ function DramaWinApp() {
       setActiveTab('watch');
       setActiveWatchPartyRole(role);
       setActiveWatchPartyRoom(room);
+      if (typeof window !== 'undefined') {
+        try {
+          const code = room.roomCode || room.roomId;
+          if (code) {
+            window.history.replaceState(null, '', `/?room=${encodeURIComponent(code)}`);
+          }
+        } catch {
+          // Ignore history API restrictions
+        }
+      }
       if (role === 'guest') {
         trackConversion('watch_room_join');
       }
@@ -2451,6 +2461,15 @@ function DramaWinApp() {
     const roomId = room.roomId;
     const wasEnded = room.status === 'ended';
     setActiveWatchPartyRoom(null);
+    if (typeof window !== 'undefined') {
+      try {
+        if (window.location.search.includes('room=')) {
+          window.history.replaceState(null, '', window.location.pathname || '/');
+        }
+      } catch {
+        // Ignore history API restrictions
+      }
+    }
     setWatchPartyViewerCount(1);
     setWatchPartyParticipants([]);
     void clearActiveWatchPartySessionState();
@@ -2471,6 +2490,15 @@ function DramaWinApp() {
     if (!room || activeWatchPartyRoleRef.current !== 'host') return;
     const roomId = room.roomId;
     setActiveWatchPartyRoom(null);
+    if (typeof window !== 'undefined') {
+      try {
+        if (window.location.search.includes('room=')) {
+          window.history.replaceState(null, '', window.location.pathname || '/');
+        }
+      } catch {
+        // Ignore history API restrictions
+      }
+    }
     setWatchPartyViewerCount(1);
     setWatchPartyParticipants([]);
     void clearActiveWatchPartySessionState();
@@ -3664,14 +3692,14 @@ function DramaWinApp() {
         onClose={() => setSpinModalOpen(false)}
       />
 
-      {/* Paystack Coin Store Modal Board (Starts at R20) */}
+      {/* PayPal Coin Store Modal (USD Only) */}
       <CoinStoreModal
         open={coinStoreOpen && !sponsorOffer && !boostAdModalOpen}
         currentCoins={currentPlayer.coins}
         playerUid={currentPlayer.uid}
         trackingId={playerTrackingId}
         defaultEmail={firebaseUser?.email || privateProfile.contact}
-        onPurchaseSuccess={handlePaystackCoinPurchaseSuccess}
+        onPurchaseSuccess={handlePayPalCoinPurchaseSuccess}
         onClose={handleCloseCoinStore}
       />
 
@@ -3993,6 +4021,7 @@ function DramaWinApp() {
         !(activeTab === 'watch' && watchPlayerOpen) &&
         !isWatchPartyRoomActiveOrEnded(activeWatchPartyRoom) &&
         !watchPartyModalOpen &&
+        !coinStoreOpen &&
         !pendingWatchPartyGate && (
           <div
             aria-label="Sponsored banner"

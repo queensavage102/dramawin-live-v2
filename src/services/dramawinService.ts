@@ -1277,7 +1277,7 @@ export async function creditCoinStorePurchaseInFirestore(
   reference: string
 ): Promise<{ newCoins: number }> {
   const safeCoins = Math.max(1, Math.min(60000, Math.round(coins)));
-  const cleanRef = reference.trim().replace(/[^a-zA-Z0-9_\-]/g, '').slice(0, 40) || 'paystack';
+  const cleanRef = reference.trim().replace(/[^a-zA-Z0-9_\-]/g, '').slice(0, 40) || 'paypal';
   const todayKey = getTodayDateKey();
   const lbRef = doc(db, 'leaderboard', uid);
   const privRef = doc(db, 'playerPrivate', uid);
@@ -1309,15 +1309,13 @@ export async function creditCoinStorePurchaseInFirestore(
         updatedAt: serverTimestamp(),
       });
 
-      const isPayPal = cleanRef.toLowerCase().startsWith('paypal');
-      const displayRef = isPayPal ? cleanRef.replace(/^paypal_?/i, '') || cleanRef : cleanRef;
-      const providerLabel = isPayPal ? 'PayPal' : 'Paystack';
+      const displayRef = cleanRef.replace(/^paypal_?/i, '') || cleanRef;
 
       tx.set(doc(db, 'playerPrivate', uid, 'transactions', txId), {
         uid,
         type: 'earn',
         category: 'coin-store',
-        title: `${packName} (${providerLabel} ${displayRef})`.slice(0, 100),
+        title: `${packName} (PayPal ${displayRef})`.slice(0, 100),
         amount: safeCoins,
         balanceAfter: newCoins,
         createdAt: serverTimestamp(),

@@ -182,12 +182,10 @@ export type TransactionCategory =
   | 'coin-store'
   | 'admin-adjustment';
 
-export interface PaystackCoinPack {
+export interface CoinPack {
   id: string;
   name: string;
   priceUsd: number;
-  priceZar: number;
-  amountKobo: number;
   coins: number;
   badge?: string;
   tagline: string;
@@ -237,7 +235,7 @@ export interface PrizeWinRecord {
 
 export type WatchPartyEmoji = '😂' | '😱' | '❤️' | '🔥' | '👑';
 
-export type CustomWatchPartyPaymentMethod = 'promo' | 'coins' | 'paypal' | 'paystack';
+export type CustomWatchPartyPaymentMethod = 'promo' | 'coins' | 'paypal';
 
 export interface PromoCodeValidationResult {
   valid: boolean;

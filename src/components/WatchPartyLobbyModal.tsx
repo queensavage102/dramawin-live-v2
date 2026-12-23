@@ -14,6 +14,7 @@ import {
   Lock,
   Play,
   Radio,
+  RotateCcw,
   Sparkles,
   Ticket,
   Users,
@@ -57,7 +58,11 @@ import {
   isEnglishCatalogTitle,
   sanitizeVideoTitle,
 } from '../utils/modernCatalog';
-import { ensurePayPalSdkLoaded } from '../utils/paymentSdks';
+import {
+  PayPalButtonsInstance,
+  ensurePayPalButtonsSdkLoaded,
+  resetPayPalSdk,
+} from '../utils/paymentSdks';
 
 interface CreateCustomRoomPayload {
   title: string;
@@ -144,57 +149,32 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
   const [customSubmitting, setCustomSubmitting] = useState(false);
   const [paypalLoading, setPaypalLoading] = useState(false);
   const [paypalSdkReady, setPaypalSdkReady] = useState(false);
-  const [receiptError, setReceiptError] = useState<string | null>(null);
-  const [manualPayPalRef, setManualPayPalRef] = useState('');
+  const [paypalError, setPaypalError] = useState<string | null>(null);
+  const [paypalRetryKey, setPaypalRetryKey] = useState(0);
   const [completingPayPal, setCompletingPayPal] = useState(false);
 
-  const handleCompletePayPalPayment = async () => {
-    if (completingPayPal) return;
-    const cleanRef = manualPayPalRef.trim();
-    if (cleanRef.length < 3) {
-      setReceiptError('Please enter a valid PayPal Transaction ID or Receipt ID after completing your payment.');
-      return;
+  const sanitizePayPalMsg = (raw: unknown): string => {
+    const text =
+      raw instanceof Error
+        ? raw.message
+        : typeof raw === 'object' && raw
+          ? (raw as { message?: string }).message || ''
+          : typeof raw === 'string'
+            ? raw
+            : '';
+    const cleaned = text.trim();
+    if (!cleaned || /https?:\/\//i.test(cleaned) || cleaned.startsWith('{')) {
+      return 'Unable to connect to PayPal right now. Please check your connection and tap Retry.';
     }
-    const reference = `PAYPAL_${cleanRef.replace(/^PAYPAL_/i, '')}`;
-    if (capturedRefsRef.current.has(reference)) {
-      setReceiptError('This PayPal transaction reference has already been used.');
-      return;
-    }
-    capturedRefsRef.current.add(reference);
+    return cleaned;
+  };
 
-    setCompletingPayPal(true);
-    setReceiptError(null);
+  const handleRetryPayPal = () => {
+    if (completingPayPal || paypalLoading) return;
+    setPaypalError(null);
     setErrorMsg(null);
-    try {
-      const ctx = latestCustomContextRef.current;
-      if (!ctx.onCreateCustomRoom) {
-        throw new Error('Custom Watch Party creation handler is unavailable.');
-      }
-      const room = await ctx.onCreateCustomRoom({
-        title: ctx.title.trim(),
-        customVideoUrl: ctx.customVideoUrl,
-        isPublic: ctx.isPublic,
-        paymentMethod: 'paypal',
-        paymentReference: reference,
-        priceUsd: ctx.selectedUsdPrice,
-      });
-      if (room) {
-        setCreatedRoomReady(null);
-        ctx.onNotify?.(
-          `VIP Room "${room.roomCode || room.roomId}" unlocked via PayPal! Entering lobby...`,
-          'gold'
-        );
-        onClose();
-        ctx.onEnterCreatedRoom(room);
-      }
-    } catch (err) {
-      capturedRefsRef.current.delete(reference);
-      setReceiptError(
-        err instanceof Error ? err.message : 'Unable to finalize PayPal checkout.'
-      );
-    } finally {
-      setCompletingPayPal(false);
-    }
+    resetPayPalSdk();
+    setPaypalRetryKey((prev) => prev + 1);
   };
 
   const paypalContainerRef = useRef<HTMLDivElement | null>(null);
@@ -266,10 +246,11 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
       setPromoError(null);
       setAppliedPromo(null);
       setPromoCodeInput('');
-      setReceiptError(null);
+      setPaypalError(null);
       setPaypalSdkReady(false);
       setCustomSubmitting(false);
       setPaypalLoading(false);
+      setCompletingPayPal(false);
       return;
     }
     setModalTab(initialTab === 'join' ? 'join' : 'create');
@@ -295,7 +276,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     };
   }, [open, initialTab, initialCreatedRoom]);
 
-  // Render dynamic PayPal Hosted Buttons for Private Room (PV94ZFAA7T5AG) or Public Room (E5F5DHKLVAZ44)
+  // Render direct PayPal Buttons JS SDK (USD capture) exclusively for Private ($2.99) or Public ($4.99) VIP Rooms
   useEffect(() => {
     if (
       !open ||
@@ -309,29 +290,126 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     }
 
     let cancelled = false;
-    let hostedInstance: { close?: () => Promise<void> } | null = null;
+    let buttonsInstance: PayPalButtonsInstance | null = null;
     const containerEl = paypalContainerRef.current;
 
     setPaypalLoading(true);
     setPaypalSdkReady(false);
+    setPaypalError(null);
 
-    const hostedButtonId = isCustomPublic ? 'E5F5DHKLVAZ44' : 'PV94ZFAA7T5AG';
-
-    void ensurePayPalSdkLoaded()
+    void ensurePayPalButtonsSdkLoaded()
       .then((paypal) => {
-        if (cancelled || !containerEl) return;
+        if (cancelled || !containerEl || !paypal.Buttons) return;
         containerEl.replaceChildren();
 
-        if (!paypal.HostedButtons) {
-          throw new Error('PayPal HostedButtons SDK not found on window.paypal');
-        }
+        const instance = paypal.Buttons({
+          style: {
+            layout: 'vertical',
+            color: 'gold',
+            shape: 'rect',
+            label: 'pay',
+            height: 44,
+          },
+          createOrder: (_data, actions) => {
+            const ctx = latestCustomContextRef.current;
+            return actions.order.create({
+              intent: 'CAPTURE',
+              purchase_units: [
+                {
+                  description: `DramaWin ${ctx.isPublic ? 'Public' : 'Private'} VIP Lobby: ${ctx.title.trim().slice(0, 60)}`,
+                  amount: {
+                    currency_code: 'USD',
+                    value: ctx.selectedUsdPrice.toFixed(2),
+                  },
+                },
+              ],
+            });
+          },
+          onApprove: async (data, actions) => {
+            if (!actions.order) {
+              throw new Error('PayPal capture actions unavailable.');
+            }
+            const details = await actions.order.capture();
+            if (details?.status !== 'COMPLETED') {
+              if (!cancelled) {
+                setPaypalError(`PayPal payment did not complete (${details?.status || 'UNKNOWN'}).`);
+              }
+              return;
+            }
 
-        const instance = paypal.HostedButtons({
-          hostedButtonId,
+            const orderId = (details.id || data?.orderID || `${Date.now()}`).trim();
+            const reference = `PAYPAL_${orderId.replace(/^PAYPAL_/i, '')}`;
+            if (capturedRefsRef.current.has(reference)) return;
+            capturedRefsRef.current.add(reference);
+
+            if (!cancelled) {
+              setCompletingPayPal(true);
+              setPaypalError(null);
+              setErrorMsg(null);
+            }
+
+            try {
+              const ctx = latestCustomContextRef.current;
+              if (!ctx.onCreateCustomRoom) {
+                throw new Error('Custom Watch Party creation handler is unavailable.');
+              }
+              const room = await ctx.onCreateCustomRoom({
+                title: ctx.title.trim(),
+                customVideoUrl: ctx.customVideoUrl,
+                isPublic: ctx.isPublic,
+                paymentMethod: 'paypal',
+                paymentReference: reference,
+                priceUsd: ctx.selectedUsdPrice,
+              });
+              if (room) {
+                const roomCode = room.roomCode || room.roomId;
+                const roomUrl = buildWatchPartyInviteLink(roomCode);
+                try {
+                  const parsed = new URL(roomUrl);
+                  if (parsed.origin === window.location.origin) {
+                    window.history.replaceState(null, '', `${parsed.pathname}${parsed.search}`);
+                  } else {
+                    window.history.replaceState(null, '', `/?room=${encodeURIComponent(roomCode)}`);
+                  }
+                } catch {
+                  // Ignore history API restrictions
+                }
+                setCreatedRoomReady(null);
+                ctx.onNotify?.(
+                  `VIP Room "${roomCode}" unlocked via PayPal! Entering lobby...`,
+                  'gold'
+                );
+                onClose();
+                ctx.onEnterCreatedRoom(room);
+              }
+            } catch (err) {
+              capturedRefsRef.current.delete(reference);
+              if (!cancelled) {
+                setPaypalError(
+                  err instanceof Error ? err.message : 'Unable to create your lobby room right now.'
+                );
+              }
+            } finally {
+              if (!cancelled) {
+                setCompletingPayPal(false);
+              }
+            }
+          },
+          onCancel: () => {
+            if (!cancelled) {
+              setErrorMsg(null);
+            }
+          },
+          onError: (err) => {
+            console.error('PayPal lobby checkout error:', err);
+            if (!cancelled) {
+              setPaypalError(sanitizePayPalMsg(err));
+            }
+          },
         });
 
-        hostedInstance = instance;
-        return instance.render('#paypal-hosted-container');
+        buttonsInstance = instance;
+        return instance.render(containerEl);
       })
       .then(() => {
         if (!cancelled) {
@@ -339,17 +417,21 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
           setPaypalLoading(false);
         }
       })
-      .catch(() => {
+      .catch((err) => {
         if (!cancelled) {
           setPaypalSdkReady(false);
           setPaypalLoading(false);
+          setPaypalError(sanitizePayPalMsg(err));
         }
       });
 
     return () => {
       cancelled = true;
-      if (hostedInstance?.close) {
-        void hostedInstance.close().catch(() => {});
+      if (buttonsInstance?.close) {
+        void buttonsInstance.close().catch(() => {});
+      }
+      if (containerEl) {
+        containerEl.replaceChildren();
       }
     };
   }, [
@@ -360,6 +442,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
     customFormReady,
     isCustomPublic,
     appliedPromo?.valid,
+    paypalRetryKey,
   ]);
 
   const allPlayableEpisodes = useMemo(() => {
@@ -1253,7 +1336,6 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                             value={customVideoUrl}
                             onChange={(e) => {
                               setErrorMsg(null);
-                              setReceiptError(null);
                               setCustomVideoUrl(e.target.value);
                             }}
                             placeholder="YouTube, Vimeo, Cloudflare Stream, or direct .mp4 URL"
@@ -1421,13 +1503,13 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                         )}
                       </div>
 
-                      {/* Direct Cash Payment (PayPal Live USD) */}
+                      {/* Direct PayPal Checkout (Sole Payment Method) */}
                       {!appliedPromo?.valid && (
-                        <div className="rounded-xl bg-[#070A12] border border-cyan-500/35 p-3 space-y-2.5">
+                        <div className="relative z-10 pointer-events-auto rounded-xl bg-[#070A12] border border-cyan-500/35 p-3 space-y-2.5">
                           <div className="flex items-center justify-between gap-2">
                             <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-cyan-200">
                               <CreditCard className="w-3.5 h-3.5 text-cyan-400" />
-                              <span>Option B · PayPal (Live USD) or Card</span>
+                              <span>Option B · PayPal Checkout (USD)</span>
                             </span>
                             <span className="font-mono-num text-xs font-black text-cyan-300">
                               ${selectedUsdPrice.toFixed(2)} USD
@@ -1442,80 +1524,54 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                             </div>
                           ) : (
                             <div className="space-y-2.5">
-                              {paypalLoading && (
-                                <div className="flex items-center justify-center gap-2 py-2 text-xs text-cyan-200">
-                                  <Loader2 className="w-4 h-4 animate-spin" />
-                                  <span>Loading PayPal Checkout...</span>
+                              {completingPayPal && (
+                                <div className="rounded-xl bg-cyan-500/15 border border-cyan-400/50 px-3 py-2.5 flex items-center justify-center gap-2 text-xs font-bold text-cyan-100">
+                                  <Loader2 className="w-4 h-4 animate-spin text-cyan-300" />
+                                  <span>Payment confirmed! Launching your lobby room...</span>
                                 </div>
                               )}
+
+                              {paypalLoading && (
+                                <div className="rounded-xl bg-[#0B0E17] border border-white/10 flex items-center justify-center gap-2 py-3 text-xs text-cyan-200">
+                                  <Loader2 className="w-4 h-4 animate-spin" />
+                                  <span>Loading PayPal Checkout (${selectedUsdPrice.toFixed(2)})...</span>
+                                </div>
+                              )}
+
+                              {paypalError && !paypalLoading && (
+                                <div
+                                  role="alert"
+                                  className="rounded-xl bg-rose-950/85 border border-rose-400/55 p-3 space-y-2 text-center"
+                                >
+                                  <p className="text-[11px] font-semibold text-rose-100 leading-snug">
+                                    {paypalError}
+                                  </p>
+                                  <button
+                                    type="button"
+                                    onClick={handleRetryPayPal}
+                                    className="w-full min-h-[38px] px-3 rounded-lg bg-gradient-to-r from-cyan-400 to-blue-500 hover:brightness-110 active:scale-[0.98] text-slate-950 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
+                                  >
+                                    <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                                    <span>Retry PayPal Checkout</span>
+                                  </button>
+                                </div>
+                              )}
+
                               <div
-                                id="paypal-hosted-container"
+                                key={`lobby-paypal-${isCustomPublic ? 'pub' : 'priv'}-${paypalRetryKey}`}
                                 ref={paypalContainerRef}
                                 className={
-                                  paypalSdkReady
-                                    ? 'min-h-[42px] rounded-lg overflow-hidden'
-                                    : 'hidden'
+                                  paypalError && !paypalLoading
+                                    ? 'hidden'
+                                    : paypalSdkReady
+                                      ? 'relative z-20 pointer-events-auto min-h-[44px] rounded-lg overflow-hidden'
+                                      : 'min-h-[44px]'
                                 }
                               />
 
-                              <a
-                                href={
-                                  isCustomPublic
-                                    ? 'https://www.paypal.com/ncp/payment/E5F5DHKLVAZ44'
-                                    : 'https://www.paypal.com/ncp/payment/PV94ZFAA7T5AG'
-                                }
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="w-full min-h-[44px] px-4 rounded-xl bg-[#FFC439] hover:bg-[#F5BA2C] text-[#003087] text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_4px_14px_rgba(255,196,57,0.28)] transition hover:brightness-105 active:scale-[0.99]"
-                              >
-                                <CreditCard className="w-4 h-4 shrink-0" />
-                                <span>
-                                  {isCustomPublic
-                                    ? 'Pay $4.99 with PayPal or Card'
-                                    : 'Pay $2.99 with PayPal or Card'}
-                                </span>
-                                <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" />
-                              </a>
-
-                              <div className="rounded-xl bg-[#0B0E17] border border-cyan-400/30 p-2.5 space-y-2">
-                                <p className="text-[11px] font-semibold text-cyan-200">
-                                  After completing PayPal payment, enter your Transaction ID or Receipt ID below to launch your room instantly:
-                                </p>
-                                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                                  <input
-                                    type="text"
-                                    value={manualPayPalRef}
-                                    onChange={(e) => {
-                                      setManualPayPalRef(e.target.value);
-                                      if (receiptError) setReceiptError(null);
-                                    }}
-                                    placeholder="e.g. 9X1234567890ABC"
-                                    className="w-full sm:flex-1 min-h-[42px] px-3 rounded-lg bg-[#070A12] border border-cyan-400/40 text-xs font-mono-num text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-300"
-                                  />
-                                  <button
-                                    type="button"
-                                    disabled={completingPayPal || !manualPayPalRef.trim()}
-                                    onClick={() => void handleCompletePayPalPayment()}
-                                    className="w-full sm:w-auto min-h-[42px] px-4 rounded-lg bg-gradient-to-r from-cyan-400 to-teal-400 text-slate-950 text-xs font-black inline-flex items-center justify-center gap-1.5 shrink-0 hover:brightness-110 disabled:opacity-50 cursor-pointer transition shadow-[0_4px_14px_rgba(34,211,238,0.3)]"
-                                  >
-                                    {completingPayPal ? (
-                                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                                    ) : (
-                                      <CheckCircle2 className="w-4 h-4 shrink-0" />
-                                    )}
-                                    <span className="text-center">
-                                      {completingPayPal
-                                        ? 'Launching Room...'
-                                        : "I've Completed PayPal Payment — Launch Room"}
-                                    </span>
-                                  </button>
-                                </div>
-                                {receiptError && (
-                                  <p className="text-[11px] font-semibold text-rose-300">
-                                    {receiptError}
-                                  </p>
-                                )}
-                              </div>
+                              <p className="text-center text-[10px] text-slate-400 leading-snug">
+                                Paid exclusively via PayPal or Card • Automatically redirects into your live lobby room URL after payment.
+                              </p>
                             </div>
                           )}
                         </div>

@@ -12,7 +12,6 @@ import {
   Zap,
 } from 'lucide-react';
 import {
-  MONETAG_AD_URL,
   REFERRAL_REWARD_COINS,
   buildPersonalInviteLink,
 } from '../constants';
@@ -189,14 +188,7 @@ export const BoostTab: React.FC<BoostTabProps> = ({
 
             <button
               type="button"
-              onClick={() => {
-                try {
-                  window.open(MONETAG_AD_URL, '_blank', 'noopener,noreferrer');
-                } catch {
-                  // Mobile popup blockers handled by Open Partner Offer inside modal
-                }
-                onOpenWatch5AdsModal();
-              }}
+              onClick={onOpenWatch5AdsModal}
               className="min-h-[38px] w-full px-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-110 active:scale-[0.98] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/25 transition-all whitespace-nowrap cursor-pointer"
             >
               <Play className="w-3 h-3 fill-current shrink-0" />

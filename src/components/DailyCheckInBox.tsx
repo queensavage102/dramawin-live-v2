@@ -4,7 +4,6 @@ import {
   STREAK_DAYS,
   getCurrentWeekKey,
   getTodayWeekdayKey,
-  resolveSponsorLink,
 } from '../constants';
 import { PlayerPrivate, WeekDayKey } from '../types';
 
@@ -61,11 +60,6 @@ export const DailyCheckInBox: React.FC<DailyCheckInBoxProps> = ({
         }
       );
       return;
-    }
-
-    const activeSponsorLink = resolveSponsorLink(sponsorAdUrl);
-    if (activeSponsorLink && activeSponsorLink !== '#') {
-      window.open(activeSponsorLink, '_blank', 'noopener,noreferrer');
     }
 
     setCollecting(true);

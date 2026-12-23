@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Sparkles, Zap } from 'lucide-react';
-import { COIN_POT_BASE_REWARD, DEFAULT_SPONSOR_URL } from '../constants';
+import { COIN_POT_BASE_REWARD } from '../constants';
 import { FeaturedPartnerOfferModal } from './FeaturedPartnerOfferModal';
 
 interface DoubleRewardModalProps {
@@ -191,12 +191,6 @@ export const DoubleRewardModal: React.FC<DoubleRewardModalProps> = ({
 
   const handleOpenDoubleOffer = () => {
     if (submitting || claimLockRef.current) return;
-    if (directAdOpenOnClaim) {
-      const targetUrl = (sponsorUrl || DEFAULT_SPONSOR_URL).trim() || DEFAULT_SPONSOR_URL;
-      window.open(targetUrl, '_blank', 'noopener,noreferrer');
-      void runDoubleClaim();
-      return;
-    }
     if (onStartSponsorReward) {
       onStartSponsorReward(runDoubleClaim, {
         claimLabel: `Claim +${doubledCoins.toLocaleString()}`,

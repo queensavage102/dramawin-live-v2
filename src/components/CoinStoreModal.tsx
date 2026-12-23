@@ -8,8 +8,8 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { PAYSTACK_COIN_PACKS } from '../constants';
-import { PaystackCoinPack } from '../types';
+import { COIN_PACKS } from '../constants';
+import { CoinPack } from '../types';
 import {
   PayPalButtonsInstance,
   ensurePayPalButtonsSdkLoaded,
@@ -22,7 +22,7 @@ interface CoinStoreModalProps {
   playerUid: string;
   trackingId: string;
   defaultEmail?: string;
-  onPurchaseSuccess: (pack: PaystackCoinPack, reference: string) => Promise<void> | void;
+  onPurchaseSuccess: (pack: CoinPack, reference: string) => Promise<void> | void;
   onClose: () => void;
 }
 
@@ -177,7 +177,7 @@ interface PackCardTheme {
   btnClass: string;
 }
 
-function getPackCardTheme(pack: PaystackCoinPack): PackCardTheme {
+function getPackCardTheme(pack: CoinPack): PackCardTheme {
   if (pack.id === 'starter_r20') {
     return {
       headerBg: 'bg-slate-900/90 border-b border-cyan-500/25 text-cyan-300',
@@ -254,7 +254,7 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
   }, [onPurchaseSuccess]);
 
   const selectedPack =
-    PAYSTACK_COIN_PACKS.find((pack) => pack.id === selectedPackId) || null;
+    COIN_PACKS.find((pack) => pack.id === selectedPackId) || null;
   const isBusy = processingPayPal;
 
   useEffect(() => {
@@ -407,7 +407,7 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
 
   if (!open) return null;
 
-  const handleSelectPack = (pack: PaystackCoinPack) => {
+  const handleSelectPack = (pack: CoinPack) => {
     if (isBusy) return;
     setErrorMsg(null);
     setPaypalError(null);
@@ -540,7 +540,7 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
         {/* Step 1: 2x2 Tier Grid  |  Step 2: Clean Inline Payment View */}
         {!selectedPack ? (
           <div className="relative z-10 grid grid-cols-2 gap-2.5">
-            {PAYSTACK_COIN_PACKS.map((pack) => {
+            {COIN_PACKS.map((pack) => {
               const theme = getPackCardTheme(pack);
 
               return (
