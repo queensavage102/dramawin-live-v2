@@ -1,16 +1,5 @@
 import { PAYPAL_CLIENT_ID } from '../constants';
 
-export interface PaystackSetupOptions {
-  key: string;
-  email: string;
-  amount: number;
-  currency: string;
-  ref?: string;
-  metadata?: Record<string, unknown>;
-  callback?: (response: { reference?: string; trxref?: string; status?: string }) => void;
-  onClose?: () => void;
-}
-
 export interface PayPalButtonsInstance {
   render: (container: HTMLElement) => Promise<void>;
   close?: () => Promise<void>;
@@ -66,69 +55,11 @@ export interface PayPalHostedButtonsConfig {
 
 declare global {
   interface Window {
-    PaystackPop?: {
-      setup: (options: PaystackSetupOptions) => {
-        openIframe: () => void;
-      };
-    };
     paypal?: {
       Buttons?: (config: PayPalButtonsConfig) => PayPalButtonsInstance;
       HostedButtons?: (config: PayPalHostedButtonsConfig) => PayPalHostedButtonsInstance;
     };
   }
-}
-
-export function ensurePaystackInlineLoaded(): Promise<NonNullable<Window['PaystackPop']>> {
-  if (typeof window !== 'undefined' && window.PaystackPop) {
-    return Promise.resolve(window.PaystackPop);
-  }
-
-  return new Promise((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>(
-      'script[src*="js.paystack.co/v1/inline.js"]'
-    );
-    const timeoutId = window.setTimeout(() => {
-      reject(new Error('Paystack checkout timed out. Please check your connection and retry.'));
-    }, 10000);
-
-    const handleReady = () => {
-      if (window.PaystackPop) {
-        window.clearTimeout(timeoutId);
-        resolve(window.PaystackPop);
-      } else {
-        window.clearTimeout(timeoutId);
-        reject(new Error('Paystack checkout could not initialize in this browser.'));
-      }
-    };
-
-    if (existing) {
-      if (window.PaystackPop) {
-        window.clearTimeout(timeoutId);
-        resolve(window.PaystackPop);
-        return;
-      }
-      existing.addEventListener('load', handleReady, { once: true });
-      existing.addEventListener(
-        'error',
-        () => {
-          window.clearTimeout(timeoutId);
-          reject(new Error('Failed to load Paystack checkout script.'));
-        },
-        { once: true }
-      );
-      return;
-    }
-
-    const script = document.createElement('script');
-    script.src = 'https://js.paystack.co/v1/inline.js';
-    script.async = true;
-    script.onload = handleReady;
-    script.onerror = () => {
-      window.clearTimeout(timeoutId);
-      reject(new Error('Failed to load Paystack checkout script.'));
-    };
-    document.head.appendChild(script);
-  });
 }
 
 export class PayPalScriptLoadError extends Error {
@@ -156,8 +87,7 @@ export function resetPayPalSdk(): void {
 }
 
 export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> {
-  const targetSrc =
-    'https://www.paypal.com/sdk/js?client-id=BAAGnEpDoMjGo6cuzqPP7DWiqEt_tepxcCSWVX6zU5E_0xQo_5W9HJN3U10DZ47P6Y9jhnYYfRzxWMnQk&components=hosted-buttons&disable-funding=venmo&currency=USD';
+  const targetSrc = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(PAYPAL_CLIENT_ID)}&components=hosted-buttons&disable-funding=venmo&currency=USD`;
 
   if (typeof window !== 'undefined' && window.paypal?.HostedButtons) {
     const existingMatching = document.querySelector<HTMLScriptElement>(
@@ -181,7 +111,17 @@ export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> 
     );
 
     const timeoutId = window.setTimeout(() => {
-      reject(new Error(`PayPal SDK timed out after 15s. Failed URL: ${targetSrc}`));
+      const timedOutScript = document.querySelector<HTMLScriptElement>(
+        `script[src="${targetSrc}"]`
+      );
+      if (timedOutScript && !window.paypal?.HostedButtons && !window.paypal?.Buttons) {
+        timedOutScript.remove();
+      }
+      reject(
+        new PayPalScriptLoadError(
+          'Connection timed out while loading PayPal. Please check your connection and tap Retry.'
+        )
+      );
     }, 15000);
 
     const handleReady = () => {
@@ -189,7 +129,12 @@ export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> 
       if (window.paypal?.HostedButtons || window.paypal?.Buttons) {
         resolve(window.paypal);
       } else {
-        reject(new Error(`PayPal SDK loaded, but window.paypal.HostedButtons unavailable. URL: ${targetSrc}`));
+        resetPayPalSdk();
+        reject(
+          new PayPalScriptLoadError(
+            'PayPal checkout could not initialize right now. Please tap Retry.'
+          )
+        );
       }
     };
 
@@ -205,7 +150,11 @@ export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> 
         () => {
           window.clearTimeout(timeoutId);
           existing.remove();
-          reject(new PayPalScriptLoadError(`PayPal SDK script failed to load. Failed URL: ${targetSrc}`));
+          reject(
+            new PayPalScriptLoadError(
+              'Unable to load PayPal checkout. Please check your connection and tap Retry.'
+            )
+          );
         },
         { once: true }
       );
@@ -219,7 +168,11 @@ export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> 
     script.onerror = () => {
       window.clearTimeout(timeoutId);
       script.remove();
-      reject(new PayPalScriptLoadError(`PayPal SDK script failed to load. Failed URL: ${targetSrc}`));
+      reject(
+        new PayPalScriptLoadError(
+          'Unable to load PayPal checkout. Please check your connection and tap Retry.'
+        )
+      );
     };
     document.head.appendChild(script);
   });
@@ -250,7 +203,17 @@ export function ensurePayPalButtonsSdkLoaded(): Promise<NonNullable<Window['payp
     );
 
     const timeoutId = window.setTimeout(() => {
-      reject(new Error(`PayPal SDK timed out after 15s. Failed URL: ${targetSrc}`));
+      const timedOutScript = document.querySelector<HTMLScriptElement>(
+        `script[src="${targetSrc}"]`
+      );
+      if (timedOutScript && !window.paypal?.Buttons) {
+        timedOutScript.remove();
+      }
+      reject(
+        new PayPalScriptLoadError(
+          'Connection timed out while loading PayPal. Please check your connection and tap Retry.'
+        )
+      );
     }, 15000);
 
     const handleReady = () => {
@@ -258,7 +221,12 @@ export function ensurePayPalButtonsSdkLoaded(): Promise<NonNullable<Window['payp
       if (window.paypal?.Buttons) {
         resolve(window.paypal);
       } else {
-        reject(new Error(`PayPal SDK loaded, but window.paypal.Buttons unavailable. URL: ${targetSrc}`));
+        resetPayPalSdk();
+        reject(
+          new PayPalScriptLoadError(
+            'PayPal checkout could not initialize right now. Please tap Retry.'
+          )
+        );
       }
     };
 
@@ -274,7 +242,11 @@ export function ensurePayPalButtonsSdkLoaded(): Promise<NonNullable<Window['payp
         () => {
           window.clearTimeout(timeoutId);
           existing.remove();
-          reject(new PayPalScriptLoadError(`PayPal SDK script failed to load. Failed URL: ${targetSrc}`));
+          reject(
+            new PayPalScriptLoadError(
+              'Unable to load PayPal checkout. Please check your connection and tap Retry.'
+            )
+          );
         },
         { once: true }
       );
@@ -288,9 +260,12 @@ export function ensurePayPalButtonsSdkLoaded(): Promise<NonNullable<Window['payp
     script.onerror = () => {
       window.clearTimeout(timeoutId);
       script.remove();
-      reject(new PayPalScriptLoadError(`PayPal SDK script failed to load. Failed URL: ${targetSrc}`));
+      reject(
+        new PayPalScriptLoadError(
+          'Unable to load PayPal checkout. Please check your connection and tap Retry.'
+        )
+      );
     };
     document.head.appendChild(script);
   });
 }
-

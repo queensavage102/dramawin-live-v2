@@ -5,7 +5,6 @@ export const MONETAG_LINK = 'https://uplcm.com';
 export const MONETAG_AD_URL = 'https://uplcm.com';
 export const DEFAULT_SPONSOR_URL = MONETAG_AD_URL;
 export const PUBLIC_APP_SHARE_ORIGIN = 'https://watchdramawin.xyz';
-export const PAYSTACK_PUBLIC_KEY = 'pk_test_55cb2abb0fcae3b5fe95e91189f0a9be0f73edce';
 export const PAYPAL_CLIENT_ID =
   'BAAGnEpDoMjGo6cuzqPP7DWiqEt_tepxcCSWVX6zU5E_0xQo_5W9HJN3U10DZ47P6Y9jhnYYfRzxWMnQk';
 export const PAYSTACK_COIN_PACKS: PaystackCoinPack[] = [

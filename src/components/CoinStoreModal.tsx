@@ -1,21 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Coins,
-  CreditCard,
   Loader2,
   Mail,
+  RotateCcw,
   Sparkles,
   X,
 } from 'lucide-react';
-import {
-  PAYSTACK_COIN_PACKS,
-  PAYSTACK_PUBLIC_KEY,
-} from '../constants';
+import { PAYSTACK_COIN_PACKS } from '../constants';
 import { PaystackCoinPack } from '../types';
 import {
   PayPalButtonsInstance,
   ensurePayPalButtonsSdkLoaded,
-  ensurePaystackInlineLoaded,
+  resetPayPalSdk,
 } from '../utils/paymentSdks';
 
 interface CoinStoreModalProps {
@@ -90,17 +88,20 @@ export function playJackpotFanfareFX() {
   }
 }
 
-function buildFallbackEmail(uid: string, defaultEmail?: string): string {
-  const cleanDefault = (defaultEmail || '').trim();
-  if (EMAIL_PATTERN.test(cleanDefault)) {
-    return cleanDefault;
+function sanitizePayPalMessage(raw: unknown): string {
+  const text =
+    raw instanceof Error
+      ? raw.message
+      : typeof raw === 'object' && raw
+        ? (raw as { message?: string }).message || ''
+        : typeof raw === 'string'
+          ? raw
+          : '';
+  const cleaned = text.trim();
+  if (!cleaned || /https?:\/\//i.test(cleaned) || cleaned.startsWith('{')) {
+    return 'Unable to connect to PayPal right now. Please check your connection and tap Retry.';
   }
-  const cleanUid =
-    (uid || 'guest')
-      .toLowerCase()
-      .replace(/[^a-z0-9_-]/g, '')
-      .slice(0, 32) || 'guest';
-  return `${cleanUid}@watchdramawin.xyz`;
+  return cleaned;
 }
 
 function PackGameIcon({ packId }: { packId: string }) {
@@ -225,7 +226,6 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
   open,
   currentCoins,
   playerUid,
-  trackingId,
   defaultEmail,
   onPurchaseSuccess,
   onClose,
@@ -234,10 +234,10 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
     EMAIL_PATTERN.test((defaultEmail || '').trim()) ? (defaultEmail || '').trim() : ''
   );
   const [selectedPackId, setSelectedPackId] = useState<string | null>(null);
-  const [activePackId, setActivePackId] = useState<string | null>(null);
   const [paypalLoading, setPaypalLoading] = useState(false);
   const [processingPayPal, setProcessingPayPal] = useState(false);
   const [paypalError, setPaypalError] = useState<string | null>(null);
+  const [paypalRetryKey, setPaypalRetryKey] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<{
     packName: string;
@@ -255,14 +255,13 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
 
   const selectedPack =
     PAYSTACK_COIN_PACKS.find((pack) => pack.id === selectedPackId) || null;
-  const isBusy = Boolean(activePackId) || processingPayPal;
+  const isBusy = processingPayPal;
 
   useEffect(() => {
     if (!open) {
       setErrorMsg(null);
       setPaypalError(null);
       setSelectedPackId(null);
-      setActivePackId(null);
       setPaypalLoading(false);
       setProcessingPayPal(false);
       setSuccessNotice(null);
@@ -376,13 +375,7 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
           onError: (err) => {
             console.error('PayPal checkout error:', err);
             if (!cancelled) {
-              const msg =
-                err instanceof Error
-                  ? err.message
-                  : typeof err === 'object' && err
-                    ? (err as { message?: string }).message || JSON.stringify(err)
-                    : String(err || 'PayPal checkout hit an error.');
-              setPaypalError(`PayPal error: ${msg}`);
+              setPaypalError(sanitizePayPalMessage(err));
             }
           },
         });
@@ -392,11 +385,7 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
       })
       .catch((err) => {
         if (!cancelled) {
-          setPaypalError(
-            err instanceof Error
-              ? err.message
-              : 'Could not load PayPal checkout right now.'
-          );
+          setPaypalError(sanitizePayPalMessage(err));
         }
       })
       .finally(() => {
@@ -414,7 +403,7 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
         containerEl.replaceChildren();
       }
     };
-  }, [open, selectedPack, playerUid]);
+  }, [open, selectedPack, playerUid, paypalRetryKey]);
 
   if (!open) return null;
 
@@ -426,92 +415,12 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
     setSelectedPackId(pack.id);
   };
 
-  const handleBuyPackWithPaystack = async (pack: PaystackCoinPack) => {
-    if (isBusy) return;
+  const handleRetryPayPal = () => {
+    if (isBusy || paypalLoading) return;
+    setPaypalError(null);
     setErrorMsg(null);
-    setSuccessNotice(null);
-
-    const trimmedEmail = emailInput.trim();
-    if (trimmedEmail && !EMAIL_PATTERN.test(trimmedEmail)) {
-      setErrorMsg('Please enter a valid email address or leave it blank.');
-      return;
-    }
-
-    const resolvedEmail = trimmedEmail || buildFallbackEmail(playerUid, defaultEmail);
-    const txRef = `dw_${pack.id}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-
-    setActivePackId(pack.id);
-    try {
-      const PaystackPop = await ensurePaystackInlineLoaded();
-      const handler = PaystackPop.setup({
-        key: PAYSTACK_PUBLIC_KEY,
-        email: resolvedEmail,
-        amount: pack.amountKobo,
-        currency: 'ZAR',
-        ref: txRef,
-        metadata: {
-          custom_fields: [
-            {
-              display_name: 'Coin Pack',
-              variable_name: 'coin_pack',
-              value: `${pack.name} (${pack.coins.toLocaleString()} Coins)`,
-            },
-            {
-              display_name: 'Player ID',
-              variable_name: 'player_uid',
-              value: playerUid,
-            },
-            {
-              display_name: 'Tracking ID',
-              variable_name: 'tracking_id',
-              value: trackingId || playerUid,
-            },
-          ],
-        },
-        callback: (response) => {
-          const finalRef = (response?.reference || response?.trxref || txRef).trim();
-          if (creditedRefsRef.current.has(finalRef)) {
-            setActivePackId(null);
-            return;
-          }
-          creditedRefsRef.current.add(finalRef);
-
-          void Promise.resolve(onPurchaseSuccess(pack, finalRef))
-            .then(() => {
-              playJackpotFanfareFX();
-              setSuccessNotice({
-                packName: pack.name,
-                coins: pack.coins,
-                reference: finalRef,
-              });
-            })
-            .catch((err) => {
-              creditedRefsRef.current.delete(finalRef);
-              setErrorMsg(
-                err instanceof Error
-                  ? err.message
-                  : 'Payment completed, but wallet credit failed. Contact VIP Support with reference ' +
-                      finalRef
-              );
-            })
-            .finally(() => {
-              setActivePackId(null);
-            });
-        },
-        onClose: () => {
-          setActivePackId(null);
-        },
-      });
-
-      handler.openIframe();
-    } catch (err) {
-      setActivePackId(null);
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : 'Could not open Paystack checkout right now. Please retry.'
-      );
-    }
+    resetPayPalSdk();
+    setPaypalRetryKey((prev) => prev + 1);
   };
 
   const selectedTheme = selectedPack ? getPackCardTheme(selectedPack) : null;
@@ -723,7 +632,7 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
               </div>
             </div>
 
-            {/* Live PayPal Checkout & Paystack Test Mode */}
+            {/* Live PayPal Checkout (Sole Checkout Method) */}
             <div className="rounded-xl bg-[#111629] border border-violet-500/35 p-3 space-y-2.5">
               {processingPayPal && (
                 <div className="rounded-xl bg-cyan-500/15 border border-cyan-400/50 px-3 py-2 flex items-center justify-center gap-2 text-xs font-bold text-cyan-100">
@@ -739,40 +648,31 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
                 </div>
               )}
 
-              {paypalError && (
-                <div className="rounded-xl bg-rose-950/90 border border-rose-500/60 px-3 py-2 text-[11px] font-semibold text-rose-100">
-                  {paypalError}
+              {paypalError && !paypalLoading && (
+                <div
+                  role="alert"
+                  className="rounded-xl bg-rose-950/85 border border-rose-400/55 p-3 space-y-2.5 text-center"
+                >
+                  <div className="flex items-start justify-center gap-2 text-left text-[11px] font-semibold text-rose-100 leading-snug">
+                    <AlertCircle className="w-4 h-4 text-rose-300 shrink-0 mt-0.5" />
+                    <span>{paypalError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleRetryPayPal}
+                    className="w-full min-h-[38px] px-3 rounded-lg bg-gradient-to-r from-cyan-400 to-blue-500 hover:brightness-110 active:scale-[0.98] text-slate-950 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                    <span>Retry PayPal Checkout</span>
+                  </button>
                 </div>
               )}
 
               <div
-                key={selectedPack.id}
+                key={`${selectedPack.id}-${paypalRetryKey}`}
                 ref={paypalContainerRef}
-                className="w-full min-h-[42px]"
+                className={`w-full ${paypalError && !paypalLoading ? 'hidden' : 'min-h-[42px]'}`}
               />
-
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={() => void handleBuyPackWithPaystack(selectedPack)}
-                className="w-full min-h-[40px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-violet-500/40 text-xs font-semibold text-white inline-flex items-center justify-between gap-2 transition cursor-pointer disabled:opacity-60"
-              >
-                <span className="inline-flex items-center gap-2 min-w-0 truncate">
-                  {activePackId === selectedPack.id ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-cyan-400" />
-                  ) : (
-                    <CreditCard className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                  )}
-                  <span className="truncate">
-                    {activePackId === selectedPack.id
-                      ? 'Opening Paystack...'
-                      : `Pay with Paystack (R${selectedPack.priceZar})`}
-                  </span>
-                </span>
-                <span className="px-2 py-0.5 rounded-full bg-violet-500/20 border border-violet-400/50 text-[9px] font-black uppercase tracking-wider text-violet-200 shrink-0">
-                  TEST MODE
-                </span>
-              </button>
             </div>
           </div>
         )}
