@@ -203,6 +203,7 @@ export const DoubleRewardModal: React.FC<DoubleRewardModalProps> = ({
         readyHeadline: `Sponsor Ad Verified • +${doubledCoins.toLocaleString()} Coins Unlocked!`,
         initialVisited: false,
         countdownSeconds: 10,
+        autoClaimOnComplete: true,
       });
       return;
     }
@@ -248,9 +249,9 @@ export const DoubleRewardModal: React.FC<DoubleRewardModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         onTouchStart={(e) => e.stopPropagation()}
         onTouchEnd={(e) => e.stopPropagation()}
-        className="fixed inset-0 z-[95] bg-black/82 backdrop-blur-md flex items-center justify-center p-4"
+        className="fixed inset-0 z-[95] bg-black/82 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
       >
-        <div className="relative w-full max-w-sm rounded-3xl bg-gradient-to-b from-[#201038] via-[#0D0A1A] to-[#050508] border border-violet-500/50 shadow-[0_0_75px_rgba(139,92,246,0.42)] p-6 text-center space-y-5 overflow-hidden">
+        <div className="relative w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl bg-gradient-to-b from-[#201038] via-[#0D0A1A] to-[#050508] border border-violet-500/50 shadow-[0_0_75px_rgba(139,92,246,0.42)] p-5 sm:p-6 text-center space-y-4 my-auto">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-64 h-44 rounded-full bg-gradient-to-b from-amber-400/25 via-fuchsia-500/15 to-transparent blur-2xl"
@@ -328,6 +329,7 @@ export const DoubleRewardModal: React.FC<DoubleRewardModalProps> = ({
         claimLabel={`Claim +${doubledCoins.toLocaleString()}`}
         readyHeadline={`Sponsor Ad Verified • +${doubledCoins.toLocaleString()} Coins Unlocked!`}
         countdownSeconds={10}
+        autoClaimOnComplete
         onClaim={async () => {
           setLocalOfferOpen(false);
           await runDoubleClaim();

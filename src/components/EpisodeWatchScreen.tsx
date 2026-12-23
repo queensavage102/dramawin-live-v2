@@ -5114,14 +5114,13 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
               open={nextEpUnlockOpen}
               baseCoins={potReward}
               baseClaimLabel="Claim +1000 & Continue"
-              directAdOpenOnClaim
               sponsorUrl={episode.sponsorUrl || sponsorAdUrl || DEFAULT_SPONSOR_URL}
               episodeTitle={formatEpisodeDisplayTitle(
                 normalizeSeriesTitle(episode.series),
                 episode.episodeLabel,
                 episode.title
               )}
-              onStartSponsorReward={onStartSponsorReward}
+              onStartSponsorReward={inWatchParty ? undefined : onStartSponsorReward}
               onClaimDouble={async () => {
                 if (!inWatchParty && resolvedNextEpisode && onUnlockArchiveMovieWithAd) {
                   const nextTitle = formatEpisodeDisplayTitle(

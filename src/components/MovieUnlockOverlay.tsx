@@ -112,6 +112,7 @@ export const MovieUnlockOverlay: React.FC<MovieUnlockOverlayProps> = ({
         readyHeadline: 'Sponsor Ad • Episode Unlocked!',
         initialVisited: false,
         countdownSeconds: 10,
+        autoClaimOnComplete: true,
       });
       return;
     }
@@ -246,6 +247,7 @@ export const MovieUnlockOverlay: React.FC<MovieUnlockOverlayProps> = ({
         claimLabel="Unlock Episode"
         readyHeadline="Sponsor Ad • Episode Unlocked!"
         countdownSeconds={10}
+        autoClaimOnComplete
         onClaim={async () => {
           setLocalOfferOpen(false);
           await runAdUnlock();

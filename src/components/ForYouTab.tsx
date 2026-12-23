@@ -2508,13 +2508,13 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         open={nextEpUnlockOpen}
         baseCoins={COIN_POT_BASE_REWARD}
         baseClaimLabel="Claim +1000 & Continue"
-        directAdOpenOnClaim
         sponsorUrl={currentEpisode.sponsorUrl || sponsorAdUrl || DEFAULT_SPONSOR_URL}
         episodeTitle={formatEpisodeDisplayTitle(
           normalizeSeriesTitle(currentEpisode.series),
           currentEpisode.episodeLabel,
           currentEpisode.title
         )}
+        onStartSponsorReward={onStartSponsorReward}
         onClaimDouble={async () => {
           if (nextFeedEpisode && onUnlockArchiveMovieWithAd) {
             const nextTitle = formatEpisodeDisplayTitle(

@@ -43,6 +43,7 @@ import {
   MYSTERY_CYCLE_BOXES,
   REFERRAL_REWARD_COINS,
   STREAK_DAYS,
+  WATCH_PARTY_ENTRY_AD_COUNT,
   WATCH_PARTY_ENTRY_COIN_COST,
   buildPersonalInviteLink,
   extractYouTubeId,
@@ -475,6 +476,14 @@ function DramaWinApp() {
     },
     []
   );
+
+  // Never leave a stale sponsor countdown overlay queued behind an active Watch Party lobby.
+  useEffect(() => {
+    if (watchPartyModalOpen || isWatchPartyRoomActiveOrEnded(activeWatchPartyRoom)) {
+      setSponsorOffer(null);
+      setBoostAdModalOpen(false);
+    }
+  }, [watchPartyModalOpen, activeWatchPartyRoom]);
 
   // Use cloud session only if user is signed into Firebase Auth AND has a cloud profile;
   // otherwise run 100% seamlessly in instant localStorage mode with zero auth wall.
@@ -1171,6 +1180,8 @@ function DramaWinApp() {
       {
         claimLabel: `Unlock Box #${boxNumber}`,
         readyHeadline: `Mystery Box #${boxNumber} • Ready to Open!`,
+        countdownSeconds: 10,
+        autoClaimOnComplete: true,
       }
     );
   };
@@ -3141,6 +3152,8 @@ function DramaWinApp() {
       {
         claimLabel: 'Unlock +1 Spin',
         readyHeadline: 'Sponsor Ad • Extra Lucky Spin Unlocked!',
+        countdownSeconds: 10,
+        autoClaimOnComplete: true,
         onCancel: () => {
           setSpinModalOpen(true);
         },
@@ -4079,6 +4092,7 @@ function DramaWinApp() {
         sponsorUrl={appConfig.sponsorAdUrl}
         playerCoins={currentPlayer.coins}
         entryCoinCost={WATCH_PARTY_ENTRY_COIN_COST}
+        requiredAdCount={WATCH_PARTY_ENTRY_AD_COUNT}
         onComplete={async () => {
           const gate = pendingWatchPartyGate;
           if (!gate) return;

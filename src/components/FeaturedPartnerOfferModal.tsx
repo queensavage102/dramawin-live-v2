@@ -27,6 +27,7 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
   const safeCountdownSeconds = Math.max(3, Math.round(countdownSeconds || 10));
 
   const [submitting, setSubmitting] = useState(false);
+  const [adStarted, setAdStarted] = useState(false);
   const [isCountingAway, setIsCountingAway] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(safeCountdownSeconds);
   const [adProgress, setAdProgress] = useState(0);
@@ -34,8 +35,13 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
   const [earlyReturnWarning, setEarlyReturnWarning] = useState<string | null>(null);
 
   const isCompleteRef = useRef(false);
+  const adStartedRef = useRef(false);
+  const externalTabModeRef = useRef(false);
+  const clickedAtRef = useRef<number | null>(null);
   const accumulatedAwayMsRef = useRef<number>(0);
+  const accumulatedVisibleMsRef = useRef<number>(0);
   const awayStartedAtRef = useRef<number | null>(null);
+  const lastVisibleTickRef = useRef<number | null>(null);
   const timerRef = useRef<number | null>(null);
   const autoClaimTriggeredRef = useRef(false);
   const onClaimRef = useRef(onClaim);
@@ -49,6 +55,17 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
       window.clearInterval(timerRef.current);
       timerRef.current = null;
     }
+  }, []);
+
+  const resetTrackingRefs = useCallback(() => {
+    isCompleteRef.current = false;
+    adStartedRef.current = false;
+    externalTabModeRef.current = false;
+    clickedAtRef.current = null;
+    accumulatedAwayMsRef.current = 0;
+    accumulatedVisibleMsRef.current = 0;
+    awayStartedAtRef.current = null;
+    lastVisibleTickRef.current = null;
   }, []);
 
   const triggerClaim = useCallback(async () => {
@@ -68,26 +85,32 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
     if (open) {
       autoClaimTriggeredRef.current = false;
       setSubmitting(false);
+      resetTrackingRefs();
       isCompleteRef.current = initialVisited;
       accumulatedAwayMsRef.current = initialVisited ? safeCountdownSeconds * 1000 : 0;
-      awayStartedAtRef.current =
-        !initialVisited && typeof document !== 'undefined' && document.hidden
-          ? Date.now()
-          : null;
-      setIsCountingAway(Boolean(awayStartedAtRef.current !== null));
+      const hiddenNow = !initialVisited && typeof document !== 'undefined' && document.hidden;
+      if (hiddenNow) {
+        awayStartedAtRef.current = Date.now();
+        externalTabModeRef.current = true;
+      }
+      setAdStarted(hiddenNow);
+      setIsCountingAway(hiddenNow);
       setSecondsLeft(initialVisited ? 0 : safeCountdownSeconds);
       setAdProgress(initialVisited ? 100 : 0);
       setIsComplete(initialVisited);
       setEarlyReturnWarning(null);
     } else {
       stopTimers();
-      isCompleteRef.current = false;
-      accumulatedAwayMsRef.current = 0;
-      awayStartedAtRef.current = null;
+      resetTrackingRefs();
+      setAdStarted(false);
       setIsCountingAway(false);
       setEarlyReturnWarning(null);
+      setSubmitting(false);
     }
-  }, [open, initialVisited, safeCountdownSeconds, stopTimers]);
+    return () => {
+      stopTimers();
+    };
+  }, [open, initialVisited, safeCountdownSeconds, stopTimers, resetTrackingRefs]);
 
   useEffect(() => {
     if (!open || isComplete) return;
@@ -98,6 +121,7 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
       if (isCompleteRef.current) return;
       isCompleteRef.current = true;
       awayStartedAtRef.current = null;
+      lastVisibleTickRef.current = null;
       stopTimers();
       setIsCountingAway(false);
       setAdProgress(100);
@@ -109,36 +133,65 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
       }
     };
 
-    const syncAwayProgress = () => {
-      if (isCompleteRef.current) return;
-      if (
-        typeof document === 'undefined' ||
-        !document.hidden ||
-        awayStartedAtRef.current === null
-      ) {
+    const tickProgress = () => {
+      if (isCompleteRef.current || typeof document === 'undefined') return;
+
+      if (document.hidden && awayStartedAtRef.current !== null) {
+        const totalAwayMs =
+          accumulatedAwayMsRef.current +
+          accumulatedVisibleMsRef.current +
+          Math.max(0, Date.now() - awayStartedAtRef.current);
+        const elapsedSeconds = Math.floor(totalAwayMs / 1000);
+        setSecondsLeft(Math.max(0, safeCountdownSeconds - elapsedSeconds));
+        setAdProgress(Math.min(100, Math.max(0, (totalAwayMs / totalMs) * 100)));
         return;
       }
 
-      const totalAwayMs =
-        accumulatedAwayMsRef.current + Math.max(0, Date.now() - awayStartedAtRef.current);
-      const elapsedSeconds = Math.floor(totalAwayMs / 1000);
-      const remaining = Math.max(0, safeCountdownSeconds - elapsedSeconds);
-      const pct = Math.min(100, Math.max(0, (totalAwayMs / totalMs) * 100));
+      if (!adStartedRef.current || document.visibilityState !== 'visible') {
+        lastVisibleTickRef.current = null;
+        return;
+      }
 
-      setSecondsLeft(remaining);
-      setAdProgress(pct);
+      // If user left to external tab and returned early, stay paused until they tap Resume / Visit again.
+      if (externalTabModeRef.current) {
+        return;
+      }
+
+      const now = Date.now();
+      if (lastVisibleTickRef.current === null) {
+        lastVisibleTickRef.current = now;
+        return;
+      }
+
+      const delta = Math.min(500, Math.max(0, now - lastVisibleTickRef.current));
+      lastVisibleTickRef.current = now;
+      accumulatedVisibleMsRef.current += delta;
+
+      const totalElapsedMs = accumulatedAwayMsRef.current + accumulatedVisibleMsRef.current;
+      const elapsedSeconds = Math.floor(totalElapsedMs / 1000);
+      setSecondsLeft(Math.max(0, safeCountdownSeconds - elapsedSeconds));
+      setAdProgress(Math.min(100, Math.max(0, (totalElapsedMs / totalMs) * 100)));
+
+      if (totalElapsedMs >= totalMs) {
+        completeOffer();
+      }
     };
 
     const handleVisibilityChange = () => {
       if (isCompleteRef.current || typeof document === 'undefined') return;
+      const now = Date.now();
 
       if (document.hidden) {
+        lastVisibleTickRef.current = null;
+        if (clickedAtRef.current !== null && now - clickedAtRef.current <= 2000) {
+          externalTabModeRef.current = true;
+        }
         if (awayStartedAtRef.current === null) {
-          awayStartedAtRef.current = Date.now();
+          awayStartedAtRef.current = now;
         }
         setIsCountingAway(true);
         setEarlyReturnWarning(null);
-        syncAwayProgress();
+        tickProgress();
         return;
       }
 
@@ -149,28 +202,27 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
         return;
       }
 
-      const sessionAwayMs = Math.max(0, Date.now() - awayStartedAtRef.current);
+      const sessionAwayMs = Math.max(0, now - awayStartedAtRef.current);
       awayStartedAtRef.current = null;
+      accumulatedAwayMsRef.current += sessionAwayMs;
 
-      const totalAwayMs = accumulatedAwayMsRef.current + sessionAwayMs;
-      accumulatedAwayMsRef.current = totalAwayMs;
-
-      if (totalAwayMs >= totalMs) {
+      const totalMsElapsed = accumulatedAwayMsRef.current + accumulatedVisibleMsRef.current;
+      if (totalMsElapsed >= totalMs) {
         completeOffer();
         return;
       }
 
-      const elapsedSeconds = Math.floor(totalAwayMs / 1000);
+      const elapsedSeconds = Math.floor(totalMsElapsed / 1000);
       const remainingSeconds = Math.max(1, safeCountdownSeconds - elapsedSeconds);
       setSecondsLeft(remainingSeconds);
-      setAdProgress(Math.min(99, Math.max(0, (totalAwayMs / totalMs) * 100)));
+      setAdProgress(Math.min(99, Math.max(0, (totalMsElapsed / totalMs) * 100)));
       setEarlyReturnWarning(
-        `You returned too early! Stay on the sponsor page for ${remainingSeconds}s more`
+        `Returned early — tap below to finish ${remainingSeconds}s more or cancel cleanly.`
       );
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    timerRef.current = window.setInterval(syncAwayProgress, 200);
+    timerRef.current = window.setInterval(tickProgress, 200);
 
     return () => {
       stopTimers();
@@ -184,13 +236,23 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
   const topBarMessage = isComplete
     ? readyHeadline || `Sponsor Ad • Ready! ${claimLabel} Unlocked`
     : earlyReturnWarning
-      ? `Paused (${secondsLeft}s left) — stay on sponsor page`
+      ? `Paused (${secondsLeft}s left)`
       : isCountingAway
-        ? `Sponsor Countdown (${secondsLeft}s left)...`
-        : `Sponsor Countdown (${secondsLeft}s required)`;
+        ? `Sponsor Ad (${secondsLeft}s left)...`
+        : adStarted
+          ? `Verifying Sponsor (${secondsLeft}s)...`
+          : `Sponsor Ad (${secondsLeft}s required)`;
 
   const handleVisitSponsorClick = () => {
     if (isCompleteRef.current) return;
+    // If resuming after early return, allow smooth visible fallback so user is never stuck
+    if (earlyReturnWarning) {
+      externalTabModeRef.current = false;
+    }
+    adStartedRef.current = true;
+    clickedAtRef.current = Date.now();
+    lastVisibleTickRef.current = Date.now();
+    setAdStarted(true);
     setEarlyReturnWarning(null);
   };
 
@@ -199,16 +261,25 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
     await triggerClaim();
   };
 
+  const handleCancelClean = () => {
+    stopTimers();
+    resetTrackingRefs();
+    setAdStarted(false);
+    setIsCountingAway(false);
+    setEarlyReturnWarning(null);
+    onCancel?.();
+  };
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={isComplete ? claimLabel : 'Featured Partner Offer'}
-      className="fixed inset-0 z-[2147483600] bg-[#09090b] flex flex-col w-full h-full overflow-hidden"
+      className="fixed inset-0 z-[2147483600] bg-[#09090b] flex flex-col w-full h-[100dvh] overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
     >
-      {/* 1) Top Status Bar with Sponsor Countdown, Progress Bar, and Locked Pill / Claim Button */}
+      {/* 1) Top Status Bar with Sponsor Countdown, Progress Bar, and Claim / Cancel Pill */}
       <header className="shrink-0 w-full bg-[#12100B] border-b border-[#D4AF37]/40 shadow-[0_6px_28px_rgba(0,0,0,0.8)]">
-        <div className="px-3 sm:px-5 py-2 flex items-center justify-between gap-3">
+        <div className="px-3 sm:px-5 py-2 flex items-center justify-between gap-2.5">
           <div className="min-w-0 flex items-center gap-2 text-xs sm:text-sm font-extrabold text-[#FCE7A2]">
             <span
               className={`w-2 h-2 rounded-full shrink-0 ${
@@ -216,7 +287,7 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
                   ? 'bg-emerald-400'
                   : earlyReturnWarning
                     ? 'bg-rose-400'
-                    : isCountingAway
+                    : isCountingAway || adStarted
                       ? 'bg-emerald-400 animate-pulse'
                       : 'bg-amber-400'
               }`}
@@ -224,22 +295,34 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
             <span className="truncate font-mono-num">{topBarMessage}</span>
           </div>
 
-          <button
-            type="button"
-            disabled={!isComplete || submitting}
-            onClick={() => void handleClaimClick()}
-            className={`shrink-0 min-h-[36px] px-3.5 rounded-full font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 transition-all ${
-              isComplete
-                ? 'bg-gradient-to-r from-emerald-400 via-green-400 to-emerald-500 text-zinc-950 shadow-[0_0_20px_rgba(16,185,129,0.55)] hover:brightness-105 active:scale-[0.98] cursor-pointer'
-                : 'bg-white/[0.06] border border-white/15 text-zinc-300 cursor-not-allowed'
-            }`}
-          >
+          <div className="flex items-center gap-1.5 shrink-0">
             {isComplete ? (
-              <span>{submitting ? 'Claiming...' : `✕ ${claimLabel}`}</span>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleClaimClick()}
+                className="min-h-[34px] px-3 rounded-full font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 bg-gradient-to-r from-emerald-400 via-green-400 to-emerald-500 text-zinc-950 shadow-[0_0_20px_rgba(16,185,129,0.55)] hover:brightness-105 active:scale-[0.98] cursor-pointer transition-all"
+              >
+                <span>{submitting ? 'Claiming...' : `✓ ${claimLabel}`}</span>
+              </button>
             ) : (
-              <span className="font-mono-num">{`🔒 ${secondsLeft}s`}</span>
+              <>
+                <span className="min-h-[32px] px-2.5 rounded-full bg-white/[0.06] border border-white/15 text-zinc-200 font-mono-num text-xs font-extrabold inline-flex items-center">
+                  {`🔒 ${secondsLeft}s`}
+                </span>
+                {onCancel && !submitting && (
+                  <button
+                    type="button"
+                    onClick={handleCancelClean}
+                    aria-label="Close sponsor offer"
+                    className="min-h-[32px] px-2.5 rounded-full bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 text-xs font-bold inline-flex items-center cursor-pointer transition"
+                  >
+                    ✕
+                  </button>
+                )}
+              </>
             )}
-          </button>
+          </div>
         </div>
 
         <div className="h-1.5 w-full bg-black/80 overflow-hidden">
@@ -261,23 +344,23 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(212,175,55,0.18),transparent_68%)]"
         />
 
-        <div className="relative w-full max-w-md rounded-3xl bg-gradient-to-b from-[#1B150A] via-[#100D08] to-[#08080A] border border-[#D4AF37]/50 shadow-[0_0_75px_rgba(212,175,55,0.28)] ring-1 ring-inset ring-[#FCE7A2]/15 p-6 sm:p-8 text-center space-y-5 overflow-hidden">
+        <div className="relative w-full max-w-md rounded-3xl bg-gradient-to-b from-[#1B150A] via-[#100D08] to-[#08080A] border border-[#D4AF37]/50 shadow-[0_0_75px_rgba(212,175,55,0.28)] ring-1 ring-inset ring-[#FCE7A2]/15 p-5 sm:p-8 text-center space-y-4 overflow-hidden my-auto">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-72 h-40 rounded-full bg-[radial-gradient(circle,rgba(252,231,162,0.28),transparent_70%)] blur-2xl"
           />
 
-          <div className="relative inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/45 text-[11px] font-bold uppercase tracking-widest text-[#FCE7A2]">
+          <div className="relative inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/45 text-[10px] sm:text-[11px] font-bold uppercase tracking-widest text-[#FCE7A2]">
             <Sparkles className="w-3.5 h-3.5 text-[#FCE7A2]" />
             <span>FEATURED SPONSOR SPOTLIGHT</span>
           </div>
 
-          <div className="relative space-y-2.5">
-            <h3 className="text-2xl sm:text-3xl font-display font-extrabold tracking-tight bg-gradient-to-r from-[#FFF7D6] via-[#F3D37A] to-[#D4AF37] bg-clip-text text-transparent drop-shadow-[0_0_20px_rgba(251,191,36,0.45)]">
+          <div className="relative space-y-2">
+            <h3 className="text-xl sm:text-3xl font-display font-extrabold tracking-tight bg-gradient-to-r from-[#FFF7D6] via-[#F3D37A] to-[#D4AF37] bg-clip-text text-transparent drop-shadow-[0_0_20px_rgba(251,191,36,0.45)]">
               Featured Partner Offer
             </h3>
             <p className="text-xs sm:text-sm text-[#D6CEBF] leading-relaxed max-w-sm mx-auto">
-              {`Tap below to explore today's sponsor and stay on the sponsor page for ${safeCountdownSeconds}s before returning to unlock!`}
+              {`Tap below to open today's Monetag sponsor (${safeCountdownSeconds}s) and unlock your reward automatically.`}
             </p>
           </div>
 
@@ -297,9 +380,13 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
               target="_blank"
               rel="noopener noreferrer"
               onClick={handleVisitSponsorClick}
-              className="w-full min-h-[54px] px-5 rounded-2xl bg-gradient-to-r from-[#FCE7A2] via-[#E8C96D] to-[#D4AF37] text-[#181307] font-extrabold text-sm sm:text-base shadow-[0_0_32px_rgba(212,175,55,0.5)] hover:brightness-105 active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full min-h-[50px] px-5 rounded-2xl bg-gradient-to-r from-[#FCE7A2] via-[#E8C96D] to-[#D4AF37] text-[#181307] font-extrabold text-sm sm:text-base shadow-[0_0_32px_rgba(212,175,55,0.5)] hover:brightness-105 active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
             >
-              <span>Visit Sponsor Page ↗</span>
+              <span>
+                {earlyReturnWarning && !isComplete
+                  ? `Resume Sponsor (${secondsLeft}s left) ↗`
+                  : 'Visit Sponsor Page ↗'}
+              </span>
             </a>
           </div>
 
@@ -307,19 +394,19 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
             {isComplete
               ? autoClaimOnComplete
                 ? 'Crediting reward...'
-                : `Reward ready — tap ✕ ${claimLabel} at the top right!`
+                : `Reward ready — tap ✓ ${claimLabel} at the top right!`
               : earlyReturnWarning
-                ? `Timer paused — return to sponsor page for ${secondsLeft}s more`
-                : isCountingAway
-                  ? `Timer running while viewing sponsor page - ${secondsLeft}s left...`
-                  : `Timer only counts while viewing the sponsor page (${secondsLeft}s)`}
+                ? `Paused — tap Resume above for ${secondsLeft}s more`
+                : isCountingAway || adStarted
+                  ? `Sponsor active · ${secondsLeft}s remaining...`
+                  : `Tap above to begin (${secondsLeft}s)`}
           </p>
 
           {onCancel && !isComplete && !submitting && (
             <button
               type="button"
-              onClick={onCancel}
-              className="relative inline-block text-[11px] font-medium text-zinc-500 hover:text-zinc-300 underline underline-offset-4 transition-colors cursor-pointer"
+              onClick={handleCancelClean}
+              className="relative inline-block text-xs font-medium text-zinc-400 hover:text-zinc-200 underline underline-offset-4 transition-colors cursor-pointer"
             >
               Cancel (No Reward)
             </button>

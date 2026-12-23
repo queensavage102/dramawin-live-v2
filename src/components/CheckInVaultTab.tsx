@@ -78,7 +78,12 @@ interface CheckInVaultTabProps {
   onCompleteCheckIn: (dayKey: WeekDayKey, rewardCoins: number) => Promise<void>;
   onStartSponsorReward?: (
     rewardAction?: () => Promise<void>,
-    options?: { claimLabel?: string; readyHeadline?: string }
+    options?: {
+      claimLabel?: string;
+      readyHeadline?: string;
+      countdownSeconds?: number;
+      autoClaimOnComplete?: boolean;
+    }
   ) => void;
   onOpenMysteryBox: (boxNumber: number) => void;
   onDismissVoucherModal: () => void;

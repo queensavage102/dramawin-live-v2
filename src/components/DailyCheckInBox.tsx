@@ -14,7 +14,12 @@ interface DailyCheckInBoxProps {
   onCompleteCheckIn: (dayKey: WeekDayKey, rewardCoins: number) => Promise<void>;
   onStartSponsorReward?: (
     rewardAction?: () => Promise<void>,
-    options?: { claimLabel?: string; readyHeadline?: string }
+    options?: {
+      claimLabel?: string;
+      readyHeadline?: string;
+      countdownSeconds?: number;
+      autoClaimOnComplete?: boolean;
+    }
   ) => void;
 }
 
@@ -51,6 +56,8 @@ export const DailyCheckInBox: React.FC<DailyCheckInBoxProps> = ({
         {
           claimLabel: `Claim +${todaySpec.reward}`,
           readyHeadline: `Sponsor Ad • Ready! +${todaySpec.reward} Coins Unlocked`,
+          countdownSeconds: 10,
+          autoClaimOnComplete: true,
         }
       );
       return;

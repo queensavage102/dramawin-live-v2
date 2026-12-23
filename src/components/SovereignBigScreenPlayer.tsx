@@ -131,6 +131,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   autoStartPlayback = false,
   unlockedMovieIds = [],
   sponsorAdUrl,
+  onStartSponsorReward,
   onAwardCoinPot,
   onUnlockArchiveMovieWithAd,
   onRecordWatchSeconds,
@@ -1290,13 +1291,13 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         open={nextEpUnlockOpen}
         baseCoins={COIN_POT_BASE_REWARD}
         baseClaimLabel="Claim +1000 & Continue"
-        directAdOpenOnClaim
         sponsorUrl={currentEpisode.sponsorUrl || sponsorAdUrl || DEFAULT_SPONSOR_URL}
         episodeTitle={formatEpisodeDisplayTitle(
           normalizeSeriesTitle(currentEpisode.series),
           currentEpisode.episodeLabel,
           currentEpisode.title
         )}
+        onStartSponsorReward={onStartSponsorReward}
         onClaimDouble={async () => {
           if (nextEpisode && onUnlockArchiveMovieWithAd) {
             const nextTitle = formatEpisodeDisplayTitle(
