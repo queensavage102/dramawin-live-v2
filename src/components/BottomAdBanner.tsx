@@ -7,8 +7,8 @@ export const BottomAdBanner: React.FC = () => {
   if (dismissed) return null;
 
   return (
-    <div className="relative w-full h-[52px] min-h-[52px] flex items-center justify-center bg-[#0D0B0E] shrink-0 px-3">
-      <div className="w-full max-w-[340px] h-[42px] rounded-xl bg-gradient-to-r from-[#141022] via-[#2B0C16] to-[#141022] border border-[#5C1D2E]/50 px-3 flex items-center justify-center gap-2 text-center overflow-hidden">
+    <div className="relative w-full h-[52px] min-h-[52px] flex items-center justify-center bg-[#1A070D] shrink-0 px-3">
+      <div className="w-full max-w-[340px] h-[42px] rounded-xl bg-[#260A13] border border-[#5C1D2E]/50 px-3 flex items-center justify-center gap-2 text-center overflow-hidden">
         <Sparkles className="w-3.5 h-3.5 text-rose-300 shrink-0" />
         <span className="text-[11px] font-bold tracking-tight text-[#FDA4AF] truncate">
           Watch Party Live · Host VIP rooms with PayPal

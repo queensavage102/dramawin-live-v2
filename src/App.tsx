@@ -2490,21 +2490,35 @@ function DramaWinApp() {
       options?: { skipCoinStorePrompt?: boolean; skipGate?: boolean }
     ) => {
       const cleanId = normalizeRoomCode(room.roomId);
-      const isHostSponsoredRoom = isPaidCustomRoomData(room);
+      const isHost = isWatchPartyRoomHost(room) || role === 'host';
+      const guestKey = 'dw_guest_unlocked_' + room.roomId;
+      const guestKeyClean = 'dw_guest_unlocked_' + cleanId;
+      const isGuestUnlocked =
+        typeof window !== 'undefined' &&
+        (sessionStorage.getItem(guestKey) === 'true' || sessionStorage.getItem(guestKeyClean) === 'true');
+
       const isAlreadyUnlocked =
         Boolean(options?.skipGate) ||
-        isHostSponsoredRoom ||
+        isHost ||
+        isGuestUnlocked ||
         unlockedWatchPartyRoomIdsRef.current.includes(cleanId) ||
         activeWatchPartyRoomRef.current?.roomId === room.roomId;
 
-      if (!isAlreadyUnlocked) {
+      if (!isHost && !isAlreadyUnlocked) {
         seedWatchPartyRoomCache(room);
         setPendingWatchPartyGate({ room, role });
         return;
       }
 
+      if (!isHost && typeof window !== 'undefined') {
+        try {
+          sessionStorage.setItem(guestKey, 'true');
+          sessionStorage.setItem(guestKeyClean, 'true');
+        } catch {}
+      }
+
       enterWatchPartyRoomImmediate(room, role);
-      if (!options?.skipCoinStorePrompt && !isHostSponsoredRoom) {
+      if (!options?.skipCoinStorePrompt && !isHost && !isGuestUnlocked) {
         setCoinStoreOpen(true);
       }
     },
@@ -2924,10 +2938,7 @@ function DramaWinApp() {
           return;
         }
       }
-      handleEnterWatchPartyRoom(room, isHost ? 'host' : 'guest', {
-        skipGate: true,
-        skipCoinStorePrompt: true,
-      });
+      handleEnterWatchPartyRoom(room, isHost ? 'host' : 'guest');
     },
     [handleEnterWatchPartyRoom, showToast]
   );
@@ -4008,10 +4019,7 @@ function DramaWinApp() {
                 boostState.telegramClaimed
             )}
             onOpenWatch5AdsModal={() => {
-              const targetUrl =
-                appConfig.sponsorAdUrl && /^https?:\/\//i.test(appConfig.sponsorAdUrl.trim())
-                  ? appConfig.sponsorAdUrl.trim()
-                  : MONETAG_AD_URL;
+              const targetUrl = resolveSponsorLink(appConfig.sponsorAdUrl);
               let opened: Window | null = null;
               try {
                 opened = window.open(targetUrl, '_blank', 'noopener,noreferrer');
@@ -4214,23 +4222,34 @@ function DramaWinApp() {
         sponsorUrl={appConfig.sponsorAdUrl}
         playerCoins={currentPlayer.coins}
         entryCoinCost={WATCH_PARTY_ENTRY_COIN_COST}
-        requiredAdCount={WATCH_PARTY_ENTRY_AD_COUNT}
         onComplete={async () => {
           const gate = pendingWatchPartyGate;
           if (!gate) return;
+          const cleanId = normalizeRoomCode(gate.room.roomId);
+          if (typeof window !== 'undefined') {
+            try {
+              sessionStorage.setItem('dw_guest_unlocked_' + gate.room.roomId, 'true');
+              sessionStorage.setItem('dw_guest_unlocked_' + cleanId, 'true');
+            } catch {}
+          }
           await handleUnlockWatchPartyWithAd(gate.room);
           setPendingWatchPartyGate(null);
           enterWatchPartyRoomImmediate(gate.room, gate.role);
-          setCoinStoreOpen(true);
         }}
         onEnterWithCoins={async () => {
           const gate = pendingWatchPartyGate;
           if (!gate) return false;
           const paid = await handleUnlockWatchPartyWithCoins(gate.room);
           if (!paid) return false;
+          const cleanId = normalizeRoomCode(gate.room.roomId);
+          if (typeof window !== 'undefined') {
+            try {
+              sessionStorage.setItem('dw_guest_unlocked_' + gate.room.roomId, 'true');
+              sessionStorage.setItem('dw_guest_unlocked_' + cleanId, 'true');
+            } catch {}
+          }
           setPendingWatchPartyGate(null);
           enterWatchPartyRoomImmediate(gate.room, gate.role);
-          setCoinStoreOpen(true);
           return true;
         }}
         onOpenCoinStore={() => setCoinStoreOpen(true)}

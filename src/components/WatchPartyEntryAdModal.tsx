@@ -12,47 +12,20 @@ import {
   X,
 } from 'lucide-react';
 import {
-  MONETAG_AD_URL,
-  WATCH_PARTY_ENTRY_AD_COUNT,
+  resolveSponsorLink,
   WATCH_PARTY_ENTRY_AD_SECONDS,
   WATCH_PARTY_ENTRY_COIN_COST,
 } from '../constants';
 
 export const WATCH_PARTY_AD_EXITED_EARLY_MESSAGE =
-  'Ad exited early — watch all 5 ads to enter';
+  'Ad exited early — watch the 20s sponsor ad to enter';
 
 const REQUIRED_AD_MS = WATCH_PARTY_ENTRY_AD_SECONDS * 1000;
-const LOBBY_AD_PROGRESS_PREFIX = 'dramawin_lobby_ad_progress_v1_';
+const LOBBY_AD_PROGRESS_PREFIX = 'dramawin_lobby_ad_progress_v2_';
 
 function getProgressKey(roomCode?: string): string {
   const clean = (roomCode || 'default').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
   return `${LOBBY_AD_PROGRESS_PREFIX}${clean || 'default'}`;
-}
-
-function loadLobbyAdsWatched(roomCode?: string, maxCount = WATCH_PARTY_ENTRY_AD_COUNT): number {
-  if (typeof window === 'undefined') return 0;
-  try {
-    const raw = window.localStorage.getItem(getProgressKey(roomCode));
-    const parsed = Number.parseInt(raw || '0', 10);
-    if (!Number.isFinite(parsed) || parsed < 0) return 0;
-    return Math.min(maxCount, parsed);
-  } catch {
-    return 0;
-  }
-}
-
-function saveLobbyAdsWatched(roomCode: string | undefined, count: number): void {
-  if (typeof window === 'undefined') return;
-  try {
-    const key = getProgressKey(roomCode);
-    if (count <= 0) {
-      window.localStorage.removeItem(key);
-    } else {
-      window.localStorage.setItem(key, String(Math.floor(count)));
-    }
-  } catch {
-    // Ignore storage quota errors
-  }
 }
 
 interface WatchPartyEntryAdModalProps {
@@ -62,7 +35,6 @@ interface WatchPartyEntryAdModalProps {
   sponsorUrl?: string;
   playerCoins?: number;
   entryCoinCost?: number;
-  requiredAdCount?: number;
   onComplete: () => Promise<void> | void;
   onEnterWithCoins?: () => Promise<boolean> | boolean;
   onOpenCoinStore?: () => void;
@@ -74,18 +46,15 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
   open,
   roomCode,
   roomTitle,
+  sponsorUrl,
   playerCoins = 0,
   entryCoinCost = WATCH_PARTY_ENTRY_COIN_COST,
-  requiredAdCount = WATCH_PARTY_ENTRY_AD_COUNT,
   onComplete,
   onEnterWithCoins,
   onOpenCoinStore,
   onEarlyExit,
   onCancel,
 }) => {
-  const safeRequiredAds = Math.max(1, Math.round(requiredAdCount || WATCH_PARTY_ENTRY_AD_COUNT));
-
-  const [adsWatched, setAdsWatched] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(WATCH_PARTY_ENTRY_AD_SECONDS);
   const [adStarted, setAdStarted] = useState(false);
   const [isCountingAway, setIsCountingAway] = useState(false);
@@ -100,7 +69,6 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
   const onCompleteRef = useRef(onComplete);
   const openRef = useRef(open);
   const roomCodeRef = useRef(roomCode);
-  const adsWatchedRef = useRef(0);
   const cancelledRef = useRef(false);
   const completedAllRef = useRef(false);
   const adStartedRef = useRef(false);
@@ -135,52 +103,33 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
     setIsCountingAway(false);
     setIsTabPaused(false);
     setSecondsLeft(WATCH_PARTY_ENTRY_AD_SECONDS);
+    if (typeof document !== 'undefined') {
+      document.title = 'DramaWin';
+    }
   }, []);
 
-  const finishAllAds = useCallback(() => {
+  const finishAd = useCallback(() => {
     if (!openRef.current || cancelledRef.current || completedAllRef.current) return;
     completedAllRef.current = true;
-    saveLobbyAdsWatched(roomCodeRef.current, 0);
     resetCurrentAdTimer();
-    setAdsWatched(safeRequiredAds);
-    adsWatchedRef.current = safeRequiredAds;
     setEntering(true);
     setStatusNotice({
       tone: 'success',
-      text: `${safeRequiredAds}/${safeRequiredAds} Ads Verified! Entering Watch Party...`,
+      text: '20s Sponsor Ad Verified! Entering Watch Party...',
     });
+
+    if (typeof document !== 'undefined') {
+      document.title = 'DramaWin';
+    }
 
     void Promise.resolve(onCompleteRef.current()).catch(() => {
       if (!cancelledRef.current) {
         completedAllRef.current = false;
         setEntering(false);
-        const fallbackCount = Math.max(0, safeRequiredAds - 1);
-        adsWatchedRef.current = fallbackCount;
-        setAdsWatched(fallbackCount);
-        saveLobbyAdsWatched(roomCodeRef.current, fallbackCount);
         resetCurrentAdTimer();
       }
     });
-  }, [resetCurrentAdTimer, safeRequiredAds]);
-
-  const registerSingleAdComplete = useCallback(() => {
-    if (!openRef.current || cancelledRef.current || completedAllRef.current) return;
-    const nextCount = Math.min(safeRequiredAds, adsWatchedRef.current + 1);
-    adsWatchedRef.current = nextCount;
-    setAdsWatched(nextCount);
-    saveLobbyAdsWatched(roomCodeRef.current, nextCount);
-    resetCurrentAdTimer();
-
-    if (nextCount >= safeRequiredAds) {
-      finishAllAds();
-      return;
-    }
-
-    setStatusNotice({
-      tone: 'success',
-      text: `Ad ${nextCount}/${safeRequiredAds} verified! Tap below to watch Ad ${nextCount + 1}/${safeRequiredAds}.`,
-    });
-  }, [finishAllAds, resetCurrentAdTimer, safeRequiredAds]);
+  }, [resetCurrentAdTimer]);
 
   useEffect(() => {
     if (!open) {
@@ -190,27 +139,19 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
       setEntering(false);
       setSpendingCoins(false);
       setStatusNotice(null);
+      if (typeof document !== 'undefined') {
+        document.title = 'DramaWin';
+      }
       return;
     }
 
     cancelledRef.current = false;
     completedAllRef.current = false;
-    const storedCount = loadLobbyAdsWatched(roomCode, safeRequiredAds);
-    const initialCount = storedCount >= safeRequiredAds ? 0 : storedCount;
-    adsWatchedRef.current = initialCount;
-    setAdsWatched(initialCount);
     resetCurrentAdTimer();
     setEntering(false);
     setSpendingCoins(false);
-    setStatusNotice(
-      initialCount > 0
-        ? {
-            tone: 'success',
-            text: `Progress saved: ${initialCount}/${safeRequiredAds} ads completed. Watch ${safeRequiredAds - initialCount} more to enter free!`,
-          }
-        : null
-    );
-  }, [open, roomCode, safeRequiredAds, resetCurrentAdTimer]);
+    setStatusNotice(null);
+  }, [open, roomCode, resetCurrentAdTimer]);
 
   useEffect(() => {
     if (!open || entering || completedAllRef.current) return;
@@ -223,7 +164,14 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
         const totalAwayMs =
           accumulatedAwayMsRef.current + Math.max(0, Date.now() - awayStartedAtRef.current);
         const elapsedSeconds = Math.floor(totalAwayMs / 1000);
-        setSecondsLeft(Math.max(0, WATCH_PARTY_ENTRY_AD_SECONDS - elapsedSeconds));
+        const remaining = Math.max(0, WATCH_PARTY_ENTRY_AD_SECONDS - elapsedSeconds);
+        setSecondsLeft(remaining);
+
+        if (remaining > 0) {
+          document.title = `⏳ ${remaining}s left — DramaWin`;
+        } else {
+          document.title = `✅ 20s Done! Return to DramaWin`;
+        }
         return;
       }
 
@@ -234,7 +182,6 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
         return;
       }
 
-      // If user is in external tab mode and returned early, pause cleanly rather than ticking silently.
       if (externalTabModeRef.current) {
         return;
       }
@@ -251,10 +198,17 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
 
       const totalVisibleMs = accumulatedVisibleMsRef.current + accumulatedAwayMsRef.current;
       const elapsedSeconds = Math.floor(totalVisibleMs / 1000);
-      setSecondsLeft(Math.max(0, WATCH_PARTY_ENTRY_AD_SECONDS - elapsedSeconds));
+      const remaining = Math.max(0, WATCH_PARTY_ENTRY_AD_SECONDS - elapsedSeconds);
+      setSecondsLeft(remaining);
+
+      if (remaining > 0) {
+        document.title = `⏳ ${remaining}s left — DramaWin`;
+      } else {
+        document.title = `✅ 20s Done! Return to DramaWin`;
+      }
 
       if (totalVisibleMs >= REQUIRED_AD_MS) {
-        registerSingleAdComplete();
+        finishAd();
       }
     };
 
@@ -288,14 +242,17 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
           setIsTabPaused(true);
           setStatusNotice({
             tone: 'warning',
-            text: `Ad ${Math.min(safeRequiredAds, adsWatchedRef.current + 1)}/${safeRequiredAds} paused while tab was minimized.`,
+            text: '20s Sponsor Ad paused while tab was minimized.',
           });
         }
         return;
       }
 
-      // User returned to the app (document.hidden === false)
+      // User returned to the app
       setIsCountingAway(false);
+      if (typeof document !== 'undefined') {
+        document.title = 'DramaWin';
+      }
 
       if (externalTabModeRef.current) {
         if (awayStartedAtRef.current === null) return;
@@ -307,7 +264,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
         accumulatedAwayMsRef.current += sessionAwayMs;
 
         if (totalMs >= REQUIRED_AD_MS) {
-          registerSingleAdComplete();
+          finishAd();
           return;
         }
 
@@ -317,7 +274,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
         setIsTabPaused(true);
         setStatusNotice({
           tone: 'warning',
-          text: `Returned early — tap below to finish ${remainingSeconds}s on Ad ${Math.min(safeRequiredAds, adsWatchedRef.current + 1)}/${safeRequiredAds}.`,
+          text: `Returned early (${secondsLeft}s elapsed) — stay on the sponsor offer for 20s to enter free.`,
         });
         return;
       }
@@ -333,15 +290,17 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
 
     return () => {
       window.clearInterval(intervalId);
+      if (typeof document !== 'undefined') {
+        document.title = 'DramaWin';
+      }
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [open, entering, registerSingleAdComplete, safeRequiredAds]);
+  }, [open, entering, finishAd, secondsLeft]);
 
   if (!open) return null;
 
-  const activeSponsorHref = MONETAG_AD_URL;
+  const activeSponsorHref = resolveSponsorLink(sponsorUrl);
   const canAffordCoins = playerCoins >= entryCoinCost;
-  const currentAdNumber = Math.min(safeRequiredAds, adsWatched + 1);
   const progressPct = Math.min(
     100,
     Math.max(
@@ -352,14 +311,12 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
 
   const handleCloseEarly = () => {
     if (entering || spendingCoins) return;
-    const exitedBeforeDone = !completedAllRef.current && adsWatchedRef.current < safeRequiredAds;
+    const exitedBeforeDone = !completedAllRef.current;
     cancelledRef.current = true;
     resetCurrentAdTimer();
     setStatusNotice(null);
     if (exitedBeforeDone) {
-      onEarlyExit?.(
-        `Lobby entry locked (${adsWatchedRef.current}/${safeRequiredAds} ads watched) — complete ${safeRequiredAds} ads to enter`
-      );
+      onEarlyExit?.('Ad exited early — watch the 20s sponsor ad to enter');
     }
     onCancel();
   };
@@ -383,9 +340,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
     setSpendingCoins(true);
     try {
       const ok = await onEnterWithCoins();
-      if (ok) {
-        saveLobbyAdsWatched(roomCodeRef.current, 0);
-      } else {
+      if (!ok) {
         cancelledRef.current = false;
         setStatusNotice({
           tone: 'warning',
@@ -399,8 +354,12 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
 
   const handleStartAdCountdown = () => {
     if (cancelledRef.current || completedAllRef.current || entering || spendingCoins) return;
+    try {
+      window.open(activeSponsorHref, '_blank', 'noopener,noreferrer');
+    } catch {
+      // Fallback ignored if blocked by browser
+    }
     adStartedRef.current = true;
-    // Allow fallback visible countdown if user re-taps Resume after returning early
     if (isTabPaused) {
       externalTabModeRef.current = false;
     }
@@ -418,7 +377,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
       aria-label="Watch Party Lobby Entry Gate"
       className="fixed inset-0 z-[95] bg-black/92 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] overflow-y-auto"
     >
-      <div className="relative w-full max-w-md max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-3xl bg-gradient-to-b from-[#171236] via-[#0E0D1D] to-[#08080E] border border-indigo-400/50 shadow-[0_0_70px_rgba(99,102,241,0.32)] p-4 sm:p-6 text-center space-y-3.5 my-auto">
+      <div className="relative w-full max-w-md max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-3xl bg-gradient-to-b from-[#2A0B14] via-[#1E080E] to-[#0D0B0E] border border-[#5C1D2E]/60 shadow-[0_0_70px_rgba(225,29,72,0.3)] p-4 sm:p-6 text-center space-y-3.5 my-auto">
         {!entering && !spendingCoins && (
           <button
             type="button"
@@ -431,19 +390,19 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
         )}
 
         <div className="space-y-1.5 pt-1 pr-6 pl-6">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/45 text-[10px] font-black uppercase tracking-widest text-indigo-200">
-            <ShieldCheck className="w-3.5 h-3.5 text-rose-300" />
-            <span>Lobby Entry Gate</span>
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E11D48]/20 border border-[#5C1D2E]/50 text-[10px] font-black uppercase tracking-widest text-[#FDA4AF]">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#E11D48]" />
+            <span>Unlock Free Lobby Pass</span>
           </div>
 
           <h2 className="text-lg sm:text-xl font-display font-extrabold text-white leading-tight">
             {entering
               ? 'Watch Party Unlocked!'
               : isTabPaused
-                ? `Ad ${currentAdNumber}/${safeRequiredAds} Paused (${secondsLeft}s)`
+                ? `Ad Paused (${secondsLeft}s left)`
                 : adStarted || isCountingAway
-                  ? `Watching Ad ${currentAdNumber}/${safeRequiredAds} (${secondsLeft}s)`
-                  : `Watch ${safeRequiredAds} Ads to Enter`}
+                  ? `Watching 20s Sponsor Ad (${secondsLeft}s)`
+                  : 'Watch 1 Ad (20s) to Enter Free'}
           </h2>
 
           {(roomCode || roomTitle) && (
@@ -456,56 +415,35 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
           )}
         </div>
 
-        {/* 5-Ad Progress Tracker */}
-        <div className="rounded-2xl border border-indigo-400/30 bg-gradient-to-br from-indigo-950/75 via-[#111022] to-[#0A0A12] p-3.5 sm:p-4 space-y-2.5 text-center shadow-inner">
+        {/* 20-Second Ad Progress Card */}
+        <div className="rounded-2xl border border-[#5C1D2E]/60 bg-gradient-to-br from-[#240A12] via-[#14060B] to-[#0D0B0E] p-3.5 sm:p-4 space-y-2.5 text-center shadow-inner">
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-indigo-100">
-              <Sparkles className="w-3.5 h-3.5 text-rose-300 shrink-0" />
-              <span>Free Lobby Pass Progress</span>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-zinc-200">
+              <Sparkles className="w-3.5 h-3.5 text-[#FF6B00] shrink-0" />
+              <span>Sponsor Ad Verification</span>
             </span>
-            <span
-              data-testid="lobby-ad-counter"
-              className="px-2.5 py-0.5 rounded-full bg-rose-400/15 border border-rose-400/45 font-mono-num text-xs font-black text-[#FDA4AF]"
-            >
-              {adsWatched}/{safeRequiredAds}
+            <span className="px-2.5 py-0.5 rounded-full bg-[#E11D48]/20 border border-[#5C1D2E]/50 font-mono-num text-xs font-black text-[#FDA4AF]">
+              {secondsLeft}s
             </span>
           </div>
 
-          {/* 5 Segmented Bars */}
-          <div className="grid grid-cols-5 gap-1.5" aria-label={`Ads watched: ${adsWatched} of ${safeRequiredAds}`}>
-            {Array.from({ length: safeRequiredAds }, (_, idx) => {
-              const step = idx + 1;
-              const isDone = adsWatched >= step;
-              const isCurrent = step === adsWatched + 1 && (adStarted || isCountingAway || isTabPaused);
-              return (
-                <div
-                  key={step}
-                  className="h-2 rounded-full bg-white/10 overflow-hidden border border-[#5C1D2E]/50"
-                >
-                  <div
-                    className={`h-full transition-[width] duration-200 ${
-                      isDone
-                        ? 'bg-gradient-to-r from-emerald-400 to-teal-300 w-full shadow-[0_0_8px_rgba(52,211,153,0.75)]'
-                        : isCurrent
-                          ? 'bg-gradient-to-r from-rose-400 via-indigo-400 to-[#E11D48]'
-                          : 'w-0'
-                    }`}
-                    style={isCurrent ? { width: `${progressPct}%` } : undefined}
-                  />
-                </div>
-              );
-            })}
+          <div
+            role="progressbar"
+            aria-valuenow={Math.round(progressPct)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="20 second sponsor ad progress"
+            className="w-full h-2.5 bg-white/15 rounded-full overflow-hidden"
+          >
+            <div
+              className="h-full bg-gradient-to-r from-cyan-400 to-[#FF6B00] rounded-full transition-all duration-300 ease-linear"
+              style={{ width: `${progressPct}%` }}
+            />
           </div>
 
           <p className="text-[11px] text-zinc-300 leading-relaxed">
-            Pay <strong className="text-[#FDA4AF]">{entryCoinCost.toLocaleString()} Coins</strong> for instant entry or watch{' '}
-            <strong className="text-rose-200">{safeRequiredAds} quick sponsor ads</strong> ({WATCH_PARTY_ENTRY_AD_SECONDS}s each) to enter free.
+            Stay on the opened sponsor offer tab for a full <strong className="text-white">20 seconds</strong> to unlock instant free entry.
           </p>
-
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/55 border border-[#5C1D2E]/50 text-[10px] font-semibold text-indigo-200">
-            <ShieldAlert className="w-3 h-3 text-rose-400 shrink-0" />
-            <span>Progress saves automatically per room</span>
-          </div>
         </div>
 
         {statusNotice && (
@@ -529,10 +467,10 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
         <div className="space-y-2.5">
           {/* Active Ad Countdown Progress Bar */}
           {(adStarted || isCountingAway || entering) && (
-            <div className="relative w-full overflow-hidden min-h-[46px] px-4 rounded-2xl bg-[#0D1024] border border-rose-400/55 text-white text-xs sm:text-sm font-extrabold font-mono-num flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(253,164,175,0.28)]">
+            <div className="relative w-full overflow-hidden min-h-[46px] px-4 rounded-2xl bg-[#1E080E] border border-[#E11D48]/60 text-white text-xs sm:text-sm font-extrabold font-mono-num flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(225,29,72,0.28)]">
               <span
                 aria-hidden="true"
-                className="absolute inset-y-0 left-0 bg-gradient-to-r from-rose-500 via-indigo-500 to-[#E11D48] opacity-85 transition-[width] duration-200 ease-linear"
+                className="absolute inset-y-0 left-0 bg-gradient-to-r from-cyan-400 to-[#FF6B00] opacity-85 transition-[width] duration-200 ease-linear"
                 style={{ width: `${entering ? 100 : progressPct}%` }}
               />
               <span className="relative z-10 inline-flex items-center gap-2 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
@@ -543,13 +481,13 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
                   </>
                 ) : isTabPaused ? (
                   <>
-                    <Play className="w-4 h-4 fill-current text-rose-200" />
-                    <span>Paused · {secondsLeft}s left (Ad {currentAdNumber}/{safeRequiredAds})</span>
+                    <Play className="w-4 h-4 fill-current text-[#FDA4AF]" />
+                    <span>Paused · {secondsLeft}s left (Stay 20s)</span>
                   </>
                 ) : (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin text-rose-200" />
-                    <span>Verifying Ad {currentAdNumber}/{safeRequiredAds} · {secondsLeft}s</span>
+                    <Loader2 className="w-4 h-4 animate-spin text-[#FDA4AF]" />
+                    <span>Verifying Sponsor Ad · {secondsLeft}s</span>
                   </>
                 )}
               </span>
@@ -564,7 +502,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
               onClick={() => void handleCoinEntryClick()}
               className={`w-full min-h-[46px] px-4 rounded-2xl border text-xs sm:text-sm font-black inline-flex items-center justify-between gap-2 transition cursor-pointer ${
                 canAffordCoins
-                  ? 'gold-gradient-bg border-rose-200 text-[#FFFFFF] shadow-[0_8px_22px_rgba(225,29,72,0.35)] hover:brightness-105 active:scale-[0.98]'
+                  ? 'bg-[#E11D48] hover:bg-[#BE123C] border-rose-300 text-[#FFFFFF] shadow-[0_8px_22px_rgba(225,29,72,0.35)] active:scale-[0.98]'
                   : 'bg-rose-400/10 hover:bg-rose-400/20 border-rose-400/45 text-[#FDA4AF]'
               }`}
             >
@@ -588,31 +526,29 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
             </button>
           )}
 
-          {/* Option B: Watch 5 Ads */}
+          {/* Option B: Watch 1 Sponsor Ad (20s) */}
           {!entering && (
-            <a
-              href={activeSponsorHref}
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              type="button"
               onClick={handleStartAdCountdown}
-              className="w-full min-h-[48px] px-4 rounded-2xl bg-gradient-to-r from-rose-400 to-blue-500 text-slate-950 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_22px_rgba(253,164,175,0.32)] hover:brightness-110 active:scale-[0.98] transition"
+              className="w-full min-h-[48px] px-4 rounded-2xl bg-gradient-to-r from-[#E11D48] to-[#FF6B00] text-white text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_22px_rgba(225,29,72,0.35)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer"
             >
               <ExternalLink className="w-4 h-4 shrink-0" />
               <span>
                 {isTabPaused
-                  ? `Resume Ad ${currentAdNumber}/${safeRequiredAds} (${secondsLeft}s left)`
+                  ? `Resume Ad (${secondsLeft}s left) ↗`
                   : adStarted || isCountingAway
-                    ? `Sponsor Open · Ad ${currentAdNumber}/${safeRequiredAds} (${secondsLeft}s)`
-                    : `Watch Ad (${currentAdNumber}/${safeRequiredAds}) to Enter Free`}
+                    ? `Sponsor Open (${secondsLeft}s remaining) ↗`
+                    : 'Watch 1 Ad (20s) to Enter Free ↗'}
               </span>
-            </a>
+            </button>
           )}
 
           {!entering && !spendingCoins && (
             <button
               type="button"
               onClick={handleCloseEarly}
-              className="inline-flex items-center justify-center gap-1 text-xs font-semibold text-zinc-400 hover:text-rose-300 underline underline-offset-4 cursor-pointer pt-1"
+              className="inline-flex items-center justify-center gap-1 text-xs font-semibold text-zinc-400 hover:text-[#FDA4AF] underline underline-offset-4 cursor-pointer pt-1"
             >
               <span>Cancel &amp; Go Back</span>
             </button>

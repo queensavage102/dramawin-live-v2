@@ -8,7 +8,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { MONETAG_AD_URL } from '../constants';
+import { resolveSponsorLink } from '../constants';
 
 const SPONSOR_AD_DURATION_SECONDS = 20;
 
@@ -166,23 +166,29 @@ export const BoostSponsorAdModal: React.FC<BoostSponsorAdModalProps> = ({
       evaluateReturnToTab();
     };
 
-    // Display live remaining seconds only after the user has actually left the tab;
+    // Display live remaining seconds and update browser tab title while away on partner ad;
     // NEVER auto-complete passively while the user stays on DramaWin.
     const intervalId = window.setInterval(() => {
       if (
         settledRef.current ||
         !isAwayOnOfferRef.current ||
-        !leftTabRef.current ||
         offerStartTimestampRef.current === null
       ) {
         return;
       }
-      if (typeof document !== 'undefined' && document.hidden) {
-        const secondsAway = Math.max(
-          0,
-          Math.floor((Date.now() - offerStartTimestampRef.current) / 1000)
-        );
-        setTimeLeft(Math.max(0, SPONSOR_AD_DURATION_SECONDS - secondsAway));
+      const secondsAway = Math.max(
+        0,
+        Math.floor((Date.now() - offerStartTimestampRef.current) / 1000)
+      );
+      const remaining = Math.max(0, SPONSOR_AD_DURATION_SECONDS - secondsAway);
+      setTimeLeft(remaining);
+
+      if (typeof document !== 'undefined') {
+        if (remaining > 0) {
+          document.title = `⏳ ${remaining}s left — DramaWin`;
+        } else {
+          document.title = `✅ 20s Done! Return to DramaWin`;
+        }
       }
     }, 250);
 
@@ -193,6 +199,9 @@ export const BoostSponsorAdModal: React.FC<BoostSponsorAdModalProps> = ({
 
     return () => {
       window.clearInterval(intervalId);
+      if (typeof document !== 'undefined') {
+        document.title = 'DramaWin';
+      }
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('blur', handleWindowBlur);
       window.removeEventListener('focus', handleWindowFocus);
@@ -202,10 +211,7 @@ export const BoostSponsorAdModal: React.FC<BoostSponsorAdModalProps> = ({
 
   if (!open) return null;
 
-  const activePartnerUrl =
-    sponsorUrl && /^https?:\/\//i.test(sponsorUrl.trim())
-      ? sponsorUrl.trim()
-      : MONETAG_AD_URL;
+  const activePartnerUrl = resolveSponsorLink(sponsorUrl);
   const progressPct =
     isWaitingForReturn && leftTabConfirmed && !cheatGateMessage
       ? Math.min(
@@ -220,6 +226,11 @@ export const BoostSponsorAdModal: React.FC<BoostSponsorAdModalProps> = ({
 
   const handlePartnerOfferClick = () => {
     if (settledRef.current) return;
+    try {
+      window.open(activePartnerUrl, '_blank', 'noopener,noreferrer');
+    } catch {
+      // Fallback ignored if blocked by browser
+    }
     offerStartTimestampRef.current = Date.now();
     isAwayOnOfferRef.current = true;
     leftTabRef.current = false;
@@ -323,7 +334,7 @@ export const BoostSponsorAdModal: React.FC<BoostSponsorAdModalProps> = ({
               className="w-full h-2.5 bg-white/15 rounded-full overflow-hidden"
             >
               <div
-                className="h-full bg-gradient-to-r from-[#E11D48] to-[#FF6B00] rounded-full transition-all duration-300 ease-linear"
+                className="h-full bg-gradient-to-r from-cyan-400 to-[#FF6B00] rounded-full transition-all duration-300 ease-linear"
                 style={{ width: `${progressPct}%` }}
               />
             </div>
@@ -340,18 +351,16 @@ export const BoostSponsorAdModal: React.FC<BoostSponsorAdModalProps> = ({
             </div>
           </div>
 
-          <a
-            href={activePartnerUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
             onClick={handlePartnerOfferClick}
-            className="w-full min-h-[44px] px-4 rounded-xl bg-gradient-to-r from-[#E11D48] to-[#BE123C] hover:brightness-110 active:scale-[0.98] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 shadow-lg shadow-[#E11D48]/30 transition-all"
+            className="w-full min-h-[44px] px-4 rounded-xl bg-gradient-to-r from-[#E11D48] to-[#BE123C] hover:brightness-110 active:scale-[0.98] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 shadow-lg shadow-[#E11D48]/30 transition-all cursor-pointer"
           >
             <ExternalLink className="w-4 h-4 shrink-0" />
             <span>
               {cheatGateMessage ? 'Open Partner Offer Again (20s)' : 'Open Partner Offer'}
             </span>
-          </a>
+          </button>
 
           <div className="rounded-xl bg-rose-950/35 border border-[#5C1D2E]/50 px-3 py-2 text-[11px] text-rose-200 flex items-center gap-2 text-left">
             <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />

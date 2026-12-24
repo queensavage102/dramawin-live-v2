@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, Sparkles } from 'lucide-react';
-import { MONETAG_AD_URL } from '../constants';
+import { resolveSponsorLink } from '../constants';
 
 interface FeaturedPartnerOfferModalProps {
   open: boolean;
@@ -16,6 +16,7 @@ interface FeaturedPartnerOfferModalProps {
 
 export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps> = ({
   open,
+  sponsorUrl,
   claimLabel,
   readyHeadline,
   initialVisited = false,
@@ -232,7 +233,7 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
 
   if (!open) return null;
 
-  const activeMonetagUrl = MONETAG_AD_URL;
+  const activeMonetagUrl = resolveSponsorLink(sponsorUrl);
   const topBarMessage = isComplete
     ? readyHeadline || `Sponsor Ad • Ready! ${claimLabel} Unlocked`
     : earlyReturnWarning
@@ -245,6 +246,11 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
 
   const handleVisitSponsorClick = () => {
     if (isCompleteRef.current) return;
+    try {
+      window.open(activeMonetagUrl, '_blank', 'noopener,noreferrer');
+    } catch {
+      // Fallback ignored if blocked by browser
+    }
     // If resuming after early return, allow smooth visible fallback so user is never stuck
     if (earlyReturnWarning) {
       externalTabModeRef.current = false;
@@ -375,10 +381,8 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
           )}
 
           <div className="relative pt-1">
-            <a
-              href={activeMonetagUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              type="button"
               onClick={handleVisitSponsorClick}
               className="w-full min-h-[50px] px-5 rounded-2xl bg-gradient-to-r from-[#FDA4AF] via-[#FDA4AF] to-[#E11D48] text-[#FFFFFF] font-extrabold text-sm sm:text-base shadow-[0_0_32px_rgba(225,29,72,0.5)] hover:brightness-105 active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
             >
@@ -387,7 +391,7 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
                   ? `Resume Sponsor (${secondsLeft}s left) ↗`
                   : 'Visit Sponsor Page ↗'}
               </span>
-            </a>
+            </button>
           </div>
 
           <p className="relative text-[11px] font-mono-num font-semibold text-[#94A3B8]">

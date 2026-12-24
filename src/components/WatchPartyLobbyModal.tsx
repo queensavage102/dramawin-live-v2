@@ -786,8 +786,8 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                       <span>Room Ready · {isReadyPrivate ? 'Private Lobby' : 'Public Lobby'}</span>
                     </span>
                     {isReadyVip && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gradient-to-r from-rose-600 to-orange-600 text-[10px] font-black uppercase tracking-wider text-white">
-                        <Crown className="w-3 h-3" />
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gradient-to-r from-rose-600 to-orange-600 text-[10px] font-black uppercase tracking-wider text-white shrink-0 whitespace-nowrap">
+                        <Crown className="w-3 h-3 shrink-0" />
                         <span>VIP HOST · Up to {readyCap} Guests Free</span>
                       </span>
                     )}
@@ -1681,8 +1681,8 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                   <div className="flex items-center gap-1.5 flex-wrap">
                                     <span className="inline-block w-2 h-2 rounded-full bg-rose-400 animate-pulse shrink-0" />
                                     {isVipHost && (
-                                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-gradient-to-r from-rose-600 to-orange-600 text-[9px] font-black uppercase tracking-wider text-white">
-                                        <Crown className="w-2.5 h-2.5" />
+                                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-gradient-to-r from-rose-600 to-orange-600 text-[9px] font-black uppercase tracking-wider text-white shrink-0 whitespace-nowrap">
+                                        <Crown className="w-2.5 h-2.5 shrink-0" />
                                         <span>VIP HOST</span>
                                       </span>
                                     )}

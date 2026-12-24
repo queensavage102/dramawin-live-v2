@@ -122,6 +122,8 @@ interface PlaybackCoinPotProps {
   isPlaying: boolean;
   rewardAmount?: number;
   cycleSeconds?: number;
+  playbackTimeSec?: number;
+  autoAward?: boolean;
   onClaimCoins?: () => Promise<void> | void;
   className?: string;
 }
@@ -130,6 +132,8 @@ export const PlaybackCoinPot: React.FC<PlaybackCoinPotProps> = ({
   isPlaying,
   rewardAmount = 300,
   cycleSeconds = COIN_POT_CYCLE_SECONDS,
+  playbackTimeSec,
+  autoAward = true,
   onClaimCoins,
   className = '',
 }) => {
@@ -138,8 +142,36 @@ export const PlaybackCoinPot: React.FC<PlaybackCoinPotProps> = ({
   const [claiming, setClaiming] = useState(false);
   const [burstId, setBurstId] = useState<number | null>(null);
   const lastTickMsRef = useRef<number | null>(null);
+  const lastPlaybackTimeRef = useRef<number | null>(null);
+  const lastTimeUpdateAtRef = useRef<number>(0);
+  const autoAwardingRef = useRef(false);
+  const onClaimRef = useRef(onClaimCoins);
   const isReady = elapsedSec >= safeCycle;
 
+  useEffect(() => {
+    onClaimRef.current = onClaimCoins;
+  }, [onClaimCoins]);
+
+  // Smoothly advance ring using real video timeupdate deltas (ignores seeks/backjumps)
+  useEffect(() => {
+    if (typeof playbackTimeSec !== 'number' || !Number.isFinite(playbackTimeSec)) return;
+    if (!isPlaying || isReady) {
+      lastPlaybackTimeRef.current = playbackTimeSec;
+      return;
+    }
+
+    const prev = lastPlaybackTimeRef.current;
+    lastPlaybackTimeRef.current = playbackTimeSec;
+    if (prev === null) return;
+
+    const delta = playbackTimeSec - prev;
+    if (delta > 0 && delta <= 2.5) {
+      lastTimeUpdateAtRef.current = performance.now();
+      setElapsedSec((curr) => Math.min(safeCycle, curr + delta));
+    }
+  }, [playbackTimeSec, isPlaying, isReady, safeCycle]);
+
+  // Lightweight fallback tick for embedded players whose timeupdate fires sparsely
   useEffect(() => {
     if (!isPlaying || isReady) {
       lastTickMsRef.current = null;
@@ -151,6 +183,7 @@ export const PlaybackCoinPot: React.FC<PlaybackCoinPotProps> = ({
       const now = performance.now();
       const prev = lastTickMsRef.current ?? now;
       lastTickMsRef.current = now;
+      if (now - lastTimeUpdateAtRef.current < 900) return;
       const deltaSec = Math.min(1, Math.max(0, (now - prev) / 1000));
       if (deltaSec <= 0) return;
       setElapsedSec((curr) => Math.min(safeCycle, curr + deltaSec));
@@ -164,12 +197,12 @@ export const PlaybackCoinPot: React.FC<PlaybackCoinPotProps> = ({
 
   const progressPct = Math.min(100, Math.max(0, (elapsedSec / safeCycle) * 100));
 
-  const handleClaim = async (e: React.MouseEvent<HTMLButtonElement>) => {
-    e.stopPropagation();
-    if (!isReady || claiming) return;
+  const executeClaim = async () => {
+    if (autoAwardingRef.current) return;
+    autoAwardingRef.current = true;
     setClaiming(true);
     try {
-      await onClaimCoins?.();
+      await onClaimRef.current?.();
       const nextBurst = Date.now();
       setBurstId(nextBurst);
       window.setTimeout(() => {
@@ -177,8 +210,22 @@ export const PlaybackCoinPot: React.FC<PlaybackCoinPotProps> = ({
       }, 1250);
     } finally {
       setElapsedSec(0);
+      lastPlaybackTimeRef.current = typeof playbackTimeSec === 'number' ? playbackTimeSec : null;
       setClaiming(false);
+      autoAwardingRef.current = false;
     }
+  };
+
+  // Auto-award +300 Coins immediately when the circular progress ring completes
+  useEffect(() => {
+    if (!autoAward || !isReady || !onClaimRef.current || autoAwardingRef.current) return;
+    void executeClaim();
+  }, [autoAward, isReady]);
+
+  const handleClaim = async (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (!isReady || claiming) return;
+    await executeClaim();
   };
 
   return (
@@ -190,13 +237,13 @@ export const PlaybackCoinPot: React.FC<PlaybackCoinPotProps> = ({
           className="coin-shoot-up pointer-events-none absolute -top-6 right-1 z-50 flex flex-col items-center gap-0.5"
         >
           <RealisticGoldCoin sizePx={34} emblem="$" />
-          <span className="px-2 py-0.5 rounded-full gold-gradient-bg text-[#FFFFFF] font-mono-num text-[10px] font-extrabold shadow-lg whitespace-nowrap">
+          <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-[#E11D48] to-[#FF6B00] text-[#FFFFFF] font-mono-num text-[10px] font-extrabold shadow-lg whitespace-nowrap">
             +{rewardAmount.toLocaleString()}
           </span>
         </div>
       )}
 
-      {isReady && onClaimCoins ? (
+      {!autoAward && isReady && onClaimCoins ? (
         <button
           type="button"
           onClick={(e) => void handleClaim(e)}
@@ -211,7 +258,7 @@ export const PlaybackCoinPot: React.FC<PlaybackCoinPotProps> = ({
             isInWatchLobby={false}
             activeLobby={false}
           />
-          <span className="mt-0.5 px-2 py-0.5 rounded-full gold-gradient-bg text-[#FFFFFF] text-[9px] font-black uppercase tracking-wider shadow-lg whitespace-nowrap">
+          <span className="mt-0.5 px-2 py-0.5 rounded-full bg-gradient-to-r from-[#E11D48] to-[#FF6B00] text-[#FFFFFF] text-[9px] font-black uppercase tracking-wider shadow-lg whitespace-nowrap">
             {claiming ? 'Claiming...' : 'Claim!'}
           </span>
         </button>

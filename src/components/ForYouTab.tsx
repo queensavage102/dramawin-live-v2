@@ -2237,6 +2237,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
               <PlaybackCoinPot
                 isPlaying={isPlaying && !nextEpUnlockOpen && !sovereignBigScreenOpen}
                 rewardAmount={300}
+                playbackTimeSec={currentTimeSec}
                 onClaimCoins={onClaimGiftBoxCoins}
               />
             )}

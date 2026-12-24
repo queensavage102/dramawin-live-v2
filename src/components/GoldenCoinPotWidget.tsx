@@ -153,16 +153,16 @@ export const GoldenCoinPotWidget: React.FC<GoldenCoinPotWidgetProps> = ({
           viewBox={`0 0 ${ringSize} ${ringSize}`}
           className={`-rotate-90 absolute inset-0 m-auto transition-opacity ${
             isActive && clampedProgress > 0
-              ? 'drop-shadow-[0_0_8px_rgba(225,29,72,0.75)] opacity-100'
+              ? 'drop-shadow-[0_0_8px_rgba(255,107,0,0.65)] opacity-100'
               : 'opacity-90'
           }`}
           aria-hidden="true"
         >
           <defs>
             <linearGradient id={`potRingGrad-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#FFF7CC" />
-              <stop offset="45%" stopColor="#E11D48" />
-              <stop offset="100%" stopColor="#E11D48" />
+              <stop offset="0%" stopColor="#E11D48" />
+              <stop offset="55%" stopColor="#FF6B00" />
+              <stop offset="100%" stopColor="#FF9A3C" />
             </linearGradient>
           </defs>
           <circle

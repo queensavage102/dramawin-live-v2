@@ -1,8 +1,24 @@
 import { CoinPack, DramaEpisode, DramaSeries, StreakDaySpec, WeekDayKey } from './types';
 
 export const BRAND_NAME = 'DRAMA WIN TOURNAMENT';
-export const MONETAG_LINK = 'https://uplcm.com';
-export const MONETAG_AD_URL = 'https://uplcm.com';
+const FALLBACK_MONETAG_DIRECT_LINK = 'https://uplcm.com/4/12320047';
+const ENV_MONETAG_DIRECT_LINK = (
+  (typeof import.meta !== 'undefined' &&
+    (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_MONETAG_DIRECT_LINK) ||
+  ''
+).trim();
+const hasFullUrlPath = (url: string): boolean => {
+  try {
+    const parsed = new URL(url);
+    return /^https?:$/i.test(parsed.protocol) && Boolean(parsed.pathname && parsed.pathname !== '/');
+  } catch {
+    return false;
+  }
+};
+export const MONETAG_LINK = hasFullUrlPath(ENV_MONETAG_DIRECT_LINK)
+  ? ENV_MONETAG_DIRECT_LINK
+  : FALLBACK_MONETAG_DIRECT_LINK;
+export const MONETAG_AD_URL = MONETAG_LINK;
 export const DEFAULT_SPONSOR_URL = MONETAG_AD_URL;
 export const PUBLIC_APP_SHARE_ORIGIN = 'https://watchdramawin.xyz';
 export const PAYPAL_CLIENT_ID =
@@ -769,6 +785,7 @@ export function isLegacyOrBareSponsorUrl(raw?: string): boolean {
   }
   if (trimmed === MONETAG_LINK) return false;
   if (!/^https?:\/\//i.test(trimmed)) return true;
+  if (!hasFullUrlPath(trimmed)) return true;
   return /(directyp\.org|bancadeltempoidea\.org|effectivegatecpm\.com|highperformanceformat\.com|profitableratecpm\.com|otieu\.com|adsterra)/i.test(
     trimmed
   );

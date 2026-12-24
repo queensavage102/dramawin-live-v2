@@ -1082,7 +1082,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
 
     useEffect(() => {
       if (!isHlsStream || !effectiveDirectUrl) {
-        setUseHlsJs(false);
+        window.requestAnimationFrame(() => setUseHlsJs(false));
         return;
       }
       const probe = typeof document !== 'undefined' ? document.createElement('video') : null;
@@ -1091,7 +1091,9 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           (probe.canPlayType('application/vnd.apple.mpegurl') ||
             probe.canPlayType('application/x-mpegURL'))
       );
-      setUseHlsJs(!canNativeHls && Hls.isSupported());
+      window.requestAnimationFrame(() => {
+        setUseHlsJs(!canNativeHls && Hls.isSupported());
+      });
     }, [isHlsStream, effectiveDirectUrl]);
 
     useEffect(() => {
@@ -3207,7 +3209,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         ? wpUniqueQueue[wpCurIdx + 1]
         : null;
 
-      if (!isPaidCustomRoom && wpDecision === 'show_banner') {
+      if (!inWatchParty && !isPaidCustomRoom && wpDecision === 'show_banner') {
         setUserPaused(true);
         userPausedRef.current = true;
         isVideoPlayingRef.current = false;
@@ -4400,9 +4402,9 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             return (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="fixed inset-0 z-[25] bg-black/88 backdrop-blur-md flex items-center justify-center p-4 pt-16 sm:p-6 sm:pt-16 overflow-y-auto"
+                className="fixed inset-0 z-[25] bg-[#1A070D]/95 backdrop-blur-md flex items-center justify-center p-4 pt-16 sm:p-6 sm:pt-16 overflow-y-auto"
               >
-                <div className="relative w-full max-w-sm rounded-3xl border border-[#E11D48]/55 bg-gradient-to-b from-[#2B0C16]/95 via-[#240A12]/95 to-black/95 p-5 sm:p-6 shadow-[0_24px_64px_rgba(0,0,0,0.9)] space-y-4 text-center my-auto">
+                <div className="relative w-full max-w-sm rounded-3xl border border-[#5C1D2E]/50 bg-gradient-to-b from-[#260A13] to-[#1A070D] p-5 sm:p-6 shadow-[0_24px_64px_rgba(0,0,0,0.9)] space-y-4 text-center my-auto">
                   <div className="space-y-1.5 pt-1">
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-400/15 border border-[#5C1D2E]/50 text-[10px] font-black uppercase tracking-widest text-[#FDA4AF]">
                       <Radio className="w-3 h-3 text-emerald-400 animate-pulse" />
@@ -4451,7 +4453,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                   </div>
 
                   {/* Room Code & One-Tap Share Button */}
-                  <div className="rounded-2xl bg-black/70 border border-[#5C1D2E]/50 p-3 flex items-center justify-between gap-2">
+                  <div className="rounded-2xl bg-[#1A070D]/90 border border-[#5C1D2E]/50 p-3 flex items-center justify-between gap-2">
                     <div className="text-left min-w-0">
                       <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                         Room Code
@@ -4491,7 +4493,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                   </div>
 
                   {/* Live Joined Viewers Counter + Avatars + List */}
-                  <div className="rounded-2xl bg-white/[0.04] border border-[#5C1D2E]/50 p-3 text-left space-y-2.5">
+                  <div className="rounded-2xl bg-[#260A13]/85 border border-[#5C1D2E]/50 p-3 text-left space-y-2.5">
                     <div className="flex items-center justify-between text-[11px] font-bold text-zinc-300">
                       <span className="inline-flex items-center gap-1.5">
                         <Users className="w-3.5 h-3.5 text-[#E11D48]" />
@@ -4543,13 +4545,13 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                         return (
                           <div
                             key={participant.uid}
-                            className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-black/50 border border-[#5C1D2E]/50 text-xs"
+                            className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[#1A070D]/90 border border-[#5C1D2E]/50 text-xs"
                           >
                             <span className="inline-flex items-center gap-2 font-bold text-white truncate min-w-0">
                               <span
                                 className={`w-6 h-6 rounded-full text-[9px] font-black flex items-center justify-center shrink-0 ${
                                   isHostParticipant
-                                    ? 'gold-gradient-bg text-[#FFFFFF]'
+                                    ? 'bg-[#E11D48] text-[#FFFFFF]'
                                     : 'bg-white/10 text-zinc-200'
                                 }`}
                               >
@@ -4563,25 +4565,25 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
 
                             <div className="flex items-center gap-1 shrink-0">
                               <span
-                                className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider inline-flex items-center gap-1 ${
+                                className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider inline-flex items-center gap-1 shrink-0 whitespace-nowrap ${
                                   isHostParticipant
-                                    ? 'bg-rose-400/20 text-[#FDA4AF] border border-[#5C1D2E]/50'
+                                    ? 'bg-[#E11D48]/20 text-[#FDA4AF] border border-[#5C1D2E]/50'
                                     : 'bg-white/10 text-zinc-300'
                                 }`}
                               >
-                                {isHostParticipant && <Crown className="w-2.5 h-2.5 text-[#E11D48]" />}
-                                <span>{isHostParticipant ? 'Host' : 'Guest'}</span>
+                                {isHostParticipant && <Crown className="w-2.5 h-2.5 text-[#E11D48] shrink-0" />}
+                                <span>{isHostParticipant ? 'HOST' : 'Guest'}</span>
                               </span>
 
                               {!isHostParticipant && (
                                 <span
-                                  className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider inline-flex items-center gap-1 border ${
+                                  className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider inline-flex items-center gap-1 shrink-0 whitespace-nowrap border ${
                                     isReady
                                       ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/45'
                                       : 'bg-rose-500/15 text-rose-200 border-[#5C1D2E]/50'
                                   }`}
                                 >
-                                  {isReady ? <Check className="w-2.5 h-2.5" /> : null}
+                                  {isReady ? <Check className="w-2.5 h-2.5 shrink-0" /> : null}
                                   <span>{isReady ? 'Ready' : 'Waiting'}</span>
                                 </span>
                               )}
@@ -4599,7 +4601,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                         type="button"
                         disabled={startingWatchParty}
                         onClick={() => void handleStartWatchPartyClick()}
-                        className="w-full min-h-[52px] px-5 rounded-2xl bg-gradient-to-r from-[#FF5E00] via-[#FF2A6D] to-[#E11D48] text-white text-sm sm:text-base font-black inline-flex items-center justify-center gap-2 shadow-[0_0_24px_rgba(255,42,109,0.55)] hover:brightness-110 active:scale-[0.98] disabled:opacity-60 cursor-pointer transition"
+                        className="w-full min-h-[52px] px-5 rounded-2xl bg-[#E11D48] hover:bg-[#BE123C] text-white text-sm sm:text-base font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(225,29,72,0.4)] active:scale-[0.98] disabled:opacity-60 cursor-pointer transition"
                       >
                         {startingWatchParty ? (
                           <>
@@ -4687,24 +4689,32 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
           {(inWatchParty || !showUnifiedLobbyCard) && (
             <header
               onPointerDown={revealTopOverlay}
-              className={`absolute inset-x-0 top-0 z-30 px-2.5 sm:px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-6 bg-gradient-to-b from-black/75 via-black/35 to-transparent transition-all duration-300 ${
+              className={`absolute inset-x-0 top-0 z-30 pt-[max(0.45rem,env(safe-area-inset-top))] transition-all duration-300 ${
+                inWatchParty
+                  ? 'px-2 sm:px-3.5 pb-2 bg-[#1A070D]/95 border-b border-[#5C1D2E]/50 backdrop-blur-md'
+                  : 'px-2.5 sm:px-4 pb-6 bg-gradient-to-b from-black/75 via-black/35 to-transparent'
+              } ${
                 topOverlayVisible
                   ? 'opacity-100 translate-y-0 pointer-events-none'
                   : 'opacity-0 -translate-y-2 pointer-events-none'
               }`}
             >
               <div
-                className={`w-full px-0.5 py-0.5 flex items-center justify-between gap-2 ${
+                className={`w-full px-0.5 py-0.5 flex items-center justify-between gap-1.5 ${
                   topOverlayVisible ? 'pointer-events-auto' : 'pointer-events-none'
                 }`}
               >
                 {/* Left: Back Button + Room Code & Live Viewer Count (or Solo Title) */}
-                <div className="min-w-0 flex-1 flex items-center gap-1.5 sm:gap-2">
+                <div className="min-w-0 flex-1 flex items-center gap-1 sm:gap-1.5">
                   <button
                     type="button"
                     onClick={inWatchParty && onLeaveWatchParty ? onLeaveWatchParty : handleClose}
                     aria-label={inWatchParty ? 'Leave watch party' : 'Back to catalog'}
-                    className="h-9 w-9 rounded-full bg-black/55 backdrop-blur-md border border-white/20 flex items-center justify-center text-white hover:border-[#E11D48] cursor-pointer shrink-0 transition"
+                    className={`rounded-full backdrop-blur-md border flex items-center justify-center text-white hover:border-[#E11D48] cursor-pointer shrink-0 transition ${
+                      inWatchParty
+                        ? 'h-8 w-8 bg-[#260A13] border-[#5C1D2E]/50'
+                        : 'h-9 w-9 bg-black/55 border-white/20'
+                    }`}
                   >
                     <ArrowLeft className="w-4 h-4" />
                   </button>
@@ -4728,7 +4738,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                       watchPartyParticipants.length || watchPartyViewerCount
                     );
                     return (
-                      <div className="relative min-w-0 flex items-center gap-1.5">
+                      <div className="relative min-w-0 flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => {
@@ -4750,16 +4760,16 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                           }}
                           aria-label={`Copy room code ${watchPartyRoom.roomCode || watchPartyRoom.roomId}`}
                           title="Tap to copy room code"
-                          className="h-8 px-2.5 rounded-full bg-black/50 hover:bg-black/70 backdrop-blur-md border border-white/20 hover:border-[#E11D48]/70 inline-flex items-center gap-1.5 shrink-0 cursor-pointer active:scale-95 transition"
+                          className="h-8 px-2 rounded-full bg-[#260A13] hover:bg-[#330E1A] border border-[#5C1D2E]/50 hover:border-[#E11D48]/70 inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer active:scale-95 transition"
                         >
-                          <Radio className="w-3 h-3 text-emerald-400 animate-pulse shrink-0" />
-                          <span className="font-mono-num text-[11px] font-black text-[#FDA4AF]">
+                          <Radio className="w-2.5 h-2.5 text-emerald-400 animate-pulse shrink-0" />
+                          <span className="font-mono-num text-[10.5px] font-black text-[#FDA4AF]">
                             {inviteCopied ? 'Copied!' : watchPartyRoom.roomCode || watchPartyRoom.roomId}
                           </span>
                           {inviteCopied ? (
-                            <Check className="w-3 h-3 text-emerald-400 shrink-0" />
+                            <Check className="w-2.5 h-2.5 text-emerald-400 shrink-0" />
                           ) : (
-                            <Copy className="w-3 h-3 text-rose-300/80 shrink-0" />
+                            <Copy className="w-2.5 h-2.5 text-rose-300/80 shrink-0" />
                           )}
                         </button>
 
@@ -4768,16 +4778,16 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                           onClick={() => setTopParticipantsOpen((prev) => !prev)}
                           aria-expanded={topParticipantsOpen}
                           aria-label={`${liveJoinedCount} Joined — view participants`}
-                          className="h-8 px-2.5 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md border border-white/20 hover:border-[#E11D48]/70 font-mono-num text-[11px] font-bold text-white inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition"
+                          className="h-8 px-2 rounded-full bg-[#260A13] hover:bg-[#330E1A] border border-[#5C1D2E]/50 hover:border-[#E11D48]/70 font-mono-num text-[10.5px] font-bold text-white inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition"
                         >
-                          <Users className="w-3.5 h-3.5 text-[#E11D48] shrink-0" />
+                          <Users className="w-3 h-3 text-[#E11D48] shrink-0" />
                           <span>{liveJoinedCount} Joined</span>
                         </button>
 
                         {topParticipantsOpen && (
                           <div
                             onClick={(e) => e.stopPropagation()}
-                            className="absolute left-0 top-10 z-50 w-60 rounded-2xl border border-[#5C1D2E]/50 bg-[#0B0B12]/95 backdrop-blur-xl p-2.5 shadow-[0_16px_44px_rgba(0,0,0,0.9)] space-y-1.5"
+                            className="absolute left-0 top-10 z-50 w-60 rounded-2xl border border-[#5C1D2E]/50 bg-[#1A070D]/95 backdrop-blur-xl p-2.5 shadow-[0_16px_44px_rgba(0,0,0,0.9)] space-y-1.5"
                           >
                             <div className="flex items-center justify-between px-1 pb-1 border-b border-[#5C1D2E]/50">
                               <span className="text-[10px] font-black uppercase tracking-wider text-[#FDA4AF]">
@@ -4788,21 +4798,21 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                               {liveJoinedParticipants.map((p) => (
                                 <div
                                   key={`top-part-${p.uid}`}
-                                  className="flex items-center justify-between gap-2 px-2 py-1 rounded-xl bg-white/[0.04] text-[11px]"
+                                  className="flex items-center justify-between gap-2 px-2 py-1 rounded-xl bg-[#260A13]/85 border border-[#5C1D2E]/50 text-[11px]"
                                 >
                                   <span className="truncate font-bold text-white">
                                     {p.username}
                                   </span>
                                   <span
-                                    className={`px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase shrink-0 ${
+                                    className={`px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase shrink-0 whitespace-nowrap ${
                                       p.role === 'host'
-                                        ? 'bg-rose-400/20 text-[#FDA4AF]'
+                                        ? 'bg-[#E11D48]/20 text-[#FDA4AF]'
                                         : p.isReady
                                           ? 'bg-emerald-500/20 text-emerald-200'
                                           : 'bg-white/10 text-zinc-300'
                                     }`}
                                   >
-                                    {p.role === 'host' ? 'Host' : p.isReady ? 'Ready' : 'Joined'}
+                                    {p.role === 'host' ? 'HOST' : p.isReady ? 'Ready' : 'Joined'}
                                   </span>
                                 </div>
                               ))}
@@ -4847,7 +4857,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                 </div>
 
                 {/* Right Controls */}
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1 shrink-0">
                   {inWatchParty && watchPartyRoom ? (
                     <>
                       {watchPartyRole === 'host' && onSwitchWatchPartyEpisode && !isPaidCustomRoom && (
@@ -4856,9 +4866,9 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                           onClick={() => setPartySwitcherOpen(true)}
                           aria-label="Switch Episode"
                           title="Switch Episode"
-                          className="h-9 w-9 sm:w-auto sm:px-3 rounded-full bg-black/50 backdrop-blur-md border border-white/20 text-[#FDA4AF] text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer shrink-0"
+                          className="h-8 w-8 sm:w-auto sm:px-2.5 rounded-full bg-[#260A13] hover:bg-[#330E1A] border border-[#5C1D2E]/50 text-[#FDA4AF] text-[10.5px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
                         >
-                          <Tv className="w-3.5 h-3.5 text-rose-300" />
+                          <Tv className="w-3.5 h-3.5 text-rose-300 shrink-0" />
                           <span className="hidden sm:inline">Episodes</span>
                         </button>
                       )}
@@ -4869,9 +4879,9 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                           onClick={() => void onEndWatchParty()}
                           aria-label="End Party"
                           title="End Party for Everyone"
-                          className="h-9 px-2.5 rounded-full bg-rose-950/80 hover:bg-rose-900/90 backdrop-blur-md border border-rose-400/60 text-rose-100 text-[11px] font-black inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition"
+                          className="h-8 px-2 rounded-full bg-[#260A13] hover:bg-[#3B101E] border border-[#E11D48]/60 text-rose-100 text-[10.5px] font-black inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition"
                         >
-                          <Power className="w-3.5 h-3.5 text-rose-300" />
+                          <Power className="w-3 h-3 text-[#E11D48] shrink-0" />
                           <span>End Party</span>
                         </button>
                       )}
@@ -4882,18 +4892,18 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                         aria-pressed={isFitMode}
                         aria-label={isFitMode ? 'Fit mode — tap for Fill' : 'Fill mode — tap for Fit'}
                         title={isFitMode ? 'Fit — tap for Fill' : 'Fill — tap for Fit'}
-                        className={`h-9 px-2.5 rounded-full border text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${
+                        className={`h-8 px-2 rounded-full border text-[10.5px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${
                           isFitMode
-                            ? 'border-[#E11D48] bg-[#241A07]/90 text-[#FDA4AF]'
-                            : 'border-white/20 bg-black/50 text-[#FDA4AF] hover:border-[#E11D48]/60'
+                            ? 'border-[#E11D48] bg-[#260A13] text-[#FDA4AF]'
+                            : 'border-[#5C1D2E]/50 bg-[#260A13] text-[#FDA4AF] hover:border-[#E11D48]/60'
                         }`}
                       >
                         {isFitMode ? (
-                          <Scan className="w-3.5 h-3.5 text-[#E11D48]" />
+                          <Scan className="w-3 h-3 text-[#E11D48] shrink-0" />
                         ) : (
-                          <ZoomIn className="w-3.5 h-3.5 text-[#E11D48]" />
+                          <ZoomIn className="w-3 h-3 text-[#E11D48] shrink-0" />
                         )}
-                        <span>{isFitMode ? 'Fit' : 'Fill'}</span>
+                        <span className="hidden xs:inline">{isFitMode ? 'Fit' : 'Fill'}</span>
                       </button>
 
                       <button
@@ -4901,9 +4911,9 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                         onClick={handleToggleBrowserFullscreen}
                         aria-label="Toggle Fullscreen"
                         title="Toggle Fullscreen"
-                        className="h-9 w-9 rounded-full bg-black/50 backdrop-blur-md border border-white/20 text-[#FDA4AF] flex items-center justify-center hover:border-[#E11D48] cursor-pointer shrink-0 transition"
+                        className="h-8 w-8 rounded-full bg-[#260A13] border border-[#5C1D2E]/50 text-[#FDA4AF] flex items-center justify-center hover:border-[#E11D48] cursor-pointer shrink-0 transition"
                       >
-                        <Maximize2 className="w-4 h-4 text-[#E11D48]" />
+                        <Maximize2 className="w-3.5 h-3.5 text-[#E11D48]" />
                       </button>
 
                       <button
@@ -4911,16 +4921,16 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                         onClick={handleWatchPartyToggleMute}
                         aria-pressed={!effectiveMuted}
                         aria-label={effectiveMuted ? 'Unmute video' : 'Mute video'}
-                        className={`h-9 w-9 rounded-full backdrop-blur-md border flex items-center justify-center transition cursor-pointer shrink-0 ${
+                        className={`h-8 w-8 rounded-full border flex items-center justify-center transition cursor-pointer shrink-0 ${
                           effectiveMuted
-                            ? 'border-white/20 bg-black/55 text-zinc-200 hover:text-white'
-                            : 'border-[#E11D48]/65 bg-black/55 text-[#FDA4AF]'
+                            ? 'border-[#5C1D2E]/50 bg-[#260A13] text-zinc-200 hover:text-white'
+                            : 'border-[#E11D48]/65 bg-[#260A13] text-[#FDA4AF]'
                         }`}
                       >
                         {effectiveMuted ? (
-                          <VolumeX className="w-4 h-4" />
+                          <VolumeX className="w-3.5 h-3.5" />
                         ) : (
-                          <Volume2 className="w-4 h-4 text-[#E11D48]" />
+                          <Volume2 className="w-3.5 h-3.5 text-[#E11D48]" />
                         )}
                       </button>
                     </>
@@ -5004,41 +5014,23 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             </header>
           )}
 
-          {/* Persistent Tournament Progress Bar (Solo Watch & Watch Party Lobbies) */}
-          <div
-            className={`pointer-events-none absolute inset-x-3 z-25 flex justify-center transition-all duration-300 ${
-              topOverlayVisible || showUnifiedLobbyCard
-                ? 'top-[max(3.35rem,calc(env(safe-area-inset-top)+3.05rem))]'
-                : 'top-[max(0.6rem,env(safe-area-inset-top))]'
-            }`}
-          >
-            <TournamentProgressBar
-              weeklyCoins={playerWeeklyCoins}
-              threshold={safeThreshold}
-            />
-          </div>
-
-          {/* Floating Gold Coin Pot (+300) Inside Watch Party Lobbies (Unified Frosted Glass Backing) */}
-          {inWatchParty && watchPartyRoom && !partyEndedOverlayOpen && (
+          {/* Persistent Tournament Progress Bar (Solo Watch Only — removed in Watch Party Lobbies) */}
+          {!inWatchParty && (
             <div
-              className={`pointer-events-none absolute right-2.5 bottom-[max(8.1rem,calc(env(safe-area-inset-bottom)+7.85rem))] z-30 px-1.5 py-2 ${CINEMA_TOOLBAR_GLASS_CLASS}`}
+              className={`pointer-events-none absolute inset-x-3 z-25 flex justify-center transition-all duration-300 ${
+                topOverlayVisible || showUnifiedLobbyCard
+                  ? 'top-[max(3.35rem,calc(env(safe-area-inset-top)+3.05rem))]'
+                  : 'top-[max(0.6rem,env(safe-area-inset-top))]'
+              }`}
             >
-              <PlaybackCoinPot
-                isPlaying={
-                  !userPaused &&
-                  !(watchPartyRole === 'guest' && guestLocalPaused) &&
-                  !showUnifiedLobbyCard &&
-                  !nextEpUnlockOpen &&
-                  !partyMovieFinished &&
-                  !isPartyEndedStatus
-                }
-                rewardAmount={300}
-                onClaimCoins={onClaimGiftBoxCoins}
+              <TournamentProgressBar
+                weeklyCoins={playerWeeklyCoins}
+                threshold={safeThreshold}
               />
             </div>
           )}
 
-          {/* Persistent Floating Right Action Stack: Unified Glassmorphic Luxury Toolbar (+300 Coin Pot, SPIN, Series) */}
+          {/* Floating Gold Coin Pot (+300) restricted strictly to Series Episode Watch Page (removed from Watch Party Lobby Rooms) */}
           {!inWatchParty && !watchPartyRoom && (
             <>
               <div
@@ -5047,8 +5039,9 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                 }`}
               >
                 <PlaybackCoinPot
-                  isPlaying={!userPaused && !nextEpUnlockOpen && !partyEndedOverlayOpen}
+                  isPlaying={!userPaused && !nextEpUnlockOpen && !partyEndedOverlayOpen && !heroCoverVisible}
                   rewardAmount={300}
+                  playbackTimeSec={currentTimeSec}
                   onClaimCoins={onClaimGiftBoxCoins}
                 />
                 {onOpenSpinWheel && (
@@ -5117,7 +5110,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
           {/* Episode Finish -> Congratulations! (+1,000 / AD Double Rewards x2 +2000) for Solo & Watch Party Library */}
           {(!inWatchParty || !isPaidCustomRoom) && (
             <DoubleRewardModal
-              open={nextEpUnlockOpen}
+              open={!inWatchParty && nextEpUnlockOpen}
               baseCoins={potReward}
               baseClaimLabel="Claim +1000 & Continue"
               sponsorUrl={episode.sponsorUrl || sponsorAdUrl || DEFAULT_SPONSOR_URL}
@@ -5317,7 +5310,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
                 onClick={(e) => e.stopPropagation()}
                 className="pointer-events-none absolute inset-x-0 bottom-[max(3.6rem,calc(env(safe-area-inset-bottom)+3.25rem))] z-30 px-3 sm:px-4"
               >
-                <div className="pointer-events-auto w-full rounded-2xl bg-[#090B16]/85 backdrop-blur-md border border-indigo-500/35 px-2.5 py-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.65)] flex items-center gap-2">
+                <div className="pointer-events-auto w-full rounded-2xl bg-[#260A13]/92 backdrop-blur-md border border-[#5C1D2E]/50 px-2.5 py-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.65)] flex items-center gap-2">
                   {watchPartyRole === 'host' ? (
                     <>
                       <button
@@ -5541,7 +5534,9 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         <div
           aria-label="Sponsored banner"
           onClick={(e) => e.stopPropagation()}
-          className="relative w-full shrink-0 bg-[#0D0B0E] border-t border-[#5C1D2E]/50 flex items-center justify-center z-30 pb-[env(safe-area-inset-bottom,0px)]"
+          className={`relative w-full shrink-0 border-t border-[#5C1D2E]/50 flex items-center justify-center z-30 pb-[env(safe-area-inset-bottom,0px)] ${
+            inWatchParty ? 'bg-[#1A070D]' : 'bg-[#0D0B0E]'
+          }`}
         >
           <BottomAdBanner />
         </div>
