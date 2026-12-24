@@ -1,89 +1,193 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  BadgeCheck,
   Bookmark,
+  Camera,
   Check,
   Coins,
   Copy,
-  FileText,
-  Film,
-  Fingerprint,
+  Edit3,
   Flame,
   Loader2,
-  RotateCcw,
-  Send,
-  ShieldCheck,
+  Settings,
+  ShieldAlert,
   Trophy,
-  UserPlus,
+  Upload,
   X,
 } from 'lucide-react';
+import { getEpisodeSeriesId } from '../constants';
 import {
-  BRAND_NAME,
-  getEpisodeSeriesId,
-} from '../constants';
-import { DramaEpisode, LeaderboardPlayer, PlayerPrivate } from '../types';
-import { BoostTrackerState } from '../utils/localState';
-import {
-  initAnalyticsVisit,
-  isAnalyticsOptedOut,
-  setAnalyticsOptedOut,
-} from '../services/analyticsService';
-import CreatorSubmissionForm from './CreatorSubmissionForm';
-
-const SERIES_REQUEST_WEB3FORMS_ENDPOINT = 'https://api.web3forms.com/submit';
-const SERIES_REQUEST_ACCESS_KEY = '1cf6a6bd-bbe1-44ae-94ca-5ee93136033e';
+  CoinTransaction,
+  DramaEpisode,
+  LeaderboardPlayer,
+  PlayerPrivate,
+} from '../types';
+import { LeaderboardTab } from './LeaderboardTab';
 
 interface MeTabProps {
   player: LeaderboardPlayer;
   privateState: PlayerPrivate;
   trackingId: string;
-  boostState: BoostTrackerState;
   episodes: DramaEpisode[];
   myListSeriesIds: string[];
   qualificationThreshold: number;
   poolPrizeZar: number;
+  players?: LeaderboardPlayer[];
+  rolloverAmountZar?: number;
+  lastPoolWinnerSummary?: string;
+  qualifiedCount?: number;
+  streakActivityDates?: string[];
+  transactions?: CoinTransaction[];
+  isHumanVerified?: boolean;
+  onSundayZeroTick?: () => void;
   onUpdatePlayerName: (newName: string) => Promise<void>;
   onToggleMyList: (seriesId: string, seriesName: string) => void;
   onGoToHome: () => void;
-  onSeriesRequestReward: () => Promise<boolean>;
   onOpenCoinStore?: () => void;
-  onResetHumanCheck?: () => void;
+  onOpenSettings?: () => void;
+  onRequestHumanVerification?: () => void;
 }
 
-type LegalModalType = 'privacy' | 'terms' | null;
-
 const TARGET_TOURNAMENT_COINS = 500000;
+const PROFILE_STORAGE_PREFIX = 'dramawin_profile_card_v1_';
+
+interface LocalProfileExtras {
+  bio: string;
+  avatarPresetId: string;
+  customAvatarDataUrl: string | null;
+}
+
+interface AvatarPreset {
+  id: string;
+  emoji: string;
+  label: string;
+  gradient: string;
+}
+
+const AVATAR_PRESETS: AvatarPreset[] = [
+  { id: 'crown', emoji: '👑', label: 'VIP Crown', gradient: 'from-amber-400 via-yellow-500 to-orange-600' },
+  { id: 'clapper', emoji: '🎬', label: 'Cinema', gradient: 'from-violet-600 via-purple-600 to-indigo-700' },
+  { id: 'fire', emoji: '🔥', label: 'Hot Streak', gradient: 'from-orange-500 via-red-500 to-pink-600' },
+  { id: 'star', emoji: '🌟', label: 'Rising Star', gradient: 'from-cyan-400 via-blue-500 to-indigo-600' },
+  { id: 'popcorn', emoji: '🍿', label: 'Watch Party', gradient: 'from-fuchsia-500 via-pink-500 to-rose-600' },
+  { id: 'gem', emoji: '💎', label: 'Diamond', gradient: 'from-emerald-400 via-teal-500 to-cyan-600' },
+  { id: 'mask', emoji: '🎭', label: 'Drama Fan', gradient: 'from-rose-500 via-purple-600 to-indigo-700' },
+  { id: 'bolt', emoji: '⚡', label: 'Legend', gradient: 'from-yellow-300 via-amber-500 to-rose-500' },
+];
+
+function loadLocalProfileExtras(trackingId: string): LocalProfileExtras {
+  const defaults: LocalProfileExtras = {
+    bio: 'Drama lover · Watching live on DramaWin',
+    avatarPresetId: 'crown',
+    customAvatarDataUrl: null,
+  };
+  if (typeof window === 'undefined' || !trackingId) return defaults;
+  try {
+    const raw = window.localStorage.getItem(`${PROFILE_STORAGE_PREFIX}${trackingId}`);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<LocalProfileExtras>;
+    return {
+      bio: typeof parsed.bio === 'string' && parsed.bio.trim() ? parsed.bio : defaults.bio,
+      avatarPresetId:
+        typeof parsed.avatarPresetId === 'string' &&
+        AVATAR_PRESETS.some((p) => p.id === parsed.avatarPresetId)
+          ? parsed.avatarPresetId
+          : defaults.avatarPresetId,
+      customAvatarDataUrl:
+        typeof parsed.customAvatarDataUrl === 'string' &&
+        parsed.customAvatarDataUrl.startsWith('data:image/')
+          ? parsed.customAvatarDataUrl
+          : null,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+function saveLocalProfileExtras(trackingId: string, extras: LocalProfileExtras): void {
+  if (typeof window === 'undefined' || !trackingId) return;
+  try {
+    window.localStorage.setItem(`${PROFILE_STORAGE_PREFIX}${trackingId}`, JSON.stringify(extras));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function resizeImageToAvatarDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read image file.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image file.'));
+      img.onload = () => {
+        const size = 192;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas not available.'));
+          return;
+        }
+        const scale = Math.max(size / img.width, size / img.height);
+        const drawW = img.width * scale;
+        const drawH = img.height * scale;
+        ctx.drawImage(img, (size - drawW) / 2, (size - drawH) / 2, drawW, drawH);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 export const MeTab: React.FC<MeTabProps> = ({
   player,
   privateState,
   trackingId,
-  boostState,
   episodes,
   myListSeriesIds,
   qualificationThreshold,
   poolPrizeZar,
+  players = [],
+  rolloverAmountZar = 0,
+  lastPoolWinnerSummary = '',
+  qualifiedCount = 0,
+  streakActivityDates = [],
+  transactions = [],
+  isHumanVerified = false,
+  onSundayZeroTick,
   onUpdatePlayerName,
   onToggleMyList,
   onGoToHome,
-  onSeriesRequestReward,
   onOpenCoinStore,
-  onResetHumanCheck,
+  onOpenSettings,
+  onRequestHumanVerification,
 }) => {
-  const [nameInput, setNameInput] = useState(player.username);
-  const [savingName, setSavingName] = useState(false);
-  const [nameError, setNameError] = useState<string | null>(null);
-  const [nameSavedFlash, setNameSavedFlash] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
-  const [requestTitle, setRequestTitle] = useState('');
-  const [submittingRequest, setSubmittingRequest] = useState(false);
-  const [requestError, setRequestError] = useState<string | null>(null);
-  const [requestStatusMsg, setRequestStatusMsg] = useState<string | null>(null);
-  const [legalModal, setLegalModal] = useState<LegalModalType>(null);
-  const [analyticsOptOut, setAnalyticsOptOut] = useState<boolean>(() => isAnalyticsOptedOut());
+  const [profileExtras, setProfileExtras] = useState<LocalProfileExtras>(() =>
+    loadLocalProfileExtras(trackingId)
+  );
+  const [profileEditing, setProfileEditing] = useState(false);
+  const [profileNameDraft, setProfileNameDraft] = useState(player.username);
+  const [profileBioDraft, setProfileBioDraft] = useState(() => loadLocalProfileExtras(trackingId).bio);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileSavedFlash, setProfileSavedFlash] = useState(false);
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
+  const [avatarUploadError, setAvatarUploadError] = useState<string | null>(null);
+  const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    setNameInput(player.username);
+    setProfileNameDraft(player.username);
   }, [player.username]);
+
+  useEffect(() => {
+    const loaded = loadLocalProfileExtras(trackingId);
+    setProfileExtras(loaded);
+    setProfileBioDraft(loaded.bio);
+  }, [trackingId]);
 
   const copyTextToClipboard = async (value: string) => {
     if (navigator.clipboard?.writeText) {
@@ -111,82 +215,80 @@ export const MeTab: React.FC<MeTabProps> = ({
     }
   };
 
-  const handleSaveName = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setNameError(null);
-    const cleaned = nameInput.trim();
-    if (cleaned.length < 2) {
-      setNameError('Enter at least 2 characters for your player name.');
+  const activePreset =
+    AVATAR_PRESETS.find((p) => p.id === profileExtras.avatarPresetId) || AVATAR_PRESETS[0];
+
+  const handleSelectAvatarPreset = (presetId: string) => {
+    setAvatarUploadError(null);
+    const updated: LocalProfileExtras = {
+      ...profileExtras,
+      avatarPresetId: presetId,
+      customAvatarDataUrl: null,
+    };
+    setProfileExtras(updated);
+    saveLocalProfileExtras(trackingId, updated);
+    setAvatarPickerOpen(false);
+  };
+
+  const handleCustomAvatarFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setAvatarUploadError(null);
+    if (!file.type.startsWith('image/')) {
+      setAvatarUploadError('Please pick a valid image file (JPG, PNG, or WebP).');
       return;
     }
-    setSavingName(true);
     try {
-      await onUpdatePlayerName(cleaned);
-      setNameSavedFlash(true);
-      window.setTimeout(() => setNameSavedFlash(false), 2500);
+      const dataUrl = await resizeImageToAvatarDataUrl(file);
+      const updated: LocalProfileExtras = {
+        ...profileExtras,
+        customAvatarDataUrl: dataUrl,
+      };
+      setProfileExtras(updated);
+      saveLocalProfileExtras(trackingId, updated);
+      setAvatarPickerOpen(false);
     } catch (err) {
-      setNameError(err instanceof Error ? err.message : 'Unable to save player name.');
-    } finally {
-      setSavingName(false);
+      setAvatarUploadError(err instanceof Error ? err.message : 'Unable to upload avatar.');
     }
   };
 
-  const handleSubmitSeriesRequest = async (e: React.FormEvent) => {
+  const handleSaveProfileCard = async (e: React.FormEvent) => {
     e.preventDefault();
-    setRequestError(null);
-    setRequestStatusMsg(null);
-    const cleanedTitle = requestTitle.trim();
-    if (cleanedTitle.length < 2) {
-      setRequestError('Please type a drama, anime, or series title.');
+    setProfileError(null);
+    const cleanedName = profileNameDraft.trim();
+    if (cleanedName.length < 2) {
+      setProfileError('Display name must be at least 2 characters.');
       return;
     }
-
-    setSubmittingRequest(true);
+    const cleanedBio =
+      profileBioDraft.trim().slice(0, 90) || 'Drama lover · Watching live on DramaWin';
+    setProfileSaving(true);
     try {
-      const response = await fetch(SERIES_REQUEST_WEB3FORMS_ENDPOINT, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({
-          access_key: SERIES_REQUEST_ACCESS_KEY,
-          subject: 'New DramaWin Series Request',
-          from_name: 'DramaWin App',
-          message: [
-            `Requested Series / Movie Title: ${cleanedTitle}`,
-            `Player Tracking ID: ${trackingId}`,
-            `Player Name: ${player.username || 'Player'}`,
-          ].join('\n'),
-        }),
-      });
-
-      const payload = (await response.json().catch(() => null)) as {
-        success?: boolean;
-        message?: string;
-      } | null;
-
-      if (!response.ok || (payload && payload.success === false)) {
-        throw new Error(payload?.message || `HTTP ${response.status}`);
+      if (cleanedName !== player.username) {
+        await onUpdatePlayerName(cleanedName);
       }
-
-      setRequestTitle('');
-      const awarded = await onSeriesRequestReward();
-      setRequestStatusMsg(
-        awarded
-          ? 'Request sent! +250 Coins added to your wallet.'
-          : 'Request sent! Thanks for another suggestion.'
-      );
-      window.setTimeout(() => setRequestStatusMsg(null), 4000);
-    } catch {
-      setRequestError('Could not send your request right now. Please try again.');
+      const updated: LocalProfileExtras = {
+        ...profileExtras,
+        bio: cleanedBio,
+      };
+      setProfileExtras(updated);
+      setProfileBioDraft(cleanedBio);
+      saveLocalProfileExtras(trackingId, updated);
+      setProfileEditing(false);
+      setProfileSavedFlash(true);
+      window.setTimeout(() => setProfileSavedFlash(false), 2200);
+    } catch (err) {
+      setProfileError(err instanceof Error ? err.message : 'Unable to save profile.');
     } finally {
-      setSubmittingRequest(false);
+      setProfileSaving(false);
     }
   };
 
-  // Strict (currentCoins / 500000) * 100 starting cleanly at 0%
-  const safeTarget = Math.max(TARGET_TOURNAMENT_COINS, qualificationThreshold || TARGET_TOURNAMENT_COINS);
+  const safeTarget = Math.max(
+    TARGET_TOURNAMENT_COINS,
+    qualificationThreshold || TARGET_TOURNAMENT_COINS
+  );
   const exactPct = Math.min(100, Math.max(0, (player.weeklyCoins / safeTarget) * 100));
   const formattedPct =
     exactPct === 0
@@ -197,244 +299,327 @@ export const MeTab: React.FC<MeTabProps> = ({
           ? `${exactPct.toFixed(2)}%`
           : `${exactPct.toFixed(1)}%`;
 
+  const streakDaysCount = privateState.claimedDays?.length || player.streakCount || 0;
+
   return (
-    <div className="space-y-5">
-      {/* Compact "🎬 Request a Series / Movie" Suggestion Box */}
+    <div className="space-y-3 pt-1">
+      {/* Compact WhatsApp / TikTok-Style Profile Card */}
       <section
-        aria-labelledby="request-series-heading"
-        className="obsidian-card rounded-2xl p-4 sm:p-5 border border-[#D4AF37]/40 bg-gradient-to-br from-[#141008] via-[#100F14] to-[#0A0A0E] space-y-3"
+        aria-label="Player Profile Card"
+        className="rounded-2xl overflow-hidden border border-[#D4AF37]/30 bg-[#0E0E14] shadow-[0_10px_28px_-18px_rgba(212,175,55,0.45)]"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-[#D4AF37]/45 text-[#FCE7A2] flex items-center justify-center shrink-0">
-              <Film className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <h2
-                id="request-series-heading"
-                className="text-sm sm:text-base font-display font-bold text-[#F6F2E9] leading-tight"
-              >
-                🎬 Request a Series / Movie
-              </h2>
-              <p className="text-[11px] text-[#A69F91]">
-                Tell us what show to add next
-              </p>
-            </div>
-          </div>
-
-          {boostState.seriesRequestBonusClaimed ? (
-            <span className="inline-flex items-center gap-1 text-[11px] font-mono-num font-bold text-emerald-300 bg-emerald-950/40 border border-emerald-500/40 px-2.5 py-0.5 rounded-full whitespace-nowrap">
-              <Check className="w-3 h-3" />
-              <span>+250 Claimed</span>
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1 text-[11px] font-mono-num font-extrabold text-[#181307] gold-gradient-bg px-2.5 py-0.5 rounded-full whitespace-nowrap">
-              +250 Coins · 1st Request
-            </span>
-          )}
-        </div>
-
-        <form onSubmit={(e) => void handleSubmitSeriesRequest(e)} className="flex flex-col sm:flex-row gap-2">
-          <input
-            type="text"
-            value={requestTitle}
-            onChange={(e) => setRequestTitle(e.target.value)}
-            maxLength={120}
-            placeholder="Type a drama, anime, or series title you want us to add..."
-            aria-label="Series or movie title request"
-            className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl bg-[#070709] border border-[#D4AF37]/30 focus:border-[#D4AF37] text-xs sm:text-sm text-[#F6F2E9] placeholder:text-[#7A746A] focus:outline-none"
-          />
-          <button
-            type="submit"
-            disabled={submittingRequest}
-            className="min-h-[42px] px-4 rounded-xl gold-gradient-bg text-[#181307] text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 shadow-sm shadow-[#D4AF37]/25 hover:brightness-105 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
-          >
-            {submittingRequest ? (
-              <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>Sending...</span>
-              </>
-            ) : (
-              <>
-                <Send className="w-3.5 h-3.5" />
-                <span>Submit Request</span>
-              </>
+        {/* Slim Cover Banner with Gear Icon (Settings) & Edit Trigger */}
+        <div className="relative h-14 sm:h-16 bg-gradient-to-r from-[#22143B] via-[#2C1A0B] to-[#112438] overflow-hidden">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_30%,rgba(251,191,36,0.22),transparent_55%),radial-gradient(circle_at_80%_70%,rgba(168,85,247,0.25),transparent_55%)]" />
+          <div className="absolute top-2 right-2 flex items-center gap-1.5">
+            {profileSavedFlash && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-950/90 border border-emerald-400/50 text-[10px] font-bold text-emerald-200">
+                <Check className="w-2.5 h-2.5" />
+                <span>Saved</span>
+              </span>
             )}
-          </button>
-        </form>
-
-        {requestError && (
-          <p className="text-[11px] text-rose-400 font-medium">{requestError}</p>
-        )}
-        {requestStatusMsg && (
-          <p className="text-[11px] text-emerald-300 font-medium">{requestStatusMsg}</p>
-        )}
-      </section>
-
-      {/* Creator Partner Portal Section */}
-      <CreatorSubmissionForm />
-
-      {/* Player Tracking ID Card (Offerwall & Support Tracking) */}
-      <section className="obsidian-card rounded-2xl p-5 sm:p-6 border border-[#D4AF37]/45 bg-gradient-to-br from-[#14110A] via-[#0D0D12] to-[#0A0A0E] shadow-[0_12px_36px_-18px_rgba(212,175,55,0.4)] space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl gold-gradient-bg text-[#181307] flex items-center justify-center shrink-0">
-              <Fingerprint className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-base sm:text-lg font-display font-bold text-[#F6F2E9] leading-tight">
-                Player Tracking ID
-              </h1>
-              <p className="text-[11px] sm:text-xs text-[#A69F91]">
-                Permanent Offerwall &amp; VIP Support account identifier
-              </p>
-            </div>
-          </div>
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#E8C96D] bg-[#D4AF37]/10 border border-[#D4AF37]/30 px-2.5 py-1 rounded-lg">
-            Verified Sync
-          </span>
-        </div>
-
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          <div className="flex-1 min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#070709] border border-[#D4AF37]/30 flex items-center justify-between gap-2 overflow-hidden">
-            <span className="text-[11px] uppercase tracking-wider text-[#8D867A] shrink-0">
-              ID
-            </span>
-            <code className="font-mono-num text-sm sm:text-base font-bold tracking-wide text-[#FCE7A2] truncate select-all">
-              {trackingId}
-            </code>
-          </div>
-          <button
-            type="button"
-            onClick={() => void handleCopyTrackingId()}
-            className="min-h-[46px] px-5 rounded-xl gold-gradient-bg text-[#181307] font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 hover:brightness-105 active:scale-[0.98] transition-all cursor-pointer"
-          >
-            {copiedId ? (
-              <>
-                <Check className="w-4 h-4" />
-                <span>Copied!</span>
-              </>
-            ) : (
-              <>
-                <Copy className="w-4 h-4" />
-                <span>Copy ID</span>
-              </>
-            )}
-          </button>
-        </div>
-
-        <p className="text-[11px] text-[#8D867A] leading-relaxed">
-          Keep this ID handy when completing partner offerwall quests or contacting VIP Support so your virtual Coins credit accurately.
-        </p>
-      </section>
-
-      {/* Player Name Registration Card */}
-      <section className="obsidian-card rounded-2xl p-5 sm:p-6 space-y-4 border border-[#D4AF37]/35">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <UserPlus className="w-5 h-5 text-[#D4AF37]" />
-            <h2 className="text-lg sm:text-xl font-display font-bold text-[#F6F2E9]">
-              Player Name Registration
-            </h2>
-          </div>
-          <span className="text-xs font-mono-num text-[#E8C96D]">
-            Active: {player.username}
-          </span>
-        </div>
-
-        <form onSubmit={handleSaveName} className="flex flex-col sm:flex-row gap-2.5">
-          <input
-            type="text"
-            maxLength={32}
-            value={nameInput}
-            onChange={(e) => setNameInput(e.target.value)}
-            placeholder="Enter your player name (e.g. Nomsa_K)"
-            className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-[#D4AF37]/30 text-sm text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
-          />
-          <button
-            type="submit"
-            disabled={savingName}
-            className="min-h-[44px] px-5 rounded-xl gold-gradient-bg text-[#181307] font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 hover:brightness-105 disabled:opacity-60 cursor-pointer"
-          >
-            {nameSavedFlash ? (
-              <>
-                <Check className="w-4 h-4" />
-                <span>Saved!</span>
-              </>
-            ) : (
-              <span>{savingName ? 'Saving...' : 'Save Player Name'}</span>
-            )}
-          </button>
-        </form>
-        {nameError && <p className="text-xs text-red-300">{nameError}</p>}
-      </section>
-
-      {/* Personal Coin Stats */}
-      <section className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-        <div className="obsidian-card rounded-2xl p-4 sm:p-5 space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-[#A69F91]">
-            <span>Wallet Balance</span>
-            <Coins className="w-4 h-4 text-[#D4AF37]" />
-          </div>
-          <div className="font-mono-num text-2xl font-bold gold-gradient-text">
-            {player.coins.toLocaleString()}
-          </div>
-          <div className="flex items-center justify-between gap-2 pt-0.5">
-            <p className="text-xs text-[#8D867A]">Virtual in-app coins</p>
-            {onOpenCoinStore && (
+            <button
+              type="button"
+              onClick={() => {
+                setProfileError(null);
+                setProfileNameDraft(player.username);
+                setProfileBioDraft(profileExtras.bio);
+                setProfileEditing((prev) => !prev);
+              }}
+              aria-label={profileEditing ? 'Cancel edit' : 'Edit profile'}
+              className="h-7 px-2.5 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md border border-white/20 text-[10.5px] font-bold text-zinc-100 inline-flex items-center gap-1 cursor-pointer transition"
+            >
+              {profileEditing ? (
+                <>
+                  <X className="w-3 h-3" />
+                  <span>Cancel</span>
+                </>
+              ) : (
+                <>
+                  <Edit3 className="w-3 h-3 text-amber-300" />
+                  <span>Edit</span>
+                </>
+              )}
+            </button>
+            {onOpenSettings && (
               <button
                 type="button"
-                onClick={onOpenCoinStore}
-                className="px-2.5 py-1 rounded-lg gold-gradient-bg text-[#181307] text-[11px] font-black hover:brightness-105 active:scale-95 transition cursor-pointer whitespace-nowrap"
+                onClick={onOpenSettings}
+                aria-label="Open Settings"
+                title="Settings & Account"
+                className="w-7 h-7 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md border border-white/20 text-zinc-100 hover:text-amber-300 flex items-center justify-center cursor-pointer transition"
               >
-                Buy Coins (R20+)
+                <Settings className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
         </div>
 
-        <div className="obsidian-card rounded-2xl p-4 sm:p-5 space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-[#A69F91]">
-            <span>Weekly Tournament Coins</span>
-            <Trophy className="w-4 h-4 text-[#E8C96D]" />
-          </div>
-          <div className="font-mono-num text-2xl font-bold text-[#F6F2E9]">
-            {player.weeklyCoins.toLocaleString()}
-          </div>
-          <p className="text-xs text-[#8D867A]">
-            Sunday Coin Pool: {(poolPrizeZar >= 1000 ? poolPrizeZar : poolPrizeZar * 1000).toLocaleString()} Coins (Top 3)
-          </p>
-        </div>
+        {/* Compact Profile Body */}
+        <div className="px-3.5 pb-3 -mt-8 relative space-y-2">
+          {/* Avatar + Existing ID Copy Row */}
+          <div className="flex items-end justify-between gap-2">
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setAvatarPickerOpen((prev) => !prev)}
+                aria-label="Change profile avatar"
+                title="Change avatar or upload photo"
+                className={`relative w-16 h-16 rounded-full ring-[3px] ring-[#0E0E14] shadow-lg overflow-hidden flex items-center justify-center cursor-pointer transition active:scale-95 bg-gradient-to-br ${activePreset.gradient}`}
+              >
+                {profileExtras.customAvatarDataUrl ? (
+                  <img
+                    src={profileExtras.customAvatarDataUrl}
+                    alt={`${player.username} avatar`}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span className="text-2xl select-none" aria-hidden="true">
+                    {activePreset.emoji}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAvatarPickerOpen((prev) => !prev)}
+                aria-label="Open avatar selector"
+                className="absolute bottom-0 right-0 w-6 h-6 rounded-full bg-gradient-to-r from-amber-400 to-yellow-300 border-2 border-[#0E0E14] text-zinc-950 flex items-center justify-center shadow cursor-pointer hover:brightness-105 transition"
+              >
+                <Camera className="w-3 h-3" />
+              </button>
+            </div>
 
-        <div className="obsidian-card rounded-2xl p-4 sm:p-5 space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-[#A69F91]">
-            <span>Check-In Streak</span>
-            <Flame className="w-4 h-4 text-[#D4AF37]" />
+            {/* Compact Tracker ID Copy Pill */}
+            <button
+              type="button"
+              onClick={() => void handleCopyTrackingId()}
+              aria-label="Copy existing tracker ID"
+              className="mb-0.5 h-7 max-w-[65%] px-2.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-amber-400/25 text-[10.5px] font-mono-num text-[#FCE7A2] inline-flex items-center gap-1 cursor-pointer transition"
+            >
+              <span className="text-[9.5px] uppercase tracking-wider text-zinc-400 shrink-0">
+                ID:
+              </span>
+              <span className="truncate font-bold">{trackingId}</span>
+              {copiedId ? (
+                <Check className="w-3 h-3 text-emerald-400 shrink-0" />
+              ) : (
+                <Copy className="w-3 h-3 text-amber-300 shrink-0" />
+              )}
+            </button>
           </div>
-          <div className="font-mono-num text-2xl font-bold text-[#F6F2E9]">
-            {privateState.claimedDays?.length || player.streakCount || 0} / 7
-          </div>
-          <p className="text-xs text-[#8D867A]">Days checked in this week</p>
+
+          {/* Avatar Picker Panel */}
+          {avatarPickerOpen && (
+            <div className="rounded-xl bg-[#08080C] border border-amber-400/30 p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-200">
+                  Choose Avatar or Upload Photo
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAvatarPickerOpen(false)}
+                  aria-label="Close avatar picker"
+                  className="text-zinc-400 hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
+                {AVATAR_PRESETS.map((preset) => {
+                  const isSelected =
+                    !profileExtras.customAvatarDataUrl &&
+                    profileExtras.avatarPresetId === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => handleSelectAvatarPreset(preset.id)}
+                      title={preset.label}
+                      aria-label={`Select ${preset.label} avatar`}
+                      className={`h-9 rounded-lg bg-gradient-to-br ${preset.gradient} flex items-center justify-center text-lg cursor-pointer transition active:scale-95 ${
+                        isSelected
+                          ? 'ring-2 ring-amber-200 scale-[1.03]'
+                          : 'opacity-85 hover:opacity-100'
+                      }`}
+                    >
+                      {preset.emoji}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={avatarFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => void handleCustomAvatarFile(e)}
+                  className="sr-only"
+                />
+                <button
+                  type="button"
+                  onClick={() => avatarFileInputRef.current?.click()}
+                  className="h-8 px-2.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-[11px] font-bold text-white inline-flex items-center gap-1.5 cursor-pointer transition"
+                >
+                  <Upload className="w-3 h-3 text-cyan-300" />
+                  <span>Upload Photo</span>
+                </button>
+                {avatarUploadError && (
+                  <p className="text-[10.5px] text-rose-400">{avatarUploadError}</p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Display Name + Human Verification Badge + Bio (or Compact Inline Editor) */}
+          {profileEditing ? (
+            <form onSubmit={(e) => void handleSaveProfileCard(e)} className="space-y-2 pt-0.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  id="profile-display-name"
+                  type="text"
+                  maxLength={32}
+                  value={profileNameDraft}
+                  onChange={(e) => setProfileNameDraft(e.target.value)}
+                  placeholder="Display name (Leaderboard)"
+                  aria-label="Display name"
+                  className="w-full h-9 px-3 rounded-lg bg-[#07070A] border border-amber-400/35 focus:border-amber-300 text-xs sm:text-sm text-white focus:outline-none"
+                />
+                <input
+                  id="profile-bio-input"
+                  type="text"
+                  maxLength={90}
+                  value={profileBioDraft}
+                  onChange={(e) => setProfileBioDraft(e.target.value)}
+                  placeholder="Short bio / status..."
+                  aria-label="Short bio or status"
+                  className="w-full h-9 px-3 rounded-lg bg-[#07070A] border border-white/15 focus:border-amber-300 text-xs text-zinc-100 focus:outline-none"
+                />
+              </div>
+              {profileError && <p className="text-[11px] text-rose-400">{profileError}</p>}
+              <div className="flex items-center justify-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setProfileEditing(false)}
+                  className="h-8 px-3 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] font-semibold text-zinc-200 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={profileSaving}
+                  className="h-8 px-3.5 rounded-lg gold-gradient-bg text-[#181307] text-[11px] font-extrabold inline-flex items-center gap-1 hover:brightness-105 disabled:opacity-60 cursor-pointer"
+                >
+                  {profileSaving ? (
+                    <>
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Check className="w-3 h-3" />
+                      <span>Save</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="space-y-0.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <h1 className="text-base sm:text-lg font-extrabold text-white tracking-tight truncate max-w-full">
+                  {player.username}
+                </h1>
+                {isHumanVerified ? (
+                  <span
+                    title="Human Verified"
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-[9.5px] font-bold text-emerald-300 shrink-0"
+                  >
+                    <BadgeCheck className="w-3 h-3 text-emerald-400" />
+                    <span>Verified</span>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onRequestHumanVerification}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-[9.5px] font-bold text-amber-200 shrink-0 cursor-pointer transition"
+                  >
+                    <ShieldAlert className="w-3 h-3 text-amber-300" />
+                    <span>Verify Human</span>
+                  </button>
+                )}
+              </div>
+              <p className="text-[11.5px] text-zinc-300 leading-snug truncate">
+                {profileExtras.bio}
+              </p>
+            </div>
+          )}
         </div>
       </section>
 
-      {/* Accurate (currentCoins / 500000) * 100 Progress Bar */}
-      <section className="obsidian-card rounded-2xl p-5 space-y-2.5 border border-[#D4AF37]/25">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-semibold text-[#E8C96D]">
-            Sunday 500,000-Coin Target Progress
-          </span>
-          <span className="font-mono-num font-bold text-[#FCE7A2]">
-            {player.weeklyCoins.toLocaleString()} / {safeTarget.toLocaleString()} Coins ({formattedPct})
-          </span>
+      {/* Compact 3-Column Personal Stats Row */}
+      <section className="grid grid-cols-3 gap-2">
+        <div className="obsidian-card rounded-xl p-2.5 sm:p-3 space-y-0.5 border border-white/[0.08]">
+          <div className="flex items-center justify-between text-[10px] text-[#A69F91]">
+            <span className="truncate">Wallet</span>
+            <Coins className="w-3 h-3 text-[#D4AF37] shrink-0" />
+          </div>
+          <div className="font-mono-num text-base sm:text-lg font-bold gold-gradient-text leading-tight">
+            {player.coins.toLocaleString()}
+          </div>
+          {onOpenCoinStore ? (
+            <button
+              type="button"
+              onClick={onOpenCoinStore}
+              className="mt-0.5 text-[10px] font-bold text-amber-300 hover:text-amber-200 cursor-pointer"
+            >
+              + Add Coins
+            </button>
+          ) : (
+            <p className="text-[10px] text-[#8D867A] truncate">Coins</p>
+          )}
         </div>
 
+        <div className="obsidian-card rounded-xl p-2.5 sm:p-3 space-y-0.5 border border-white/[0.08]">
+          <div className="flex items-center justify-between text-[10px] text-[#A69F91]">
+            <span className="truncate">Weekly</span>
+            <Trophy className="w-3 h-3 text-[#E8C96D] shrink-0" />
+          </div>
+          <div className="font-mono-num text-base sm:text-lg font-bold text-[#F6F2E9] leading-tight">
+            {player.weeklyCoins.toLocaleString()}
+          </div>
+          <p className="text-[10px] text-[#8D867A] truncate">
+            Pool {(poolPrizeZar >= 1000 ? poolPrizeZar : poolPrizeZar * 1000).toLocaleString()}
+          </p>
+        </div>
+
+        <div className="obsidian-card rounded-xl p-2.5 sm:p-3 space-y-0.5 border border-white/[0.08]">
+          <div className="flex items-center justify-between text-[10px] text-[#A69F91]">
+            <span className="truncate">Streak</span>
+            <Flame className="w-3 h-3 text-[#D4AF37] shrink-0" />
+          </div>
+          <div className="font-mono-num text-base sm:text-lg font-bold text-[#F6F2E9] leading-tight">
+            {streakDaysCount}/7
+          </div>
+          <p className="text-[10px] text-[#8D867A] truncate">This week</p>
+        </div>
+      </section>
+
+      {/* Compact Sunday Target Progress Bar */}
+      <section className="obsidian-card rounded-xl px-3 py-2.5 space-y-1.5 border border-[#D4AF37]/25">
+        <div className="flex items-center justify-between gap-2 text-[11px]">
+          <span className="font-semibold text-[#E8C96D] truncate">
+            500K Tournament Target
+          </span>
+          <span className="font-mono-num font-bold text-[#FCE7A2] shrink-0">
+            {player.weeklyCoins.toLocaleString()} / {safeTarget.toLocaleString()} ({formattedPct})
+          </span>
+        </div>
         <div
           role="progressbar"
           aria-valuenow={Math.min(safeTarget, player.weeklyCoins)}
           aria-valuemin={0}
           aria-valuemax={safeTarget}
-          className="h-3 w-full rounded-full bg-[#09090D] border border-white/[0.08] overflow-hidden"
+          className="h-2 w-full rounded-full bg-[#09090D] border border-white/[0.08] overflow-hidden"
         >
           <div
             className="h-full gold-gradient-bg rounded-full transition-all duration-500 ease-out"
@@ -443,37 +628,33 @@ export const MeTab: React.FC<MeTabProps> = ({
         </div>
       </section>
 
-      {/* Saved My List Section */}
-      <section className="obsidian-card rounded-2xl p-5 space-y-3 border border-white/[0.08]">
+      {/* Compact Saved Series Row (Only expands when user has bookmarks) */}
+      <section className="obsidian-card rounded-xl px-3 py-2.5 space-y-2 border border-white/[0.08]">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Bookmark className="w-4 h-4 text-amber-400" />
-            <h2 className="text-sm font-display font-bold text-[#F6F2E9]">
-              My Saved Series ({myListSeriesIds.length})
+          <div className="flex items-center gap-1.5">
+            <Bookmark className="w-3.5 h-3.5 text-amber-400" />
+            <h2 className="text-xs font-bold text-[#F6F2E9]">
+              Saved Series ({myListSeriesIds.length})
             </h2>
           </div>
           <button
             type="button"
             onClick={onGoToHome}
-            className="text-xs font-semibold text-amber-300 hover:text-amber-200 cursor-pointer"
+            className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 cursor-pointer"
           >
-            Browse Home
+            Browse
           </button>
         </div>
 
-        {myListSeriesIds.length === 0 ? (
-          <p className="text-xs text-[#8D867A]">
-            Tap <strong className="text-zinc-200">My List</strong> while watching in the For You tab to bookmark series here.
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        {myListSeriesIds.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
             {myListSeriesIds.map((sId) => {
               const matchedEp = episodes.find((ep) => getEpisodeSeriesId(ep) === sId);
               const label = matchedEp?.series || sId.replace(/^series-/, '').replace(/-/g, ' ');
               return (
                 <div
                   key={sId}
-                  className="rounded-xl bg-[#09090b] border border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between gap-2"
+                  className="rounded-lg bg-[#09090b] border border-white/[0.08] px-3 py-1.5 flex items-center justify-between gap-2"
                 >
                   <button
                     type="button"
@@ -485,7 +666,7 @@ export const MeTab: React.FC<MeTabProps> = ({
                   <button
                     type="button"
                     onClick={() => onToggleMyList(sId, label)}
-                    className="text-[11px] font-medium text-zinc-400 hover:text-red-300 shrink-0 cursor-pointer"
+                    className="text-[10.5px] font-medium text-zinc-400 hover:text-red-300 shrink-0 cursor-pointer"
                   >
                     Remove
                   </button>
@@ -496,230 +677,19 @@ export const MeTab: React.FC<MeTabProps> = ({
         )}
       </section>
 
-      {/* Legal & Offerwall Compliance Links */}
-      <section className="obsidian-card rounded-2xl p-4 sm:p-5 border border-[#D4AF37]/20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="space-y-0.5">
-          <p className="text-xs font-semibold text-[#E8C96D]">
-            Legal &amp; Virtual Coins Policy
-          </p>
-          <p className="text-[11px] text-[#8D867A]">
-            Coins are virtual in-app entertainment points with zero real-money cash value.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setLegalModal('privacy')}
-            className="min-h-[38px] px-3.5 rounded-xl bg-[#09090D] border border-[#D4AF37]/30 text-xs font-semibold text-[#FCE7A2] hover:border-[#D4AF37] hover:bg-[#14120B] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
-            <span>Privacy Policy</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setLegalModal('terms')}
-            className="min-h-[38px] px-3.5 rounded-xl bg-[#09090D] border border-[#D4AF37]/30 text-xs font-semibold text-[#FCE7A2] hover:border-[#D4AF37] hover:bg-[#14120B] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <FileText className="w-3.5 h-3.5 text-[#D4AF37]" />
-            <span>Terms of Service</span>
-          </button>
-        </div>
-      </section>
-
-      {onResetHumanCheck && (
-        <div className="flex justify-center pt-1">
-          <button
-            type="button"
-            onClick={onResetHumanCheck}
-            className="min-h-[36px] px-3.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.1] text-[11px] font-semibold text-zinc-400 hover:text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5 text-violet-400" />
-            <span>Reset Human Check (Test)</span>
-          </button>
-        </div>
-      )}
-
-      {/* Privacy Policy & Terms of Service Modal */}
-      {legalModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="legal-modal-title"
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
-        >
-          <div className="w-full max-w-2xl max-h-[85vh] rounded-2xl bg-[#0D0D12] border border-[#D4AF37]/45 shadow-2xl flex flex-col overflow-hidden">
-            {/* Modal Header */}
-            <div className="px-5 py-4 border-b border-[#D4AF37]/25 bg-gradient-to-r from-[#17130A] via-[#101016] to-[#0D0D12] flex items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-2.5">
-                {legalModal === 'privacy' ? (
-                  <ShieldCheck className="w-5 h-5 text-[#D4AF37]" />
-                ) : (
-                  <FileText className="w-5 h-5 text-[#D4AF37]" />
-                )}
-                <div>
-                  <h3
-                    id="legal-modal-title"
-                    className="text-base sm:text-lg font-display font-bold text-[#F6F2E9]"
-                  >
-                    {legalModal === 'privacy'
-                      ? `${BRAND_NAME} — Privacy Policy`
-                      : `${BRAND_NAME} — Terms of Service`}
-                  </h3>
-                  <p className="text-[11px] text-[#A69F91]">
-                    Effective Date: November 2026 · Virtual Entertainment Platform
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setLegalModal(null)}
-                aria-label="Close legal modal"
-                className="w-9 h-9 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] flex items-center justify-center text-[#E8C96D] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Scrollable Legal Body */}
-            <div className="p-5 sm:p-6 overflow-y-auto space-y-4 text-xs sm:text-sm text-[#D6D0C4] leading-relaxed">
-              {legalModal === 'privacy' ? (
-                <>
-                  <p>
-                    Welcome to <strong className="text-[#FCE7A2]">{BRAND_NAME}</strong>. Your privacy matters to us. This Privacy Policy explains what information we collect, how we store your Player Tracking ID and virtual Coin progress, and how third-party advertising and offerwall partners operate within the app.
-                  </p>
-
-                  <div className="space-y-1.5">
-                    <h4 className="font-display font-bold text-[#E8C96D]">
-                      1. Player Tracking ID &amp; Account Information
-                    </h4>
-                    <p>
-                      To save your progress and credit virtual Coins accurately, {BRAND_NAME} automatically assigns a permanent <strong className="text-white">Player Tracking ID</strong> (formatted as <code className="text-[#FCE7A2]">DW-XXXXXXXX</code> or your Firebase Authentication UID if signed in). We store your chosen player display name, virtual Coin balance, episode watch progress, check-in streaks, and optional support contact details (such as an email address or WhatsApp handle you voluntarily provide in VIP Support) in browser local storage (<code className="text-[#FCE7A2]">localStorage</code>) and Google Firebase Firestore.
-                    </p>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <h4 className="font-display font-bold text-[#E8C96D]">
-                      2. Virtual Coins &amp; Zero Real-Money Cash Value
-                    </h4>
-                    <p>
-                      All Coins earned or tracked on {BRAND_NAME} are strictly <strong className="text-white">virtual in-app entertainment points with zero real-money cash value</strong>. Coins are used solely within the app to unlock drama episodes, climb weekly tournament leaderboards, open Mystery Vaults, spin the Daily Lucky Wheel, and enjoy in-app entertainment features.
-                    </p>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <h4 className="font-display font-bold text-[#E8C96D]">
-                      3. Third-Party Ads, Offerwalls &amp; Cookies
-                    </h4>
-                    <p>
-                      {BRAND_NAME} partners with third-party advertising networks and offerwall providers (such as Monetag and verified CPA/offerwall partners) to sponsor free access to short-drama episodes and virtual Coin bonuses. When you visit a partner offer or complete an offerwall quest, your <strong className="text-white">Player Tracking ID</strong> (<code className="text-[#FCE7A2]">subid</code>) and technical signals (such as browser cookies, device/IP metadata, and completion timestamps) may be processed by those partners to attribute your virtual Coin reward and prevent duplicate or fraudulent completions. Third-party partner sites operate under their own privacy policies and cookie practices.
-                    </p>
-                  </div>
-
-                  <div className="space-y-2 rounded-xl bg-[#09090D] border border-[#D4AF37]/25 p-3.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h4 className="font-display font-bold text-[#E8C96D]">
-                          4. Local Storage, Anonymous Analytics &amp; Opt-Out
-                        </h4>
-                        <p className="text-xs text-[#A69F91] mt-0.5">
-                          We use essential browser storage and privacy-conscious anonymous visit IDs (never storing emails, phone numbers, or IP addresses) and respect browser Do Not Track settings.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = !analyticsOptOut;
-                          setAnalyticsOptedOut(next);
-                          setAnalyticsOptOut(next);
-                          if (!next) initAnalyticsVisit(false);
-                        }}
-                        className={`min-h-[34px] px-3 rounded-lg border text-xs font-bold shrink-0 cursor-pointer transition ${
-                          analyticsOptOut
-                            ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
-                            : 'bg-white/5 border-white/15 text-white hover:border-[#D4AF37]/60'
-                        }`}
-                      >
-                        {analyticsOptOut ? 'Analytics Opted Out' : 'Opt Out of Analytics'}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <h4 className="font-display font-bold text-[#E8C96D]">
-                      5. Data Retention &amp; Contact
-                    </h4>
-                    <p>
-                      You may request account review, tracking ID assistance, or deletion of voluntarily submitted support records at any time through the in-app <strong className="text-white">DramaWin VIP Support</strong> chat or by emailing <span className="text-[#FCE7A2]">gerinaicker04@gmail.com</span> with your Player Tracking ID (<code className="text-[#FCE7A2]">{trackingId}</code>).
-                    </p>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <p>
-                    By accessing or using <strong className="text-[#FCE7A2]">{BRAND_NAME}</strong>, you agree to be bound by these Terms of Service. Please read them carefully before watching episodes, participating in weekly tournaments, or interacting with partner offers.
-                  </p>
-
-                  <div className="space-y-1.5">
-                    <h4 className="font-display font-bold text-[#E8C96D]">
-                      1. Virtual Coins Only — Zero Real-Money Cash Value
-                    </h4>
-                    <p>
-                      {BRAND_NAME} is a free-to-play short-drama streaming and entertainment tournament experience. <strong className="text-white">Coins are virtual in-app entertainment points with zero real-money cash value.</strong> Coins cannot be redeemed, cashed out, sold, transferred, or exchanged for fiat currency, bank transfers, gift cards, or monetary equivalents. Coins exist solely to unlock episodes, reflect weekly leaderboard standings, and access in-app features such as Mystery Vault boxes and the Daily Lucky Spin Wheel.
-                    </p>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <h4 className="font-display font-bold text-[#E8C96D]">
-                      2. Eligibility &amp; Fair Play Rules
-                    </h4>
-                    <p>
-                      You must be at least 18 years old (or the age of majority in your jurisdiction) to use third-party offerwalls and partner links. Each user is assigned a unique <strong className="text-white">Player Tracking ID</strong>. Automated bots, scripts, VPN/proxy abuse, emulator farming, falsified offerwall completions, or exploiting timer mechanics are strictly prohibited and may result in Coin adjustments or disqualification from weekly tournament rankings.
-                    </p>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <h4 className="font-display font-bold text-[#E8C96D]">
-                      3. Partner Offers, Ads &amp; Offerwalls
-                    </h4>
-                    <p>
-                      Featured Partner Offers and Offerwall quests are operated by independent third-party advertisers. {BRAND_NAME} credits virtual Coins based on verified offerwall postbacks or completed active partner view timers tied to your Player Tracking ID. We are not responsible for the content, availability, or external terms of third-party advertiser websites.
-                    </p>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <h4 className="font-display font-bold text-[#E8C96D]">
-                      4. Content &amp; Service Availability
-                    </h4>
-                    <p>
-                      All video streams, episode catalogs, tournament schedules, and virtual Coin reward values may be updated, rotated, or discontinued at any time without prior notice. Weekly tournament rankings reset according to the scheduled tournament cycle.
-                    </p>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <h4 className="font-display font-bold text-[#E8C96D]">
-                      5. Disclaimer &amp; Support
-                    </h4>
-                    <p>
-                      {BRAND_NAME} is provided on an &ldquo;as-is&rdquo; and &ldquo;as-available&rdquo; basis. If you have questions regarding your Player Tracking ID (<code className="text-[#FCE7A2]">{trackingId}</code>), virtual Coin credits, or these Terms, please contact us via the in-app <strong className="text-white">DramaWin VIP Support</strong> chat or email <span className="text-[#FCE7A2]">gerinaicker04@gmail.com</span>.
-                    </p>
-                  </div>
-                </>
-              )}
-            </div>
-
-            {/* Modal Footer */}
-            <div className="px-5 py-3.5 border-t border-white/[0.08] bg-[#09090D] flex items-center justify-end gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setLegalModal(null)}
-                className="min-h-[40px] px-5 rounded-xl gold-gradient-bg text-[#181307] font-bold text-xs sm:text-sm hover:brightness-105 cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Live Weekly Leaderboard */}
+      <LeaderboardTab
+        players={players}
+        currentUserId={player.uid}
+        poolPrizeZar={poolPrizeZar}
+        rolloverAmountZar={rolloverAmountZar}
+        lastPoolWinnerSummary={lastPoolWinnerSummary}
+        qualifiedCount={qualifiedCount}
+        qualificationThreshold={qualificationThreshold}
+        streakActivityDates={streakActivityDates}
+        transactions={transactions}
+        onSundayZeroTick={onSundayZeroTick}
+      />
     </div>
   );
 };

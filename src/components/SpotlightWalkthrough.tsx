@@ -39,7 +39,7 @@ const TOUR_STEPS: TourStepSpec[] = [
     padding: 5,
     isFixedTarget: true,
     label: 'Daily Bonus Spin',
-    description: '🎡 Open the menu (☰) to spin the Lucky Spin Wheel daily for bonus coins!',
+    description: '🎡 Open the menu (⋮) to spin the Lucky Spin Wheel daily for bonus coins!',
   },
   {
     id: 'daily-vault',
@@ -49,7 +49,7 @@ const TOUR_STEPS: TourStepSpec[] = [
     isFixedTarget: true,
     label: 'Vault & Promo Rewards',
     description:
-      '🎁 Open the menu (☰) to visit the Free Mystery Vault and unlock glowing gift boxes.',
+      '🎁 Open the menu (⋮) to visit the Free Mystery Vault and unlock glowing gift boxes.',
   },
   {
     id: 'watch-party',
@@ -69,7 +69,7 @@ const TOUR_STEPS: TourStepSpec[] = [
     isFixedTarget: true,
     label: '24/7 Support & Picks',
     description:
-      '✨ Open the menu (☰) anytime to chat with the AI Assistant (VIP Support).',
+      '✨ Open the menu (⋮) anytime to chat with the AI Assistant (VIP Support).',
   },
 ];
 

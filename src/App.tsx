@@ -21,6 +21,7 @@ import {
 } from './components/HumanVerificationModal';
 import { InAppBrowserBanner } from './components/InAppBrowserBanner';
 import { LuckySpinWheelModal, type SpinSliceSpec } from './components/LuckySpinWheelModal';
+import { MeSettingsModal } from './components/MeSettingsModal';
 import { MeTab } from './components/MeTab';
 import { MysteryRevealState, MysteryVaultCard } from './components/MysteryVaultCard';
 import { RealisticGoldCoin } from './components/RealisticGoldCoin';
@@ -330,6 +331,7 @@ function DramaWinApp() {
   const [giftVaultModalOpen, setGiftVaultModalOpen] = useState(false);
   const [legalModalOpen, setLegalModalOpen] = useState(false);
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [referralsJoinedCount, setReferralsJoinedCount] = useState(0);
   const [myListSeriesIds, setMyListSeriesIds] = useState<string[]>(() => loadMyListSeriesIds());
   const [followedCreatorIds, setFollowedCreatorIds] = useState<string[]>(() =>
@@ -1549,6 +1551,7 @@ function DramaWinApp() {
       Boolean(pendingWatchPartyGate) ||
       legalModalOpen ||
       howItWorksOpen ||
+      settingsModalOpen ||
       hasCompletedWalkthrough()
     ) {
       return;
@@ -1571,6 +1574,7 @@ function DramaWinApp() {
     isHumanVerified,
     legalModalOpen,
     howItWorksOpen,
+    settingsModalOpen,
     pendingWatchPartyGate,
     spinModalOpen,
     splashDone,
@@ -1595,7 +1599,8 @@ function DramaWinApp() {
       giftVaultModalOpen ||
       watchPartyModalOpen ||
       legalModalOpen ||
-      howItWorksOpen;
+      howItWorksOpen ||
+      settingsModalOpen;
 
     setSupportChatOpen(false);
     setCoinStoreOpen(false);
@@ -1604,6 +1609,7 @@ function DramaWinApp() {
     setWatchPartyModalOpen(false);
     setLegalModalOpen(false);
     setHowItWorksOpen(false);
+    setSettingsModalOpen(false);
 
     if (activeTab !== 'watch') {
       setActiveTab('watch');
@@ -1627,6 +1633,7 @@ function DramaWinApp() {
     giftVaultModalOpen,
     legalModalOpen,
     howItWorksOpen,
+    settingsModalOpen,
     spinModalOpen,
     supportChatOpen,
     watchPartyModalOpen,
@@ -3712,15 +3719,13 @@ function DramaWinApp() {
 
       <TopHeader
         coins={currentPlayer.coins}
-        muted={muted}
         onOpenGiftVault={handleOpenGiftVaultFromHeader}
         onOpenCoinStore={handleOpenCoinStoreStandalone}
         onOpenSpinWheel={() => setSpinModalOpen(true)}
         onOpenAiAssistant={() => setSupportChatOpen(true)}
         onOpenWatchPartyLobby={() => handleOpenWatchPartyLobby()}
         onOpenHowItWorks={() => setHowItWorksOpen(true)}
-        onOpenTermsSafety={() => setLegalModalOpen(true)}
-        onToggleMute={handleToggleMute}
+        onOpenSettings={() => setSettingsModalOpen(true)}
       />
 
       {/* Bright Animated Floating Coin Earned Toast / Daily Streak Reminder / Warning (Hidden in Watch Party) */}
@@ -3957,17 +3962,24 @@ function DramaWinApp() {
             player={currentPlayer}
             privateState={privateProfile}
             trackingId={playerTrackingId}
-            boostState={boostState}
             episodes={episodes}
             myListSeriesIds={myListSeriesIds}
             qualificationThreshold={qualificationThreshold}
             poolPrizeZar={appConfig.poolPrizeZar}
+            players={leaderboard}
+            rolloverAmountZar={appConfig.rolloverAmountZar || 0}
+            lastPoolWinnerSummary={appConfig.lastPoolWinnerSummary || ''}
+            qualifiedCount={qualifiedCount}
+            streakActivityDates={privateProfile.streakActivityDates || []}
+            transactions={transactions}
+            isHumanVerified={isHumanVerified}
+            onSundayZeroTick={handleSundayZeroTick}
             onUpdatePlayerName={handleUpdatePlayerName}
             onToggleMyList={handleToggleMyList}
             onGoToHome={() => setActiveTab('watch')}
-            onSeriesRequestReward={handleSeriesRequestReward}
             onOpenCoinStore={handleOpenCoinStoreStandalone}
-            onResetHumanCheck={() => {
+            onOpenSettings={() => setSettingsModalOpen(true)}
+            onRequestHumanVerification={() => {
               resetHumanVerified();
               setIsHumanVerified(false);
             }}
@@ -4287,7 +4299,7 @@ function DramaWinApp() {
               <section className="space-y-1">
                 <h3 className="font-semibold text-[#E8C96D]">2. Daily Spin Wheel &amp; Free Mystery Vault</h3>
                 <p>
-                  Open the menu (☰) anytime to spin the Daily Lucky Wheel or open glowing gift
+                  Open the menu (⋮) anytime to spin the Daily Lucky Wheel or open glowing gift
                   boxes in the Secret Mystery Vault for extra coin rewards.
                 </p>
               </section>
@@ -4306,7 +4318,7 @@ function DramaWinApp() {
                 <p>
                   One account per player. Automated bots, VPN abuse, or exploits will reset
                   tournament progress. Need help? Message our AI Assistant (VIP Support) from the
-                  menu (☰).
+                  menu (⋮).
                 </p>
               </section>
             </div>
@@ -4330,6 +4342,20 @@ function DramaWinApp() {
           </div>
         </div>
       )}
+
+      {/* Compact Settings & Account Modal (Opened via ⋮ menu or Me tab gear icon) */}
+      <MeSettingsModal
+        open={settingsModalOpen}
+        onClose={() => setSettingsModalOpen(false)}
+        player={currentPlayer}
+        trackingId={playerTrackingId}
+        boostState={boostState}
+        onSeriesRequestReward={handleSeriesRequestReward}
+        onResetHumanCheck={() => {
+          resetHumanVerified();
+          setIsHumanVerified(false);
+        }}
+      />
       {/* Discover Approved Creators Directory Modal */}
       <DiscoverCreatorsModal
         open={discoverCreatorsOpen}
