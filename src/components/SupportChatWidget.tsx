@@ -319,7 +319,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
   return (
     <>
       {isOpen ? (
-        <div className="fixed inset-x-2 bottom-36 top-14 sm:inset-auto sm:bottom-36 sm:right-6 sm:w-[390px] sm:h-[540px] z-[80] flex flex-col">
+        <div className="fixed inset-x-2 bottom-20 top-14 sm:inset-auto sm:bottom-20 sm:right-6 sm:w-[390px] sm:h-[540px] z-[80] flex flex-col">
           <section
             role="dialog"
             aria-label="DramaWin VIP Support"

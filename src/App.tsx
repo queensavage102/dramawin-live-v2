@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User, onAuthStateChanged, signInAnonymously, signInWithPopup } from 'firebase/auth';
-import { AlertTriangle, Crown, Flame, ShieldCheck, X } from 'lucide-react';
+import { AlertTriangle, Crown, Flame, HelpCircle, ShieldCheck, X } from 'lucide-react';
 import { AdminBoardPage } from './components/AdminBoardPage';
 import { type ArcadeGameId } from './components/BoostMiniGames';
 import { BoostSponsorAdModal } from './components/BoostSponsorAdModal';
 import { BoostTab } from './components/BoostTab';
-import { BottomAdBanner } from './components/BottomAdBanner';
 import { BottomNavBar } from './components/BottomNavBar';
 import { CheckInVaultTab } from './components/CheckInVaultTab';
 import { CoinStoreModal } from './components/CoinStoreModal';
@@ -330,6 +329,7 @@ function DramaWinApp() {
   const [homeReturnNonce, setHomeReturnNonce] = useState(0);
   const [giftVaultModalOpen, setGiftVaultModalOpen] = useState(false);
   const [legalModalOpen, setLegalModalOpen] = useState(false);
+  const [howItWorksOpen, setHowItWorksOpen] = useState(false);
   const [referralsJoinedCount, setReferralsJoinedCount] = useState(0);
   const [myListSeriesIds, setMyListSeriesIds] = useState<string[]>(() => loadMyListSeriesIds());
   const [followedCreatorIds, setFollowedCreatorIds] = useState<string[]>(() =>
@@ -1548,6 +1548,7 @@ function DramaWinApp() {
       watchPartyModalOpen ||
       Boolean(pendingWatchPartyGate) ||
       legalModalOpen ||
+      howItWorksOpen ||
       hasCompletedWalkthrough()
     ) {
       return;
@@ -1569,6 +1570,7 @@ function DramaWinApp() {
     isAdminRoute,
     isHumanVerified,
     legalModalOpen,
+    howItWorksOpen,
     pendingWatchPartyGate,
     spinModalOpen,
     splashDone,
@@ -1592,7 +1594,8 @@ function DramaWinApp() {
       spinModalOpen ||
       giftVaultModalOpen ||
       watchPartyModalOpen ||
-      legalModalOpen;
+      legalModalOpen ||
+      howItWorksOpen;
 
     setSupportChatOpen(false);
     setCoinStoreOpen(false);
@@ -1600,6 +1603,7 @@ function DramaWinApp() {
     setGiftVaultModalOpen(false);
     setWatchPartyModalOpen(false);
     setLegalModalOpen(false);
+    setHowItWorksOpen(false);
 
     if (activeTab !== 'watch') {
       setActiveTab('watch');
@@ -1622,6 +1626,7 @@ function DramaWinApp() {
     coinStoreOpen,
     giftVaultModalOpen,
     legalModalOpen,
+    howItWorksOpen,
     spinModalOpen,
     supportChatOpen,
     watchPartyModalOpen,
@@ -3711,9 +3716,11 @@ function DramaWinApp() {
         onOpenGiftVault={handleOpenGiftVaultFromHeader}
         onOpenCoinStore={handleOpenCoinStoreStandalone}
         onOpenSpinWheel={() => setSpinModalOpen(true)}
+        onOpenAiAssistant={() => setSupportChatOpen(true)}
+        onOpenWatchPartyLobby={() => handleOpenWatchPartyLobby()}
+        onOpenHowItWorks={() => setHowItWorksOpen(true)}
+        onOpenTermsSafety={() => setLegalModalOpen(true)}
         onToggleMute={handleToggleMute}
-        onOpenAdmin={navigateToAdmin}
-        onReplayTour={handleReplayWalkthrough}
       />
 
       {/* Bright Animated Floating Coin Earned Toast / Daily Streak Reminder / Warning (Hidden in Watch Party) */}
@@ -3792,7 +3799,7 @@ function DramaWinApp() {
       )}
 
       {/* Main Content — Clean 4-Tab Architecture */}
-      <main className="max-w-6xl mx-auto px-3 sm:px-6 pt-0 pb-36 space-y-2.5">
+      <main className="max-w-6xl mx-auto px-3 sm:px-6 pt-0 pb-24 space-y-2.5">
         {activeTab === 'watch' && (
           <WatchTab
             sections={sections}
@@ -3993,7 +4000,7 @@ function DramaWinApp() {
         </footer>
       </main>
 
-      {/* Floating AI Assistant Pill & Support Chat Modal */}
+      {/* AI Assistant Support Chat Modal (Opened from top-right ☰ menu drawer) */}
       <SupportChatWidget
         username={currentPlayer.username}
         contact={privateProfile.contact}
@@ -4005,31 +4012,8 @@ function DramaWinApp() {
         open={supportChatOpen}
         onOpen={() => setSupportChatOpen(true)}
         onClose={() => setSupportChatOpen(false)}
-        hideFloatingButton={Boolean(
-          (activeTab === 'watch' && watchPlayerOpen) ||
-            isWatchPartyRoomActiveOrEnded(activeWatchPartyRoom)
-        )}
-        floatingPositionClass={
-          activeTab === 'foryou'
-            ? 'bottom-[calc(11.75rem+env(safe-area-inset-bottom,0px))] right-3'
-            : 'bottom-[calc(9rem+env(safe-area-inset-bottom,0px))] right-3'
-        }
+        hideFloatingButton={true}
       />
-
-      {/* Sticky Adsterra 320x50px Banner Cleanly Anchored at bottom-16 Above Bottom Navigation Bar (Never in Watch Party/Lobby) */}
-      {activeTab !== 'foryou' &&
-        !(activeTab === 'watch' && watchPlayerOpen) &&
-        !isWatchPartyRoomActiveOrEnded(activeWatchPartyRoom) &&
-        !watchPartyModalOpen &&
-        !coinStoreOpen &&
-        !pendingWatchPartyGate && (
-          <div
-            aria-label="Sponsored banner"
-            className="fixed bottom-[calc(3.25rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-30 bg-[#09090b]/95 backdrop-blur-md border-t border-white/[0.08] flex items-center justify-center"
-          >
-            <BottomAdBanner />
-          </div>
-        )}
 
       {/* Fixed 5-Tab Bottom Navigation Bar (Hidden while watching an episode full-screen or inside a Watch Party room) */}
       {!isWatchPartyRoomActiveOrEnded(activeWatchPartyRoom) && !(activeTab === 'watch' && watchPlayerOpen) && (
@@ -4254,6 +4238,93 @@ function DramaWinApp() {
                 className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F3D36B] text-black font-bold text-xs sm:text-sm cursor-pointer hover:brightness-105 transition"
               >
                 Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* How It Works / VIP Rules Modal */}
+      {howItWorksOpen && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-label="How It Works and VIP Rules"
+          onClick={() => setHowItWorksOpen(false)}
+        >
+          <div
+            className="relative w-full max-w-lg my-auto rounded-2xl bg-[#121218] border border-indigo-400/35 p-5 sm:p-6 shadow-2xl text-left"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-white/10">
+              <div className="flex items-center gap-2">
+                <HelpCircle className="w-5 h-5 text-indigo-300 shrink-0" />
+                <h2 className="text-base sm:text-lg font-bold text-white">
+                  How It Works &amp; VIP Rules
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHowItWorksOpen(false)}
+                aria-label="Close How It Works and VIP Rules"
+                className="min-h-[38px] min-w-[38px] rounded-full bg-white/5 border border-white/15 text-zinc-200 hover:bg-white/10 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3.5 text-xs sm:text-sm text-[#C8C0B2] leading-relaxed max-h-[65vh] overflow-y-auto pr-1">
+              <section className="space-y-1">
+                <h3 className="font-semibold text-[#E8C96D]">1. Watch &amp; Earn Virtual Coins</h3>
+                <p>
+                  Watch short dramas on Home or For You to fill your Coin Pot and earn bonus coins.
+                  Coins are virtual in-app entertainment points used to unlock episodes, boost
+                  activity, and climb the weekly tournament leaderboard.
+                </p>
+              </section>
+
+              <section className="space-y-1">
+                <h3 className="font-semibold text-[#E8C96D]">2. Daily Spin Wheel &amp; Free Mystery Vault</h3>
+                <p>
+                  Open the menu (☰) anytime to spin the Daily Lucky Wheel or open glowing gift
+                  boxes in the Secret Mystery Vault for extra coin rewards.
+                </p>
+              </section>
+
+              <section className="space-y-1">
+                <h3 className="font-semibold text-[#E8C96D]">3. Watch Party &amp; VIP Lobby Rules</h3>
+                <p>
+                  Tap the purple Watch Party card on the homepage to join live synced rooms or host
+                  your own private ($2.99) or public ($4.99) room via PayPal. Valid VIP bypass
+                  codes unlock instant room creation without a fee.
+                </p>
+              </section>
+
+              <section className="space-y-1">
+                <h3 className="font-semibold text-[#E8C96D]">4. Fair Play &amp; Safety</h3>
+                <p>
+                  One account per player. Automated bots, VPN abuse, or exploits will reset
+                  tournament progress. Need help? Message our AI Assistant (VIP Support) from the
+                  menu (☰).
+                </p>
+              </section>
+            </div>
+
+            <div className="mt-5 pt-3 border-t border-white/10 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={handleReplayWalkthrough}
+                className="px-3.5 py-2 rounded-xl bg-indigo-950/80 border border-indigo-400/45 text-indigo-200 hover:bg-indigo-900/70 font-semibold text-xs sm:text-sm cursor-pointer transition"
+              >
+                Start Quick Tour
+              </button>
+              <button
+                type="button"
+                onClick={() => setHowItWorksOpen(false)}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F3D36B] text-black font-bold text-xs sm:text-sm cursor-pointer hover:brightness-105 transition"
+              >
+                Got It
               </button>
             </div>
           </div>

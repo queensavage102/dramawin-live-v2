@@ -52,7 +52,6 @@ import {
 import { useResolvedMediaUrl } from '../utils/mediaStore';
 import { BrandWatermarkOverlay } from './BrandWatermarkOverlay';
 import { DoubleRewardModal } from './DoubleRewardModal';
-import { BottomAdBanner } from './BottomAdBanner';
 import { IsolatedHtml5Video, IsolatedYouTubeIframe } from './IsolatedYouTubeIframe';
 import { LuckySpinFloatingButton } from './LuckySpinFloatingButton';
 import {
@@ -1877,7 +1876,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
           else if (diff < -55) handlePrev();
         }}
         className={`fixed inset-x-0 top-0 w-full overflow-hidden bg-[#060608] select-none flex flex-col ${
-          isExpandedFull ? 'h-[100dvh] z-[75]' : 'h-[calc(100dvh-52px)] z-[35]'
+          isExpandedFull ? 'h-[100dvh] z-[75]' : 'h-[calc(100dvh-52px-env(safe-area-inset-bottom,0px))] z-[35]'
         }`}
       >
 
@@ -2493,14 +2492,6 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
           </div>
         </div>
 
-        {/* Bottom Ad Banner cleanly anchored below video stage & scrubber, above BottomNavBar */}
-        <div
-          aria-label="Sponsored banner"
-          onClick={(e) => e.stopPropagation()}
-          className="w-full shrink-0 bg-[#09090b] border-t border-white/[0.08] flex items-center justify-center z-30"
-        >
-          <BottomAdBanner />
-        </div>
       </section>
 
       {/* Episode Finish -> Congratulations! (+1,000 / AD Double Rewards x2 +2000 / Claim +1000 & Continue) */}

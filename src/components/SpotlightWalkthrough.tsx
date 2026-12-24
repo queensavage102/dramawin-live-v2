@@ -34,22 +34,22 @@ interface TourStepSpec {
 const TOUR_STEPS: TourStepSpec[] = [
   {
     id: 'spin-wheel',
-    targetSelector: '[data-tour-id="tour-spin-wheel"]',
+    targetSelector: '[data-tour-id="tour-menu-button"]',
     roundedClass: 'rounded-xl',
     padding: 5,
     isFixedTarget: true,
     label: 'Daily Bonus Spin',
-    description: '🎡 Lucky Spin Wheel — Tap here daily for a free spin to win bonus coins!',
+    description: '🎡 Open the menu (☰) to spin the Lucky Spin Wheel daily for bonus coins!',
   },
   {
     id: 'daily-vault',
-    targetSelector: '[data-tour-id="tour-daily-vault"]',
+    targetSelector: '[data-tour-id="tour-menu-button"]',
     roundedClass: 'rounded-xl',
     padding: 5,
     isFixedTarget: true,
     label: 'Vault & Promo Rewards',
     description:
-      '🎁 Daily Vault & Rewards — Claim daily check-ins, play mini-games, and redeem promo codes for free coins.',
+      '🎁 Open the menu (☰) to visit the Free Mystery Vault and unlock glowing gift boxes.',
   },
   {
     id: 'watch-party',
@@ -63,13 +63,13 @@ const TOUR_STEPS: TourStepSpec[] = [
   },
   {
     id: 'ai-assistant',
-    targetSelector: '[data-tour-id="tour-ai-assistant"]',
-    roundedClass: 'rounded-full',
+    targetSelector: '[data-tour-id="tour-menu-button"]',
+    roundedClass: 'rounded-xl',
     padding: 5,
     isFixedTarget: true,
     label: '24/7 Support & Picks',
     description:
-      '✨ AI Concierge — Need help, drama recommendations, or support? Tap me anytime!',
+      '✨ Open the menu (☰) anytime to chat with the AI Assistant (VIP Support).',
   },
 ];
 
