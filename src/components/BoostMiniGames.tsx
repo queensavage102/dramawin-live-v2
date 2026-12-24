@@ -206,14 +206,14 @@ const DramaEmojiFlipGame: React.FC<DramaEmojiFlipGameProps> = ({
     <div className="space-y-2.5">
       {/* Status & 30s Timer Row */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num">
-        <div className="flex items-center gap-1.5 text-indigo-200">
+        <div className="flex items-center gap-1.5 text-[#FDA4AF]">
           <span className="font-semibold">
             {matchedPairs.length}/{EMOJI_PAIRS.length} Pairs
           </span>
-          <span aria-hidden="true" className="text-indigo-500/60">
+          <span aria-hidden="true" className="text-[#5C1D2E]">
             ·
           </span>
-          <span className={canEarnCoins ? 'text-violet-300 font-semibold' : 'text-slate-400'}>
+          <span className={canEarnCoins ? 'text-rose-300 font-semibold' : 'text-zinc-400'}>
             {canEarnCoins
               ? '+300 Coins'
               : dailyCapReached
@@ -227,7 +227,7 @@ const DramaEmojiFlipGame: React.FC<DramaEmojiFlipGameProps> = ({
             type="button"
             onClick={resetRound}
             aria-label="Shuffle and reset Emoji Flip board"
-            className="h-7 px-2 rounded-lg bg-[#07080F] border border-indigo-500/30 text-slate-300 hover:text-white hover:border-indigo-400/60 inline-flex items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer"
+            className="h-7 px-2 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 text-zinc-300 hover:text-white hover:border-[#E11D48]/60 inline-flex items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3 h-3" />
             <span>Reset</span>
@@ -237,7 +237,7 @@ const DramaEmojiFlipGame: React.FC<DramaEmojiFlipGameProps> = ({
             className={`h-7 px-2 rounded-lg border inline-flex items-center gap-1 font-bold text-[11px] ${
               secondsLeft <= 8 && status === 'playing'
                 ? 'bg-rose-950/60 border-rose-500/60 text-rose-200'
-                : 'bg-[#07080F] border-indigo-500/35 text-indigo-200'
+                : 'bg-[#0D0B0E] border-[#5C1D2E]/50 text-[#FDA4AF]'
             }`}
           >
             <Clock className="w-3 h-3" />
@@ -259,12 +259,12 @@ const DramaEmojiFlipGame: React.FC<DramaEmojiFlipGameProps> = ({
               disabled={status !== 'playing' || isFaceUp}
               onClick={() => handleCardTap(index)}
               aria-label={isFaceUp ? `${card.label} matched or flipped` : `Flip card ${index + 1}`}
-              className={`relative h-14 rounded-xl flex items-center justify-center transition-all duration-150 select-none cursor-pointer disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+              className={`relative h-14 rounded-xl flex items-center justify-center transition-all duration-150 select-none cursor-pointer disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48] ${
                 isMatched
                   ? 'bg-emerald-500/20 border-2 border-emerald-400/75 shadow-[0_0_14px_rgba(16,185,129,0.28)] memory-card-matched-pop'
                   : isFaceUp
-                    ? 'bg-gradient-to-br from-indigo-600/45 to-violet-600/45 border-2 border-indigo-400 shadow-[0_0_14px_rgba(99,102,241,0.35)] scale-[1.02]'
-                    : 'bg-[#07080F] border border-indigo-500/30 hover:border-indigo-400/70 hover:bg-[#171A30] active:scale-[0.97]'
+                    ? 'bg-gradient-to-br from-[#E11D48]/45 to-[#FF6B00]/40 border-2 border-[#E11D48] shadow-[0_0_14px_rgba(225,29,72,0.35)] scale-[1.02]'
+                    : 'bg-[#0D0B0E] border border-[#5C1D2E]/50 hover:border-[#E11D48]/70 hover:bg-[#2E0D17] active:scale-[0.97]'
               }`}
             >
               {isFaceUp ? (
@@ -272,7 +272,7 @@ const DramaEmojiFlipGame: React.FC<DramaEmojiFlipGameProps> = ({
                   {card.emoji}
                 </span>
               ) : (
-                <Clapperboard className="w-4 h-4 text-indigo-400/55" />
+                <Clapperboard className="w-4 h-4 text-[#FDA4AF]/60" />
               )}
             </button>
           );
@@ -285,14 +285,14 @@ const DramaEmojiFlipGame: React.FC<DramaEmojiFlipGameProps> = ({
           {timerStarted ? 'Match all 6 drama pairs before 30s expires.' : 'Tap any card to start the 30s timer.'}
         </p>
       ) : (
-        <div className="rounded-xl bg-[#07080F] border border-indigo-500/35 p-2.5 flex items-center justify-between gap-2.5">
+        <div className="rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 p-2.5 flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 min-w-0">
             {status === 'won' ? (
-              <div className="w-8 h-8 rounded-lg bg-indigo-500/20 border border-indigo-400/40 text-indigo-300 flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-[#E11D48]/20 border border-[#E11D48]/40 text-[#FDA4AF] flex items-center justify-center shrink-0">
                 <Trophy className="w-4 h-4" />
               </div>
             ) : (
-              <div className="w-8 h-8 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-rose-500/15 border border-[#5C1D2E]/50 text-rose-300 flex items-center justify-center shrink-0">
                 <XCircle className="w-4 h-4" />
               </div>
             )}
@@ -307,7 +307,7 @@ const DramaEmojiFlipGame: React.FC<DramaEmojiFlipGameProps> = ({
                       : 'Board Cleared! (Practice)'
                   : `Time’s Up (${matchedPairs.length}/${EMOJI_PAIRS.length})`}
               </div>
-              <div className="text-[11px] text-slate-400 truncate">
+              <div className="text-[11px] text-zinc-400 truncate">
                 {status === 'won'
                   ? awardState.awarded && awardState.awarded > 0
                     ? 'Added to your coin wallet.'
@@ -322,7 +322,7 @@ const DramaEmojiFlipGame: React.FC<DramaEmojiFlipGameProps> = ({
           <button
             type="button"
             onClick={resetRound}
-            className="min-h-[36px] px-3 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-110 active:scale-[0.98] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer"
+            className="min-h-[36px] px-3 rounded-lg bg-[#E11D48] hover:brightness-110 active:scale-[0.98] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Play Again</span>
@@ -347,14 +347,14 @@ const NEON_TILES = [
   {
     index: 1,
     label: 'Cyan',
-    idleClass: 'bg-[#0D2130] border-cyan-500/45 text-cyan-300 hover:border-cyan-400/75',
-    activeClass: 'bg-cyan-400 border-cyan-100 text-slate-950 shadow-[0_0_24px_rgba(34,211,238,0.85)] scale-[1.03]',
+    idleClass: 'bg-[#0D2130] border-rose-500/45 text-rose-300 hover:border-rose-400/75',
+    activeClass: 'bg-rose-400 border-rose-100 text-slate-950 shadow-[0_0_24px_rgba(253,164,175,0.85)] scale-[1.03]',
   },
   {
     index: 2,
     label: 'Violet',
-    idleClass: 'bg-[#21153A] border-violet-500/45 text-violet-300 hover:border-violet-400/75',
-    activeClass: 'bg-violet-500 border-violet-200 text-white shadow-[0_0_24px_rgba(139,92,246,0.85)] scale-[1.03]',
+    idleClass: 'bg-[#21153A] border-rose-500/45 text-rose-300 hover:border-rose-400/75',
+    activeClass: 'bg-rose-500 border-rose-200 text-white shadow-[0_0_24px_rgba(225,29,72,0.85)] scale-[1.03]',
   },
   {
     index: 3,
@@ -486,7 +486,7 @@ const NeonSequenceGame: React.FC<NeonSequenceGameProps> = ({
     <div className="space-y-2.5">
       {/* Status & Step Progress */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num">
-        <div className="flex items-center gap-1.5 text-indigo-200">
+        <div className="flex items-center gap-1.5 text-[#FDA4AF]">
           <span className="font-semibold">
             {phase === 'showing'
               ? `Watch: ${showingStep}/${SEQUENCE_LENGTH}`
@@ -494,10 +494,10 @@ const NeonSequenceGame: React.FC<NeonSequenceGameProps> = ({
                 ? `Step ${stepIndex}/${SEQUENCE_LENGTH}`
                 : '4-Step Pattern'}
           </span>
-          <span aria-hidden="true" className="text-indigo-500/60">
+          <span aria-hidden="true" className="text-[#5C1D2E]">
             ·
           </span>
-          <span className={canEarnCoins ? 'text-violet-300 font-semibold' : 'text-slate-400'}>
+          <span className={canEarnCoins ? 'text-rose-300 font-semibold' : 'text-zinc-400'}>
             {canEarnCoins
               ? '+250 Coins'
               : dailyCapReached
@@ -509,7 +509,7 @@ const NeonSequenceGame: React.FC<NeonSequenceGameProps> = ({
         <button
           type="button"
           onClick={startSequenceRound}
-          className="h-7 px-2.5 rounded-lg bg-[#07080F] border border-indigo-500/35 text-indigo-200 hover:text-white hover:border-indigo-400/70 inline-flex items-center gap-1 text-[11px] font-semibold transition-colors cursor-pointer"
+          className="h-7 px-2.5 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 text-[#FDA4AF] hover:text-white hover:border-[#E11D48]/70 inline-flex items-center gap-1 text-[11px] font-semibold transition-colors cursor-pointer"
         >
           {phase === 'idle' ? <Play className="w-3 h-3" /> : <RotateCcw className="w-3 h-3" />}
           <span>{phase === 'idle' ? 'Start' : 'New Pattern'}</span>
@@ -527,7 +527,7 @@ const NeonSequenceGame: React.FC<NeonSequenceGameProps> = ({
               disabled={phase !== 'input'}
               onClick={() => handleTilePress(tile.index)}
               aria-label={`${tile.label} tile`}
-              className={`h-14 rounded-xl border-2 font-semibold text-xs tracking-wide flex items-center justify-center transition-all duration-150 cursor-pointer disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+              className={`h-14 rounded-xl border-2 font-semibold text-xs tracking-wide flex items-center justify-center transition-all duration-150 cursor-pointer disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48] ${
                 isLit ? tile.activeClass : tile.idleClass
               }`}
             >
@@ -539,14 +539,14 @@ const NeonSequenceGame: React.FC<NeonSequenceGameProps> = ({
 
       {/* Action / Outcome Prompt */}
       {phase === 'idle' && (
-        <div className="flex items-center justify-between gap-2 rounded-xl bg-[#07080F] border border-indigo-500/25 p-2.5">
-          <p className="text-[11px] text-slate-300 leading-snug">
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 p-2.5">
+          <p className="text-[11px] text-zinc-300 leading-snug">
             Watch the 4-tile sequence and repeat it in order.
           </p>
           <button
             type="button"
             onClick={startSequenceRound}
-            className="min-h-[36px] px-3.5 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-110 active:scale-[0.98] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[36px] px-3.5 rounded-lg bg-[#E11D48] hover:brightness-110 active:scale-[0.98] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
             <span>Start</span>
@@ -555,7 +555,7 @@ const NeonSequenceGame: React.FC<NeonSequenceGameProps> = ({
       )}
 
       {(phase === 'showing' || phase === 'input') && (
-        <div className="rounded-xl bg-[#07080F] border border-indigo-500/25 px-3 py-2 text-[11px] text-center font-medium text-indigo-200">
+        <div className="rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 px-3 py-2 text-[11px] text-center font-medium text-[#FDA4AF]">
           {phase === 'showing'
             ? 'Watch carefully — memorizing 4-step pattern...'
             : `Your turn — tap tile ${stepIndex + 1} of ${SEQUENCE_LENGTH}`}
@@ -563,14 +563,14 @@ const NeonSequenceGame: React.FC<NeonSequenceGameProps> = ({
       )}
 
       {(phase === 'won' || phase === 'lost') && (
-        <div className="rounded-xl bg-[#07080F] border border-indigo-500/35 p-2.5 flex items-center justify-between gap-2.5">
+        <div className="rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 p-2.5 flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 min-w-0">
             {phase === 'won' ? (
               <div className="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center shrink-0">
                 <CheckCircle2 className="w-4 h-4" />
               </div>
             ) : (
-              <div className="w-8 h-8 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-rose-500/15 border border-[#5C1D2E]/50 text-rose-300 flex items-center justify-center shrink-0">
                 <XCircle className="w-4 h-4" />
               </div>
             )}
@@ -585,7 +585,7 @@ const NeonSequenceGame: React.FC<NeonSequenceGameProps> = ({
                       : 'Matched! (Practice)'
                   : 'Wrong Tile — Broken'}
               </div>
-              <div className="text-[11px] text-slate-400 truncate">
+              <div className="text-[11px] text-zinc-400 truncate">
                 {phase === 'won'
                   ? awardState.awarded && awardState.awarded > 0
                     ? 'Added to your coin wallet.'
@@ -600,7 +600,7 @@ const NeonSequenceGame: React.FC<NeonSequenceGameProps> = ({
           <button
             type="button"
             onClick={startSequenceRound}
-            className="min-h-[36px] px-3 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-110 active:scale-[0.98] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer"
+            className="min-h-[36px] px-3 rounded-lg bg-[#E11D48] hover:brightness-110 active:scale-[0.98] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>{phase === 'won' ? 'Play Again' : 'Try Again'}</span>
@@ -649,12 +649,12 @@ export const MemoryArcadeSection: React.FC<MemoryArcadeSectionProps> = ({
   return (
     <section
       aria-labelledby="memory-arcade-heading"
-      className="rounded-2xl bg-[#111322]/95 backdrop-blur-md border border-indigo-500/30 p-3 space-y-2.5 shadow-xl shadow-black/40"
+      className="rounded-2xl bg-[#240A12] border border-[#5C1D2E]/50 p-3.5 space-y-3 shadow-xl shadow-black/40"
     >
       {/* Compact Header + Segmented Game Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-indigo-500/15 border border-indigo-500/35 text-indigo-300 flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded-lg bg-[#E11D48]/15 border border-[#5C1D2E]/50 text-[#FDA4AF] flex items-center justify-center shrink-0">
             <Gamepad2 className="w-4 h-4" />
           </div>
           <div className="min-w-0">
@@ -664,12 +664,12 @@ export const MemoryArcadeSection: React.FC<MemoryArcadeSectionProps> = ({
             >
               Memory Arcade
             </h2>
-            <div className="text-[11px] text-slate-400 font-mono-num flex items-center gap-1.5">
+            <div className="text-[11px] text-zinc-400 font-mono-num flex items-center gap-1.5">
               <span>
                 {dailyGameCoins.toLocaleString()}/{BOOST_DAILY_GAME_COIN_CAP.toLocaleString()}
               </span>
               <span aria-hidden="true">·</span>
-              <span className={canEarnCoins ? 'text-emerald-300' : 'text-indigo-300'}>
+              <span className={canEarnCoins ? 'text-emerald-300' : 'text-[#FDA4AF]'}>
                 {dailyCapReached
                   ? 'Cap reached'
                   : cooldownSecondsLeft > 0
@@ -684,7 +684,7 @@ export const MemoryArcadeSection: React.FC<MemoryArcadeSectionProps> = ({
         <div
           role="tablist"
           aria-label="Choose Memory Arcade mini-game"
-          className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-[#07080F] border border-indigo-500/25 shrink-0"
+          className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 shrink-0"
         >
           <button
             type="button"
@@ -693,8 +693,8 @@ export const MemoryArcadeSection: React.FC<MemoryArcadeSectionProps> = ({
             onClick={() => setActiveGame('emoji-flip')}
             className={`min-h-[32px] px-2.5 rounded-md text-[11px] font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-all cursor-pointer ${
               activeGame === 'emoji-flip'
-                ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
-                : 'text-slate-300 hover:text-white'
+                ? 'bg-[#E11D48] text-white shadow-sm'
+                : 'text-zinc-300 hover:text-white'
             }`}
           >
             <Sparkles className="w-3 h-3 shrink-0" />
@@ -708,8 +708,8 @@ export const MemoryArcadeSection: React.FC<MemoryArcadeSectionProps> = ({
             onClick={() => setActiveGame('neon-sequence')}
             className={`min-h-[32px] px-2.5 rounded-md text-[11px] font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-all cursor-pointer ${
               activeGame === 'neon-sequence'
-                ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
-                : 'text-slate-300 hover:text-white'
+                ? 'bg-[#E11D48] text-white shadow-sm'
+                : 'text-zinc-300 hover:text-white'
             }`}
           >
             <Grid2x2 className="w-3 h-3 shrink-0" />
@@ -735,9 +735,9 @@ export const MemoryArcadeSection: React.FC<MemoryArcadeSectionProps> = ({
         />
       )}
 
-      <div className="pt-1 border-t border-indigo-500/20 flex items-center justify-between text-[11px] text-slate-400 font-mono-num">
+      <div className="pt-1 border-t border-[#5C1D2E]/40 flex items-center justify-between text-[11px] text-zinc-400 font-mono-num">
         <span className="inline-flex items-center gap-1">
-          <Coins className="w-3 h-3 text-indigo-400" />
+          <Coins className="w-3 h-3 text-[#FDA4AF]" />
           <span>Emoji Flip +300 · Neon Sequence +250</span>
         </span>
         <span>1m cooldown</span>

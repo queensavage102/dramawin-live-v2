@@ -55,8 +55,8 @@ export const Gold3DGiftIcon: React.FC<{
       xmlns="http://www.w3.org/2000/svg"
       className={`${className} transition-transform duration-300 ${
         active
-          ? 'group-hover:scale-110 group-hover:-translate-y-0.5 drop-shadow-[0_8px_18px_rgba(243,211,122,0.55)]'
-          : 'drop-shadow-[0_4px_10px_rgba(212,175,55,0.22)]'
+          ? 'group-hover:scale-110 group-hover:-translate-y-0.5 drop-shadow-[0_8px_18px_rgba(225,29,72,0.55)]'
+          : 'drop-shadow-[0_4px_10px_rgba(225,29,72,0.22)]'
       }`}
       aria-hidden="true"
     >
@@ -94,7 +94,7 @@ export const Gold3DGiftIcon: React.FC<{
       <path
         d="M53 28L32 34.8V56L53 49.2V28Z"
         fill={`url(#side-${uid})`}
-        stroke={active ? '#E8C96D' : '#856B2F'}
+        stroke={active ? '#FDA4AF' : '#856B2F'}
         strokeOpacity="0.45"
         strokeWidth="1"
       />
@@ -134,7 +134,7 @@ export const Gold3DGiftIcon: React.FC<{
         cy="18.2"
         r="3.2"
         fill={active ? '#FFFDF2' : '#E7CA7E'}
-        stroke={active ? '#D4AF37' : '#8E6F2B'}
+        stroke={active ? '#E11D48' : '#8E6F2B'}
         strokeWidth="0.8"
       />
 
@@ -144,7 +144,7 @@ export const Gold3DGiftIcon: React.FC<{
             d="M52 10L53.1 12.9L56 14L53.1 15.1L52 18L50.9 15.1L48 14L50.9 12.9L52 10Z"
             fill="#FFF7D6"
           />
-          <circle cx="13" cy="14" r="1.4" fill="#FCE7A2" fillOpacity="0.9" />
+          <circle cx="13" cy="14" r="1.4" fill="#FDA4AF" fillOpacity="0.9" />
         </>
       )}
     </svg>
@@ -174,28 +174,28 @@ export const MysteryVaultCard: React.FC<MysteryVaultCardProps> = ({
 
   return (
     <section
-      className={`relative overflow-hidden rounded-2xl p-5 sm:p-7 space-y-5 bg-gradient-to-b from-[#17130A] via-[#0F0D09] to-[#08080A] border transition-all duration-500 ${
+      className={`relative overflow-hidden rounded-2xl p-5 sm:p-7 space-y-5 bg-gradient-to-b from-[#2A0C15] via-[#0F0D09] to-[#0D0B0E] border transition-all duration-500 ${
         highlightVault
-          ? 'border-[#FFF0B8] ring-2 ring-[#FCE7A2]/80 shadow-[0_0_65px_rgba(252,231,162,0.42)]'
-          : 'border-[#D4AF37]/35 shadow-[0_0_45px_rgba(212,175,55,0.12)] ring-1 ring-inset ring-[#FCE7A2]/10'
+          ? 'border-[#FFF0B8] ring-2 ring-[#FDA4AF]/80 shadow-[0_0_65px_rgba(225,29,72,0.42)]'
+          : 'border-[#5C1D2E]/50 shadow-[0_0_45px_rgba(225,29,72,0.12)] ring-1 ring-inset ring-[#FDA4AF]/10'
       }`}
     >
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[85%] h-48 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(243,211,122,0.18),transparent_70%)] blur-xl"
+        className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[85%] h-48 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(225,29,72,0.18),transparent_70%)] blur-xl"
       />
 
       <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-[#FCE7A2] drop-shadow-[0_0_8px_rgba(252,231,162,0.75)]" />
+          <Sparkles className="w-4 h-4 text-[#FDA4AF] drop-shadow-[0_0_8px_rgba(225,29,72,0.75)]" />
           <h2 className="text-lg sm:text-xl font-display font-bold gold-gradient-text">
             Secret Mystery Vault
           </h2>
         </div>
 
         <div className="shrink-0">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#15120A] border border-[#D4AF37]/40 text-xs font-bold text-[#FCE7A2] shadow-[0_0_14px_rgba(252,231,162,0.2)] font-mono-num">
-            <Sparkles className="w-3.5 h-3.5 text-[#FCE7A2]" />
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#15120A] border border-[#5C1D2E]/50 text-xs font-bold text-[#FDA4AF] shadow-[0_0_14px_rgba(225,29,72,0.2)] font-mono-num">
+            <Sparkles className="w-3.5 h-3.5 text-[#FDA4AF]" />
             <span>
               Mystery Cycle: {openedTodayList.length} / {MYSTERY_CYCLE_BOXES} Boxes Opened
             </span>
@@ -209,8 +209,8 @@ export const MysteryVaultCard: React.FC<MysteryVaultCardProps> = ({
           role="status"
           className={`relative rounded-xl px-4 py-3 border flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm ${
             activeRevealForToday.kind === 'jackpot'
-              ? 'gold-gradient-bg border-[#FFF2C2] text-[#181307] font-bold shadow-lg shadow-[#D4AF37]/30'
-              : 'bg-[#17130A] border-[#D4AF37]/45 text-[#FCE7A2]'
+              ? 'gold-gradient-bg border-[#FFF2C2] text-[#FFFFFF] font-bold shadow-lg shadow-[#E11D48]/30'
+              : 'bg-[#2A0C15] border-[#5C1D2E]/50 text-[#FDA4AF]'
           }`}
         >
           {activeRevealForToday.kind === 'jackpot' ? (
@@ -228,18 +228,18 @@ export const MysteryVaultCard: React.FC<MysteryVaultCardProps> = ({
                   </p>
                 </div>
               </div>
-              <span className="font-mono-num font-black bg-[#181307] text-[#FCE7A2] px-3 py-1 rounded-full text-xs">
+              <span className="font-mono-num font-black bg-[#FFFFFF] text-[#FDA4AF] px-3 py-1 rounded-full text-xs">
                 +1,000 Coins!
               </span>
             </div>
           ) : activeRevealForToday.kind === 'oops' || (activeRevealForToday.coins ?? 0) === 0 ? (
             <div className="flex items-center justify-between w-full flex-wrap gap-2">
               <div className="flex items-center gap-2.5">
-                <span className="w-9 h-9 rounded-full bg-[#241E11] border border-[#D4AF37]/45 flex items-center justify-center text-lg shrink-0">
+                <span className="w-9 h-9 rounded-full bg-[#241E11] border border-[#5C1D2E]/50 flex items-center justify-center text-lg shrink-0">
                   🥲
                 </span>
                 <div>
-                  <p className="text-sm font-bold text-[#FCE7A2] leading-tight">
+                  <p className="text-sm font-bold text-[#FDA4AF] leading-tight">
                     Oops, sorry! Try the next box 🥲
                   </p>
                   <p className="text-[11px] text-[#BFB7A6]">
@@ -249,7 +249,7 @@ export const MysteryVaultCard: React.FC<MysteryVaultCardProps> = ({
                   </p>
                 </div>
               </div>
-              <span className="font-mono-num font-bold bg-black/50 text-[#C4BDB0] px-2.5 py-0.5 rounded-md border border-[#D4AF37]/30">
+              <span className="font-mono-num font-bold bg-black/50 text-[#C4BDB0] px-2.5 py-0.5 rounded-md border border-[#5C1D2E]/50">
                 0 Coins added
               </span>
             </div>
@@ -262,7 +262,7 @@ export const MysteryVaultCard: React.FC<MysteryVaultCardProps> = ({
                   {MYSTERY_CYCLE_BOXES} Boxes Opened)
                 </span>
               </div>
-              <span className="font-mono-num font-bold bg-black/50 text-[#FCE7A2] px-2.5 py-0.5 rounded-md border border-[#D4AF37]/35">
+              <span className="font-mono-num font-bold bg-black/50 text-[#FDA4AF] px-2.5 py-0.5 rounded-md border border-[#5C1D2E]/50">
                 +{activeRevealForToday.coins ?? 0} Coins added
               </span>
             </>
@@ -280,11 +280,11 @@ export const MysteryVaultCard: React.FC<MysteryVaultCardProps> = ({
 
           const boxClasses = `group relative min-h-[118px] sm:min-h-[132px] rounded-2xl border p-2.5 sm:p-3 flex flex-col items-center justify-center gap-1.5 overflow-hidden transition-all duration-300 ${
             isOpenedToday
-              ? 'bg-gradient-to-b from-[#1A160D] via-[#100E09] to-[#08080A] border-[#D4AF37]/30 opacity-80 cursor-not-allowed'
+              ? 'bg-gradient-to-b from-[#1A160D] via-[#100E09] to-[#0D0B0E] border-[#5C1D2E]/50 opacity-80 cursor-not-allowed'
               : `bg-gradient-to-b from-[#251E0D] via-[#131009] to-[#070708] hover:border-[#FFF0B8] hover:-translate-y-0.5 hover:scale-[1.03] active:scale-[0.97] cursor-pointer ${
                   highlightVault
-                    ? 'border-[#FFF0B8] ring-2 ring-[#FCE7A2]/85 mystery-vault-highlight'
-                    : 'border-[#D4AF37]/65 shadow-[0_0_24px_rgba(212,175,55,0.22),inset_0_1px_0_rgba(252,231,162,0.45)] hover:shadow-[0_0_34px_rgba(252,231,162,0.42),inset_0_1px_0_rgba(255,248,220,0.7)]'
+                    ? 'border-[#FFF0B8] ring-2 ring-[#FDA4AF]/85 mystery-vault-highlight'
+                    : 'border-[#E11D48]/65 shadow-[0_0_24px_rgba(225,29,72,0.22),inset_0_1px_0_rgba(225,29,72,0.45)] hover:shadow-[0_0_34px_rgba(225,29,72,0.42),inset_0_1px_0_rgba(255,248,220,0.7)]'
                 }`
           }`;
 
@@ -292,7 +292,7 @@ export const MysteryVaultCard: React.FC<MysteryVaultCardProps> = ({
             <>
               <span
                 aria-hidden="true"
-                className={`pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,rgba(243,211,122,0.3),transparent_68%)] ${
+                className={`pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,rgba(225,29,72,0.3),transparent_68%)] ${
                   isInteractive ? 'mystery-box-halo' : 'opacity-40'
                 }`}
               />
@@ -312,22 +312,22 @@ export const MysteryVaultCard: React.FC<MysteryVaultCardProps> = ({
 
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute top-2 left-2 w-2 h-2 border-t border-l border-[#FCE7A2]/45 rounded-tl-[2px]"
+                className="pointer-events-none absolute top-2 left-2 w-2 h-2 border-t border-l border-[#FDA4AF]/45 rounded-tl-[2px]"
               />
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute bottom-2 right-2 w-2 h-2 border-b border-r border-[#FCE7A2]/45 rounded-br-[2px]"
+                className="pointer-events-none absolute bottom-2 right-2 w-2 h-2 border-b border-r border-[#FDA4AF]/45 rounded-br-[2px]"
               />
 
               {isOpenedToday ? (
                 <div className="relative z-10 flex flex-col items-center justify-center gap-1.5 text-center px-1">
-                  <div className="w-9 h-9 rounded-full bg-[#241E11] border border-[#D4AF37]/40 text-[#FCE7A2] flex items-center justify-center text-base">
+                  <div className="w-9 h-9 rounded-full bg-[#241E11] border border-[#5C1D2E]/50 text-[#FDA4AF] flex items-center justify-center text-base">
                     ✓
                   </div>
-                  <span className="text-[10px] font-semibold text-[#FCE7A2] leading-tight">
+                  <span className="text-[10px] font-semibold text-[#FDA4AF] leading-tight">
                     Claimed
                   </span>
-                  <span className="font-mono-num text-[11px] font-bold text-[#FCE7A2]">
+                  <span className="font-mono-num text-[11px] font-bold text-[#FDA4AF]">
                     #{boxNumber}
                   </span>
                 </div>
@@ -338,7 +338,7 @@ export const MysteryVaultCard: React.FC<MysteryVaultCardProps> = ({
                   </div>
 
                   <div className="relative z-10 flex items-center gap-1">
-                    <span className="font-mono-num text-xs font-bold tracking-wider text-[#FCE7A2]">
+                    <span className="font-mono-num text-xs font-bold tracking-wider text-[#FDA4AF]">
                       #{boxNumber}
                     </span>
                   </div>

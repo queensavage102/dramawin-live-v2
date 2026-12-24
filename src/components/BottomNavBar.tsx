@@ -1,5 +1,5 @@
 import React from 'react';
-import { Flame, Gift, Home, User, Zap } from 'lucide-react';
+import { Flame, Gift, Home, User } from 'lucide-react';
 import { AppTab } from '../types';
 
 interface BottomNavBarProps {
@@ -14,7 +14,6 @@ const BOTTOM_TABS: {
 }[] = [
   { id: 'watch', label: 'Home', Icon: Home },
   { id: 'foryou', label: 'For You', Icon: Flame },
-  { id: 'boost', label: 'Boost', Icon: Zap },
   { id: 'vault', label: 'Rewards', Icon: Gift },
   { id: 'me', label: 'Me', Icon: User },
 ];
@@ -26,9 +25,9 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = ({
   return (
     <nav
       aria-label="Primary bottom navigation"
-      className="fixed bottom-0 left-0 right-0 z-40 bg-[#09090b]/92 backdrop-blur-xl border-t border-white/[0.08] shadow-[0_-8px_28px_rgba(0,0,0,0.65)] pb-safe"
+      className="fixed bottom-0 left-0 right-0 z-40 bg-[#0D0B0E]/95 backdrop-blur-xl border-t border-[#5C1D2E]/50 shadow-[0_-8px_28px_rgba(0,0,0,0.65)] pb-safe"
     >
-      <div className="max-w-5xl mx-auto py-1.5 px-2 grid grid-cols-5 items-center">
+      <div className="max-w-5xl mx-auto py-1.5 px-2 grid grid-cols-4 items-center">
         {BOTTOM_TABS.map(({ id, label, Icon }) => {
           const isActive = activeTab === id;
           return (
@@ -42,21 +41,21 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = ({
               <div
                 className={`relative flex items-center justify-center w-8 h-6 rounded-full transition-all ${
                   isActive
-                    ? 'bg-gradient-to-r from-amber-400/20 to-fuchsia-500/20 border border-amber-400/40'
+                    ? 'bg-gradient-to-r from-[#E11D48] to-[#BE123C] border border-rose-400/70 shadow-[0_0_14px_rgba(225,29,72,0.5)]'
                     : 'group-hover:bg-white/[0.04]'
                 }`}
               >
                 <Icon
                   className={`w-[18px] h-[18px] transition-colors ${
                     isActive
-                      ? 'text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.65)]'
-                      : 'text-zinc-400 group-hover:text-zinc-200'
+                      ? 'text-white drop-shadow-[0_0_6px_rgba(255,255,255,0.45)]'
+                      : 'text-slate-400 group-hover:text-slate-200'
                   }`}
                 />
               </div>
               <span
                 className={`text-[10px] tracking-tight leading-none ${
-                  isActive ? 'font-bold text-amber-300' : 'font-medium text-zinc-400'
+                  isActive ? 'font-bold text-[#FDA4AF]' : 'font-medium text-slate-400'
                 }`}
               >
                 {label}

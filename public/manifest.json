@@ -1,13 +1,13 @@
 {
   "id": "/",
-  "name": "DramaWin Tournament",
+  "name": "DramaWin",
   "short_name": "DramaWin",
   "description": "Watch short dramas, collect coins daily, unlock mystery gift boxes, and climb the weekly tournament leaderboard.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#070709",
-  "theme_color": "#09090b",
+  "background_color": "#0D0B0E",
+  "theme_color": "#14070B",
   "orientation": "portrait-primary",
   "icons": [
     {

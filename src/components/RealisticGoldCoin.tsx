@@ -18,7 +18,7 @@ export const RealisticGoldCoin: React.FC<RealisticGoldCoinProps> = ({
       width={sizePx}
       height={sizePx}
       viewBox="0 0 64 64"
-      className={`drop-shadow-[0_6px_12px_rgba(0,0,0,0.72)] drop-shadow-[0_0_16px_rgba(243,211,122,0.58)] ${className}`}
+      className={`drop-shadow-[0_6px_12px_rgba(0,0,0,0.72)] drop-shadow-[0_0_16px_rgba(225,29,72,0.58)] ${className}`}
       aria-hidden="true"
     >
       <defs>
@@ -43,7 +43,7 @@ export const RealisticGoldCoin: React.FC<RealisticGoldCoinProps> = ({
 
         {/* Brushed 24k Gold Face */}
         <radialGradient id={`coinFace-${uid}`} cx="34%" cy="28%" r="74%">
-          <stop offset="0%" stopColor="#FFFDF0" />
+          <stop offset="0%" stopColor="#F8FAFC" />
           <stop offset="22%" stopColor="#FFE484" />
           <stop offset="54%" stopColor="#DFA827" />
           <stop offset="82%" stopColor="#A9740B" />
@@ -171,7 +171,7 @@ export const RealisticGoldCoin: React.FC<RealisticGoldCoinProps> = ({
             fontSize="24"
             fontWeight="900"
             fontFamily="Georgia, serif"
-            fill="#FFFDF0"
+            fill="#F8FAFC"
             opacity="0.9"
           >
             $
@@ -200,7 +200,7 @@ export const RealisticGoldCoin: React.FC<RealisticGoldCoinProps> = ({
           {/* Top-left highlight bevel */}
           <path
             d="M31.4 16.2l3.1 7.2 7.8.6-5.9 5.1 1.8 7.6-6.8-4.1-6.8 4.1 1.8-7.6-5.9-5.1 7.8-.6z"
-            fill="#FFFDF0"
+            fill="#F8FAFC"
             opacity="0.9"
           />
           {/* Main minted star relief */}

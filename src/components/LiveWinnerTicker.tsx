@@ -64,7 +64,7 @@ export const LiveWinnerTicker: React.FC<LiveWinnerTickerProps> = ({
       <div
         role="status"
         aria-live="polite"
-        className="w-full sm:w-auto sm:min-w-[340px] max-w-xl rounded-full bg-gradient-to-r from-[#120F08]/95 via-[#1A150B]/95 to-[#120F08]/95 border border-[#D4AF37]/35 shadow-lg shadow-[#D4AF37]/10 px-4 py-2 overflow-hidden"
+        className="w-full sm:w-auto sm:min-w-[340px] max-w-xl rounded-full bg-gradient-to-r from-[#120F08]/95 via-[#1A150B]/95 to-[#120F08]/95 border border-[#5C1D2E]/50 shadow-lg shadow-[#E11D48]/10 px-4 py-2 overflow-hidden"
       >
         <div className="h-5 flex items-center justify-center relative">
           <AnimatePresence mode="wait">
@@ -74,7 +74,7 @@ export const LiveWinnerTicker: React.FC<LiveWinnerTickerProps> = ({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-              className="text-xs sm:text-[13px] font-medium text-[#FCE7A2] text-center truncate w-full"
+              className="text-xs sm:text-[13px] font-medium text-[#FDA4AF] text-center truncate w-full"
             >
               {currentAlert}
             </motion.p>

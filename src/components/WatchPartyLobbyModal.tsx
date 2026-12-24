@@ -749,7 +749,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
         if (e.target === e.currentTarget && !customSubmitting) onClose();
       }}
     >
-      <div className="relative w-full max-w-xl max-h-[92vh] overflow-y-auto my-auto rounded-2xl bg-[#0B0E17] border border-violet-500/45 shadow-[0_24px_72px_rgba(6,8,20,0.96)]">
+      <div className="relative w-full max-w-xl max-h-[92vh] overflow-y-auto my-auto rounded-2xl bg-[#0D0B0E] border border-rose-500/45 shadow-[0_24px_72px_rgba(6,8,20,0.96)]">
         {/* Safe-area inside top-right circular X close button */}
         <button
           type="button"
@@ -759,7 +759,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
             onClose();
           }}
           aria-label="Close Watch Party lobby"
-          className="absolute top-3 right-3 z-50 h-9 w-9 rounded-full bg-slate-900/95 hover:bg-slate-800 border border-cyan-400/50 text-cyan-200 hover:text-white flex items-center justify-center shadow-lg cursor-pointer transition disabled:opacity-50"
+          className="absolute top-3 right-3 z-50 h-9 w-9 rounded-full bg-slate-900/95 hover:bg-slate-800 border border-rose-400/50 text-rose-200 hover:text-white flex items-center justify-center shadow-lg cursor-pointer transition disabled:opacity-50"
         >
           <X className="w-4 h-4 stroke-[2.5]" />
         </button>
@@ -774,19 +774,19 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
             const readyCap = getWatchPartyCapacity(createdRoomReady);
 
             return (
-              <div className="p-5 sm:p-7 space-y-5 text-center bg-gradient-to-b from-violet-950/35 via-[#0B0E17] to-[#080B12]">
-                <div className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-600 via-fuchsia-500 to-cyan-400 text-white flex items-center justify-center shadow-[0_0_28px_rgba(34,211,238,0.4)]">
+              <div className="p-5 sm:p-7 space-y-5 text-center bg-gradient-to-b from-rose-950/35 via-[#0D0B0E] to-[#080B12]">
+                <div className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-rose-600 via-rose-500 to-rose-400 text-white flex items-center justify-center shadow-[0_0_28px_rgba(253,164,175,0.4)]">
                   <CheckCircle2 className="w-7 h-7" />
                 </div>
 
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center justify-center gap-1.5">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/45 text-[10px] font-black uppercase tracking-widest text-cyan-200">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/15 border border-rose-400/45 text-[10px] font-black uppercase tracking-widest text-rose-200">
                       {isReadyPrivate ? <Lock className="w-3 h-3" /> : <Globe className="w-3 h-3" />}
                       <span>Room Ready · {isReadyPrivate ? 'Private Lobby' : 'Public Lobby'}</span>
                     </span>
                     {isReadyVip && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 text-[10px] font-black uppercase tracking-wider text-white">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gradient-to-r from-rose-600 to-orange-600 text-[10px] font-black uppercase tracking-wider text-white">
                         <Crown className="w-3 h-3" />
                         <span>VIP HOST · Up to {readyCap} Guests Free</span>
                       </span>
@@ -802,12 +802,12 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   </p>
                 </div>
 
-                <div className="rounded-2xl bg-[#070A12] border border-cyan-500/40 p-4 space-y-3">
+                <div className="rounded-2xl bg-[#070A12] border border-[#5C1D2E]/50 p-4 space-y-3">
                   <div className="space-y-1">
                     <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">
                       Unique Room Code
                     </p>
-                    <p className="font-mono-num text-2xl sm:text-3xl font-black tracking-[0.18em] text-cyan-300">
+                    <p className="font-mono-num text-2xl sm:text-3xl font-black tracking-[0.18em] text-rose-300">
                       {readyCode}
                     </p>
                   </div>
@@ -822,7 +822,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                           `Room code copied: ${readyCode}`
                         )
                       }
-                      className="min-h-[44px] px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-cyan-400/45 text-xs font-black text-cyan-200 inline-flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-[0.98]"
+                      className="min-h-[44px] px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-rose-400/45 text-xs font-black text-rose-200 inline-flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-[0.98]"
                     >
                       {copiedType === 'code' ? (
                         <Check className="w-4 h-4 text-emerald-400" />
@@ -841,7 +841,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                           `Invite link copied! (?room=${readyCode})`
                         )
                       }
-                      className="min-h-[44px] px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-violet-400/45 text-xs font-black text-violet-200 inline-flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-[0.98]"
+                      className="min-h-[44px] px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-rose-400/45 text-xs font-black text-rose-200 inline-flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-[0.98]"
                     >
                       {copiedType === 'link' ? (
                         <Check className="w-4 h-4 text-emerald-400" />
@@ -861,7 +861,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                       setCreatedRoomReady(null);
                       onEnterCreatedRoom(roomToEnter);
                     }}
-                    className="w-full min-h-[52px] px-5 rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-500 to-cyan-400 text-white text-sm sm:text-base font-black inline-flex items-center justify-center gap-2 shadow-[0_10px_28px_rgba(139,92,246,0.45)] hover:brightness-110 active:scale-[0.98] cursor-pointer transition"
+                    className="w-full min-h-[52px] px-5 rounded-2xl bg-gradient-to-r from-rose-600 via-rose-500 to-rose-400 text-white text-sm sm:text-base font-black inline-flex items-center justify-center gap-2 shadow-[0_10px_28px_rgba(225,29,72,0.45)] hover:brightness-110 active:scale-[0.98] cursor-pointer transition"
                   >
                     <Play className="w-4 h-4 fill-current" />
                     <span>Enter Lobby</span>
@@ -870,7 +870,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setCreatedRoomReady(null)}
-                    className="text-xs font-semibold text-slate-400 hover:text-cyan-200 underline underline-offset-4 cursor-pointer"
+                    className="text-xs font-semibold text-slate-400 hover:text-rose-200 underline underline-offset-4 cursor-pointer"
                   >
                     Back to Lobby Setup
                   </button>
@@ -881,9 +881,9 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
         ) : (
           <>
             {/* Header */}
-            <div className="px-4 sm:px-6 pt-4 pb-3.5 pr-14 border-b border-violet-500/20 bg-gradient-to-r from-violet-950/50 via-[#0E1324] to-[#0B0E17]">
+            <div className="px-4 sm:px-6 pt-4 pb-3.5 pr-14 border-b border-[#5C1D2E]/50 bg-gradient-to-r from-rose-950/50 via-[#0E1324] to-[#0D0B0E]">
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-600 via-fuchsia-500 to-cyan-400 text-white flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(139,92,246,0.45)]">
+                <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-600 via-rose-500 to-rose-400 text-white flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(225,29,72,0.45)]">
                   <Users className="w-5 h-5" />
                 </span>
                 <div className="min-w-0">
@@ -891,7 +891,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                     <h2 className="text-base sm:text-lg font-display font-bold text-white truncate">
                       Watch Party Lobby
                     </h2>
-                    <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 text-[10px] font-black text-white uppercase tracking-wider shrink-0">
+                    <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-rose-600 to-orange-600 text-[10px] font-black text-white uppercase tracking-wider shrink-0">
                       Live Sync
                     </span>
                   </div>
@@ -907,7 +907,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
               <div
                 role="tablist"
                 aria-label="Watch Party sections"
-                className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#070A12] border border-violet-500/25"
+                className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#070A12] border border-[#5C1D2E]/50"
               >
                 <button
                   type="button"
@@ -919,7 +919,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   }}
                   className={`min-h-[42px] rounded-lg text-xs sm:text-sm font-black inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
                     modalTab === 'create'
-                      ? 'bg-gradient-to-r from-violet-600 via-fuchsia-500 to-cyan-400 text-white shadow-[0_4px_16px_rgba(139,92,246,0.38)]'
+                      ? 'bg-gradient-to-r from-rose-600 via-rose-500 to-rose-400 text-white shadow-[0_4px_16px_rgba(225,29,72,0.38)]'
                       : 'text-slate-300 hover:text-white hover:bg-white/5'
                   }`}
                 >
@@ -936,7 +936,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   }}
                   className={`min-h-[42px] rounded-lg text-xs sm:text-sm font-black inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
                     modalTab === 'join'
-                      ? 'bg-gradient-to-r from-violet-600 via-fuchsia-500 to-cyan-400 text-white shadow-[0_4px_16px_rgba(139,92,246,0.38)]'
+                      ? 'bg-gradient-to-r from-rose-600 via-rose-500 to-rose-400 text-white shadow-[0_4px_16px_rgba(225,29,72,0.38)]'
                       : 'text-slate-300 hover:text-white hover:bg-white/5'
                   }`}
                 >
@@ -955,11 +955,11 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
 
               {/* Active Room Banner */}
               {activeRoom && isWatchPartyRoomOpen(activeRoom) && (
-                <div className="rounded-2xl bg-gradient-to-br from-violet-950/50 via-[#10162B] to-[#0B0E17] border border-cyan-400/50 p-3.5 space-y-2.5">
+                <div className="rounded-2xl bg-gradient-to-br from-rose-950/50 via-[#10162B] to-[#0D0B0E] border border-rose-400/50 p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <Radio className="w-4 h-4 text-cyan-400 animate-pulse" />
-                      <span className="text-xs font-extrabold uppercase tracking-wider text-cyan-200">
+                      <Radio className="w-4 h-4 text-rose-400 animate-pulse" />
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-rose-200">
                         Active Room: {activeRoom.roomCode || activeRoom.roomId}
                       </span>
                     </div>
@@ -977,7 +977,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                           `Invite link copied! (?room=${activeRoom.roomCode || activeRoom.roomId})`
                         )
                       }
-                      className="flex-1 min-h-[40px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-cyan-400/45 text-xs font-bold text-cyan-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="flex-1 min-h-[40px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-rose-400/45 text-xs font-bold text-rose-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       {copiedType === 'link' ? (
                         <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -989,7 +989,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                     <button
                       type="button"
                       onClick={() => onEnterCreatedRoom(activeRoom)}
-                      className="min-h-[40px] px-4 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs font-black cursor-pointer"
+                      className="min-h-[40px] px-4 rounded-xl bg-rose-400 hover:bg-rose-300 text-slate-950 text-xs font-black cursor-pointer"
                     >
                       Return to Room
                     </button>
@@ -1003,7 +1003,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   <div
                     role="tablist"
                     aria-label="Room hosting mode"
-                    className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#070A12] border border-white/10"
+                    className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#070A12] border border-[#5C1D2E]/50"
                   >
                     <button
                       type="button"
@@ -1015,7 +1015,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                       }}
                       className={`min-h-[38px] px-2 py-1 rounded-lg text-[10.5px] sm:text-xs font-extrabold leading-tight text-center inline-flex items-center justify-center gap-1 transition cursor-pointer ${
                         createMode === 'library'
-                          ? 'bg-cyan-400 text-slate-950 shadow-[0_0_16px_rgba(34,211,238,0.32)]'
+                          ? 'bg-rose-400 text-slate-950 shadow-[0_0_16px_rgba(253,164,175,0.32)]'
                           : 'text-slate-300 hover:text-white hover:bg-white/5'
                       }`}
                     >
@@ -1033,7 +1033,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                       }}
                       className={`min-h-[38px] px-2 py-1 rounded-lg text-[10.5px] sm:text-xs font-extrabold leading-tight text-center inline-flex items-center justify-center gap-1 transition cursor-pointer ${
                         createMode === 'custom'
-                          ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-[0_0_16px_rgba(168,85,247,0.42)]'
+                          ? 'bg-gradient-to-r from-rose-600 to-orange-600 text-white shadow-[0_0_16px_rgba(168,85,247,0.42)]'
                           : 'text-slate-300 hover:text-white hover:bg-white/5'
                       }`}
                     >
@@ -1043,10 +1043,10 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   </div>
 
                   {createMode === 'library' ? (
-                    <div className="rounded-2xl bg-[#101526] border border-violet-500/30 p-3.5 sm:p-4 space-y-3.5">
+                    <div className="rounded-2xl bg-[#101526] border border-[#5C1D2E]/50 p-3.5 sm:p-4 space-y-3.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <Sparkles className="w-4 h-4 text-cyan-400" />
+                          <Sparkles className="w-4 h-4 text-rose-400" />
                           <h3 className="text-sm font-bold text-white">Host a Free Watch Party</h3>
                         </div>
 
@@ -1054,7 +1054,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                         <div
                           role="group"
                           aria-label="Lobby visibility"
-                          className="inline-flex items-center rounded-full bg-[#070A12] border border-white/10 p-0.5"
+                          className="inline-flex items-center rounded-full bg-[#070A12] border border-[#5C1D2E]/50 p-0.5"
                         >
                           <button
                             type="button"
@@ -1062,7 +1062,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                             aria-pressed={isPublicRoom}
                             className={`min-h-[34px] px-3 rounded-full text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition ${
                               isPublicRoom
-                                ? 'bg-cyan-500/20 border border-cyan-400/55 text-cyan-200'
+                                ? 'bg-rose-500/20 border border-rose-400/55 text-rose-200'
                                 : 'text-slate-400 hover:text-white border border-transparent'
                             }`}
                           >
@@ -1075,7 +1075,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                             aria-pressed={!isPublicRoom}
                             className={`min-h-[34px] px-3 rounded-full text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition ${
                               !isPublicRoom
-                                ? 'bg-violet-500/25 border border-violet-400/60 text-violet-200'
+                                ? 'bg-rose-500/25 border border-rose-400/60 text-rose-200'
                                 : 'text-slate-400 hover:text-white border border-transparent'
                             }`}
                           >
@@ -1087,11 +1087,11 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
 
                       {/* Dedicated Feature Movies Shelf */}
                       {lobbyMovies.length > 0 && (
-                        <div className="space-y-2 pb-3 border-b border-white/[0.08]">
+                        <div className="space-y-2 pb-3 border-b border-[#5C1D2E]/50">
                           <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-cyan-200 flex items-center gap-1.5">
+                            <span className="text-xs font-bold text-rose-200 flex items-center gap-1.5">
                               <span>🎬 Feature Movies</span>
-                              <span className="px-1.5 py-0.5 rounded-full bg-violet-500/25 text-[10px] font-mono-num text-violet-200">
+                              <span className="px-1.5 py-0.5 rounded-full bg-rose-500/25 text-[10px] font-mono-num text-rose-200">
                                 {lobbyMovies.length}
                               </span>
                             </span>
@@ -1109,11 +1109,11 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                   onClick={() => setSelectedEpisodeId(movie.id)}
                                   className={`w-[125px] shrink-0 text-left rounded-xl p-2 border transition cursor-pointer flex flex-col gap-1.5 ${
                                     isSelected
-                                      ? 'bg-violet-950/60 border-cyan-400 ring-2 ring-cyan-400/40 shadow-[0_0_16px_rgba(34,211,238,0.28)]'
-                                      : 'bg-[#080B14] border-white/10 hover:border-violet-400/55'
+                                      ? 'bg-rose-950/60 border-rose-400 ring-2 ring-rose-400/40 shadow-[0_0_16px_rgba(253,164,175,0.28)]'
+                                      : 'bg-[#080B14] border-[#5C1D2E]/50 hover:border-rose-400/55'
                                   }`}
                                 >
-                                  <div className="w-full aspect-[2/3] rounded-lg overflow-hidden bg-black/80 relative border border-white/10">
+                                  <div className="w-full aspect-[2/3] rounded-lg overflow-hidden bg-black/80 relative border border-[#5C1D2E]/50">
                                     {poster ? (
                                       <img
                                         src={poster}
@@ -1127,7 +1127,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                       </div>
                                     )}
                                     {movie.category && (
-                                      <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-slate-950/85 backdrop-blur-sm text-[9px] font-extrabold text-cyan-200">
+                                      <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-slate-950/85 backdrop-blur-sm text-[9px] font-extrabold text-rose-200">
                                         {movie.category}
                                       </span>
                                     )}
@@ -1157,7 +1157,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                               : 'Hidden · Join by Code Only'}
                             )
                           </span>
-                          <span className="text-[11px] font-mono-num text-cyan-300 font-bold">
+                          <span className="text-[11px] font-mono-num text-rose-300 font-bold">
                             {filteredEpisodes.length} Available
                           </span>
                         </div>
@@ -1173,8 +1173,8 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                 onClick={() => setLobbyGenre(genre)}
                                 className={`min-h-[34px] px-3 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer transition border ${
                                   active
-                                    ? 'bg-gradient-to-r from-violet-600 to-cyan-400 border-cyan-300/60 text-white'
-                                    : 'bg-white/5 border-white/10 text-slate-300 hover:text-white'
+                                    ? 'bg-gradient-to-r from-rose-600 to-rose-400 border-rose-300/60 text-white'
+                                    : 'bg-white/5 border-[#5C1D2E]/50 text-slate-300 hover:text-white'
                                 }`}
                               >
                                 {genre}
@@ -1185,7 +1185,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
 
                         <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
                           {filteredEpisodes.length === 0 ? (
-                            <div className="rounded-xl bg-[#070A12] border border-white/10 p-4 text-center text-xs text-slate-400">
+                            <div className="rounded-xl bg-[#070A12] border border-[#5C1D2E]/50 p-4 text-center text-xs text-slate-400">
                               No playable episodes found in {lobbyGenre}. Try selecting All above.
                             </div>
                           ) : (
@@ -1199,12 +1199,12 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                   onClick={() => setSelectedEpisodeId(ep.id)}
                                   className={`w-full text-left rounded-xl p-2 border flex items-center justify-between gap-3 transition cursor-pointer ${
                                     isSelected
-                                      ? 'bg-violet-950/60 border-cyan-400 shadow-[0_0_14px_rgba(34,211,238,0.2)]'
-                                      : 'bg-[#080B14] border-white/10 hover:border-violet-400/50'
+                                      ? 'bg-rose-950/60 border-rose-400 shadow-[0_0_14px_rgba(253,164,175,0.2)]'
+                                      : 'bg-[#080B14] border-[#5C1D2E]/50 hover:border-rose-400/50'
                                   }`}
                                 >
                                   <div className="flex items-center gap-2.5 min-w-0">
-                                    <div className="w-10 h-14 rounded-lg overflow-hidden bg-gradient-to-br from-violet-950 via-[#101528] to-[#080B14] border border-white/10 shrink-0">
+                                    <div className="w-10 h-14 rounded-lg overflow-hidden bg-gradient-to-br from-rose-950 via-[#101528] to-[#080B14] border border-[#5C1D2E]/50 shrink-0">
                                       {poster ? (
                                         <img
                                           src={poster}
@@ -1218,16 +1218,16 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                         />
                                       ) : (
                                         <div className="w-full h-full flex items-center justify-center">
-                                          <Film className="w-4 h-4 text-cyan-400" />
+                                          <Film className="w-4 h-4 text-rose-400" />
                                         </div>
                                       )}
                                     </div>
                                     <div className="min-w-0 space-y-0.5">
                                       <div className="flex items-center gap-1.5 flex-wrap">
-                                        <span className="px-1.5 py-0.5 rounded bg-violet-500/20 text-[9px] font-bold uppercase text-violet-200">
+                                        <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-[9px] font-bold uppercase text-rose-200">
                                           {ep.category || 'Drama'}
                                         </span>
-                                        <span className="font-mono-num text-[10px] font-bold text-cyan-300">
+                                        <span className="font-mono-num text-[10px] font-bold text-rose-300">
                                           {episodeLabelMap.get(ep.id) || ep.episodeLabel}
                                         </span>
                                         {(seriesCountMap.get(getEpisodeSeriesId(ep)) || 0) >= 2 && (
@@ -1245,7 +1245,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                   <span
                                     className={`w-6 h-6 rounded-full border flex items-center justify-center shrink-0 ${
                                       isSelected
-                                        ? 'bg-cyan-400 border-cyan-200 text-slate-950'
+                                        ? 'bg-rose-400 border-rose-200 text-slate-950'
                                         : 'border-white/20 text-transparent'
                                     }`}
                                   >
@@ -1262,7 +1262,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                         type="button"
                         disabled={!selectedEpisode || creatingRoom}
                         onClick={() => void handleHostLobbyClick()}
-                        className="w-full min-h-[48px] px-4 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(34,211,238,0.34)] disabled:opacity-50 cursor-pointer transition"
+                        className="w-full min-h-[48px] px-4 rounded-xl bg-rose-400 hover:bg-rose-300 text-slate-950 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(253,164,175,0.34)] disabled:opacity-50 cursor-pointer transition"
                       >
                         <Sparkles className="w-4 h-4" />
                         <span>{creatingRoom ? 'Creating Room...' : 'Create Room'}</span>
@@ -1270,10 +1270,10 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                     </div>
                   ) : (
                     /* Custom Movie / VIP Host Mode */
-                    <div className="rounded-2xl bg-[#101526] border border-violet-500/40 p-3.5 sm:p-4 space-y-4">
+                    <div className="rounded-2xl bg-[#101526] border border-[#5C1D2E]/50 p-3.5 sm:p-4 space-y-4">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <div className="flex items-center gap-2">
-                          <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white flex items-center justify-center">
+                          <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-rose-600 to-orange-600 text-white flex items-center justify-center">
                             <Crown className="w-4 h-4" />
                           </span>
                           <div>
@@ -1286,8 +1286,8 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                           </div>
                         </div>
 
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-950 border border-cyan-400/40 text-[10px] font-black uppercase tracking-wider text-cyan-200">
-                          <Crown className="w-3 h-3 text-cyan-400" />
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-950 border border-[#5C1D2E]/50 text-[10px] font-black uppercase tracking-wider text-rose-200">
+                          <Crown className="w-3 h-3 text-rose-400" />
                           <span>VIP Bypass or Cash</span>
                         </span>
                       </div>
@@ -1311,7 +1311,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                               setCustomTitle(e.target.value);
                             }}
                             placeholder="e.g. Friday Night Movie Night"
-                            className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#070A12] border border-violet-500/35 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                            className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#070A12] border border-[#5C1D2E]/50 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-400"
                           />
                         </div>
 
@@ -1324,7 +1324,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                               Video Stream URL
                             </label>
                             {detectedSourceLabel && resolvedCustomSource.kind !== 'empty' && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/45 text-[10px] font-bold text-cyan-200">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-400/45 text-[10px] font-bold text-rose-200">
                                 <Video className="w-3 h-3" />
                                 <span>{detectedSourceLabel}</span>
                               </span>
@@ -1339,7 +1339,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                               setCustomVideoUrl(e.target.value);
                             }}
                             placeholder="YouTube, Vimeo, Cloudflare Stream, or direct .mp4 URL"
-                            className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#070A12] border border-violet-500/35 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                            className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#070A12] border border-[#5C1D2E]/50 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-400"
                           />
                           <p className="text-[10px] text-slate-400">
                             Supports YouTube, Vimeo, Cloudflare Stream, or direct .mp4 links
@@ -1359,16 +1359,16 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                             aria-pressed={!isCustomPublic}
                             className={`text-left rounded-xl p-3 border transition cursor-pointer space-y-1.5 ${
                               !isCustomPublic
-                                ? 'bg-violet-950/60 border-cyan-400 ring-1 ring-cyan-400/45 shadow-[0_0_16px_rgba(34,211,238,0.2)]'
-                                : 'bg-[#070A12] border-white/10 hover:border-violet-400/45'
+                                ? 'bg-rose-950/60 border-rose-400 ring-1 ring-rose-400/45 shadow-[0_0_16px_rgba(253,164,175,0.2)]'
+                                : 'bg-[#070A12] border-[#5C1D2E]/50 hover:border-rose-400/45'
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2">
                               <span className="inline-flex items-center gap-1.5 text-xs font-black text-white">
-                                <Lock className="w-3.5 h-3.5 text-cyan-300" />
+                                <Lock className="w-3.5 h-3.5 text-rose-300" />
                                 <span>Private Room</span>
                               </span>
-                              <span className="font-mono-num text-xs font-black text-cyan-300">
+                              <span className="font-mono-num text-xs font-black text-rose-300">
                                 ${CUSTOM_ROOM_PRIVATE_PRICE_USD.toFixed(2)}
                               </span>
                             </div>
@@ -1384,16 +1384,16 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                             aria-pressed={isCustomPublic}
                             className={`text-left rounded-xl p-3 border transition cursor-pointer space-y-1.5 ${
                               isCustomPublic
-                                ? 'bg-gradient-to-br from-violet-950/80 via-[#151A36] to-[#0B1224] border-fuchsia-400 ring-1 ring-violet-400/50 shadow-[0_0_18px_rgba(168,85,247,0.3)]'
-                                : 'bg-[#070A12] border-white/10 hover:border-violet-400/45'
+                                ? 'bg-gradient-to-br from-rose-950/80 via-[#151A36] to-[#0B1224] border-rose-400 ring-1 ring-rose-400/50 shadow-[0_0_18px_rgba(168,85,247,0.3)]'
+                                : 'bg-[#070A12] border-[#5C1D2E]/50 hover:border-rose-400/45'
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2">
                               <span className="inline-flex items-center gap-1.5 text-xs font-black text-white">
-                                <Globe className="w-3.5 h-3.5 text-fuchsia-300" />
+                                <Globe className="w-3.5 h-3.5 text-rose-300" />
                                 <span>Public Room</span>
                               </span>
-                              <span className="font-mono-num text-xs font-black text-cyan-300">
+                              <span className="font-mono-num text-xs font-black text-rose-300">
                                 ${CUSTOM_ROOM_PUBLIC_PRICE_USD.toFixed(2)}
                               </span>
                             </div>
@@ -1406,21 +1406,21 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                       </div>
 
                       {/* Option A: Creator / VIP Bypass Code */}
-                      <div className="rounded-xl bg-[#070A12] border border-cyan-500/30 p-3 space-y-2.5 overflow-hidden">
+                      <div className="rounded-xl bg-[#070A12] border border-[#5C1D2E]/50 p-3 space-y-2.5 overflow-hidden">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-cyan-200 min-w-0">
-                            <Ticket className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-rose-200 min-w-0">
+                            <Ticket className="w-3.5 h-3.5 text-rose-400 shrink-0" />
                             <span className="truncate">Option A · Creator / VIP Bypass Code</span>
                           </span>
                           {appliedPromo?.valid && (
-                            <span className="px-2 py-0.5 rounded-full bg-cyan-400/20 border border-cyan-300 text-[10px] font-black text-cyan-200 shadow-[0_0_14px_rgba(34,211,238,0.45)] shrink-0">
+                            <span className="px-2 py-0.5 rounded-full bg-rose-400/20 border border-rose-300 text-[10px] font-black text-rose-200 shadow-[0_0_14px_rgba(253,164,175,0.45)] shrink-0">
                               VIP Pass Applied — $0.00
                             </span>
                           )}
                         </div>
 
-                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-400/10 border border-amber-300/35 text-[11px] font-semibold text-amber-100">
-                          <Sparkles className="w-3 h-3 text-amber-300 shrink-0" />
+                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-400/10 border border-rose-300/35 text-[11px] font-semibold text-rose-200">
+                          <Sparkles className="w-3 h-3 text-rose-300 shrink-0" />
                           <span>Have a VIP pass? Enter ADMIN_VIP for 1 free custom room</span>
                         </div>
 
@@ -1440,13 +1440,13 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                               }
                             }}
                             placeholder="Enter VIP or Creator code"
-                            className="min-w-0 flex-1 min-h-[40px] px-3 rounded-lg bg-[#0B0E17] border border-white/15 font-mono-num text-xs font-bold tracking-wider text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                            className="min-w-0 flex-1 min-h-[40px] px-3 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 font-mono-num text-xs font-bold tracking-wider text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-400"
                           />
                           <button
                             type="button"
                             disabled={promoChecking || !promoCodeInput.trim()}
                             onClick={() => void handleApplyPromoCode()}
-                            className="min-h-[40px] px-4 rounded-lg bg-slate-800 hover:bg-slate-700 border border-cyan-400/45 text-xs font-black text-cyan-200 disabled:opacity-50 cursor-pointer transition shrink-0 whitespace-nowrap"
+                            className="min-h-[40px] px-4 rounded-lg bg-slate-800 hover:bg-slate-700 border border-rose-400/45 text-xs font-black text-rose-200 disabled:opacity-50 cursor-pointer transition shrink-0 whitespace-nowrap"
                           >
                             {promoChecking ? 'Checking...' : 'Apply'}
                           </button>
@@ -1460,7 +1460,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                 type="button"
                                 disabled
                                 aria-disabled="true"
-                                className="w-full min-h-[46px] px-4 rounded-xl bg-slate-800/80 border border-white/10 text-slate-500 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 opacity-60 cursor-not-allowed"
+                                className="w-full min-h-[46px] px-4 rounded-xl bg-slate-800/80 border border-[#5C1D2E]/50 text-slate-500 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 opacity-60 cursor-not-allowed"
                               >
                                 <Sparkles className="w-4 h-4" />
                                 <span>Launch VIP Room Free — $0.00</span>
@@ -1471,7 +1471,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
 
                         {appliedPromo?.valid && (
                           <div className="space-y-2 pt-1">
-                            <p className="text-[11px] text-cyan-200/90">
+                            <p className="text-[11px] text-rose-200/90">
                               Code <span className="font-mono-num font-bold">{appliedPromo.code}</span>{' '}
                               verified ({appliedPromo.usesLeft}{' '}
                               {appliedPromo.usesLeft === 1 ? 'use' : 'uses'} left) · Launches{' '}
@@ -1484,7 +1484,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                               type="button"
                               disabled={customSubmitting}
                               onClick={() => void handleLaunchCustomWithPromo()}
-                              className={`relative z-20 pointer-events-auto w-full min-h-[46px] px-4 rounded-xl bg-gradient-to-r from-cyan-400 via-teal-300 to-violet-500 text-slate-950 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(34,211,238,0.4)] hover:brightness-105 disabled:opacity-50 cursor-pointer transition ${
+                              className={`relative z-20 pointer-events-auto w-full min-h-[46px] px-4 rounded-xl bg-gradient-to-r from-rose-400 via-teal-300 to-orange-500 text-slate-950 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(253,164,175,0.4)] hover:brightness-105 disabled:opacity-50 cursor-pointer transition ${
                                 !customFormReady && !customSubmitting ? 'opacity-90' : ''
                               }`}
                             >
@@ -1505,19 +1505,19 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
 
                       {/* Direct PayPal Checkout (Sole Payment Method) */}
                       {!appliedPromo?.valid && (
-                        <div className="relative z-10 pointer-events-auto rounded-xl bg-[#070A12] border border-cyan-500/35 p-3 space-y-2.5">
+                        <div className="relative z-10 pointer-events-auto rounded-xl bg-[#070A12] border border-[#5C1D2E]/50 p-3 space-y-2.5">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-cyan-200">
-                              <CreditCard className="w-3.5 h-3.5 text-cyan-400" />
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-rose-200">
+                              <CreditCard className="w-3.5 h-3.5 text-rose-400" />
                               <span>Option B · PayPal Checkout (USD)</span>
                             </span>
-                            <span className="font-mono-num text-xs font-black text-cyan-300">
+                            <span className="font-mono-num text-xs font-black text-rose-300">
                               ${selectedUsdPrice.toFixed(2)} USD
                             </span>
                           </div>
 
                           {!customFormReady ? (
-                            <div className="rounded-lg bg-[#0B0E17] border border-white/10 px-3 py-3 text-center text-[11px] text-slate-300">
+                            <div className="rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 px-3 py-3 text-center text-[11px] text-slate-300">
                               Enter a Custom Room Title and a valid Video Stream URL above to
                               activate PayPal (${selectedUsdPrice.toFixed(2)} USD) checkout for up to{' '}
                               {selectedMaxGuests} guests.
@@ -1525,14 +1525,14 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                           ) : (
                             <div className="space-y-2.5">
                               {completingPayPal && (
-                                <div className="rounded-xl bg-cyan-500/15 border border-cyan-400/50 px-3 py-2.5 flex items-center justify-center gap-2 text-xs font-bold text-cyan-100">
-                                  <Loader2 className="w-4 h-4 animate-spin text-cyan-300" />
+                                <div className="rounded-xl bg-rose-500/15 border border-rose-400/50 px-3 py-2.5 flex items-center justify-center gap-2 text-xs font-bold text-rose-100">
+                                  <Loader2 className="w-4 h-4 animate-spin text-rose-300" />
                                   <span>Payment confirmed! Launching your lobby room...</span>
                                 </div>
                               )}
 
                               {paypalLoading && (
-                                <div className="rounded-xl bg-[#0B0E17] border border-white/10 flex items-center justify-center gap-2 py-3 text-xs text-cyan-200">
+                                <div className="rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 flex items-center justify-center gap-2 py-3 text-xs text-rose-200">
                                   <Loader2 className="w-4 h-4 animate-spin" />
                                   <span>Loading PayPal Checkout (${selectedUsdPrice.toFixed(2)})...</span>
                                 </div>
@@ -1549,7 +1549,7 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                   <button
                                     type="button"
                                     onClick={handleRetryPayPal}
-                                    className="w-full min-h-[38px] px-3 rounded-lg bg-gradient-to-r from-cyan-400 to-blue-500 hover:brightness-110 active:scale-[0.98] text-slate-950 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
+                                    className="w-full min-h-[38px] px-3 rounded-lg bg-gradient-to-r from-rose-400 to-blue-500 hover:brightness-110 active:scale-[0.98] text-slate-950 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
                                   >
                                     <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                                     <span>Retry PayPal Checkout</span>
@@ -1581,10 +1581,10 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                 </div>
               ) : (
                 <div className="space-y-5">
-                  <div className="rounded-2xl bg-[#101526] border border-violet-500/35 p-4 sm:p-5 text-center space-y-3">
+                  <div className="rounded-2xl bg-[#101526] border border-[#5C1D2E]/50 p-4 sm:p-5 text-center space-y-3">
                     <label
                       htmlFor="watch-party-code-input"
-                      className="block text-xs font-black text-cyan-300 uppercase tracking-[0.18em]"
+                      className="block text-xs font-black text-rose-300 uppercase tracking-[0.18em]"
                     >
                       ENTER PARTY CODE
                     </label>
@@ -1601,14 +1601,14 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                         }
                       }}
                       placeholder="DW-4TRJJE"
-                      className="w-full max-w-xs mx-auto block min-h-[48px] px-4 rounded-xl bg-[#070A12] border border-cyan-400/45 text-center font-mono-num text-base sm:text-lg font-black tracking-widest text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-300"
+                      className="w-full max-w-xs mx-auto block min-h-[48px] px-4 rounded-xl bg-[#070A12] border border-rose-400/45 text-center font-mono-num text-base sm:text-lg font-black tracking-widest text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-300"
                     />
 
                     <button
                       type="button"
                       disabled={joining || !joinCodeInput.trim()}
                       onClick={() => void handleJoinByCode(joinCodeInput)}
-                      className="w-full max-w-xs mx-auto min-h-[46px] px-6 rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-500 to-cyan-400 text-white text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(139,92,246,0.38)] hover:brightness-110 disabled:opacity-50 cursor-pointer transition"
+                      className="w-full max-w-xs mx-auto min-h-[46px] px-6 rounded-xl bg-gradient-to-r from-rose-600 via-rose-500 to-rose-400 text-white text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(225,29,72,0.38)] hover:brightness-110 disabled:opacity-50 cursor-pointer transition"
                     >
                       <Play className="w-4 h-4 fill-current" />
                       <span>{joining ? 'Checking...' : 'Enter Watch Lobby'}</span>
@@ -1618,19 +1618,19 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between px-0.5">
                       <div className="flex items-center gap-2">
-                        <Flame className="w-4 h-4 text-cyan-400" />
+                        <Flame className="w-4 h-4 text-rose-400" />
                         <h3 className="text-xs sm:text-sm font-bold text-white uppercase tracking-wider">
                           Live Public Lobbies ({publicRooms.length})
                         </h3>
                       </div>
-                      <span className="text-[11px] text-cyan-300 font-semibold">
+                      <span className="text-[11px] text-rose-300 font-semibold">
                         Free Guest Entry
                       </span>
                     </div>
 
                     {publicRooms.length === 0 ? (
-                      <div className="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-5 text-center space-y-1.5">
-                        <Film className="w-6 h-6 text-violet-400/75 mx-auto" />
+                      <div className="rounded-2xl bg-white/[0.03] border border-[#5C1D2E]/50 p-5 text-center space-y-1.5">
+                        <Film className="w-6 h-6 text-rose-400/75 mx-auto" />
                         <p className="text-xs font-semibold text-slate-300">
                           No public parties active right now
                         </p>
@@ -1651,12 +1651,12 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                               key={room.roomId}
                               className={`rounded-xl p-3 flex items-center justify-between gap-3 transition border ${
                                 isVipHost
-                                  ? 'bg-gradient-to-r from-violet-950/60 via-[#12172D] to-[#0B0E17] border-violet-400/55 shadow-[0_0_20px_rgba(139,92,246,0.22)] hover:border-cyan-400/75'
-                                  : 'bg-[#101526] border-white/10 hover:border-cyan-400/45'
+                                  ? 'bg-gradient-to-r from-rose-950/60 via-[#12172D] to-[#0D0B0E] border-rose-400/55 shadow-[0_0_20px_rgba(225,29,72,0.22)] hover:border-rose-400/75'
+                                  : 'bg-[#101526] border-[#5C1D2E]/50 hover:border-rose-400/45'
                               }`}
                             >
                               <div className="flex items-center gap-2.5 min-w-0">
-                                <div className="w-10 h-14 rounded-lg overflow-hidden bg-gradient-to-br from-violet-950 via-[#11162B] to-[#080B14] border border-white/10 shrink-0">
+                                <div className="w-10 h-14 rounded-lg overflow-hidden bg-gradient-to-br from-rose-950 via-[#11162B] to-[#080B14] border border-[#5C1D2E]/50 shrink-0">
                                   {room.coverImage ? (
                                     <img
                                       src={room.coverImage}
@@ -1670,23 +1670,23 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                   ) : (
                                     <div className="w-full h-full flex items-center justify-center">
                                       {isVipHost ? (
-                                        <Crown className="w-4 h-4 text-violet-300" />
+                                        <Crown className="w-4 h-4 text-rose-300" />
                                       ) : (
-                                        <Film className="w-4 h-4 text-cyan-400" />
+                                        <Film className="w-4 h-4 text-rose-400" />
                                       )}
                                     </div>
                                   )}
                                 </div>
                                 <div className="min-w-0 space-y-0.5">
                                   <div className="flex items-center gap-1.5 flex-wrap">
-                                    <span className="inline-block w-2 h-2 rounded-full bg-cyan-400 animate-pulse shrink-0" />
+                                    <span className="inline-block w-2 h-2 rounded-full bg-rose-400 animate-pulse shrink-0" />
                                     {isVipHost && (
-                                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-gradient-to-r from-violet-600 to-fuchsia-600 text-[9px] font-black uppercase tracking-wider text-white">
+                                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-gradient-to-r from-rose-600 to-orange-600 text-[9px] font-black uppercase tracking-wider text-white">
                                         <Crown className="w-2.5 h-2.5" />
                                         <span>VIP HOST</span>
                                       </span>
                                     )}
-                                    <span className="font-mono-num text-[11px] font-bold text-cyan-300">
+                                    <span className="font-mono-num text-[11px] font-bold text-rose-300">
                                       {room.roomCode || room.roomId}
                                     </span>
                                     <span className="px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-semibold text-slate-300">
@@ -1725,10 +1725,10 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                 }}
                                 className={`min-h-[40px] px-4 rounded-xl text-xs font-black inline-flex items-center gap-1 shrink-0 transition ${
                                   isFull
-                                    ? 'bg-slate-800 text-slate-500 border border-white/10 cursor-not-allowed opacity-60'
+                                    ? 'bg-slate-800 text-slate-500 border border-[#5C1D2E]/50 cursor-not-allowed opacity-60'
                                     : isVipHost
-                                      ? 'bg-gradient-to-r from-violet-600 via-fuchsia-500 to-cyan-400 text-white cursor-pointer hover:brightness-110 shadow-[0_4px_14px_rgba(139,92,246,0.35)]'
-                                      : 'bg-cyan-400 hover:bg-cyan-300 text-slate-950 cursor-pointer'
+                                      ? 'bg-gradient-to-r from-rose-600 via-rose-500 to-rose-400 text-white cursor-pointer hover:brightness-110 shadow-[0_4px_14px_rgba(225,29,72,0.35)]'
+                                      : 'bg-rose-400 hover:bg-rose-300 text-slate-950 cursor-pointer'
                                 }`}
                               >
                                 {isFull ? (

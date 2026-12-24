@@ -11,7 +11,7 @@ interface TournamentProgressBarProps {
 }
 
 export const CINEMA_TOOLBAR_GLASS_CLASS =
-  'backdrop-blur-md bg-black/45 border border-amber-400/30 rounded-full shadow-[0_0_24px_rgba(251,191,36,0.2),0_10px_28px_rgba(0,0,0,0.6)]';
+  'backdrop-blur-md bg-black/45 border border-[#5C1D2E]/50 rounded-full shadow-[0_0_24px_rgba(225,29,72,0.2),0_10px_28px_rgba(0,0,0,0.6)]';
 
 interface CinemaEpisodeMetadataProps {
   seriesTitle: string;
@@ -46,12 +46,12 @@ export const CinemaEpisodeMetadata: React.FC<CinemaEpisodeMetadataProps> = ({
       className={`pointer-events-none select-none w-full max-w-2xl mx-auto pr-20 pb-2 flex flex-col items-start gap-1 ${className}`}
     >
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 text-[#181307] text-[10px] font-black uppercase tracking-wider shadow-[0_0_12px_rgba(251,191,36,0.4)]">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-[#E11D48] to-[#BE123C] text-[#FFFFFF] text-[10px] font-black uppercase tracking-wider shadow-[0_0_12px_rgba(225,29,72,0.4)]">
           <span>{epBadge}</span>
           <span className="opacity-50">/</span>
           <span>HD</span>
         </span>
-        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-black/50 backdrop-blur-md border border-white/15 text-[10px] font-semibold tracking-wide text-amber-100/90 drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)]">
+        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-black/50 backdrop-blur-md border border-[#5C1D2E]/50 text-[10px] font-semibold tracking-wide text-rose-200/90 drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)]">
           {genreLabel} • Original
         </span>
       </div>
@@ -76,16 +76,16 @@ export const TournamentProgressBar: React.FC<TournamentProgressBarProps> = ({
   return (
     <div
       aria-label={`Tournament progress: ${safeWeekly.toLocaleString()} of ${safeThreshold.toLocaleString()} coins (${pctLabel})`}
-      className={`pointer-events-none select-none w-full max-w-[360px] rounded-full bg-black/68 backdrop-blur-md border border-amber-400/40 px-2.5 py-1 shadow-[0_4px_18px_rgba(0,0,0,0.7),0_0_16px_rgba(251,191,36,0.12)] flex items-center gap-2 ${className}`}
+      className={`pointer-events-none select-none w-full max-w-[360px] rounded-full bg-black/68 backdrop-blur-md border border-[#5C1D2E]/50 px-2.5 py-1 shadow-[0_4px_18px_rgba(0,0,0,0.7),0_0_16px_rgba(225,29,72,0.12)] flex items-center gap-2 ${className}`}
     >
       <Trophy
         className={`w-3.5 h-3.5 shrink-0 ${
-          isQualified ? 'text-emerald-300' : 'text-[#FBBF24] drop-shadow-[0_0_6px_rgba(251,191,36,0.5)]'
+          isQualified ? 'text-emerald-300' : 'text-[#E11D48] drop-shadow-[0_0_6px_rgba(225,29,72,0.5)]'
         }`}
       />
       <div className="flex-1 min-w-0 flex flex-col gap-0.5">
         <div className="flex items-center justify-between gap-2 text-[9.5px] leading-none font-bold">
-          <span className="uppercase tracking-wider text-amber-200/95 truncate">
+          <span className="uppercase tracking-wider text-rose-200/95 truncate">
             {isQualified ? 'Qualified!' : 'Tournament'}
           </span>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -96,7 +96,7 @@ export const TournamentProgressBar: React.FC<TournamentProgressBarProps> = ({
               className={`px-1.5 py-[1px] rounded-full font-mono-num text-[8.5px] font-black tabular-nums border ${
                 isQualified
                   ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-200'
-                  : 'bg-amber-400/15 border-amber-400/40 text-amber-200'
+                  : 'bg-rose-400/15 border-[#5C1D2E]/50 text-rose-200'
               }`}
             >
               {pctLabel}
@@ -108,7 +108,7 @@ export const TournamentProgressBar: React.FC<TournamentProgressBarProps> = ({
             className={`h-full rounded-full transition-[width] duration-300 ease-out ${
               isQualified
                 ? 'bg-gradient-to-r from-emerald-400 via-teal-300 to-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]'
-                : 'cinema-gold-shimmer shadow-[0_0_10px_rgba(251,191,36,0.75)]'
+                : 'cinema-gold-shimmer shadow-[0_0_10px_rgba(225,29,72,0.75)]'
             }`}
             style={{ width: `${pct > 0 ? Math.max(2.5, pct) : 0}%` }}
           />
@@ -190,7 +190,7 @@ export const PlaybackCoinPot: React.FC<PlaybackCoinPotProps> = ({
           className="coin-shoot-up pointer-events-none absolute -top-6 right-1 z-50 flex flex-col items-center gap-0.5"
         >
           <RealisticGoldCoin sizePx={34} emblem="$" />
-          <span className="px-2 py-0.5 rounded-full gold-gradient-bg text-[#181307] font-mono-num text-[10px] font-extrabold shadow-lg whitespace-nowrap">
+          <span className="px-2 py-0.5 rounded-full gold-gradient-bg text-[#FFFFFF] font-mono-num text-[10px] font-extrabold shadow-lg whitespace-nowrap">
             +{rewardAmount.toLocaleString()}
           </span>
         </div>
@@ -211,7 +211,7 @@ export const PlaybackCoinPot: React.FC<PlaybackCoinPotProps> = ({
             isInWatchLobby={false}
             activeLobby={false}
           />
-          <span className="mt-0.5 px-2 py-0.5 rounded-full gold-gradient-bg text-[#181307] text-[9px] font-black uppercase tracking-wider shadow-lg whitespace-nowrap">
+          <span className="mt-0.5 px-2 py-0.5 rounded-full gold-gradient-bg text-[#FFFFFF] text-[9px] font-black uppercase tracking-wider shadow-lg whitespace-nowrap">
             {claiming ? 'Claiming...' : 'Claim!'}
           </span>
         </button>

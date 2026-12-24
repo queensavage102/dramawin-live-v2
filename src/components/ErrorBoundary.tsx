@@ -40,16 +40,16 @@ export class ErrorBoundary extends React.Component<
       }
 
       return (
-        <div className="min-h-screen bg-[#070709] text-[#F6F2E9] flex items-center justify-center p-6">
+        <div className="min-h-screen bg-[#0D0B0E] text-[#F1F5F9] flex items-center justify-center p-6">
           <div className="obsidian-card rounded-2xl max-w-md w-full p-6 space-y-4 text-center">
             <h1 className="text-2xl font-display font-bold gold-gradient-text">
               DRAMA WIN TOURNAMENT
             </h1>
-            <p className="text-sm text-[#A69F91] leading-relaxed">{readable}</p>
+            <p className="text-sm text-[#94A3B8] leading-relaxed">{readable}</p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="w-full min-h-[44px] rounded-xl gold-gradient-bg text-[#181307] font-semibold text-sm transition-transform active:scale-[0.98]"
+              className="w-full min-h-[44px] rounded-xl gold-gradient-bg text-[#FFFFFF] font-semibold text-sm transition-transform active:scale-[0.98]"
             >
               Reload App
             </button>

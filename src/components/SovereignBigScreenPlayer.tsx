@@ -819,7 +819,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         role="dialog"
         aria-modal="true"
         aria-label={`${playerSeriesTitle} Preview`}
-        className="fixed inset-0 z-50 w-screen h-[100dvh] bg-[#09090b] overflow-hidden"
+        className="fixed inset-0 z-50 w-screen h-[100dvh] bg-[#0D0B0E] overflow-hidden"
       >
         <WatchPrePlayHeroCover
           episode={currentEpisode}
@@ -1054,7 +1054,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
           />
         </div>
       ) : (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#09090d] text-zinc-400 p-6 text-center gap-2">
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#0D0B0E] text-zinc-400 p-6 text-center gap-2">
           <Film className="w-8 h-8 text-zinc-500" />
           <p className="text-sm font-semibold text-white">No video URL provided</p>
           <p className="text-xs text-zinc-400">
@@ -1076,8 +1076,8 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         !videoError &&
         !nextEpUnlockOpen && (
         <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-          <div className="w-12 h-12 rounded-full bg-black/70 backdrop-blur-md border border-[#D4AF37]/60 flex items-center justify-center shadow-[0_8px_28px_rgba(0,0,0,0.75)]">
-            <Loader2 className="w-6 h-6 animate-spin text-[#FBBF24]" />
+          <div className="w-12 h-12 rounded-full bg-black/70 backdrop-blur-md border border-[#E11D48]/60 flex items-center justify-center shadow-[0_8px_28px_rgba(0,0,0,0.75)]">
+            <Loader2 className="w-6 h-6 animate-spin text-[#E11D48]" />
           </div>
         </div>
       )}
@@ -1108,7 +1108,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
                   setIframeRetryNonce((prev) => prev + 1);
                 }
               }}
-              className="px-5 py-2.5 rounded-full gold-gradient-bg text-[#181307] text-xs font-black inline-flex items-center gap-1.5 shadow-lg hover:brightness-105 transition cursor-pointer"
+              className="px-5 py-2.5 rounded-full gold-gradient-bg text-[#FFFFFF] text-xs font-black inline-flex items-center gap-1.5 shadow-lg hover:brightness-105 transition cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Retry</span>
@@ -1148,9 +1148,9 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
                 }
               }
             }}
-            className="pointer-events-auto px-5 py-2.5 rounded-full bg-black/85 backdrop-blur-md border border-[#D4AF37]/80 text-[#FCE7A2] text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 shadow-[0_8px_28px_rgba(0,0,0,0.85)] hover:brightness-110 active:scale-95 transition cursor-pointer animate-pulse"
+            className="pointer-events-auto px-5 py-2.5 rounded-full bg-black/85 backdrop-blur-md border border-[#E11D48]/80 text-[#FDA4AF] text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 shadow-[0_8px_28px_rgba(0,0,0,0.85)] hover:brightness-110 active:scale-95 transition cursor-pointer animate-pulse"
           >
-            <Volume2 className="w-4 h-4 text-[#FBBF24]" />
+            <Volume2 className="w-4 h-4 text-[#E11D48]" />
             <span>Tap to Unmute</span>
           </button>
         </div>
@@ -1173,7 +1173,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
           <ArrowLeft className="w-5 h-5" />
         </button>
 
-        <span className="px-3 py-1 rounded-full bg-black/45 backdrop-blur-md border border-white/15 font-mono-num text-xs font-semibold tracking-wider text-white/90">
+        <span className="px-3 py-1 rounded-full bg-black/45 backdrop-blur-md border border-[#5C1D2E]/50 font-mono-num text-xs font-semibold tracking-wider text-white/90">
           {currentEpLabel}
         </span>
       </header>
@@ -1221,7 +1221,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
           className="coin-shoot-up pointer-events-none absolute right-6 top-28 z-40 flex flex-col items-center gap-1"
         >
           <RealisticGoldCoin sizePx={44} emblem="$" />
-          <span className="px-2.5 py-0.5 rounded-full gold-gradient-bg text-[#181307] font-mono-num text-xs font-extrabold shadow-lg">
+          <span className="px-2.5 py-0.5 rounded-full gold-gradient-bg text-[#FFFFFF] font-mono-num text-xs font-extrabold shadow-lg">
             +{flyingBurst.amount}
           </span>
         </div>
@@ -1256,7 +1256,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
               <div className="group/scrub relative flex-1 flex items-center h-6 touch-none">
                 <div className="pointer-events-none relative w-full h-1 group-hover/scrub:h-2 group-active/scrub:h-2 rounded-full bg-white/20 overflow-hidden transition-all duration-150">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#FF5E00] via-[#FF2A6D] to-[#FBBF24] shadow-[0_0_10px_rgba(255,42,109,0.7)] transition-[width] duration-75 ease-linear"
+                    className="h-full rounded-full bg-gradient-to-r from-[#FF5E00] via-[#FF2A6D] to-[#E11D48] shadow-[0_0_10px_rgba(255,42,109,0.7)] transition-[width] duration-75 ease-linear"
                     style={{ width: `${scrubPct}%` }}
                   />
                 </div>

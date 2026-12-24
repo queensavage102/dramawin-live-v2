@@ -424,7 +424,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
             type="button"
             onClick={handleCloseEarly}
             aria-label="Close Lobby Entry Gate"
-            className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.16] border border-white/15 text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer transition z-10"
+            className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.16] border border-[#5C1D2E]/50 text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer transition z-10"
           >
             <X className="w-4 h-4" />
           </button>
@@ -432,7 +432,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
 
         <div className="space-y-1.5 pt-1 pr-6 pl-6">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/45 text-[10px] font-black uppercase tracking-widest text-indigo-200">
-            <ShieldCheck className="w-3.5 h-3.5 text-cyan-300" />
+            <ShieldCheck className="w-3.5 h-3.5 text-rose-300" />
             <span>Lobby Entry Gate</span>
           </div>
 
@@ -449,7 +449,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
           {(roomCode || roomTitle) && (
             <p className="text-xs text-zinc-300 line-clamp-1">
               {roomCode ? (
-                <span className="font-mono-num font-bold text-[#FCE7A2] mr-1.5">{roomCode}</span>
+                <span className="font-mono-num font-bold text-[#FDA4AF] mr-1.5">{roomCode}</span>
               ) : null}
               {roomTitle ? <span>· {roomTitle}</span> : null}
             </p>
@@ -460,12 +460,12 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
         <div className="rounded-2xl border border-indigo-400/30 bg-gradient-to-br from-indigo-950/75 via-[#111022] to-[#0A0A12] p-3.5 sm:p-4 space-y-2.5 text-center shadow-inner">
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-indigo-100">
-              <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              <Sparkles className="w-3.5 h-3.5 text-rose-300 shrink-0" />
               <span>Free Lobby Pass Progress</span>
             </span>
             <span
               data-testid="lobby-ad-counter"
-              className="px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/45 font-mono-num text-xs font-black text-[#FCE7A2]"
+              className="px-2.5 py-0.5 rounded-full bg-rose-400/15 border border-rose-400/45 font-mono-num text-xs font-black text-[#FDA4AF]"
             >
               {adsWatched}/{safeRequiredAds}
             </span>
@@ -480,14 +480,14 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
               return (
                 <div
                   key={step}
-                  className="h-2 rounded-full bg-white/10 overflow-hidden border border-white/10"
+                  className="h-2 rounded-full bg-white/10 overflow-hidden border border-[#5C1D2E]/50"
                 >
                   <div
                     className={`h-full transition-[width] duration-200 ${
                       isDone
                         ? 'bg-gradient-to-r from-emerald-400 to-teal-300 w-full shadow-[0_0_8px_rgba(52,211,153,0.75)]'
                         : isCurrent
-                          ? 'bg-gradient-to-r from-cyan-400 via-indigo-400 to-amber-300'
+                          ? 'bg-gradient-to-r from-rose-400 via-indigo-400 to-[#E11D48]'
                           : 'w-0'
                     }`}
                     style={isCurrent ? { width: `${progressPct}%` } : undefined}
@@ -498,12 +498,12 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
           </div>
 
           <p className="text-[11px] text-zinc-300 leading-relaxed">
-            Pay <strong className="text-[#FCE7A2]">{entryCoinCost.toLocaleString()} Coins</strong> for instant entry or watch{' '}
-            <strong className="text-cyan-200">{safeRequiredAds} quick sponsor ads</strong> ({WATCH_PARTY_ENTRY_AD_SECONDS}s each) to enter free.
+            Pay <strong className="text-[#FDA4AF]">{entryCoinCost.toLocaleString()} Coins</strong> for instant entry or watch{' '}
+            <strong className="text-rose-200">{safeRequiredAds} quick sponsor ads</strong> ({WATCH_PARTY_ENTRY_AD_SECONDS}s each) to enter free.
           </p>
 
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/55 border border-white/10 text-[10px] font-semibold text-indigo-200">
-            <ShieldAlert className="w-3 h-3 text-amber-400 shrink-0" />
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/55 border border-[#5C1D2E]/50 text-[10px] font-semibold text-indigo-200">
+            <ShieldAlert className="w-3 h-3 text-rose-400 shrink-0" />
             <span>Progress saves automatically per room</span>
           </div>
         </div>
@@ -529,10 +529,10 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
         <div className="space-y-2.5">
           {/* Active Ad Countdown Progress Bar */}
           {(adStarted || isCountingAway || entering) && (
-            <div className="relative w-full overflow-hidden min-h-[46px] px-4 rounded-2xl bg-[#0D1024] border border-cyan-400/55 text-white text-xs sm:text-sm font-extrabold font-mono-num flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(34,211,238,0.28)]">
+            <div className="relative w-full overflow-hidden min-h-[46px] px-4 rounded-2xl bg-[#0D1024] border border-rose-400/55 text-white text-xs sm:text-sm font-extrabold font-mono-num flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(253,164,175,0.28)]">
               <span
                 aria-hidden="true"
-                className="absolute inset-y-0 left-0 bg-gradient-to-r from-cyan-500 via-indigo-500 to-amber-400 opacity-85 transition-[width] duration-200 ease-linear"
+                className="absolute inset-y-0 left-0 bg-gradient-to-r from-rose-500 via-indigo-500 to-[#E11D48] opacity-85 transition-[width] duration-200 ease-linear"
                 style={{ width: `${entering ? 100 : progressPct}%` }}
               />
               <span className="relative z-10 inline-flex items-center gap-2 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
@@ -543,12 +543,12 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
                   </>
                 ) : isTabPaused ? (
                   <>
-                    <Play className="w-4 h-4 fill-current text-amber-200" />
+                    <Play className="w-4 h-4 fill-current text-rose-200" />
                     <span>Paused · {secondsLeft}s left (Ad {currentAdNumber}/{safeRequiredAds})</span>
                   </>
                 ) : (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin text-cyan-200" />
+                    <Loader2 className="w-4 h-4 animate-spin text-rose-200" />
                     <span>Verifying Ad {currentAdNumber}/{safeRequiredAds} · {secondsLeft}s</span>
                   </>
                 )}
@@ -564,8 +564,8 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
               onClick={() => void handleCoinEntryClick()}
               className={`w-full min-h-[46px] px-4 rounded-2xl border text-xs sm:text-sm font-black inline-flex items-center justify-between gap-2 transition cursor-pointer ${
                 canAffordCoins
-                  ? 'gold-gradient-bg border-amber-200 text-[#181307] shadow-[0_8px_22px_rgba(212,175,55,0.35)] hover:brightness-105 active:scale-[0.98]'
-                  : 'bg-amber-400/10 hover:bg-amber-400/20 border-amber-400/45 text-[#FCE7A2]'
+                  ? 'gold-gradient-bg border-rose-200 text-[#FFFFFF] shadow-[0_8px_22px_rgba(225,29,72,0.35)] hover:brightness-105 active:scale-[0.98]'
+                  : 'bg-rose-400/10 hover:bg-rose-400/20 border-rose-400/45 text-[#FDA4AF]'
               }`}
             >
               <span className="inline-flex items-center gap-2 min-w-0 truncate">
@@ -595,7 +595,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
               target="_blank"
               rel="noopener noreferrer"
               onClick={handleStartAdCountdown}
-              className="w-full min-h-[48px] px-4 rounded-2xl bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_22px_rgba(34,211,238,0.32)] hover:brightness-110 active:scale-[0.98] transition"
+              className="w-full min-h-[48px] px-4 rounded-2xl bg-gradient-to-r from-rose-400 to-blue-500 text-slate-950 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_8px_22px_rgba(253,164,175,0.32)] hover:brightness-110 active:scale-[0.98] transition"
             >
               <ExternalLink className="w-4 h-4 shrink-0" />
               <span>

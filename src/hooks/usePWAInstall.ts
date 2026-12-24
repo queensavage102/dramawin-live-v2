@@ -31,13 +31,14 @@ function detectInAppBrowser(): boolean {
 
 function isRunningStandalone(): boolean {
   if (typeof window === 'undefined') return false;
+  try {
+    if (window.self !== window.top) return false;
+  } catch {
+    return false;
+  }
   return (
     window.matchMedia('(display-mode: standalone)').matches ||
-    window.matchMedia('(display-mode: fullscreen)').matches ||
-    window.matchMedia('(display-mode: minimal-ui)').matches ||
-    window.matchMedia('(display-mode: window-controls-overlay)').matches ||
-    (window.navigator as unknown as { standalone?: boolean }).standalone === true ||
-    document.referrer.includes('android-app://')
+    (window.navigator as unknown as { standalone?: boolean }).standalone === true
   );
 }
 

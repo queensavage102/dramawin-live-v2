@@ -33,7 +33,7 @@ const GoldCoinStackIllustration: React.FC = () => (
   <div className="relative w-24 h-20 mx-auto flex items-center justify-center">
     <div
       aria-hidden="true"
-      className="absolute inset-0 rounded-full bg-[radial-gradient(circle,rgba(251,191,36,0.45)_0%,rgba(217,70,239,0.22)_48%,transparent_72%)] blur-lg"
+      className="absolute inset-0 rounded-full bg-[radial-gradient(circle,rgba(225,29,72,0.45)_0%,rgba(217,70,239,0.22)_48%,transparent_72%)] blur-lg"
     />
     <svg
       viewBox="0 0 120 96"
@@ -43,9 +43,9 @@ const GoldCoinStackIllustration: React.FC = () => (
       <defs>
         <linearGradient id="coinRimGrad" x1="0%" y1="0%" x2="100%" y2="0%">
           <stop offset="0%" stopColor="#92400E" />
-          <stop offset="35%" stopColor="#FBBF24" />
+          <stop offset="35%" stopColor="#E11D48" />
           <stop offset="55%" stopColor="#FEF08A" />
-          <stop offset="85%" stopColor="#D97706" />
+          <stop offset="85%" stopColor="#BE123C" />
           <stop offset="100%" stopColor="#78350F" />
         </linearGradient>
         <radialGradient id="coinTopGrad" cx="35%" cy="32%" r="72%">
@@ -245,18 +245,18 @@ export const DoubleRewardModal: React.FC<DoubleRewardModalProps> = ({
         onTouchEnd={(e) => e.stopPropagation()}
         className="fixed inset-0 z-[95] bg-black/82 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
       >
-        <div className="relative w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl bg-gradient-to-b from-[#201038] via-[#0D0A1A] to-[#050508] border border-violet-500/50 shadow-[0_0_75px_rgba(139,92,246,0.42)] p-5 sm:p-6 text-center space-y-4 my-auto">
+        <div className="relative w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl bg-gradient-to-b from-[#201038] via-[#0D0A1A] to-[#050508] border border-rose-500/50 shadow-[0_0_75px_rgba(225,29,72,0.42)] p-5 sm:p-6 text-center space-y-4 my-auto">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-64 h-44 rounded-full bg-gradient-to-b from-amber-400/25 via-fuchsia-500/15 to-transparent blur-2xl"
+            className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-64 h-44 rounded-full bg-gradient-to-b from-[#E11D48]/25 via-rose-500/15 to-transparent blur-2xl"
           />
 
           <div className="relative space-y-1.5">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-[11px] font-bold uppercase tracking-widest text-amber-300">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-400/15 border border-[#5C1D2E]/50 text-[11px] font-bold uppercase tracking-widest text-rose-300">
               <Sparkles className="w-3.5 h-3.5" />
               <span>Coin Ring Complete</span>
             </div>
-            <h3 className="text-2xl font-display font-bold bg-gradient-to-r from-amber-200 via-yellow-300 to-fuchsia-300 bg-clip-text text-transparent">
+            <h3 className="text-2xl font-display font-bold bg-gradient-to-r from-[#E11D48] via-[#E11D48] to-rose-300 bg-clip-text text-transparent">
               Congratulations!
             </h3>
             {episodeTitle && (
@@ -267,7 +267,7 @@ export const DoubleRewardModal: React.FC<DoubleRewardModalProps> = ({
           <GoldCoinStackIllustration />
 
           <div className="relative space-y-1">
-            <p className="font-mono-num text-4xl font-black tracking-tight text-amber-300 drop-shadow-[0_0_16px_rgba(251,191,36,0.55)]">
+            <p className="font-mono-num text-4xl font-black tracking-tight text-rose-300 drop-shadow-[0_0_16px_rgba(225,29,72,0.55)]">
               +{baseCoins.toLocaleString()}
             </p>
             <p className="text-xs font-medium text-zinc-400">
@@ -280,9 +280,9 @@ export const DoubleRewardModal: React.FC<DoubleRewardModalProps> = ({
               type="button"
               disabled={Boolean(submitting)}
               onClick={handleOpenDoubleOffer}
-              className="w-full min-h-[52px] px-4 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-400 to-fuchsia-500 text-zinc-950 font-extrabold text-sm shadow-[0_0_28px_rgba(251,191,36,0.55)] hover:brightness-110 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              className="w-full min-h-[52px] px-4 rounded-2xl bg-gradient-to-r from-[#E11D48] via-[#E11D48] to-orange-500 text-white font-extrabold text-sm shadow-[0_0_28px_rgba(225,29,72,0.55)] hover:brightness-110 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
             >
-              <span className="px-1.5 py-0.5 rounded bg-zinc-950/90 text-amber-300 font-mono-num text-[10px] font-black tracking-wider">
+              <span className="px-1.5 py-0.5 rounded bg-zinc-950/90 text-rose-300 font-mono-num text-[10px] font-black tracking-wider">
                 AD
               </span>
               <Zap className="w-4 h-4 fill-current" />
@@ -308,7 +308,7 @@ export const DoubleRewardModal: React.FC<DoubleRewardModalProps> = ({
                 type="button"
                 disabled={Boolean(submitting)}
                 onClick={() => void handleWatchInLobbyClick()}
-                className="w-full min-h-[44px] px-4 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-110 active:scale-[0.98] border border-indigo-400/40 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30 transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                className="w-full min-h-[44px] px-4 rounded-2xl bg-gradient-to-r from-indigo-600 to-orange-600 hover:brightness-110 active:scale-[0.98] border border-indigo-400/40 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30 transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap"
               >
                 <span>🎬 Watch Full Movie in Lobby</span>
               </button>

@@ -111,7 +111,7 @@ const DailyVisitorChart: React.FC<{ data: DailyTrafficPoint[] }> = ({ data }) =>
 
   if (data.length === 0) {
     return (
-      <div className="h-52 flex items-center justify-center rounded-xl bg-[#07080F] border border-white/[0.06] text-xs text-[#9E978B]">
+      <div className="h-52 flex items-center justify-center rounded-xl bg-[#0D0B0E] border border-white/[0.06] text-xs text-[#94A3B8]">
         No daily visit history recorded in this date range yet.
       </div>
     );
@@ -143,13 +143,13 @@ const DailyVisitorChart: React.FC<{ data: DailyTrafficPoint[] }> = ({ data }) =>
     <div className="space-y-3">
       {/* Legend + Active Day Inspection Strip */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex flex-wrap items-center gap-3.5 text-[11px] text-[#C8C0B2]">
+        <div className="flex flex-wrap items-center gap-3.5 text-[11px] text-[#CBD5E1]">
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-sm bg-indigo-500/80" />
             <span>Sessions</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#D4AF37]" />
+            <span className="w-2.5 h-2.5 rounded-full bg-[#E11D48]" />
             <span>Unique Visitors</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
@@ -159,8 +159,8 @@ const DailyVisitorChart: React.FC<{ data: DailyTrafficPoint[] }> = ({ data }) =>
         </div>
 
         {activePoint && (
-          <div className="inline-flex flex-wrap items-center gap-3 px-3 py-1.5 rounded-lg bg-[#07080F] border border-[#D4AF37]/30 font-mono-num text-[11px]">
-            <span className="font-bold text-[#FCE7A2]">{activePoint.label}</span>
+          <div className="inline-flex flex-wrap items-center gap-3 px-3 py-1.5 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 font-mono-num text-[11px]">
+            <span className="font-bold text-[#FDA4AF]">{activePoint.label}</span>
             <span className="text-slate-300">
               Visitors: <strong className="text-white">{activePoint.uniqueVisitors}</strong>
             </span>
@@ -199,7 +199,7 @@ const DailyVisitorChart: React.FC<{ data: DailyTrafficPoint[] }> = ({ data }) =>
                   x={padLeft - 6}
                   y={y + 3}
                   textAnchor="end"
-                  fill="#8D867A"
+                  fill="#94A3B8"
                   fontSize="9.5"
                   className="font-mono-num"
                 >
@@ -234,7 +234,7 @@ const DailyVisitorChart: React.FC<{ data: DailyTrafficPoint[] }> = ({ data }) =>
                     y={padTop}
                     width={barGroupW}
                     height={plotH}
-                    fill="rgba(212,175,55,0.08)"
+                    fill="rgba(225,29,72,0.08)"
                     rx={4}
                   />
                 )}
@@ -263,7 +263,7 @@ const DailyVisitorChart: React.FC<{ data: DailyTrafficPoint[] }> = ({ data }) =>
                     x={cx}
                     y={svgHeight - 8}
                     textAnchor="middle"
-                    fill={isHovered ? '#FCE7A2' : '#9E978B'}
+                    fill={isHovered ? '#FDA4AF' : '#94A3B8'}
                     fontSize="9.5"
                     className="font-mono-num"
                   >
@@ -278,7 +278,7 @@ const DailyVisitorChart: React.FC<{ data: DailyTrafficPoint[] }> = ({ data }) =>
           {data.length > 1 && (
             <polyline
               fill="none"
-              stroke="#D4AF37"
+              stroke="#E11D48"
               strokeWidth="2.2"
               strokeLinejoin="round"
               strokeLinecap="round"
@@ -298,8 +298,8 @@ const DailyVisitorChart: React.FC<{ data: DailyTrafficPoint[] }> = ({ data }) =>
                 cx={cx}
                 cy={cy}
                 r={isHovered ? 4.5 : 3}
-                fill="#FCE7A2"
-                stroke="#0B0E17"
+                fill="#FDA4AF"
+                stroke="#0D0B0E"
                 strokeWidth="1.5"
                 pointerEvents="none"
               />
@@ -369,27 +369,27 @@ export const AdminTrafficInsightsPanel: React.FC<AdminTrafficInsightsPanelProps>
   return (
     <section
       aria-labelledby="traffic-insights-heading"
-      className="rounded-2xl bg-[#0B0E17] border border-[#D4AF37]/40 p-4 sm:p-6 space-y-5"
+      className="rounded-2xl bg-[#0D0B0E] border border-[#5C1D2E]/50 p-4 sm:p-6 space-y-5"
     >
       {/* Header + Date Filters */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-4 border-b border-indigo-500/20">
         <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-600 via-violet-600 to-[#D4AF37] text-white flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-600 via-rose-600 to-[#E11D48] text-white flex items-center justify-center shrink-0">
               <BarChart3 className="w-4 h-4" />
             </div>
             <h2
               id="traffic-insights-heading"
-              className="text-lg sm:text-xl font-display font-bold text-[#F6F2E9]"
+              className="text-lg sm:text-xl font-display font-bold text-[#F1F5F9]"
             >
               Traffic Insights &amp; Visitor Analytics
             </h2>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[10px] font-bold uppercase tracking-wider text-[#FCE7A2]">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#E11D48]/15 border border-[#5C1D2E]/50 text-[10px] font-bold uppercase tracking-wider text-[#FDA4AF]">
               <ShieldCheck className="w-3 h-3" />
               Admin Only
             </span>
           </div>
-          <p className="text-xs text-[#A69F91]">
+          <p className="text-xs text-[#94A3B8]">
             Privacy-conscious tracking across anonymous visitors, UTM campaigns, page activity, Watch Lobbies &amp; conversion funnels.
           </p>
         </div>
@@ -398,7 +398,7 @@ export const AdminTrafficInsightsPanel: React.FC<AdminTrafficInsightsPanelProps>
           <div
             role="group"
             aria-label="Analytics date range filter"
-            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#07070B] border border-white/10"
+            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#07070B] border border-[#5C1D2E]/50"
           >
             {PRESET_OPTIONS.map((opt) => {
               const active = preset === opt.id;
@@ -409,8 +409,8 @@ export const AdminTrafficInsightsPanel: React.FC<AdminTrafficInsightsPanelProps>
                   onClick={() => setPreset(opt.id)}
                   className={`min-h-[34px] px-2.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-bold transition cursor-pointer ${
                     active
-                      ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white'
-                      : 'text-[#A69F91] hover:text-white hover:bg-white/[0.04]'
+                      ? 'bg-gradient-to-r from-indigo-600 to-orange-600 text-white'
+                      : 'text-[#94A3B8] hover:text-white hover:bg-white/[0.04]'
                   }`}
                 >
                   {opt.label}
@@ -425,7 +425,7 @@ export const AdminTrafficInsightsPanel: React.FC<AdminTrafficInsightsPanelProps>
             onClick={() => void loadAnalytics()}
             className="min-h-[38px] px-3 rounded-xl bg-[#13172B] hover:bg-[#1B203B] border border-indigo-400/35 text-xs font-bold text-indigo-100 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition"
           >
-            <RefreshCw className={`w-3.5 h-3.5 text-[#D4AF37] ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 text-[#E11D48] ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
           </button>
         </div>
@@ -433,29 +433,29 @@ export const AdminTrafficInsightsPanel: React.FC<AdminTrafficInsightsPanelProps>
 
       {/* Custom Date Range Picker */}
       {preset === 'custom' && (
-        <div className="rounded-xl bg-[#07080F] border border-indigo-500/25 p-3 flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#E8C96D]">
+        <div className="rounded-xl bg-[#0D0B0E] border border-indigo-500/25 p-3 flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#FDA4AF]">
             <Calendar className="w-4 h-4" />
             <span>Custom Window:</span>
           </div>
-          <label className="flex items-center gap-1.5 text-xs text-[#C8C0B2]">
+          <label className="flex items-center gap-1.5 text-xs text-[#CBD5E1]">
             <span>From</span>
             <input
               type="date"
               value={customStart}
               max={todayKey}
               onChange={(e) => setCustomStart(e.target.value)}
-              className="min-h-[34px] px-2.5 rounded-lg bg-[#0B0E17] border border-white/15 text-xs font-mono-num text-white focus:outline-none focus:border-[#D4AF37]"
+              className="min-h-[34px] px-2.5 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 text-xs font-mono-num text-white focus:outline-none focus:border-[#E11D48]"
             />
           </label>
-          <label className="flex items-center gap-1.5 text-xs text-[#C8C0B2]">
+          <label className="flex items-center gap-1.5 text-xs text-[#CBD5E1]">
             <span>To</span>
             <input
               type="date"
               value={customEnd}
               max={todayKey}
               onChange={(e) => setCustomEnd(e.target.value)}
-              className="min-h-[34px] px-2.5 rounded-lg bg-[#0B0E17] border border-white/15 text-xs font-mono-num text-white focus:outline-none focus:border-[#D4AF37]"
+              className="min-h-[34px] px-2.5 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 text-xs font-mono-num text-white focus:outline-none focus:border-[#E11D48]"
             />
           </label>
         </div>
@@ -483,62 +483,62 @@ export const AdminTrafficInsightsPanel: React.FC<AdminTrafficInsightsPanelProps>
 
       {/* Loading State */}
       {loading && !data ? (
-        <div className="py-12 flex flex-col items-center justify-center gap-2 text-xs text-[#A69F91]">
-          <Loader2 className="w-6 h-6 text-[#D4AF37] animate-spin" />
+        <div className="py-12 flex flex-col items-center justify-center gap-2 text-xs text-[#94A3B8]">
+          <Loader2 className="w-6 h-6 text-[#E11D48] animate-spin" />
           <span>Aggregating visitor metrics from Firestore...</span>
         </div>
       ) : data ? (
         <div className="space-y-5">
           {/* 1. Core Visitor Snapshot KPIs */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
-            <div className="rounded-xl bg-[#07080F] border border-[#D4AF37]/30 p-3.5 space-y-1">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A69F91]">
+            <div className="rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 p-3.5 space-y-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
                 Today&apos;s Visitors
               </p>
-              <p className="font-mono-num text-xl sm:text-2xl font-bold text-[#FCE7A2]">
+              <p className="font-mono-num text-xl sm:text-2xl font-bold text-[#FDA4AF]">
                 {data.todayVisitors.toLocaleString()}
               </p>
-              <p className="text-[11px] text-[#8D867A]">Unique browsers today</p>
+              <p className="text-[11px] text-[#94A3B8]">Unique browsers today</p>
             </div>
 
-            <div className="rounded-xl bg-[#07080F] border border-indigo-500/25 p-3.5 space-y-1">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A69F91]">
+            <div className="rounded-xl bg-[#0D0B0E] border border-indigo-500/25 p-3.5 space-y-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
                 Last 7 Days
               </p>
               <p className="font-mono-num text-xl sm:text-2xl font-bold text-white">
                 {data.last7DaysVisitors.toLocaleString()}
               </p>
-              <p className="text-[11px] text-[#8D867A]">Unique visitors (7d)</p>
+              <p className="text-[11px] text-[#94A3B8]">Unique visitors (7d)</p>
             </div>
 
-            <div className="rounded-xl bg-[#07080F] border border-indigo-500/25 p-3.5 space-y-1">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A69F91]">
+            <div className="rounded-xl bg-[#0D0B0E] border border-indigo-500/25 p-3.5 space-y-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
                 Last 30 Days
               </p>
               <p className="font-mono-num text-xl sm:text-2xl font-bold text-white">
                 {data.last30DaysVisitors.toLocaleString()}
               </p>
-              <p className="text-[11px] text-[#8D867A]">Unique visitors (30d)</p>
+              <p className="text-[11px] text-[#94A3B8]">Unique visitors (30d)</p>
             </div>
 
-            <div className="rounded-xl bg-[#07080F] border border-violet-500/30 p-3.5 space-y-1">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A69F91]">
+            <div className="rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 p-3.5 space-y-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
                 Total Unique Visitors
               </p>
-              <p className="font-mono-num text-xl sm:text-2xl font-bold text-violet-200">
+              <p className="font-mono-num text-xl sm:text-2xl font-bold text-rose-200">
                 {data.totalUniqueVisitors.toLocaleString()}
               </p>
-              <p className="text-[11px] text-[#8D867A]">All-time tracked</p>
+              <p className="text-[11px] text-[#94A3B8]">All-time tracked</p>
             </div>
 
-            <div className="col-span-2 sm:col-span-1 rounded-xl bg-[#07080F] border border-white/10 p-3.5 space-y-1">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A69F91]">
+            <div className="col-span-2 sm:col-span-1 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 p-3.5 space-y-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
                 Total Sessions
               </p>
               <p className="font-mono-num text-xl sm:text-2xl font-bold text-white">
                 {data.totalSessions.toLocaleString()}
               </p>
-              <p className="text-[11px] font-mono-num text-[#8D867A]">
+              <p className="text-[11px] font-mono-num text-[#94A3B8]">
                 {data.rangeSessions.toLocaleString()} in selected range
               </p>
             </div>
@@ -554,20 +554,20 @@ export const AdminTrafficInsightsPanel: React.FC<AdminTrafficInsightsPanelProps>
               <p className="font-mono-num text-xl font-bold text-white">
                 {data.rangeUniqueVisitors.toLocaleString()}
               </p>
-              <p className="text-[11px] font-mono-num text-[#9E978B]">
+              <p className="text-[11px] font-mono-num text-[#94A3B8]">
                 New: {data.newVisitors.toLocaleString()}
               </p>
             </div>
 
-            <div className="rounded-xl bg-[#101324] border border-violet-400/25 p-3.5 space-y-1">
-              <div className="flex items-center justify-between text-[11px] text-violet-200">
+            <div className="rounded-xl bg-[#101324] border border-[#5C1D2E]/50 p-3.5 space-y-1">
+              <div className="flex items-center justify-between text-[11px] text-rose-200">
                 <span className="font-semibold">Returning Visitors</span>
-                <TrendingUp className="w-3.5 h-3.5 text-violet-300" />
+                <TrendingUp className="w-3.5 h-3.5 text-rose-300" />
               </div>
               <p className="font-mono-num text-xl font-bold text-white">
                 {data.returningVisitors.toLocaleString()}
               </p>
-              <p className="text-[11px] font-mono-num text-[#9E978B]">
+              <p className="text-[11px] font-mono-num text-[#94A3B8]">
                 {data.rangeUniqueVisitors > 0
                   ? `${((data.returningVisitors / data.rangeUniqueVisitors) * 100).toFixed(1)}% of range`
                   : '0% of range'}
@@ -587,15 +587,15 @@ export const AdminTrafficInsightsPanel: React.FC<AdminTrafficInsightsPanelProps>
               </p>
             </div>
 
-            <div className="rounded-xl bg-[#14110B] border border-[#D4AF37]/30 p-3.5 space-y-1">
-              <div className="flex items-center justify-between text-[11px] text-[#FCE7A2]">
+            <div className="rounded-xl bg-[#14110B] border border-[#5C1D2E]/50 p-3.5 space-y-1">
+              <div className="flex items-center justify-between text-[11px] text-[#FDA4AF]">
                 <span className="font-semibold">Anonymous Visitors</span>
-                <Eye className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <Eye className="w-3.5 h-3.5 text-[#E11D48]" />
               </div>
-              <p className="font-mono-num text-xl font-bold text-[#FCE7A2]">
+              <p className="font-mono-num text-xl font-bold text-[#FDA4AF]">
                 {data.anonymousVisitors.toLocaleString()}
               </p>
-              <p className="text-[11px] font-mono-num text-[#A69F91]">
+              <p className="text-[11px] font-mono-num text-[#94A3B8]">
                 No signup required
               </p>
             </div>
@@ -603,13 +603,13 @@ export const AdminTrafficInsightsPanel: React.FC<AdminTrafficInsightsPanelProps>
 
           {/* 3. Top Performing Campaign Spotlight */}
           {data.topCampaign && (
-            <div className="rounded-xl bg-gradient-to-r from-[#17130A] via-[#121325] to-[#0B0E17] border border-[#D4AF37]/45 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="rounded-xl bg-gradient-to-r from-[#2A0C15] via-[#121325] to-[#0D0B0E] border border-[#5C1D2E]/50 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div className="flex items-start gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-lg gold-gradient-bg text-[#181307] flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-lg gold-gradient-bg text-[#FFFFFF] flex items-center justify-center shrink-0">
                   <Crown className="w-5 h-5" />
                 </div>
                 <div className="min-w-0 space-y-0.5">
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-[#D4AF37]">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-[#E11D48]">
                     Top Campaign Sending Most Visitors
                   </p>
                   <p className="text-sm sm:text-base font-display font-bold text-white truncate">
@@ -618,7 +618,7 @@ export const AdminTrafficInsightsPanel: React.FC<AdminTrafficInsightsPanelProps>
                       data.topCampaign.utmSource ||
                       'Partner Campaign'}
                   </p>
-                  <p className="text-[11px] text-[#C8C0B2] truncate">
+                  <p className="text-[11px] text-[#CBD5E1] truncate">
                     Source: {data.topCampaign.utmSource || 'Partner'}
                     {data.topCampaign.utmMedium ? ` · Medium: ${data.topCampaign.utmMedium}` : ''}
                     {data.topCampaign.refCode ? ` · Ref: ${data.topCampaign.refCode}` : ''}
@@ -628,19 +628,19 @@ export const AdminTrafficInsightsPanel: React.FC<AdminTrafficInsightsPanelProps>
 
               <div className="flex flex-wrap items-center gap-4 shrink-0 font-mono-num text-xs">
                 <div>
-                  <span className="block text-[10px] text-[#9E978B] uppercase">Visitors</span>
-                  <strong className="text-base text-[#FCE7A2]">
+                  <span className="block text-[10px] text-[#94A3B8] uppercase">Visitors</span>
+                  <strong className="text-base text-[#FDA4AF]">
                     {data.topCampaign.uniqueVisitors.toLocaleString()}
                   </strong>
                 </div>
                 <div>
-                  <span className="block text-[10px] text-[#9E978B] uppercase">Sessions</span>
+                  <span className="block text-[10px] text-[#94A3B8] uppercase">Sessions</span>
                   <strong className="text-base text-white">
                     {data.topCampaign.sessions.toLocaleString()}
                   </strong>
                 </div>
                 <div>
-                  <span className="block text-[10px] text-[#9E978B] uppercase">Registered</span>
+                  <span className="block text-[10px] text-[#94A3B8] uppercase">Registered</span>
                   <strong className="text-base text-emerald-300">
                     {data.topCampaign.conversionRatePct}%
                   </strong>
@@ -650,15 +650,15 @@ export const AdminTrafficInsightsPanel: React.FC<AdminTrafficInsightsPanelProps>
           )}
 
           {/* 4. Daily Visitor & Session Chart */}
-          <div className="rounded-xl bg-[#07080F] border border-indigo-500/20 p-4 space-y-3">
+          <div className="rounded-xl bg-[#0D0B0E] border border-indigo-500/20 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Activity className="w-4 h-4 text-[#D4AF37]" />
+                <Activity className="w-4 h-4 text-[#E11D48]" />
                 <h3 className="text-sm font-display font-bold text-white">
                   Daily Visitor &amp; Session Activity
                 </h3>
               </div>
-              <span className="font-mono-num text-[11px] text-[#9E978B]">
+              <span className="font-mono-num text-[11px] text-[#94A3B8]">
                 {data.rangeStartDay} → {data.rangeEndDay}
               </span>
             </div>
@@ -668,7 +668,7 @@ export const AdminTrafficInsightsPanel: React.FC<AdminTrafficInsightsPanelProps>
           {/* 5. Traffic Sources + Popular Pages (2-Column Grid) */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* Traffic Sources */}
-            <div className="rounded-xl bg-[#07080F] border border-indigo-500/20 p-4 space-y-3">
+            <div className="rounded-xl bg-[#0D0B0E] border border-indigo-500/20 p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <ArrowUpRight className="w-4 h-4 text-indigo-400" />
@@ -676,13 +676,13 @@ export const AdminTrafficInsightsPanel: React.FC<AdminTrafficInsightsPanelProps>
                     Traffic Sources &amp; Referrers
                   </h3>
                 </div>
-                <span className="text-[11px] font-mono-num text-[#9E978B]">
+                <span className="text-[11px] font-mono-num text-[#94A3B8]">
                   {data.trafficSources.length} channels
                 </span>
               </div>
 
               {data.trafficSources.length === 0 ? (
-                <p className="text-xs text-[#8D867A] py-4">
+                <p className="text-xs text-[#94A3B8] py-4">
                   No traffic source sessions recorded in this range yet.
                 </p>
               ) : (
@@ -690,17 +690,17 @@ export const AdminTrafficInsightsPanel: React.FC<AdminTrafficInsightsPanelProps>
                   {data.trafficSources.slice(0, 8).map((src) => (
                     <div key={src.sourceLabel} className="space-y-1">
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold text-[#F6F2E9] truncate">
+                        <span className="font-semibold text-[#F1F5F9] truncate">
                           {src.sourceLabel}
                         </span>
-                        <span className="font-mono-num text-[11px] text-[#C8C0B2] shrink-0">
+                        <span className="font-mono-num text-[11px] text-[#CBD5E1] shrink-0">
                           <strong className="text-white">{src.uniqueVisitors}</strong> visitors ·{' '}
                           {src.sessions} visits ({src.sharePct}%)
                         </span>
                       </div>
                       <div className="h-2 w-full rounded-full bg-white/[0.05] overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-[#D4AF37]"
+                          className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-rose-500 to-[#E11D48]"
                           style={{ width: `${Math.max(4, Math.min(100, src.sharePct))}%` }}
                         />
                       </div>
@@ -711,15 +711,15 @@ export const AdminTrafficInsightsPanel: React.FC<AdminTrafficInsightsPanelProps>
             </div>
 
             {/* Popular Pages */}
-            <div className="rounded-xl bg-[#07080F] border border-indigo-500/20 p-4 space-y-3">
+            <div className="rounded-xl bg-[#0D0B0E] border border-indigo-500/20 p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Film className="w-4 h-4 text-[#D4AF37]" />
+                  <Film className="w-4 h-4 text-[#E11D48]" />
                   <h3 className="text-sm font-display font-bold text-white">
                     Popular Pages &amp; Sections
                   </h3>
                 </div>
-                <span className="text-[11px] font-mono-num text-[#9E978B]">
+                <span className="text-[11px] font-mono-num text-[#94A3B8]">
                   Deduplicated per session
                 </span>
               </div>
@@ -731,18 +731,18 @@ export const AdminTrafficInsightsPanel: React.FC<AdminTrafficInsightsPanelProps>
                   return (
                     <div key={pg.pageKey} className="space-y-1">
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="inline-flex items-center gap-2 font-semibold text-[#F6F2E9] min-w-0 truncate">
+                        <span className="inline-flex items-center gap-2 font-semibold text-[#F1F5F9] min-w-0 truncate">
                           <Icon className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
                           <span className="truncate">{pg.label}</span>
                         </span>
-                        <span className="font-mono-num text-[11px] text-[#C8C0B2] shrink-0">
-                          <strong className="text-[#FCE7A2]">{pg.uniqueVisitors}</strong> visitors ·{' '}
+                        <span className="font-mono-num text-[11px] text-[#CBD5E1] shrink-0">
+                          <strong className="text-[#FDA4AF]">{pg.uniqueVisitors}</strong> visitors ·{' '}
                           {pg.sessions} sessions ({pg.sharePct}%)
                         </span>
                       </div>
                       <div className="h-2 w-full rounded-full bg-white/[0.05] overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-gradient-to-r from-[#D4AF37] to-amber-300"
+                          className="h-full rounded-full bg-gradient-to-r from-[#E11D48] to-[#BE123C]"
                           style={{ width: `${pg.sessions > 0 ? Math.max(4, barPct) : 0}%` }}
                         />
                       </div>
@@ -756,7 +756,7 @@ export const AdminTrafficInsightsPanel: React.FC<AdminTrafficInsightsPanelProps>
           {/* 6. Conversion Funnel & Watch Room Activity */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             {/* Conversion Funnel */}
-            <div className="lg:col-span-7 rounded-xl bg-[#07080F] border border-indigo-500/20 p-4 space-y-4">
+            <div className="lg:col-span-7 rounded-xl bg-[#0D0B0E] border border-indigo-500/20 p-4 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <TrendingUp className="w-4 h-4 text-emerald-400" />
@@ -780,11 +780,11 @@ export const AdminTrafficInsightsPanel: React.FC<AdminTrafficInsightsPanelProps>
                   return (
                     <div key={step.key} className="space-y-1">
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="inline-flex items-center gap-2 font-semibold text-[#F6F2E9] truncate">
-                          <Icon className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                        <span className="inline-flex items-center gap-2 font-semibold text-[#F1F5F9] truncate">
+                          <Icon className="w-3.5 h-3.5 text-[#E11D48] shrink-0" />
                           <span className="truncate">{step.label}</span>
                         </span>
-                        <span className="font-mono-num text-[11px] text-[#C8C0B2] shrink-0">
+                        <span className="font-mono-num text-[11px] text-[#CBD5E1] shrink-0">
                           <strong className="text-white">{step.uniqueVisitors}</strong> visitors ·{' '}
                           <span className="text-emerald-300">{step.rateFromVisitPct}%</span>
                         </span>
@@ -805,9 +805,9 @@ export const AdminTrafficInsightsPanel: React.FC<AdminTrafficInsightsPanelProps>
 
             {/* Watch Room Activity + Device Breakdown */}
             <div className="lg:col-span-5 space-y-4">
-              <div className="rounded-xl bg-[#07080F] border border-violet-500/25 p-4 space-y-3">
+              <div className="rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 p-4 space-y-3">
                 <div className="flex items-center gap-2">
-                  <Tv className="w-4 h-4 text-violet-400" />
+                  <Tv className="w-4 h-4 text-rose-400" />
                   <h3 className="text-sm font-display font-bold text-white">
                     Watch Room Activity
                   </h3>
@@ -815,38 +815,38 @@ export const AdminTrafficInsightsPanel: React.FC<AdminTrafficInsightsPanelProps>
 
                 <div className="grid grid-cols-2 gap-2.5 font-mono-num">
                   <div className="rounded-lg bg-[#0D1020] border border-white/[0.07] p-2.5">
-                    <p className="text-[10px] text-[#9E978B] uppercase">Rooms Created</p>
+                    <p className="text-[10px] text-[#94A3B8] uppercase">Rooms Created</p>
                     <p className="text-lg font-bold text-white">
                       {data.watchRoomStats.roomsCreatedInRange.toLocaleString()}
                     </p>
                   </div>
                   <div className="rounded-lg bg-[#0D1020] border border-white/[0.07] p-2.5">
-                    <p className="text-[10px] text-[#9E978B] uppercase">Rooms Joined</p>
+                    <p className="text-[10px] text-[#94A3B8] uppercase">Rooms Joined</p>
                     <p className="text-lg font-bold text-white">
                       {data.watchRoomStats.roomsJoinedInRange.toLocaleString()}
                     </p>
                   </div>
                   <div className="rounded-lg bg-[#0D1020] border border-white/[0.07] p-2.5">
-                    <p className="text-[10px] text-[#9E978B] uppercase">Live Free / VIP</p>
-                    <p className="text-base font-bold text-[#FCE7A2]">
+                    <p className="text-[10px] text-[#94A3B8] uppercase">Live Free / VIP</p>
+                    <p className="text-base font-bold text-[#FDA4AF]">
                       {data.watchRoomStats.liveFreeRoomsCount} / {data.watchRoomStats.livePaidRoomsCount}
                     </p>
                   </div>
                   <div className="rounded-lg bg-[#0D1020] border border-white/[0.07] p-2.5">
-                    <p className="text-[10px] text-[#9E978B] uppercase">Live Viewers</p>
+                    <p className="text-[10px] text-[#94A3B8] uppercase">Live Viewers</p>
                     <p className="text-base font-bold text-emerald-300">
                       {data.watchRoomStats.activeViewersInRooms.toLocaleString()}
                     </p>
                   </div>
                 </div>
 
-                <p className="text-[11px] font-mono-num text-[#9E978B]">
+                <p className="text-[11px] font-mono-num text-[#94A3B8]">
                   Live Rooms Visibility: {data.watchRoomStats.livePublicRoomsCount} Public ·{' '}
                   {data.watchRoomStats.livePrivateRoomsCount} Private
                 </p>
               </div>
 
-              <div className="rounded-xl bg-[#07080F] border border-indigo-500/20 p-4 space-y-2.5">
+              <div className="rounded-xl bg-[#0D0B0E] border border-indigo-500/20 p-4 space-y-2.5">
                 <h3 className="text-sm font-display font-bold text-white">
                   Device Breakdown
                 </h3>
@@ -864,9 +864,9 @@ export const AdminTrafficInsightsPanel: React.FC<AdminTrafficInsightsPanelProps>
                         className="rounded-lg bg-[#0D1020] border border-white/[0.07] p-2.5 text-center space-y-0.5"
                       >
                         <DevIcon className="w-4 h-4 text-indigo-300 mx-auto" />
-                        <p className="text-[11px] text-[#C8C0B2]">{dev.label}</p>
+                        <p className="text-[11px] text-[#CBD5E1]">{dev.label}</p>
                         <p className="text-sm font-bold text-white">{dev.sessions}</p>
-                        <p className="text-[10px] text-[#9E978B]">{dev.sharePct}%</p>
+                        <p className="text-[10px] text-[#94A3B8]">{dev.sharePct}%</p>
                       </div>
                     );
                   })}
@@ -876,31 +876,31 @@ export const AdminTrafficInsightsPanel: React.FC<AdminTrafficInsightsPanelProps>
           </div>
 
           {/* 7. UTM Campaigns & Partner Referrals Table */}
-          <div className="rounded-xl bg-[#07080F] border border-indigo-500/20 p-4 space-y-3">
+          <div className="rounded-xl bg-[#0D0B0E] border border-indigo-500/20 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-[#D4AF37]" />
+                <Sparkles className="w-4 h-4 text-[#E11D48]" />
                 <h3 className="text-sm font-display font-bold text-white">
                   UTM Campaigns, Telegram Channels &amp; Partner Referrals
                 </h3>
               </div>
-              <span className="text-[11px] font-mono-num text-[#9E978B]">
+              <span className="text-[11px] font-mono-num text-[#94A3B8]">
                 {data.campaigns.length} tracked campaigns
               </span>
             </div>
 
             {data.campaigns.length === 0 ? (
-              <p className="text-xs text-[#8D867A] py-3">
-                No UTM campaign parameters (<code className="text-[#FCE7A2]">utm_source</code>,{' '}
-                <code className="text-[#FCE7A2]">utm_medium</code>,{' '}
-                <code className="text-[#FCE7A2]">utm_campaign</code>) or partner{' '}
-                <code className="text-[#FCE7A2]">?ref=</code> links recorded in this window yet.
+              <p className="text-xs text-[#94A3B8] py-3">
+                No UTM campaign parameters (<code className="text-[#FDA4AF]">utm_source</code>,{' '}
+                <code className="text-[#FDA4AF]">utm_medium</code>,{' '}
+                <code className="text-[#FDA4AF]">utm_campaign</code>) or partner{' '}
+                <code className="text-[#FDA4AF]">?ref=</code> links recorded in this window yet.
               </p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-white/10 text-[10px] uppercase tracking-wider text-[#9E978B]">
+                    <tr className="border-b border-[#5C1D2E]/50 text-[10px] uppercase tracking-wider text-[#94A3B8]">
                       <th className="py-2 pr-3 font-semibold">Campaign / Partner</th>
                       <th className="py-2 px-3 font-semibold">Source / Medium</th>
                       <th className="py-2 px-3 font-semibold text-right">Visitors</th>
@@ -915,16 +915,16 @@ export const AdminTrafficInsightsPanel: React.FC<AdminTrafficInsightsPanelProps>
                         <td className="py-2.5 pr-3 font-sans font-semibold text-white max-w-[200px] truncate">
                           {camp.utmCampaign || camp.refCode || camp.utmSource || 'Campaign'}
                           {camp.refCode && camp.utmCampaign && (
-                            <span className="block text-[10px] font-mono-num text-[#9E978B] truncate">
+                            <span className="block text-[10px] font-mono-num text-[#94A3B8] truncate">
                               ref: {camp.refCode}
                             </span>
                           )}
                         </td>
-                        <td className="py-2.5 px-3 text-[#C8C0B2]">
+                        <td className="py-2.5 px-3 text-[#CBD5E1]">
                           {camp.utmSource || 'direct'}
                           {camp.utmMedium ? ` / ${camp.utmMedium}` : ''}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-bold text-[#FCE7A2]">
+                        <td className="py-2.5 px-3 text-right font-bold text-[#FDA4AF]">
                           {camp.uniqueVisitors}
                         </td>
                         <td className="py-2.5 px-3 text-right text-white">{camp.sessions}</td>

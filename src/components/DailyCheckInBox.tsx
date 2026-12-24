@@ -82,8 +82,8 @@ export const DailyCheckInBox: React.FC<DailyCheckInBoxProps> = ({
           isClaimed
             ? 'bg-emerald-950/30 border-emerald-500/45'
             : isToday
-              ? 'bg-gradient-to-b from-[#2A200A] to-[#131008] border-[#FCE7A2] shadow-[0_0_16px_rgba(212,175,55,0.22)]'
-              : 'bg-[#0B0B10] border-white/[0.08] opacity-75'
+              ? 'bg-gradient-to-b from-[#2A200A] to-[#131008] border-[#FDA4AF] shadow-[0_0_16px_rgba(225,29,72,0.22)]'
+              : 'bg-[#0B0B10] border-[#5C1D2E]/50 opacity-75'
         }`}
       >
         <div className="flex items-center justify-center gap-1 text-[11px] font-bold uppercase tracking-wide">
@@ -92,7 +92,7 @@ export const DailyCheckInBox: React.FC<DailyCheckInBoxProps> = ({
               isClaimed
                 ? 'text-emerald-300'
                 : isToday
-                  ? 'text-[#FCE7A2]'
+                  ? 'text-[#FDA4AF]'
                   : 'text-[#C4BDB0]'
             }
           >
@@ -101,7 +101,7 @@ export const DailyCheckInBox: React.FC<DailyCheckInBoxProps> = ({
           {isClaimed ? (
             <Check className="w-3 h-3 text-emerald-400 stroke-[3]" />
           ) : isSunday ? (
-            <Crown className="w-3 h-3 text-[#D4AF37]" />
+            <Crown className="w-3 h-3 text-[#E11D48]" />
           ) : null}
         </div>
 
@@ -110,8 +110,8 @@ export const DailyCheckInBox: React.FC<DailyCheckInBoxProps> = ({
             isClaimed
               ? 'text-emerald-300'
               : isToday
-                ? 'text-[#FCE7A2]'
-                : 'text-[#E8C96D]'
+                ? 'text-[#FDA4AF]'
+                : 'text-[#FDA4AF]'
           }`}
         >
           +{day.reward}
@@ -121,9 +121,9 @@ export const DailyCheckInBox: React.FC<DailyCheckInBoxProps> = ({
           {isClaimed ? (
             <span className="text-emerald-400">Done</span>
           ) : isToday ? (
-            <span className="text-[#FCE7A2]">Today</span>
+            <span className="text-[#FDA4AF]">Today</span>
           ) : (
-            <span className="text-[#7A746A]">{isSunday ? 'Bonus' : 'Locked'}</span>
+            <span className="text-[#64748B]">{isSunday ? 'Bonus' : 'Locked'}</span>
           )}
         </div>
       </div>
@@ -137,17 +137,17 @@ export const DailyCheckInBox: React.FC<DailyCheckInBoxProps> = ({
     <section
       id="daily-checkin-box"
       aria-label="Monday to Sunday Daily Check-In"
-      className="obsidian-card rounded-2xl p-4 sm:p-5 space-y-3 border border-[#D4AF37]/40 shadow-[0_8px_28px_rgba(212,175,55,0.1)] scroll-mt-24"
+      className="obsidian-card rounded-2xl p-4 sm:p-5 space-y-3 border border-[#5C1D2E]/50 shadow-[0_8px_28px_rgba(225,29,72,0.1)] scroll-mt-24"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <CalendarCheck2 className="w-4 h-4 text-[#D4AF37] shrink-0" />
-          <h2 className="text-sm sm:text-base font-display font-bold text-[#F6F2E9] truncate">
+          <CalendarCheck2 className="w-4 h-4 text-[#E11D48] shrink-0" />
+          <h2 className="text-sm sm:text-base font-display font-bold text-[#F1F5F9] truncate">
             Mon–Sun Daily Check-In Bonus
           </h2>
         </div>
 
-        <span className="font-mono-num text-xs font-bold text-[#FCE7A2] whitespace-nowrap shrink-0">
+        <span className="font-mono-num text-xs font-bold text-[#FDA4AF] whitespace-nowrap shrink-0">
           {claimedDays.length} / 7 Days
         </span>
       </div>
@@ -177,7 +177,7 @@ export const DailyCheckInBox: React.FC<DailyCheckInBoxProps> = ({
           type="button"
           disabled={collecting}
           onClick={() => void handleClaimToday()}
-          className="w-full min-h-[44px] px-4 rounded-xl gold-gradient-bg text-[#181307] text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-[0_6px_20px_rgba(212,175,55,0.28)] hover:brightness-105 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-60"
+          className="w-full min-h-[44px] px-4 rounded-xl gold-gradient-bg text-[#FFFFFF] text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-[0_6px_20px_rgba(225,29,72,0.28)] hover:brightness-105 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-60"
         >
           <CalendarCheck2 className="w-4 h-4 shrink-0" />
           <span>

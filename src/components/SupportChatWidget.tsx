@@ -323,16 +323,16 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
           <section
             role="dialog"
             aria-label="DramaWin VIP Support"
-            className="flex-1 rounded-2xl border border-amber-400/25 bg-[#12100e]/95 backdrop-blur-md text-white shadow-2xl overflow-hidden flex flex-col"
+            className="flex-1 rounded-2xl border border-[#5C1D2E]/50 bg-[#1F080F]/95 backdrop-blur-md text-white shadow-2xl overflow-hidden flex flex-col"
           >
             {/* Header */}
-            <div className="flex items-center justify-between px-3.5 py-2.5 bg-[#1a1612] border-b border-white/10 shrink-0">
+            <div className="flex items-center justify-between px-3.5 py-2.5 bg-[#240A12] border-b border-[#5C1D2E]/50 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-amber-400/15 border border-amber-400/35 flex items-center justify-center text-amber-300 shrink-0">
+                <div className="w-8 h-8 rounded-xl bg-rose-400/15 border border-[#5C1D2E]/50 flex items-center justify-center text-rose-300 shrink-0">
                   <Headphones className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-sm font-bold text-amber-200 truncate">
+                  <h3 className="text-sm font-bold text-rose-200 truncate">
                     DramaWin VIP Support
                   </h3>
                   <p className="text-[11px] text-zinc-400 truncate">
@@ -348,7 +348,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
                     onClick={handleClearChat}
                     title="Clear chat"
                     aria-label="Clear chat"
-                    className="p-1.5 rounded-lg text-zinc-400 hover:text-amber-300 hover:bg-white/10 transition cursor-pointer"
+                    className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-300 hover:bg-white/10 transition cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -379,8 +379,8 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
                   <div
                     className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line ${
                       m.role === 'user'
-                        ? 'bg-amber-400 text-black font-medium rounded-br-sm'
-                        : 'bg-[#1e1a15] border border-white/10 text-zinc-100 rounded-bl-sm'
+                        ? 'bg-[#E11D48] text-white font-medium rounded-br-sm'
+                        : 'bg-[#181C2B] border border-[#5C1D2E]/50 text-zinc-100 rounded-bl-sm'
                     }`}
                   >
                     {m.text}
@@ -390,7 +390,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
 
               {isTyping && (
                 <div className="flex justify-start">
-                  <div className="rounded-2xl rounded-bl-sm px-3.5 py-2 bg-[#1e1a15] border border-white/10 text-zinc-400 text-xs">
+                  <div className="rounded-2xl rounded-bl-sm px-3.5 py-2 bg-[#181C2B] border border-[#5C1D2E]/50 text-zinc-400 text-xs">
                     Typing...
                   </div>
                 </div>
@@ -398,13 +398,13 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
             </div>
 
             {/* Quick-Reply Chips */}
-            <div className="px-3 py-1.5 border-t border-white/5 bg-[#15120e] flex gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+            <div className="px-3 py-1.5 border-t border-white/5 bg-[#240A12] flex gap-1.5 overflow-x-auto no-scrollbar shrink-0">
               {QUICK_PROMPTS.map((prompt) => (
                 <button
                   key={prompt}
                   type="button"
                   onClick={() => sendAiPrompt(prompt)}
-                  className="whitespace-nowrap text-[11px] px-2.5 py-1 rounded-full bg-white/5 hover:bg-amber-400/20 border border-amber-400/25 text-amber-200 transition shrink-0 cursor-pointer"
+                  className="whitespace-nowrap text-[11px] px-2.5 py-1 rounded-full bg-white/5 hover:bg-rose-400/20 border border-[#5C1D2E]/50 text-rose-200 transition shrink-0 cursor-pointer"
                 >
                   {prompt}
                 </button>
@@ -414,7 +414,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
             {/* Your Email + Ask a question Input Bar */}
             <form
               onSubmit={handleChatSubmit}
-              className="p-2.5 bg-[#1a1612] border-t border-white/10 space-y-2 shrink-0"
+              className="p-2.5 bg-[#240A12] border-t border-[#5C1D2E]/50 space-y-2 shrink-0"
             >
               <div>
                 <label
@@ -429,7 +429,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
                   value={userEmail}
                   onChange={(e) => setUserEmail(e.target.value)}
                   placeholder="you@example.com"
-                  className="w-full bg-black/40 border border-white/10 focus:border-amber-400/60 rounded-xl px-3 py-1.5 text-xs text-white placeholder:text-zinc-500 outline-none"
+                  className="w-full bg-black/40 border border-[#5C1D2E]/50 focus:border-rose-400/60 rounded-xl px-3 py-1.5 text-xs text-white placeholder:text-zinc-500 outline-none"
                 />
               </div>
               <div className="flex items-center gap-2">
@@ -438,12 +438,12 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
                   placeholder="Ask a question..."
-                  className="flex-1 bg-black/40 border border-white/10 focus:border-amber-400/60 rounded-xl px-3 py-2 text-xs text-white placeholder:text-zinc-500 outline-none"
+                  className="flex-1 bg-black/40 border border-[#5C1D2E]/50 focus:border-rose-400/60 rounded-xl px-3 py-2 text-xs text-white placeholder:text-zinc-500 outline-none"
                 />
                 <button
                   type="submit"
                   aria-label="Send message"
-                  className="p-2 rounded-xl bg-amber-400 text-black hover:bg-amber-300 transition shrink-0 cursor-pointer"
+                  className="p-2 rounded-xl bg-[#E11D48] text-white hover:bg-[#E11D48] transition shrink-0 cursor-pointer"
                 >
                   <Send className="w-4 h-4" />
                 </button>
@@ -458,7 +458,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
           onClick={() => setOpen(true)}
           aria-label="AI Assistant"
           title="AI Assistant (VIP Support)"
-          className={`fixed z-[45] w-12 h-12 rounded-2xl bg-gradient-to-br from-[#1E1B4B] via-[#3B0764] to-[#0E7490] border border-[#00D4FF]/80 text-white inline-flex items-center justify-center shadow-[0_8px_24px_rgba(0,0,0,0.65),0_0_16px_rgba(0,212,255,0.4)] ring-1 ring-inset ring-white/20 hover:brightness-110 active:scale-95 transition cursor-pointer ${floatingPositionClass}`}
+          className={`fixed z-[45] w-12 h-12 rounded-2xl bg-gradient-to-br from-[#1E1B4B] via-[#3B0764] to-[#C2410C] border border-[#00D4FF]/80 text-white inline-flex items-center justify-center shadow-[0_8px_24px_rgba(0,0,0,0.65),0_0_16px_rgba(0,212,255,0.4)] ring-1 ring-inset ring-white/20 hover:brightness-110 active:scale-95 transition cursor-pointer ${floatingPositionClass}`}
         >
           <Sparkles className="w-5 h-5 text-[#00D4FF] drop-shadow-[0_0_8px_rgba(0,212,255,0.9)]" />
         </button>

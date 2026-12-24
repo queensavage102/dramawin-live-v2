@@ -137,13 +137,13 @@ export const MovieUnlockOverlay: React.FC<MovieUnlockOverlayProps> = ({
         aria-label={`Spend ${unlockCost} Coins to Unlock Full Episode`}
         className="absolute inset-0 z-40 bg-black/85 backdrop-blur-md flex items-center justify-center p-4"
       >
-        <div className="w-full max-w-sm rounded-3xl bg-[#111116]/95 border border-[#D4AF37]/55 p-5 sm:p-6 shadow-[0_24px_64px_rgba(0,0,0,0.92)] text-center space-y-4">
-          <div className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-400/25 via-amber-500/15 to-yellow-600/20 border border-[#D4AF37]/60 flex items-center justify-center shadow-[0_0_24px_rgba(212,175,55,0.28)]">
-            <Lock className="w-7 h-7 text-[#FBBF24]" />
+        <div className="w-full max-w-sm rounded-3xl bg-[#240A12]/95 border border-[#E11D48]/55 p-5 sm:p-6 shadow-[0_24px_64px_rgba(0,0,0,0.92)] text-center space-y-4">
+          <div className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-[#E11D48]/25 via-[#BE123C]/15 to-[#BE123C]/20 border border-[#E11D48]/60 flex items-center justify-center shadow-[0_0_24px_rgba(225,29,72,0.28)]">
+            <Lock className="w-7 h-7 text-[#E11D48]" />
           </div>
 
           <div className="space-y-1.5">
-            <p className="text-[11px] font-mono-num font-bold uppercase tracking-[0.16em] text-amber-300">
+            <p className="text-[11px] font-mono-num font-bold uppercase tracking-[0.16em] text-rose-300">
               {badgeText}
             </p>
             <h2 className="text-lg sm:text-xl font-display font-extrabold text-white leading-snug text-balance">
@@ -152,10 +152,10 @@ export const MovieUnlockOverlay: React.FC<MovieUnlockOverlayProps> = ({
             <p className="text-xs text-zinc-400 line-clamp-2">{deduplicateOverlayTitle(movieTitle)}</p>
           </div>
 
-          <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+          <div className="rounded-2xl bg-white/[0.04] border border-[#5C1D2E]/50 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
             <span className="text-zinc-400 font-medium">Your Wallet</span>
-            <span className="inline-flex items-center gap-1.5 font-mono-num font-extrabold text-[#FCE7A2]">
-              <Coins className="w-3.5 h-3.5 text-[#FBBF24]" />
+            <span className="inline-flex items-center gap-1.5 font-mono-num font-extrabold text-[#FDA4AF]">
+              <Coins className="w-3.5 h-3.5 text-[#E11D48]" />
               <span>{playerTotalCoins.toLocaleString()} Coins</span>
             </span>
           </div>
@@ -167,7 +167,7 @@ export const MovieUnlockOverlay: React.FC<MovieUnlockOverlayProps> = ({
                 type="button"
                 disabled={unlocking || adUnlocking}
                 onClick={handleOpenSponsorUnlock}
-                className="w-full min-h-[46px] px-4 rounded-2xl gold-gradient-bg text-[#181307] text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-[0_10px_28px_rgba(212,175,55,0.42)] hover:brightness-105 active:scale-[0.98] cursor-pointer disabled:opacity-60 transition"
+                className="w-full min-h-[46px] px-4 rounded-2xl gold-gradient-bg text-[#FFFFFF] text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-[0_10px_28px_rgba(225,29,72,0.42)] hover:brightness-105 active:scale-[0.98] cursor-pointer disabled:opacity-60 transition"
               >
                 {adUnlocking ? (
                   <Loader2 className="w-4 h-4 animate-spin shrink-0" />
@@ -185,9 +185,9 @@ export const MovieUnlockOverlay: React.FC<MovieUnlockOverlayProps> = ({
                 type="button"
                 disabled={unlocking || adUnlocking}
                 onClick={() => void handleUnlockClick()}
-                className="w-full min-h-[44px] px-4 rounded-2xl bg-[#1A160B] hover:bg-[#241E0F] border border-[#D4AF37]/60 text-[#FCE7A2] text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer transition"
+                className="w-full min-h-[44px] px-4 rounded-2xl bg-[#1A160B] hover:bg-[#241E0F] border border-[#E11D48]/60 text-[#FDA4AF] text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer transition"
               >
-                <Unlock className="w-4 h-4 shrink-0 text-[#FBBF24]" />
+                <Unlock className="w-4 h-4 shrink-0 text-[#E11D48]" />
                 <span>
                   {unlocking
                     ? 'Unlocking Episode...'
@@ -196,7 +196,7 @@ export const MovieUnlockOverlay: React.FC<MovieUnlockOverlayProps> = ({
               </button>
             ) : (
               <div className="space-y-2">
-                <div className="rounded-xl bg-amber-500/10 border border-amber-400/30 px-3 py-2 text-[11px] font-semibold text-amber-200">
+                <div className="rounded-xl bg-rose-500/10 border border-[#5C1D2E]/50 px-3 py-2 text-[11px] font-semibold text-rose-200">
                   Or spend {unlockCost.toLocaleString()} Coins (need{' '}
                   <span className="font-mono-num font-extrabold">
                     {shortfall.toLocaleString()} more
@@ -207,9 +207,9 @@ export const MovieUnlockOverlay: React.FC<MovieUnlockOverlayProps> = ({
                   <button
                     type="button"
                     onClick={onGoToBoost}
-                    className="w-full min-h-[40px] px-4 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.12] text-[#FCE7A2] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
+                    className="w-full min-h-[40px] px-4 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-[#5C1D2E]/50 text-[#FDA4AF] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-[#FBBF24]" />
+                    <Sparkles className="w-3.5 h-3.5 text-[#E11D48]" />
                     <span>Earn Coins on Boost</span>
                   </button>
                 )}
@@ -221,9 +221,9 @@ export const MovieUnlockOverlay: React.FC<MovieUnlockOverlayProps> = ({
                 <button
                   type="button"
                   onClick={onReplayPreview}
-                  className="min-h-[40px] px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-[11px] font-semibold text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer transition"
+                  className="min-h-[40px] px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-[#5C1D2E]/50 text-[11px] font-semibold text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer transition"
                 >
-                  <RotateCcw className="w-3.5 h-3.5 text-amber-300" />
+                  <RotateCcw className="w-3.5 h-3.5 text-rose-300" />
                   <span>{replayButtonText}</span>
                 </button>
               )}
@@ -231,7 +231,7 @@ export const MovieUnlockOverlay: React.FC<MovieUnlockOverlayProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="min-h-[40px] px-3.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[11px] font-semibold text-zinc-300 cursor-pointer transition"
+                  className="min-h-[40px] px-3.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-[#5C1D2E]/50 text-[11px] font-semibold text-zinc-300 cursor-pointer transition"
                 >
                   Back
                 </button>

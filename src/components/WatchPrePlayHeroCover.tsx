@@ -94,10 +94,10 @@ export const WatchPrePlayHeroCover: React.FC<WatchPrePlayHeroCoverProps> = ({
     <div
       role="region"
       aria-label={`${displaySeriesTitle} cover preview`}
-      className="fixed inset-0 z-[60] w-screen h-[100dvh] bg-[#09090b] overflow-hidden flex flex-col justify-between"
+      className="fixed inset-0 z-[60] w-screen h-[100dvh] bg-[#0D0B0E] overflow-hidden flex flex-col justify-between"
     >
       {/* Bright Full-Bleed Artwork Layer (Zero dark overlay on top 60%) */}
-      <div className="absolute inset-0 z-0 bg-gradient-to-br from-indigo-950 via-[#121024] to-[#09090b]">
+      <div className="absolute inset-0 z-0 bg-gradient-to-br from-indigo-950 via-[#121024] to-[#0D0B0E]">
         {!imgFailed && activeCoverSrc ? (
           <img
             src={activeCoverSrc}
@@ -134,7 +134,7 @@ export const WatchPrePlayHeroCover: React.FC<WatchPrePlayHeroCoverProps> = ({
         className="pointer-events-none absolute inset-0 z-[1]"
         style={{
           background:
-            'linear-gradient(to bottom, transparent 62%, rgba(0,0,0,0.65) 78%, #09090b 96%)',
+            'linear-gradient(to bottom, transparent 62%, rgba(0,0,0,0.65) 78%, #0D0B0E 96%)',
         }}
       />
 
@@ -198,7 +198,7 @@ export const WatchPrePlayHeroCover: React.FC<WatchPrePlayHeroCoverProps> = ({
             <button
               type="button"
               onClick={onWatchNow}
-              className="flex-1 min-h-[52px] px-5 rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-500 text-white text-sm sm:text-base font-black inline-flex items-center justify-center gap-2 shadow-[0_10px_28px_rgba(99,102,241,0.5)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer"
+              className="flex-1 min-h-[52px] px-5 rounded-xl bg-gradient-to-r from-indigo-600 via-rose-600 to-indigo-500 text-white text-sm sm:text-base font-black inline-flex items-center justify-center gap-2 shadow-[0_10px_28px_rgba(99,102,241,0.5)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer"
             >
               <Play className="w-4 h-4 fill-current shrink-0" />
               <span>Watch Now</span>

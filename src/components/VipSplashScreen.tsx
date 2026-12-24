@@ -8,7 +8,7 @@ interface VipSplashScreenProps {
 const SPLASH_DURATION_MS = 2500;
 
 const SplashPosterTile: React.FC<{ coverUrl: string }> = ({ coverUrl }) => (
-  <div className="relative w-28 sm:w-32 aspect-[2/3] shrink-0 rounded-xl overflow-hidden border border-cyan-400/30 shadow-[0_12px_32px_rgba(0,0,0,0.8)]">
+  <div className="relative w-28 sm:w-32 aspect-[2/3] shrink-0 rounded-xl overflow-hidden border border-[#5C1D2E]/50 shadow-[0_12px_32px_rgba(0,0,0,0.8)]">
     <img
       src={coverUrl}
       alt=""
@@ -36,32 +36,32 @@ const LuxuryMetallicCrown: React.FC = () => (
     >
       <defs>
         <linearGradient id="vipCrownMainGold" x1="15%" y1="10%" x2="85%" y2="90%">
-          <stop offset="0%" stopColor="#FFFDF0" />
-          <stop offset="28%" stopColor="#FCE7A2" />
-          <stop offset="58%" stopColor="#D4AF37" />
+          <stop offset="0%" stopColor="#F8FAFC" />
+          <stop offset="28%" stopColor="#FDA4AF" />
+          <stop offset="58%" stopColor="#E11D48" />
           <stop offset="85%" stopColor="#A67814" />
           <stop offset="100%" stopColor="#6D4B06" />
         </linearGradient>
         <linearGradient id="vipCrownBackGold" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#D4AF37" />
+          <stop offset="0%" stopColor="#E11D48" />
           <stop offset="55%" stopColor="#8F650D" />
           <stop offset="100%" stopColor="#523603" />
         </linearGradient>
         <linearGradient id="vipCrownBandGold" x1="0%" y1="0%" x2="100%" y2="0%">
           <stop offset="0%" stopColor="#8E640C" />
-          <stop offset="25%" stopColor="#FCE7A2" />
+          <stop offset="25%" stopColor="#FDA4AF" />
           <stop offset="50%" stopColor="#FFFBE2" />
           <stop offset="75%" stopColor="#E0B642" />
           <stop offset="100%" stopColor="#7C5508" />
         </linearGradient>
         <radialGradient id="vipCrownRuby" cx="35%" cy="30%" r="65%">
           <stop offset="0%" stopColor="#FFE5A8" />
-          <stop offset="45%" stopColor="#F59E0B" />
+          <stop offset="45%" stopColor="#E11D48" />
           <stop offset="100%" stopColor="#8A2C06" />
         </radialGradient>
         <radialGradient id="vipCrownPearl" cx="35%" cy="30%" r="70%">
           <stop offset="0%" stopColor="#FFFFFF" />
-          <stop offset="55%" stopColor="#FCE7A2" />
+          <stop offset="55%" stopColor="#FDA4AF" />
           <stop offset="100%" stopColor="#C4931E" />
         </radialGradient>
       </defs>
@@ -69,7 +69,7 @@ const LuxuryMetallicCrown: React.FC = () => (
       <path
         d="M24 76 L37 36 L60 58 L83 36 L96 76 Z"
         fill="url(#vipCrownBackGold)"
-        stroke="#FCE7A2"
+        stroke="#FDA4AF"
         strokeWidth="1"
         opacity="0.9"
       />
@@ -169,7 +169,7 @@ export const VipSplashScreen: React.FC<VipSplashScreenProps> = ({ onComplete }) 
       role="status"
       aria-live="polite"
       aria-label="Loading DRAMA WIN"
-      className={`fixed inset-0 z-[100] bg-gradient-to-br from-blue-600 via-indigo-900 to-cyan-500 text-[#F6F2E9] overflow-hidden flex flex-col items-center justify-center px-5 transition-opacity duration-200 ${
+      className={`fixed inset-0 z-[100] bg-gradient-to-br from-blue-600 via-indigo-900 to-orange-500 text-[#F1F5F9] overflow-hidden flex flex-col items-center justify-center px-5 transition-opacity duration-200 ${
         fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
@@ -196,7 +196,7 @@ export const VipSplashScreen: React.FC<VipSplashScreenProps> = ({ onComplete }) 
       </div>
 
       {/* Sleek Translucent Frosted Glass Pill Wrapper */}
-      <div className="relative z-20 w-full max-w-sm rounded-3xl bg-slate-950/40 backdrop-blur-md border border-white/15 px-6 py-5 shadow-[0_0_30px_rgba(0,240,255,0.25)] flex flex-col items-center text-center space-y-3.5">
+      <div className="relative z-20 w-full max-w-sm rounded-3xl bg-slate-950/40 backdrop-blur-md border border-[#5C1D2E]/50 px-6 py-5 shadow-[0_0_30px_rgba(0,240,255,0.25)] flex flex-col items-center text-center space-y-3.5">
         <LuxuryMetallicCrown />
 
         <div className="space-y-1.5">
@@ -223,7 +223,7 @@ export const VipSplashScreen: React.FC<VipSplashScreenProps> = ({ onComplete }) 
           className="h-4 w-full max-w-sm rounded-full border-2 border-white/85 bg-slate-900/60 overflow-hidden shadow-[0_0_20px_rgba(0,240,255,0.5)]"
         >
           <div
-            className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-teal-300 to-amber-400 shadow-[0_0_16px_rgba(0,240,255,0.9)] transition-all duration-100"
+            className="h-full rounded-full bg-gradient-to-r from-rose-400 via-teal-300 to-[#E11D48] shadow-[0_0_16px_rgba(0,240,255,0.9)] transition-all duration-100"
             style={{ width: `${progress}%` }}
           />
         </div>

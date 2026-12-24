@@ -194,7 +194,7 @@ export const HumanVerificationModal: React.FC<HumanVerificationModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="quick-human-check-title"
-      className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-[#02040A]"
+      className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-[#0D0B0E]"
       onClick={() => {
         if (!fullScreenGate && !verified && !holding) {
           onCancel?.();
@@ -203,11 +203,11 @@ export const HumanVerificationModal: React.FC<HumanVerificationModalProps> = ({
     >
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(124,58,237,0.28),transparent_65%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(225,29,72,0.28),transparent_65%)]"
       />
 
       <div
-        className="relative w-full max-w-sm rounded-3xl bg-[#090E1C] border-2 border-violet-500 p-5 sm:p-6 text-center space-y-4 shadow-[0_25px_70px_rgba(0,0,0,0.95),0_0_45px_rgba(124,58,237,0.45)] ring-1 ring-inset ring-white/10"
+        className="relative w-full max-w-sm rounded-3xl bg-[#090E1C] border-2 border-rose-500 p-5 sm:p-6 text-center space-y-4 shadow-[0_25px_70px_rgba(0,0,0,0.95),0_0_45px_rgba(225,29,72,0.45)] ring-1 ring-inset ring-white/10"
         onClick={(e) => e.stopPropagation()}
       >
         {!fullScreenGate && !verified && onCancel && (
@@ -226,11 +226,11 @@ export const HumanVerificationModal: React.FC<HumanVerificationModalProps> = ({
           className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border text-[11px] font-bold uppercase tracking-wider transition-colors ${
             verified
               ? 'bg-[#10B981]/20 border-[#10B981]/60 text-[#10B981]'
-              : 'bg-[#7C3AED]/20 border-violet-400/60 text-violet-200'
+              : 'bg-[#E11D48]/20 border-rose-400/60 text-rose-200'
           }`}
         >
           <ShieldCheck
-            className={`w-3.5 h-3.5 ${verified ? 'text-[#10B981]' : 'text-violet-300'}`}
+            className={`w-3.5 h-3.5 ${verified ? 'text-[#10B981]' : 'text-rose-300'}`}
           />
           <span>{verified ? 'Verified Human' : 'Security Check'}</span>
         </div>
@@ -247,7 +247,7 @@ export const HumanVerificationModal: React.FC<HumanVerificationModalProps> = ({
               cy="44"
               r={ringRadius}
               fill="none"
-              stroke="rgba(124, 58, 237, 0.25)"
+              stroke="rgba(225,29,72, 0.25)"
               strokeWidth="5"
             />
             <circle
@@ -269,8 +269,8 @@ export const HumanVerificationModal: React.FC<HumanVerificationModalProps> = ({
               verified
                 ? 'bg-[#10B981]/25 border-[#10B981] text-[#10B981] shadow-[0_0_32px_rgba(16,185,129,0.5)] scale-105'
                 : holding
-                  ? 'bg-violet-600/40 border-[#00D4FF] text-white shadow-[0_0_32px_rgba(0,212,255,0.65)] scale-105'
-                  : 'bg-violet-950/50 border-violet-400/50 text-violet-200 shadow-[0_0_24px_rgba(124,58,237,0.3)]'
+                  ? 'bg-rose-600/40 border-[#00D4FF] text-white shadow-[0_0_32px_rgba(0,212,255,0.65)] scale-105'
+                  : 'bg-rose-950/50 border-rose-400/50 text-rose-200 shadow-[0_0_24px_rgba(225,29,72,0.3)]'
             }`}
           >
             {verified ? (
@@ -332,8 +332,8 @@ export const HumanVerificationModal: React.FC<HumanVerificationModalProps> = ({
               verified
                 ? 'bg-[#10B981]/25 border-[#10B981] text-white shadow-[0_0_28px_rgba(16,185,129,0.45)] cursor-default'
                 : holding
-                  ? 'bg-gradient-to-r from-violet-700 via-indigo-700 to-violet-800 border-[#00D4FF] text-white shadow-[0_0_35px_rgba(0,212,255,0.7),0_8px_25px_rgba(124,58,237,0.6)] scale-[0.98]'
-                  : 'bg-gradient-to-r from-violet-600 via-purple-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 border-violet-300/80 text-white shadow-[0_8px_30px_rgba(124,58,237,0.65),0_0_20px_rgba(0,212,255,0.3)]'
+                  ? 'bg-gradient-to-r from-rose-700 via-indigo-700 to-rose-800 border-[#00D4FF] text-white shadow-[0_0_35px_rgba(0,212,255,0.7),0_8px_25px_rgba(225,29,72,0.6)] scale-[0.98]'
+                  : 'bg-gradient-to-r from-rose-600 via-rose-600 to-indigo-600 hover:from-rose-500 hover:to-indigo-500 border-rose-300/80 text-white shadow-[0_8px_30px_rgba(225,29,72,0.65),0_0_20px_rgba(0,212,255,0.3)]'
             }`}
           >
             {/* Dynamic Hold Progress Fill */}
@@ -342,7 +342,7 @@ export const HumanVerificationModal: React.FC<HumanVerificationModalProps> = ({
               className={`absolute inset-y-0 left-0 transition-colors duration-150 ${
                 verified
                   ? 'bg-[#10B981]'
-                  : 'bg-gradient-to-r from-[#00D4FF]/40 to-[#7C3AED]/60'
+                  : 'bg-gradient-to-r from-[#00D4FF]/40 to-[#E11D48]/60'
               }`}
               style={{ width: `${verified ? 100 : progress}%` }}
             />
@@ -370,7 +370,7 @@ export const HumanVerificationModal: React.FC<HumanVerificationModalProps> = ({
           </button>
 
           {releasedEarly && !verified && (
-            <p role="status" className="text-[11px] font-medium text-violet-300">
+            <p role="status" className="text-[11px] font-medium text-rose-300">
               Released too soon — hold continuously for 2 seconds.
             </p>
           )}

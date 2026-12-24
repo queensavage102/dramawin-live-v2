@@ -76,9 +76,9 @@ const FORYOU_YOUTUBE_ALLOW =
 const FORYOU_IFRAME_CLASS =
   'pointer-events-none absolute inset-0 z-0 w-full h-full border-0 block bg-black origin-center transition-transform duration-300 ease-out';
 const FORYOU_VIDEO_FILL_CLASS =
-  'w-full h-full object-cover scale-100 origin-center bg-[#060608] transition-transform duration-300 ease-out';
+  'w-full h-full object-cover scale-100 origin-center bg-[#0D0B0E] transition-transform duration-300 ease-out';
 const FORYOU_VIDEO_FIT_CLASS =
-  'w-full h-full object-contain scale-100 origin-center bg-[#060608] transition-transform duration-300 ease-out';
+  'w-full h-full object-contain scale-100 origin-center bg-[#0D0B0E] transition-transform duration-300 ease-out';
 
 interface ForYouTabProps {
   episodes: DramaEpisode[];
@@ -1768,7 +1768,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
 
   if (!currentEpisode) {
     return (
-      <section className="max-w-lg mx-auto my-8 rounded-3xl bg-[#111116] border border-white/[0.08] p-6 sm:p-8 text-center space-y-4">
+      <section className="max-w-lg mx-auto my-8 rounded-3xl bg-[#240A12] border border-[#5C1D2E]/50 p-6 sm:p-8 text-center space-y-4">
         <div className="flex items-center justify-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
           {MODERN_GENRES.map((genre) => {
             const active = selectedGenre === genre;
@@ -1782,8 +1782,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                 }}
                 className={`min-h-[36px] px-3.5 rounded-full border text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition ${
                   active
-                    ? 'bg-gradient-to-r from-amber-400 to-yellow-500 border-amber-200 text-zinc-950'
-                    : 'bg-white/[0.05] border-white/[0.1] text-zinc-300 hover:text-white'
+                    ? 'bg-gradient-to-r from-[#E11D48] to-[#BE123C] border-rose-200 text-white'
+                    : 'bg-white/[0.05] border-[#5C1D2E]/50 text-zinc-300 hover:text-white'
                 }`}
               >
                 {genre}
@@ -1791,8 +1791,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
             );
           })}
         </div>
-        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-400/20 to-fuchsia-500/20 border border-amber-400/35 mx-auto flex items-center justify-center">
-          <Film className="w-7 h-7 text-amber-300" />
+        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#E11D48]/20 to-orange-500/20 border border-[#5C1D2E]/50 mx-auto flex items-center justify-center">
+          <Film className="w-7 h-7 text-rose-300" />
         </div>
         <div className="space-y-1.5">
           <h2 className="text-xl font-display font-bold text-white">For You Feed Ready</h2>
@@ -1803,7 +1803,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         <button
           type="button"
           onClick={onSwitchToHome}
-          className="min-h-[44px] px-5 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 text-zinc-950 font-bold text-xs cursor-pointer"
+          className="min-h-[44px] px-5 rounded-xl bg-gradient-to-r from-[#E11D48] to-[#BE123C] text-white font-bold text-xs cursor-pointer"
         >
           Explore Home
         </button>
@@ -1875,7 +1875,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
           if (diff > 55) handleNext();
           else if (diff < -55) handlePrev();
         }}
-        className={`fixed inset-x-0 top-0 w-full overflow-hidden bg-[#060608] select-none flex flex-col ${
+        className={`fixed inset-x-0 top-0 w-full overflow-hidden bg-[#0D0B0E] select-none flex flex-col ${
           isExpandedFull ? 'h-[100dvh] z-[75]' : 'h-[calc(100dvh-52px-env(safe-area-inset-bottom,0px))] z-[35]'
         }`}
       >
@@ -1883,7 +1883,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         {/* 1. True Full-Screen Video Stage Above Bottom Nav Bar */}
         <div
           onPointerDown={revealTopOverlay}
-          className="relative flex-1 w-full h-full min-h-0 bg-[#060608] overflow-hidden flex items-center justify-center"
+          className="relative flex-1 w-full h-full min-h-0 bg-[#0D0B0E] overflow-hidden flex items-center justify-center"
         >
           {/* Video Frame Layer */}
           {videoSource.kind === 'dailymotion' && videoSource.dailymotionId ? (
@@ -1996,7 +1996,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
               );
             })()
           ) : (
-            <div className="relative w-full h-full flex flex-col items-center justify-center p-6 text-center gap-3 bg-gradient-to-br from-[#261b08] via-[#131118] to-[#060608]">
+            <div className="relative w-full h-full flex flex-col items-center justify-center p-6 text-center gap-3 bg-gradient-to-br from-[#2C0D16] via-[#131118] to-[#0D0B0E]">
               {currentEpisode.coverImage && currentEpisode.coverImage !== 'none' && (
                 <img
                   src={currentEpisode.coverImage}
@@ -2010,7 +2010,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
               )}
               <div className="pointer-events-none absolute inset-0 bg-black/55" />
               <div className="relative z-10 flex flex-col items-center gap-3 max-w-xs">
-                <Film className="w-10 h-10 text-amber-400" />
+                <Film className="w-10 h-10 text-rose-400" />
                 <p className="text-sm font-extrabold text-[#FFF8E7]">Video Unavailable</p>
                 <p className="text-xs text-zinc-300">
                   This video is unavailable or geo-blocked — tap Next for another episode.
@@ -2019,7 +2019,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                   <button
                     type="button"
                     onClick={handleNext}
-                    className="pointer-events-auto min-h-[40px] px-4 rounded-full gold-gradient-bg text-[#181307] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-lg"
+                    className="pointer-events-auto min-h-[40px] px-4 rounded-full gold-gradient-bg text-[#FFFFFF] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-lg"
                   >
                     <span>Next Episode</span>
                     <SkipForward className="w-3.5 h-3.5 fill-current" />
@@ -2043,12 +2043,12 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                 !(videoSource.kind !== 'direct' && activePlaybackConfirmedRef.current))) && (
             <div
               className={`absolute inset-0 z-20 flex items-center justify-center p-6 ${
-                recoveryFailed ? 'pointer-events-auto bg-[#060608]/85 backdrop-blur-sm' : 'pointer-events-none'
+                recoveryFailed ? 'pointer-events-auto bg-[#0D0B0E]/85 backdrop-blur-sm' : 'pointer-events-none'
               }`}
             >
               {recoveryFailed ? (
-                <div className="relative flex flex-col items-center text-center gap-3 max-w-xs rounded-2xl border border-amber-400/40 bg-black/85 p-5 shadow-2xl">
-                  <Film className="w-8 h-8 text-amber-400" />
+                <div className="relative flex flex-col items-center text-center gap-3 max-w-xs rounded-2xl border border-[#5C1D2E]/50 bg-black/85 p-5 shadow-2xl">
+                  <Film className="w-8 h-8 text-rose-400" />
                   <div className="space-y-1">
                     <p className="text-sm font-extrabold text-[#FFF8E7]">
                       Video failed to load — Tap to Retry
@@ -2077,7 +2077,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                         isPlayingRef.current = true;
                         setRetryCount((prev) => prev + 1);
                       }}
-                      className="pointer-events-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-full gold-gradient-bg text-[#181307] text-xs font-extrabold shadow-lg cursor-pointer"
+                      className="pointer-events-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-full gold-gradient-bg text-[#FFFFFF] text-xs font-extrabold shadow-lg cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>Retry</span>
@@ -2095,8 +2095,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="w-12 h-12 rounded-full bg-black/70 backdrop-blur-md border border-[#D4AF37]/60 flex items-center justify-center shadow-[0_8px_28px_rgba(0,0,0,0.75)]">
-                  <Loader2 className="w-6 h-6 animate-spin text-[#FBBF24]" />
+                <div className="w-12 h-12 rounded-full bg-black/70 backdrop-blur-md border border-[#E11D48]/60 flex items-center justify-center shadow-[0_8px_28px_rgba(0,0,0,0.75)]">
+                  <Loader2 className="w-6 h-6 animate-spin text-[#E11D48]" />
                 </div>
               )}
             </div>
@@ -2124,9 +2124,9 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                     onToggleMute();
                   }
                 }}
-                className="pointer-events-auto px-5 py-2.5 rounded-full bg-black/85 backdrop-blur-md border border-[#D4AF37]/80 text-[#FCE7A2] text-xs sm:text-sm font-black inline-flex items-center gap-2 shadow-[0_8px_32px_rgba(0,0,0,0.85)] hover:brightness-110 active:scale-95 transition cursor-pointer animate-pulse"
+                className="pointer-events-auto px-5 py-2.5 rounded-full bg-black/85 backdrop-blur-md border border-[#E11D48]/80 text-[#FDA4AF] text-xs sm:text-sm font-black inline-flex items-center gap-2 shadow-[0_8px_32px_rgba(0,0,0,0.85)] hover:brightness-110 active:scale-95 transition cursor-pointer animate-pulse"
               >
-                <Volume2 className="w-4 h-4 text-[#FBBF24]" />
+                <Volume2 className="w-4 h-4 text-[#E11D48]" />
                 <span>Tap to Unmute</span>
               </button>
             </div>
@@ -2155,11 +2155,11 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
               {!isPlaying &&
               !nextEpUnlockOpen &&
               videoSource.kind !== 'empty' ? (
-                <span className="w-16 h-16 rounded-full bg-black/75 backdrop-blur-md border-2 border-[#D4AF37] text-[#FCE7A2] flex items-center justify-center shadow-[0_0_28px_rgba(212,175,55,0.45)]">
+                <span className="w-16 h-16 rounded-full bg-black/75 backdrop-blur-md border-2 border-[#E11D48] text-[#FDA4AF] flex items-center justify-center shadow-[0_0_28px_rgba(225,29,72,0.45)]">
                   <Play className="w-7 h-7 fill-current ml-1" />
                 </span>
               ) : tapFeedback === 'play' && videoSource.kind !== 'empty' ? (
-                <span className="w-14 h-14 rounded-full bg-black/70 backdrop-blur-md border border-[#D4AF37]/80 text-[#FCE7A2] flex items-center justify-center shadow-[0_0_24px_rgba(212,175,55,0.35)] pointer-events-none">
+                <span className="w-14 h-14 rounded-full bg-black/70 backdrop-blur-md border border-[#E11D48]/80 text-[#FDA4AF] flex items-center justify-center shadow-[0_0_24px_rgba(225,29,72,0.35)] pointer-events-none">
                   <Pause className="w-6 h-6" />
                 </span>
               ) : null}
@@ -2237,7 +2237,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                   onSwitchToHome();
                 }}
                 aria-label="Back to Home"
-                className="min-h-[36px] min-w-[36px] rounded-full bg-black/65 backdrop-blur-md border border-[#D4AF37]/45 flex items-center justify-center text-[#FCE7A2] hover:border-[#FBBF24] cursor-pointer shrink-0 transition"
+                className="min-h-[36px] min-w-[36px] rounded-full bg-black/65 backdrop-blur-md border border-[#5C1D2E]/50 flex items-center justify-center text-[#FDA4AF] hover:border-[#E11D48] cursor-pointer shrink-0 transition"
               >
                 <ArrowLeft className="w-4 h-4" />
               </button>
@@ -2258,10 +2258,10 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                     }}
                     className="w-full min-w-0 text-left flex items-center gap-2 cursor-pointer group"
                   >
-                    <span className="text-xs sm:text-sm font-display font-extrabold uppercase tracking-wide text-[#FFF8E7] drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] truncate group-hover:text-[#FBBF24] transition">
+                    <span className="text-xs sm:text-sm font-display font-extrabold uppercase tracking-wide text-[#FFF8E7] drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] truncate group-hover:text-[#E11D48] transition">
                       {normalizeSeriesTitle(currentEpisode.series)} · {sanitizeVideoTitle(currentEpisode.episodeLabel)}
                     </span>
-                    <span className="px-2 py-0.5 rounded-full bg-[#D4AF37]/25 border border-[#D4AF37]/60 text-[10px] font-bold text-[#FCE7A2] shrink-0">
+                    <span className="px-2 py-0.5 rounded-full bg-[#E11D48]/25 border border-[#E11D48]/60 text-[10px] font-bold text-[#FDA4AF] shrink-0">
                       Episodes
                     </span>
                   </button>
@@ -2289,14 +2289,14 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                   title={isFitMode ? 'Fit (contain) — tap for Fill (cover)' : 'Fill (cover) — tap for Fit (contain)'}
                   className={`min-h-[34px] px-2.5 rounded-full backdrop-blur-md border text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${
                     isFitMode
-                      ? 'border-[#FBBF24] bg-[#241A07]/90 text-[#FFF3B0] shadow-[0_0_10px_rgba(251,191,36,0.28)]'
-                      : 'border-white/20 bg-black/65 text-[#FCE7A2] hover:border-[#D4AF37]/60'
+                      ? 'border-[#E11D48] bg-[#241A07]/90 text-[#FDA4AF] shadow-[0_0_10px_rgba(225,29,72,0.28)]'
+                      : 'border-white/20 bg-black/65 text-[#FDA4AF] hover:border-[#E11D48]/60'
                   }`}
                 >
                   {isFitMode ? (
-                    <Scan className="w-3.5 h-3.5 text-[#FBBF24]" />
+                    <Scan className="w-3.5 h-3.5 text-[#E11D48]" />
                   ) : (
-                    <ZoomIn className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <ZoomIn className="w-3.5 h-3.5 text-[#E11D48]" />
                   )}
                   <span>{isFitMode ? 'Fit' : 'Fill'}</span>
                 </button>
@@ -2326,13 +2326,13 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                   className={`min-h-[36px] min-w-[36px] rounded-full backdrop-blur-md border flex items-center justify-center cursor-pointer transition ${
                     muted || tapToUnmute
                       ? 'bg-black/65 border-white/20 text-zinc-300 hover:text-white'
-                      : 'bg-black/65 border-[#D4AF37]/60 text-[#FCE7A2]'
+                      : 'bg-black/65 border-[#E11D48]/60 text-[#FDA4AF]'
                   }`}
                 >
                   {muted || tapToUnmute ? (
                     <VolumeX className="w-4 h-4" />
                   ) : (
-                    <Volume2 className="w-4 h-4 text-[#D4AF37]" />
+                    <Volume2 className="w-4 h-4 text-[#E11D48]" />
                   )}
                 </button>
               </div>
@@ -2360,8 +2360,8 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                     }}
                     className={`min-h-[32px] px-3 rounded-full border text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer transition ${
                       isSelected
-                        ? 'bg-gradient-to-r from-amber-400 to-yellow-500 border-amber-200 text-zinc-950 shadow-[0_0_12px_rgba(251,191,36,0.4)]'
-                        : 'bg-black/65 backdrop-blur-md border-white/20 text-zinc-200 hover:text-white hover:border-[#D4AF37]/50'
+                        ? 'bg-gradient-to-r from-[#E11D48] to-[#BE123C] border-rose-200 text-white shadow-[0_0_12px_rgba(225,29,72,0.4)]'
+                        : 'bg-black/65 backdrop-blur-md border-white/20 text-zinc-200 hover:text-white hover:border-[#E11D48]/50'
                     }`}
                   >
                     {genre}
@@ -2397,9 +2397,9 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                   setIsRecovering(false);
                   setRetryCount((prev) => prev + 1);
                 }}
-                className="pointer-events-auto min-h-[28px] px-2.5 rounded-full bg-black/80 hover:bg-black/95 backdrop-blur-md border border-[#D4AF37]/60 text-[11px] font-bold text-[#FCE7A2] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer shadow-[0_0_12px_rgba(212,175,55,0.28)] transition"
+                className="pointer-events-auto min-h-[28px] px-2.5 rounded-full bg-black/80 hover:bg-black/95 backdrop-blur-md border border-[#E11D48]/60 text-[11px] font-bold text-[#FDA4AF] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer shadow-[0_0_12px_rgba(225,29,72,0.28)] transition"
               >
-                <RotateCcw className="w-3 h-3 text-[#D4AF37] shrink-0" />
+                <RotateCcw className="w-3 h-3 text-[#E11D48] shrink-0" />
                 <span>Reload</span>
               </button>
             </div>
@@ -2412,7 +2412,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
               className="coin-shoot-up pointer-events-none absolute right-6 top-28 z-40 flex flex-col items-center gap-1"
             >
               <RealisticGoldCoin sizePx={44} emblem="$" />
-              <span className="px-2.5 py-0.5 rounded-full gold-gradient-bg text-[#181307] font-mono-num text-xs font-extrabold shadow-lg">
+              <span className="px-2.5 py-0.5 rounded-full gold-gradient-bg text-[#FFFFFF] font-mono-num text-xs font-extrabold shadow-lg">
                 +{flyingBurst.amount}
               </span>
             </div>
@@ -2439,7 +2439,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                     handleTogglePlayPause(e);
                   }}
                   aria-label={isPlaying ? 'Pause episode' : 'Play episode'}
-                  className="w-7 h-7 rounded-full bg-black/75 border border-[#D4AF37]/60 text-[#FCE7A2] flex items-center justify-center shrink-0 cursor-pointer hover:border-[#FBBF24] transition"
+                  className="w-7 h-7 rounded-full bg-black/75 border border-[#E11D48]/60 text-[#FDA4AF] flex items-center justify-center shrink-0 cursor-pointer hover:border-[#E11D48] transition"
                 >
                   {isPlaying ? (
                     <Pause className="w-3.5 h-3.5" />
@@ -2451,14 +2451,14 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                 <div className="relative flex-1 flex items-center h-6">
                   <div className="pointer-events-none relative w-full h-1.5 rounded-full bg-white/15 overflow-hidden">
                     <div
-                      className="h-full rounded-full gold-gradient-bg shadow-[0_0_10px_rgba(251,191,36,0.75)] transition-[width] duration-150 ease-linear"
+                      className="h-full rounded-full gold-gradient-bg shadow-[0_0_10px_rgba(225,29,72,0.75)] transition-[width] duration-150 ease-linear"
                       style={{ width: `${scrubFillPct}%` }}
                     />
                     {previewGatePct !== null && (
                       <span
                         aria-hidden="true"
                         title="05:00 Free Preview Gate"
-                        className="absolute inset-y-0 w-0.5 bg-rose-400 shadow-[0_0_6px_rgba(251,113,133,0.9)]"
+                        className="absolute inset-y-0 w-0.5 bg-rose-400 shadow-[0_0_6px_rgba(253,164,175,0.9)]"
                         style={{ left: `${previewGatePct}%` }}
                       />
                     )}
@@ -2479,7 +2479,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                   />
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-[#FCE7A2] border border-[#181307] shadow-[0_0_10px_rgba(251,191,36,0.95)]"
+                    className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-[#FDA4AF] border border-[#FFFFFF] shadow-[0_0_10px_rgba(225,29,72,0.95)]"
                     style={{ left: `${scrubFillPct}%` }}
                   />
                 </div>

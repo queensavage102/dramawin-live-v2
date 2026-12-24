@@ -41,13 +41,13 @@ export const GoldenCoinPotWidget: React.FC<GoldenCoinPotWidgetProps> = ({
         {/* Soft Radial Gold Ambient Halo */}
         <span
           aria-hidden="true"
-          className={`absolute inset-0 rounded-full bg-[radial-gradient(circle,rgba(251,191,36,0.42)_0%,rgba(212,175,55,0.12)_58%,transparent_76%)] blur-[4px] transition-opacity duration-300 ${
+          className={`absolute inset-0 rounded-full bg-[radial-gradient(circle,rgba(225,29,72,0.42)_0%,rgba(225,29,72,0.12)_58%,transparent_76%)] blur-[4px] transition-opacity duration-300 ${
             isActive ? 'animate-pulse opacity-95' : 'opacity-40'
           }`}
         />
 
         {/* Circular Dark Glass Frame */}
-        <div className="relative w-[54px] h-[54px] rounded-full bg-[#0B0A08]/88 backdrop-blur-md border border-[#D4AF37]/45 shadow-[0_6px_22px_rgba(0,0,0,0.78)] flex items-center justify-center">
+        <div className="relative w-[54px] h-[54px] rounded-full bg-[#0B0A08]/88 backdrop-blur-md border border-[#5C1D2E]/50 shadow-[0_6px_22px_rgba(0,0,0,0.78)] flex items-center justify-center">
           {/* Glowing Golden Pot of Coins Icon */}
           <svg
             viewBox="0 0 64 64"
@@ -57,21 +57,21 @@ export const GoldenCoinPotWidget: React.FC<GoldenCoinPotWidgetProps> = ({
             <defs>
               <linearGradient id={`potBody-${uid}`} x1="15%" y1="15%" x2="85%" y2="92%">
                 <stop offset="0%" stopColor="#FFF6C4" />
-                <stop offset="30%" stopColor="#FBBF24" />
-                <stop offset="70%" stopColor="#D97706" />
+                <stop offset="30%" stopColor="#E11D48" />
+                <stop offset="70%" stopColor="#BE123C" />
                 <stop offset="100%" stopColor="#78350F" />
               </linearGradient>
               <linearGradient id={`potRim-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
                 <stop offset="0%" stopColor="#92400E" />
                 <stop offset="28%" stopColor="#FDE047" />
                 <stop offset="55%" stopColor="#FFFBEB" />
-                <stop offset="80%" stopColor="#D97706" />
+                <stop offset="80%" stopColor="#BE123C" />
                 <stop offset="100%" stopColor="#78350F" />
               </linearGradient>
               <radialGradient id={`potCoin-${uid}`} cx="35%" cy="30%" r="72%">
-                <stop offset="0%" stopColor="#FFFDF0" />
+                <stop offset="0%" stopColor="#F8FAFC" />
                 <stop offset="40%" stopColor="#FDE047" />
-                <stop offset="82%" stopColor="#D97706" />
+                <stop offset="82%" stopColor="#BE123C" />
                 <stop offset="100%" stopColor="#854D0E" />
               </radialGradient>
             </defs>
@@ -122,7 +122,7 @@ export const GoldenCoinPotWidget: React.FC<GoldenCoinPotWidgetProps> = ({
               r="7.2"
               fill="#78350F"
               fillOpacity="0.35"
-              stroke="#FFF3B0"
+              stroke="#FDA4AF"
               strokeOpacity="0.8"
               strokeWidth="1"
             />
@@ -133,7 +133,7 @@ export const GoldenCoinPotWidget: React.FC<GoldenCoinPotWidgetProps> = ({
               fontSize="10"
               fontWeight="900"
               fontFamily="Georgia, serif"
-              fill="#FFFDF0"
+              fill="#F8FAFC"
             >
               $
             </text>
@@ -153,7 +153,7 @@ export const GoldenCoinPotWidget: React.FC<GoldenCoinPotWidgetProps> = ({
           viewBox={`0 0 ${ringSize} ${ringSize}`}
           className={`-rotate-90 absolute inset-0 m-auto transition-opacity ${
             isActive && clampedProgress > 0
-              ? 'drop-shadow-[0_0_8px_rgba(251,191,36,0.75)] opacity-100'
+              ? 'drop-shadow-[0_0_8px_rgba(225,29,72,0.75)] opacity-100'
               : 'opacity-90'
           }`}
           aria-hidden="true"
@@ -161,8 +161,8 @@ export const GoldenCoinPotWidget: React.FC<GoldenCoinPotWidgetProps> = ({
           <defs>
             <linearGradient id={`potRingGrad-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
               <stop offset="0%" stopColor="#FFF7CC" />
-              <stop offset="45%" stopColor="#FBBF24" />
-              <stop offset="100%" stopColor="#F59E0B" />
+              <stop offset="45%" stopColor="#E11D48" />
+              <stop offset="100%" stopColor="#E11D48" />
             </linearGradient>
           </defs>
           <circle
@@ -198,7 +198,7 @@ export const GoldenCoinPotWidget: React.FC<GoldenCoinPotWidgetProps> = ({
       </div>
 
       {/* Dark Pill Badge Underneath Showing Current Reward Amount in Gold Text */}
-      <div className="relative z-10 -mt-2 px-2 py-0.5 rounded-full bg-[#09090D]/95 border border-[#D4AF37]/80 shadow-[0_4px_12px_rgba(0,0,0,0.88)]">
+      <div className="relative z-10 -mt-2 px-2 py-0.5 rounded-full bg-[#0D0B0E]/95 border border-[#E11D48]/80 shadow-[0_4px_12px_rgba(0,0,0,0.88)]">
         <span className="block font-mono-num text-[10px] font-black leading-none gold-gradient-text tracking-tight whitespace-nowrap">
           +{rewardAmount.toLocaleString()}
         </span>

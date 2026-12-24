@@ -18,7 +18,7 @@ interface Particle {
   alpha: number;
 }
 
-const COLORS = ['#FCE7A2', '#D4AF37', '#F3D37A', '#FFFFFF', '#FFF8E1', '#B58E29'];
+const COLORS = ['#FDA4AF', '#E11D48', '#E11D48', '#FFFFFF', '#FFF8E1', '#BE123C'];
 
 export const ConfettiExplosion: React.FC<ConfettiExplosionProps> = ({
   active,

@@ -1,58 +1,68 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Camera,
   Check,
   Copy,
-  FileText,
-  Film,
-  Fingerprint,
+  Hash,
+  Info,
   Loader2,
-  RotateCcw,
-  Send,
+  Pencil,
   Settings,
-  ShieldCheck,
+  Upload,
+  User,
   X,
 } from 'lucide-react';
-import { BRAND_NAME } from '../constants';
-import { LeaderboardPlayer } from '../types';
-import { BoostTrackerState } from '../utils/localState';
+import { SettingsInstallAppCard } from './InstallAppWidget';
 import {
-  initAnalyticsVisit,
-  isAnalyticsOptedOut,
-  setAnalyticsOptedOut,
-} from '../services/analyticsService';
-import CreatorSubmissionForm from './CreatorSubmissionForm';
-
-const SERIES_REQUEST_WEB3FORMS_ENDPOINT = 'https://api.web3forms.com/submit';
-const SERIES_REQUEST_ACCESS_KEY = '1cf6a6bd-bbe1-44ae-94ca-5ee93136033e';
-
-type LegalModalType = 'privacy' | 'terms' | null;
+  AVATAR_PRESETS,
+  DEFAULT_BIO,
+  LocalProfileExtras,
+  loadLocalProfileExtras,
+  resizeImageToAvatarDataUrl,
+  saveLocalProfileExtras,
+} from '../utils/profileExtras';
 
 interface MeSettingsModalProps {
   open: boolean;
   onClose: () => void;
-  player: LeaderboardPlayer;
   trackingId: string;
-  boostState: BoostTrackerState;
-  onSeriesRequestReward: () => Promise<boolean>;
-  onResetHumanCheck?: () => void;
+  playerName: string;
+  onUpdatePlayerName: (newName: string) => Promise<void>;
+  onProfileUpdated?: () => void;
 }
 
 export const MeSettingsModal: React.FC<MeSettingsModalProps> = ({
   open,
   onClose,
-  player,
   trackingId,
-  boostState,
-  onSeriesRequestReward,
-  onResetHumanCheck,
+  playerName,
+  onUpdatePlayerName,
+  onProfileUpdated,
 }) => {
   const [copiedId, setCopiedId] = useState(false);
-  const [requestTitle, setRequestTitle] = useState('');
-  const [submittingRequest, setSubmittingRequest] = useState(false);
-  const [requestError, setRequestError] = useState<string | null>(null);
-  const [requestStatusMsg, setRequestStatusMsg] = useState<string | null>(null);
-  const [legalModal, setLegalModal] = useState<LegalModalType>(null);
-  const [analyticsOptOut, setAnalyticsOptOut] = useState<boolean>(() => isAnalyticsOptedOut());
+  const [profileExtras, setProfileExtras] = useState<LocalProfileExtras>(() =>
+    loadLocalProfileExtras(trackingId)
+  );
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
+  const [editingField, setEditingField] = useState<'name' | 'bio' | null>(null);
+  const [nameDraft, setNameDraft] = useState(playerName);
+  const [bioDraft, setBioDraft] = useState(() => loadLocalProfileExtras(trackingId).bio);
+  const [savingName, setSavingName] = useState(false);
+  const [inlineError, setInlineError] = useState<string | null>(null);
+  const [savedFlash, setSavedFlash] = useState(false);
+
+  const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const loaded = loadLocalProfileExtras(trackingId);
+    setProfileExtras(loaded);
+    setBioDraft(loaded.bio);
+    setNameDraft(playerName);
+    setEditingField(null);
+    setAvatarPickerOpen(false);
+    setInlineError(null);
+  }, [open, trackingId, playerName]);
 
   useEffect(() => {
     if (!open) return;
@@ -61,8 +71,10 @@ export const MeSettingsModal: React.FC<MeSettingsModalProps> = ({
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (legalModal) {
-          setLegalModal(null);
+        if (editingField) {
+          setEditingField(null);
+        } else if (avatarPickerOpen) {
+          setAvatarPickerOpen(false);
         } else {
           onClose();
         }
@@ -74,9 +86,89 @@ export const MeSettingsModal: React.FC<MeSettingsModalProps> = ({
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [open, legalModal, onClose]);
+  }, [open, editingField, avatarPickerOpen, onClose]);
 
   if (!open) return null;
+
+  const activePreset =
+    AVATAR_PRESETS.find((p) => p.id === profileExtras.avatarPresetId) || AVATAR_PRESETS[0];
+
+  const triggerSavedFlash = () => {
+    setSavedFlash(true);
+    window.setTimeout(() => setSavedFlash(false), 1800);
+    onProfileUpdated?.();
+  };
+
+  const handleSelectAvatarPreset = (presetId: string) => {
+    const next: LocalProfileExtras = {
+      ...profileExtras,
+      avatarPresetId: presetId,
+      customAvatarDataUrl: null,
+    };
+    setProfileExtras(next);
+    saveLocalProfileExtras(trackingId, next);
+    setAvatarPickerOpen(false);
+    triggerSavedFlash();
+  };
+
+  const handleCustomAvatarFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setInlineError('Please select a valid image file (PNG, JPG, or WebP).');
+      return;
+    }
+    try {
+      setInlineError(null);
+      const dataUrl = await resizeImageToAvatarDataUrl(file);
+      const next: LocalProfileExtras = {
+        ...profileExtras,
+        customAvatarDataUrl: dataUrl,
+      };
+      setProfileExtras(next);
+      saveLocalProfileExtras(trackingId, next);
+      setAvatarPickerOpen(false);
+      triggerSavedFlash();
+    } catch {
+      setInlineError('Could not load that image. Please try another photo.');
+    }
+  };
+
+  const handleSaveName = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = nameDraft.trim().slice(0, 24);
+    if (cleaned.length < 2) {
+      setInlineError('Display name must be at least 2 characters.');
+      return;
+    }
+    setInlineError(null);
+    setSavingName(true);
+    try {
+      await onUpdatePlayerName(cleaned);
+      setEditingField(null);
+      triggerSavedFlash();
+    } catch (err) {
+      setInlineError(err instanceof Error ? err.message : 'Could not update display name.');
+    } finally {
+      setSavingName(false);
+    }
+  };
+
+  const handleSaveBio = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = bioDraft.trim().slice(0, 80) || DEFAULT_BIO;
+    const next: LocalProfileExtras = {
+      ...profileExtras,
+      bio: cleaned,
+    };
+    setProfileExtras(next);
+    setBioDraft(cleaned);
+    saveLocalProfileExtras(trackingId, next);
+    setEditingField(null);
+    setInlineError(null);
+    triggerSavedFlash();
+  };
 
   const copyTextToClipboard = async (value: string) => {
     if (navigator.clipboard?.writeText) {
@@ -104,441 +196,316 @@ export const MeSettingsModal: React.FC<MeSettingsModalProps> = ({
     }
   };
 
-  const handleSubmitSeriesRequest = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setRequestError(null);
-    setRequestStatusMsg(null);
-    const cleanedTitle = requestTitle.trim();
-    if (cleanedTitle.length < 2) {
-      setRequestError('Please type a drama, anime, or series title.');
-      return;
-    }
-
-    setSubmittingRequest(true);
-    try {
-      const response = await fetch(SERIES_REQUEST_WEB3FORMS_ENDPOINT, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({
-          access_key: SERIES_REQUEST_ACCESS_KEY,
-          subject: 'New DramaWin Series Request',
-          from_name: 'DramaWin App',
-          message: [
-            `Requested Series / Movie Title: ${cleanedTitle}`,
-            `Player Tracking ID: ${trackingId}`,
-            `Player Name: ${player.username || 'Player'}`,
-          ].join('\n'),
-        }),
-      });
-
-      const payload = (await response.json().catch(() => null)) as {
-        success?: boolean;
-        message?: string;
-      } | null;
-
-      if (!response.ok || (payload && payload.success === false)) {
-        throw new Error(payload?.message || `HTTP ${response.status}`);
-      }
-
-      setRequestTitle('');
-      const awarded = await onSeriesRequestReward();
-      setRequestStatusMsg(
-        awarded
-          ? 'Request sent! +250 Coins added to your wallet.'
-          : 'Request sent! Thanks for another suggestion.'
-      );
-      window.setTimeout(() => setRequestStatusMsg(null), 4000);
-    } catch {
-      setRequestError('Could not send your request right now. Please try again.');
-    } finally {
-      setSubmittingRequest(false);
-    }
-  };
-
   return (
-    <>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="settings-modal-title"
-        onClick={onClose}
-        className="fixed inset-0 z-[75] bg-black/85 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-4"
-      >
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-2xl max-h-[88dvh] rounded-2xl bg-[#0D0D12] border border-white/12 shadow-2xl flex flex-col overflow-hidden"
-        >
-          {/* Sticky Modal Header */}
-          <div className="px-4 py-3 border-b border-white/[0.08] bg-[#111118] flex items-center justify-between gap-3 shrink-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-amber-400/15 border border-amber-400/35 flex items-center justify-center text-amber-300 shrink-0">
-                <Settings className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <h2
-                  id="settings-modal-title"
-                  className="text-sm sm:text-base font-bold text-white leading-tight truncate"
-                >
-                  Settings &amp; Account
-                </h2>
-                <p className="text-[11px] text-zinc-400 truncate">
-                  Tracking ID, requests, creator uploads &amp; privacy
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close Settings"
-              className="w-8 h-8 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-zinc-200 flex items-center justify-center cursor-pointer shrink-0 transition"
-            >
-              <X className="w-4 h-4" />
-            </button>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="settings-modal-title"
+      className="fixed inset-0 z-50 w-full min-h-screen overflow-y-auto bg-[#12060A] flex flex-col pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
+    >
+      <input
+        ref={avatarFileInputRef}
+        type="file"
+        accept="image/*"
+        onChange={(e) => void handleCustomAvatarFile(e)}
+        className="sr-only"
+      />
+
+      {/* Sticky Top Header */}
+      <header className="sticky top-0 z-20 px-4 sm:px-6 py-3.5 border-b border-[#5C1D2E]/50 bg-[#1A080E]/95 backdrop-blur-md flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-[#2E0D17] border border-[#5C1D2E]/50 flex items-center justify-center text-[#FDA4AF] shrink-0">
+            <Settings className="w-4 h-4" />
           </div>
-
-          {/* Scrollable Settings Body */}
-          <div className="p-3 sm:p-4 overflow-y-auto space-y-3">
-            {/* 1. Player Tracking ID Details */}
-            <section className="rounded-xl p-3.5 border border-[#D4AF37]/35 bg-gradient-to-br from-[#14110A] via-[#0D0D12] to-[#0A0A0E] space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-lg gold-gradient-bg text-[#181307] flex items-center justify-center shrink-0">
-                    <Fingerprint className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h3 className="text-xs sm:text-sm font-bold text-[#F6F2E9] leading-tight">
-                      Player Tracking ID
-                    </h3>
-                    <p className="text-[10px] text-[#A69F91]">
-                      Permanent Offerwall &amp; VIP Support identifier
-                    </p>
-                  </div>
-                </div>
-                <span className="text-[9.5px] font-bold uppercase tracking-wider text-[#E8C96D] bg-[#D4AF37]/10 border border-[#D4AF37]/30 px-2 py-0.5 rounded-md shrink-0">
-                  Verified Sync
-                </span>
-              </div>
-
-              <div className="flex items-stretch gap-2">
-                <div className="flex-1 min-h-[38px] px-3 rounded-lg bg-[#070709] border border-[#D4AF37]/25 flex items-center justify-between gap-2 overflow-hidden">
-                  <span className="text-[10px] uppercase tracking-wider text-[#8D867A] shrink-0">
-                    ID
-                  </span>
-                  <code className="font-mono-num text-xs sm:text-sm font-bold tracking-wide text-[#FCE7A2] truncate select-all">
-                    {trackingId}
-                  </code>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyTrackingId()}
-                  className="min-h-[38px] px-3.5 rounded-lg gold-gradient-bg text-[#181307] font-bold text-xs inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 hover:brightness-105 active:scale-[0.98] transition cursor-pointer"
-                >
-                  {copiedId ? (
-                    <>
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Copy ID</span>
-                    </>
-                  )}
-                </button>
-              </div>
-              <p className="text-[10px] text-[#8D867A] leading-snug">
-                Keep this ID handy for partner offerwall quests or VIP Support so your virtual Coins credit accurately.
-              </p>
-            </section>
-
-            {/* 2. Request a Series / Movie */}
-            <section
-              aria-labelledby="settings-request-series-heading"
-              className="rounded-xl p-3.5 border border-[#D4AF37]/30 bg-gradient-to-br from-[#141008] via-[#100F14] to-[#0A0A0E] space-y-2.5"
+          <div className="min-w-0">
+            <h2
+              id="settings-modal-title"
+              className="text-base font-display font-bold text-white leading-tight truncate"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-7 h-7 rounded-lg bg-amber-500/15 border border-[#D4AF37]/40 text-[#FCE7A2] flex items-center justify-center shrink-0">
-                    <Film className="w-3.5 h-3.5" />
-                  </div>
-                  <div className="min-w-0">
-                    <h3
-                      id="settings-request-series-heading"
-                      className="text-xs sm:text-sm font-bold text-[#F6F2E9] leading-tight"
-                    >
-                      Request a Series / Movie
-                    </h3>
-                    <p className="text-[10px] text-[#A69F91]">
-                      Tell us what show to add next
-                    </p>
-                  </div>
-                </div>
-
-                {boostState.seriesRequestBonusClaimed ? (
-                  <span className="inline-flex items-center gap-1 text-[10px] font-mono-num font-bold text-emerald-300 bg-emerald-950/40 border border-emerald-500/40 px-2 py-0.5 rounded-full whitespace-nowrap">
-                    <Check className="w-3 h-3" />
-                    <span>+250 Claimed</span>
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 text-[10px] font-mono-num font-extrabold text-[#181307] gold-gradient-bg px-2 py-0.5 rounded-full whitespace-nowrap">
-                    +250 Coins · 1st Request
-                  </span>
-                )}
-              </div>
-
-              <form onSubmit={(e) => void handleSubmitSeriesRequest(e)} className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="text"
-                  value={requestTitle}
-                  onChange={(e) => setRequestTitle(e.target.value)}
-                  maxLength={120}
-                  placeholder="Type a drama, anime, or series title..."
-                  aria-label="Series or movie title request"
-                  className="flex-1 min-h-[38px] px-3 rounded-lg bg-[#070709] border border-[#D4AF37]/25 focus:border-[#D4AF37] text-xs text-[#F6F2E9] placeholder:text-[#7A746A] focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={submittingRequest}
-                  className="min-h-[38px] px-3.5 rounded-lg gold-gradient-bg text-[#181307] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 hover:brightness-105 active:scale-[0.98] transition cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
-                >
-                  {submittingRequest ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Sending...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Send className="w-3.5 h-3.5" />
-                      <span>Submit</span>
-                    </>
-                  )}
-                </button>
-              </form>
-
-              {requestError && (
-                <p className="text-[11px] text-rose-400 font-medium">{requestError}</p>
-              )}
-              {requestStatusMsg && (
-                <p className="text-[11px] text-emerald-300 font-medium">{requestStatusMsg}</p>
-              )}
-            </section>
-
-            {/* 3. Submit Series for Review (Creator Partner Portal) */}
-            <CreatorSubmissionForm />
-
-            {/* 4. Privacy & Terms */}
-            <section className="rounded-xl p-3.5 border border-white/10 bg-[#0A0A0F] space-y-2.5">
-              <div className="space-y-0.5">
-                <h3 className="text-xs sm:text-sm font-bold text-[#E8C96D]">
-                  Privacy &amp; Terms
-                </h3>
-                <p className="text-[10px] text-[#8D867A]">
-                  Coins are virtual in-app entertainment points with zero real-money cash value.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setLegalModal('privacy')}
-                  className="min-h-[34px] px-3 rounded-lg bg-[#09090D] border border-[#D4AF37]/30 text-[11px] font-semibold text-[#FCE7A2] hover:border-[#D4AF37] hover:bg-[#14120B] inline-flex items-center gap-1.5 transition cursor-pointer"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  <span>Privacy Policy</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLegalModal('terms')}
-                  className="min-h-[34px] px-3 rounded-lg bg-[#09090D] border border-[#D4AF37]/30 text-[11px] font-semibold text-[#FCE7A2] hover:border-[#D4AF37] hover:bg-[#14120B] inline-flex items-center gap-1.5 transition cursor-pointer"
-                >
-                  <FileText className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  <span>Terms of Service</span>
-                </button>
-                {onResetHumanCheck && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onResetHumanCheck();
-                    }}
-                    className="min-h-[34px] px-3 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.1] text-[11px] font-semibold text-zinc-300 hover:text-white inline-flex items-center gap-1.5 transition cursor-pointer"
-                  >
-                    <RotateCcw className="w-3 h-3 text-violet-400" />
-                    <span>Reset Human Check</span>
-                  </button>
-                )}
-              </div>
-            </section>
+              Settings &amp; Account
+            </h2>
+            <p className="text-[11px] text-zinc-400 truncate">
+              Edit profile, Tracking ID &amp; install app
+            </p>
           </div>
         </div>
-      </div>
-
-      {/* Nested Privacy Policy & Terms of Service Viewer */}
-      {legalModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="settings-legal-modal-title"
-          onClick={() => setLegalModal(null)}
-          className="fixed inset-0 z-[85] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl max-h-[85vh] rounded-2xl bg-[#0D0D12] border border-[#D4AF37]/45 shadow-2xl flex flex-col overflow-hidden"
+        <div className="flex items-center gap-2 shrink-0">
+          {savedFlash && (
+            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-emerald-950/90 border border-emerald-400/50 text-[10px] font-bold text-emerald-200">
+              <Check className="w-3 h-3" />
+              <span>Saved</span>
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Settings"
+            className="min-h-[38px] px-3.5 rounded-xl bg-[#2E0D17] hover:bg-[#3A111D] border border-[#5C1D2E]/50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition"
           >
-            <div className="px-4 py-3 border-b border-[#D4AF37]/25 bg-gradient-to-r from-[#17130A] via-[#101016] to-[#0D0D12] flex items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-2">
-                {legalModal === 'privacy' ? (
-                  <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />
+            <X className="w-4 h-4" />
+            <span>Close</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Full-screen Scrollable Settings Body */}
+      <div className="w-full max-w-2xl mx-auto px-4 py-5 pb-10 space-y-4">
+        {/* 1. WhatsApp-Style Profile Editor */}
+        <section
+          aria-label="Profile Editor"
+          className="rounded-2xl overflow-hidden border border-[#5C1D2E]/50 bg-[#240A12] shadow-xl shadow-black/40"
+        >
+          {/* Centered Circular Avatar with Floating Camera Button */}
+          <div className="pt-6 pb-5 px-4 bg-gradient-to-b from-[#2E0D17] via-[#240A12] to-[#240A12] flex flex-col items-center gap-2.5">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setAvatarPickerOpen((prev) => !prev)}
+                aria-label="Change profile avatar"
+                className={`w-24 h-24 rounded-full ring-2 ring-[#E11D48]/60 shadow-[0_8px_28px_rgba(225,29,72,0.35)] overflow-hidden flex items-center justify-center cursor-pointer transition active:scale-95 bg-gradient-to-br ${activePreset.gradient}`}
+              >
+                {profileExtras.customAvatarDataUrl ? (
+                  <img
+                    src={profileExtras.customAvatarDataUrl}
+                    alt={`${playerName} avatar`}
+                    className="w-full h-full object-cover"
+                  />
                 ) : (
-                  <FileText className="w-4 h-4 text-[#D4AF37]" />
+                  <span className="text-4xl select-none" aria-hidden="true">
+                    {activePreset.emoji}
+                  </span>
                 )}
-                <div>
-                  <h3
-                    id="settings-legal-modal-title"
-                    className="text-sm sm:text-base font-display font-bold text-[#F6F2E9]"
-                  >
-                    {legalModal === 'privacy'
-                      ? `${BRAND_NAME} — Privacy Policy`
-                      : `${BRAND_NAME} — Terms of Service`}
-                  </h3>
-                  <p className="text-[10px] text-[#A69F91]">
-                    Effective Date: November 2026 · Virtual Entertainment Platform
-                  </p>
-                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAvatarPickerOpen((prev) => !prev)}
+                aria-label="Upload or choose profile photo"
+                className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-gradient-to-r from-[#E11D48] to-[#FF6B00] border-2 border-[#240A12] text-white flex items-center justify-center shadow-lg cursor-pointer hover:brightness-110 active:scale-95 transition"
+              >
+                <Camera className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-[11px] text-zinc-400">
+              Tap the camera icon to choose an avatar or upload a photo
+            </p>
+          </div>
+
+          {/* Inline Avatar Picker Grid + Upload */}
+          {avatarPickerOpen && (
+            <div className="mx-3 mb-3 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#FDA4AF]">
+                  Choose Avatar or Upload Photo
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAvatarPickerOpen(false)}
+                  aria-label="Close avatar picker"
+                  className="text-zinc-400 hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
+                {AVATAR_PRESETS.map((preset) => {
+                  const isSelected =
+                    !profileExtras.customAvatarDataUrl &&
+                    profileExtras.avatarPresetId === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => handleSelectAvatarPreset(preset.id)}
+                      title={preset.label}
+                      className={`h-10 rounded-xl bg-gradient-to-br ${preset.gradient} flex items-center justify-center text-lg cursor-pointer transition active:scale-95 ${
+                        isSelected
+                          ? 'ring-2 ring-white ring-offset-1 ring-offset-[#0D0B0E]'
+                          : 'opacity-80 hover:opacity-100'
+                      }`}
+                    >
+                      <span aria-hidden="true">{preset.emoji}</span>
+                    </button>
+                  );
+                })}
               </div>
               <button
                 type="button"
-                onClick={() => setLegalModal(null)}
-                aria-label="Close legal modal"
-                className="w-8 h-8 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] flex items-center justify-center text-[#E8C96D] cursor-pointer"
+                onClick={() => avatarFileInputRef.current?.click()}
+                className="h-9 px-3.5 rounded-lg bg-gradient-to-r from-[#E11D48] to-[#FF6B00] hover:brightness-110 text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer transition"
               >
-                <X className="w-4 h-4" />
+                <Upload className="w-3.5 h-3.5" />
+                <span>Upload Photo</span>
               </button>
             </div>
+          )}
 
-            <div className="p-4 sm:p-5 overflow-y-auto space-y-3.5 text-xs sm:text-sm text-[#D6D0C4] leading-relaxed">
-              {legalModal === 'privacy' ? (
-                <>
-                  <p>
-                    Welcome to <strong className="text-[#FCE7A2]">{BRAND_NAME}</strong>. Your privacy matters to us. This Privacy Policy explains what information we collect, how we store your Player Tracking ID and virtual Coin progress, and how third-party advertising and offerwall partners operate within the app.
-                  </p>
+          {inlineError && (
+            <div className="mx-3 mb-2 rounded-lg bg-rose-950/60 border border-rose-500/45 px-3 py-1.5 text-[11px] font-medium text-rose-200">
+              {inlineError}
+            </div>
+          )}
 
-                  <div className="space-y-1">
-                    <h4 className="font-display font-bold text-[#E8C96D]">
-                      1. Player Tracking ID &amp; Account Information
-                    </h4>
-                    <p>
-                      To save your progress and credit virtual Coins accurately, {BRAND_NAME} automatically assigns a permanent <strong className="text-white">Player Tracking ID</strong> (formatted as <code className="text-[#FCE7A2]">DW-XXXXXXXX</code> or your Firebase Authentication UID if signed in). We store your chosen player display name, virtual Coin balance, episode watch progress, check-in streaks, and optional support contact details in browser local storage and Google Firebase Firestore.
-                    </p>
-                  </div>
+          {/* WhatsApp-Style Rows: Name, About/Bio, Player Tracking ID */}
+          <div className="divide-y divide-[#5C1D2E]/40 border-t border-[#5C1D2E]/40">
+            {/* Name Row */}
+            <div className="px-4 py-3 flex items-start gap-3">
+              <div className="w-8 h-8 rounded-full bg-[#2E0D17] border border-[#5C1D2E]/50 flex items-center justify-center text-[#FDA4AF] shrink-0 mt-0.5">
+                <User className="w-4 h-4" />
+              </div>
 
-                  <div className="space-y-1">
-                    <h4 className="font-display font-bold text-[#E8C96D]">
-                      2. Virtual Coins &amp; Zero Real-Money Cash Value
-                    </h4>
-                    <p>
-                      All Coins earned or tracked on {BRAND_NAME} are strictly <strong className="text-white">virtual in-app entertainment points with zero real-money cash value</strong>.
-                    </p>
-                  </div>
-
-                  <div className="space-y-1">
-                    <h4 className="font-display font-bold text-[#E8C96D]">
-                      3. Third-Party Ads, Offerwalls &amp; Cookies
-                    </h4>
-                    <p>
-                      {BRAND_NAME} partners with third-party advertising networks and offerwall providers to sponsor free access to short-drama episodes and virtual Coin bonuses. Third-party partner sites operate under their own privacy policies and cookie practices.
-                    </p>
-                  </div>
-
-                  <div className="space-y-2 rounded-xl bg-[#09090D] border border-[#D4AF37]/25 p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h4 className="font-display font-bold text-[#E8C96D] text-xs sm:text-sm">
-                          4. Local Storage &amp; Anonymous Analytics
-                        </h4>
-                        <p className="text-[11px] text-[#A69F91] mt-0.5">
-                          Privacy-conscious anonymous visit IDs (no email, phone, or IP stored) and honors Do Not Track settings.
-                        </p>
-                      </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-medium text-zinc-400">Name</p>
+                {editingField === 'name' ? (
+                  <form onSubmit={(e) => void handleSaveName(e)} className="mt-1 space-y-2">
+                    <input
+                      type="text"
+                      autoFocus
+                      maxLength={24}
+                      value={nameDraft}
+                      onChange={(e) => setNameDraft(e.target.value)}
+                      placeholder="Your Display Name"
+                      className="w-full h-9 px-3 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 focus:border-[#E11D48] text-sm text-white focus:outline-none"
+                    />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="submit"
+                        disabled={savingName}
+                        className="h-8 px-3.5 rounded-lg bg-[#E11D48] hover:brightness-110 text-xs font-bold text-white inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                      >
+                        {savingName ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Check className="w-3 h-3" />
+                        )}
+                        <span>{savingName ? 'Saving...' : 'Save'}</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => {
-                          const next = !analyticsOptOut;
-                          setAnalyticsOptedOut(next);
-                          setAnalyticsOptOut(next);
-                          if (!next) initAnalyticsVisit(false);
+                          setEditingField(null);
+                          setNameDraft(playerName);
+                          setInlineError(null);
                         }}
-                        className={`min-h-[32px] px-3 rounded-lg border text-[11px] font-bold shrink-0 cursor-pointer transition ${
-                          analyticsOptOut
-                            ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
-                            : 'bg-white/5 border-white/15 text-white hover:border-[#D4AF37]/60'
-                        }`}
+                        className="h-8 px-3 rounded-lg bg-[#2E0D17] hover:bg-[#3A111D] text-xs font-semibold text-zinc-200 cursor-pointer"
                       >
-                        {analyticsOptOut ? 'Analytics Opted Out' : 'Opt Out of Analytics'}
+                        Cancel
                       </button>
                     </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    <h4 className="font-display font-bold text-[#E8C96D]">
-                      5. Data Retention &amp; Contact
-                    </h4>
-                    <p>
-                      Contact us anytime via VIP Support chat or <span className="text-[#FCE7A2]">gerinaicker04@gmail.com</span> with your Player Tracking ID (<code className="text-[#FCE7A2]">{trackingId}</code>).
-                    </p>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <p>
-                    By accessing or using <strong className="text-[#FCE7A2]">{BRAND_NAME}</strong>, you agree to these Terms of Service.
-                  </p>
-
-                  <div className="space-y-1">
-                    <h4 className="font-display font-bold text-[#E8C96D]">
-                      1. Virtual Coins Only — Zero Real-Money Cash Value
-                    </h4>
-                    <p>
-                      {BRAND_NAME} is a free-to-play short-drama streaming and entertainment tournament experience. <strong className="text-white">Coins are virtual in-app entertainment points with zero real-money cash value.</strong>
-                    </p>
-                  </div>
-
-                  <div className="space-y-1">
-                    <h4 className="font-display font-bold text-[#E8C96D]">
-                      2. Eligibility &amp; Fair Play Rules
-                    </h4>
-                    <p>
-                      Automated bots, scripts, VPN/proxy abuse, emulator farming, or exploiting timer mechanics are strictly prohibited and may result in Coin adjustments or tournament disqualification.
-                    </p>
-                  </div>
-
-                  <div className="space-y-1">
-                    <h4 className="font-display font-bold text-[#E8C96D]">
-                      3. Partner Offers &amp; Service Availability
-                    </h4>
-                    <p>
-                      Video streams, episode catalogs, tournament schedules, and virtual Coin reward values may be updated at any time. For help, reach us via VIP Support or <span className="text-[#FCE7A2]">gerinaicker04@gmail.com</span>.
-                    </p>
-                  </div>
-                </>
-              )}
+                  </form>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNameDraft(playerName);
+                      setEditingField('name');
+                      setInlineError(null);
+                    }}
+                    className="w-full text-left flex items-center justify-between gap-2 group cursor-pointer"
+                  >
+                    <span className="text-sm font-bold text-white truncate">
+                      {playerName}
+                    </span>
+                    <Pencil className="w-3.5 h-3.5 text-[#FDA4AF] opacity-80 group-hover:opacity-100 shrink-0" />
+                  </button>
+                )}
+              </div>
             </div>
 
-            <div className="px-4 py-3 border-t border-white/[0.08] bg-[#09090D] flex items-center justify-end shrink-0">
+            {/* About / Bio Row */}
+            <div className="px-4 py-3 flex items-start gap-3">
+              <div className="w-8 h-8 rounded-full bg-[#2E0D17] border border-[#5C1D2E]/50 flex items-center justify-center text-[#FDA4AF] shrink-0 mt-0.5">
+                <Info className="w-4 h-4" />
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-medium text-zinc-400">About</p>
+                {editingField === 'bio' ? (
+                  <form onSubmit={handleSaveBio} className="mt-1 space-y-2">
+                    <input
+                      type="text"
+                      autoFocus
+                      maxLength={80}
+                      value={bioDraft}
+                      onChange={(e) => setBioDraft(e.target.value)}
+                      placeholder={DEFAULT_BIO}
+                      className="w-full h-9 px-3 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 focus:border-[#E11D48] text-sm text-white focus:outline-none"
+                    />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="submit"
+                        className="h-8 px-3.5 rounded-lg bg-[#E11D48] hover:brightness-110 text-xs font-bold text-white inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Check className="w-3 h-3" />
+                        <span>Save</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingField(null);
+                          setBioDraft(profileExtras.bio);
+                        }}
+                        className="h-8 px-3 rounded-lg bg-[#2E0D17] hover:bg-[#3A111D] text-xs font-semibold text-zinc-200 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBioDraft(profileExtras.bio);
+                      setEditingField('bio');
+                    }}
+                    className="w-full text-left flex items-center justify-between gap-2 group cursor-pointer"
+                  >
+                    <span className="text-sm text-zinc-200 truncate">
+                      {profileExtras.bio}
+                    </span>
+                    <Pencil className="w-3.5 h-3.5 text-[#FDA4AF] opacity-80 group-hover:opacity-100 shrink-0" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Player Tracking ID Row (Read-Only + Copy ID) */}
+            <div className="px-4 py-3 flex items-center gap-3">
+              <div className="w-8 h-8 rounded-full bg-[#2E0D17] border border-[#5C1D2E]/50 flex items-center justify-center text-[#FDA4AF] shrink-0">
+                <Hash className="w-4 h-4" />
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-medium text-zinc-400">Player Tracking ID</p>
+                <p className="font-mono-num text-sm font-bold text-[#FDA4AF] truncate select-all">
+                  {trackingId}
+                </p>
+              </div>
+
               <button
                 type="button"
-                onClick={() => setLegalModal(null)}
-                className="min-h-[36px] px-4 rounded-xl gold-gradient-bg text-[#181307] font-bold text-xs hover:brightness-105 cursor-pointer"
+                onClick={() => void handleCopyTrackingId()}
+                className="min-h-[34px] px-3 rounded-xl bg-[#E11D48] hover:brightness-110 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition active:scale-95"
               >
-                Close
+                {copiedId ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy ID</span>
+                  </>
+                )}
               </button>
             </div>
           </div>
-        </div>
-      )}
-    </>
+        </section>
+
+        {/* 2. Get the DramaWin App (iOS & Android Install Widget) */}
+        <SettingsInstallAppCard />
+      </div>
+    </div>
   );
 };

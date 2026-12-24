@@ -297,13 +297,13 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
               key={localKey}
               className={`watch-party-chat-pill bg-black/55 backdrop-blur-md rounded-full px-3 py-1.5 text-xs leading-snug shadow-[0_4px_16px_rgba(0,0,0,0.45)] border max-w-full ${
                 message.isSuper
-                  ? 'border-[#D4AF37]/65 text-[#FFF8E7]'
-                  : 'border-white/15 text-white'
+                  ? 'border-[#E11D48]/65 text-[#FFF8E7]'
+                  : 'border-[#5C1D2E]/50 text-white'
               }`}
             >
               <span
                 className={`font-black mr-1.5 ${
-                  message.uid === room.hostUid ? 'text-amber-300' : 'text-[#FCE7A2]'
+                  message.uid === room.hostUid ? 'text-rose-300' : 'text-[#FDA4AF]'
                 }`}
               >
                 {message.uid === room.hostUid ? '👑 ' : ''}
@@ -327,10 +327,10 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
               className="watch-party-vip-float absolute bottom-[max(7.75rem,calc(env(safe-area-inset-bottom)+7.25rem))] flex flex-col items-end gap-1"
               style={{ right: `${burst.rightPx}px` }}
             >
-              <span className="text-5xl sm:text-6xl drop-shadow-[0_0_24px_rgba(251,191,36,0.95)]">
+              <span className="text-5xl sm:text-6xl drop-shadow-[0_0_24px_rgba(225,29,72,0.95)]">
                 {burst.emoji}
               </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider whitespace-nowrap shadow-lg border gold-gradient-bg border-yellow-100 text-[#181307]">
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider whitespace-nowrap shadow-lg border gold-gradient-bg border-rose-100 text-[#FFFFFF]">
                 {burst.emoji} {burst.username}
               </span>
             </div>
@@ -366,14 +366,14 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
               onChange={(e) => setChatInput(e.target.value)}
               placeholder="Say something..."
               aria-label="Say something in Watch Party chat"
-              className="flex-1 min-w-0 h-10 px-3.5 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-xs text-white placeholder:text-white/65 focus:outline-none focus:border-[#D4AF37]"
+              className="flex-1 min-w-0 h-10 px-3.5 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-xs text-white placeholder:text-white/65 focus:outline-none focus:border-[#E11D48]"
             />
             {chatInput.trim().length > 0 && (
               <button
                 type="submit"
                 disabled={sendingChat}
                 aria-label="Send chat message"
-                className="h-10 w-10 rounded-full gold-gradient-bg text-[#181307] flex items-center justify-center shrink-0 cursor-pointer shadow-md active:scale-95 transition"
+                className="h-10 w-10 rounded-full gold-gradient-bg text-[#FFFFFF] flex items-center justify-center shrink-0 cursor-pointer shadow-md active:scale-95 transition"
               >
                 <Send className="w-4 h-4" />
               </button>
@@ -388,7 +388,7 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
                 disabled={sendingEmoji}
                 onClick={() => void handleFreeReaction(emoji)}
                 aria-label={`React with ${emoji}`}
-                className="h-9 w-9 sm:h-10 sm:w-10 rounded-full bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/15 text-base flex items-center justify-center active:scale-90 cursor-pointer transition shrink-0"
+                className="h-9 w-9 sm:h-10 sm:w-10 rounded-full bg-black/45 hover:bg-black/65 backdrop-blur-md border border-[#5C1D2E]/50 text-base flex items-center justify-center active:scale-90 cursor-pointer transition shrink-0"
               >
                 {emoji}
               </button>
@@ -409,16 +409,16 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
           }}
           className="fixed inset-0 z-[85] bg-black/85 backdrop-blur-md flex items-center justify-center p-3.5 sm:p-5"
         >
-          <div className="w-full max-w-lg max-h-[82dvh] rounded-2xl bg-[#0D0D13] border border-[#D4AF37]/50 flex flex-col overflow-hidden shadow-2xl">
-            <div className="px-4 py-3.5 border-b border-white/10 flex items-center justify-between gap-2 bg-[#141108]">
+          <div className="w-full max-w-lg max-h-[82dvh] rounded-2xl bg-[#240A12] border border-[#E11D48]/50 flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-4 py-3.5 border-b border-[#5C1D2E]/50 flex items-center justify-between gap-2 bg-[#141108]">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <Crown className="w-4 h-4 text-[#FBBF24] shrink-0" />
+                  <Crown className="w-4 h-4 text-[#E11D48] shrink-0" />
                   <h3 className="text-sm sm:text-base font-display font-bold text-white truncate">
                     Switch Lobby Episode
                   </h3>
                 </div>
-                <p className="text-[11px] text-amber-200/85">
+                <p className="text-[11px] text-rose-200/85">
                   Switch the movie immediately in sync for everyone
                 </p>
               </div>
@@ -426,7 +426,7 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
                 type="button"
                 onClick={onCloseEpisodeSwitcher}
                 aria-label="Close episode switcher"
-                className="min-h-[36px] min-w-[36px] rounded-xl bg-white/5 border border-white/10 text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer"
+                className="min-h-[36px] min-w-[36px] rounded-xl bg-white/5 border border-[#5C1D2E]/50 text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -434,13 +434,13 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
 
             <div className="px-4 pt-3 pb-1 border-b border-white/[0.06]">
               <div className="relative flex items-center">
-                <Search className="w-4 h-4 text-amber-400/80 absolute left-3 pointer-events-none" />
+                <Search className="w-4 h-4 text-rose-400/80 absolute left-3 pointer-events-none" />
                 <input
                   type="text"
                   value={switcherSearch}
                   onChange={(e) => setSwitcherSearch(e.target.value)}
                   placeholder="Search romance, horror, thriller, drama, or anime..."
-                  className="w-full min-h-[38px] pl-9 pr-9 rounded-xl bg-black/65 border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#D4AF37]"
+                  className="w-full min-h-[38px] pl-9 pr-9 rounded-xl bg-black/65 border border-[#5C1D2E]/50 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E11D48]"
                 />
                 {switcherSearch && (
                   <button
@@ -463,8 +463,8 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
                   onClick={() => setSwitcherGenre(genre)}
                   className={`px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap cursor-pointer border ${
                     switcherGenre === genre
-                      ? 'gold-gradient-bg border-amber-200 text-[#181307]'
-                      : 'bg-white/5 border-white/10 text-zinc-300'
+                      ? 'gold-gradient-bg border-rose-200 text-[#FFFFFF]'
+                      : 'bg-white/5 border-[#5C1D2E]/50 text-zinc-300'
                   }`}
                 >
                   {genre}
@@ -474,7 +474,7 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
 
             <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-2">
               {switcherCatalog.length === 0 ? (
-                <div className="rounded-xl bg-black/40 border border-white/10 p-4 text-center text-xs text-zinc-400">
+                <div className="rounded-xl bg-black/40 border border-[#5C1D2E]/50 p-4 text-center text-xs text-zinc-400">
                   No matching English titles found for &ldquo;{switcherSearch}&rdquo;.
                 </div>
               ) : (
@@ -492,11 +492,11 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
                       className={`w-full text-left rounded-xl p-2.5 border flex items-center justify-between gap-3 transition cursor-pointer ${
                         isCurrent
                           ? 'bg-emerald-950/40 border-emerald-400/50 opacity-80 cursor-default'
-                          : 'bg-[#14141d] border-white/10 hover:border-[#D4AF37]/60'
+                          : 'bg-[#14141d] border-[#5C1D2E]/50 hover:border-[#E11D48]/60'
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-12 h-16 rounded-lg overflow-hidden bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c] shrink-0 border border-white/10">
+                        <div className="w-12 h-16 rounded-lg overflow-hidden bg-gradient-to-br from-[#2C0D16] via-[#131118] to-[#08080c] shrink-0 border border-[#5C1D2E]/50">
                           {ep.coverImage ? (
                             <img
                               src={ep.coverImage}
@@ -509,12 +509,12 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
                             />
                           ) : (
                             <div className="w-full h-full flex items-center justify-center">
-                              <Film className="w-4 h-4 text-amber-400" />
+                              <Film className="w-4 h-4 text-rose-400" />
                             </div>
                           )}
                         </div>
                         <div className="min-w-0 space-y-0.5">
-                          <span className="text-[10px] font-bold uppercase text-amber-300">
+                          <span className="text-[10px] font-bold uppercase text-rose-300">
                             {ep.category || 'Drama'} · {ep.episodeLabel}
                             {(switcherSeriesCountMap.get(getEpisodeSeriesId(ep)) || 0) >= 2
                               ? ` · ${switcherSeriesCountMap.get(getEpisodeSeriesId(ep))} Eps`
@@ -530,7 +530,7 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
                         className={`px-2.5 py-1 rounded-full text-[10px] font-black inline-flex items-center gap-1 shrink-0 ${
                           isCurrent
                             ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/40'
-                            : 'gold-gradient-bg text-[#181307]'
+                            : 'gold-gradient-bg text-[#FFFFFF]'
                         }`}
                       >
                         <Tv className="w-3 h-3" />

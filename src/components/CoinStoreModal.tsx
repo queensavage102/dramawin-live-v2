@@ -88,33 +88,36 @@ export function playJackpotFanfareFX() {
   }
 }
 
-function sanitizePayPalMessage(raw: unknown): string {
-  const text =
-    raw instanceof Error
-      ? raw.message
-      : typeof raw === 'object' && raw
-        ? (raw as { message?: string }).message || ''
-        : typeof raw === 'string'
-          ? raw
-          : '';
-  const cleaned = text.trim();
-  if (!cleaned || /https?:\/\//i.test(cleaned) || cleaned.startsWith('{')) {
-    return 'Unable to connect to PayPal right now. Please check your connection and tap Retry.';
+function formatPayPalError(raw: unknown): string {
+  if (raw instanceof Error && raw.message.trim()) {
+    return raw.message.trim();
   }
-  return cleaned;
+  if (typeof raw === 'object' && raw) {
+    const msg = (raw as { message?: string }).message;
+    if (typeof msg === 'string' && msg.trim()) return msg.trim();
+    try {
+      return JSON.stringify(raw);
+    } catch {
+      return 'Unknown PayPal SDK error.';
+    }
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    return raw.trim();
+  }
+  return 'Unable to initialize PayPal JS SDK. Check VITE_PAYPAL_CLIENT_ID and network access.';
 }
 
 function PackGameIcon({ packId }: { packId: string }) {
   if (packId === 'starter_r20') {
     return (
-      <svg viewBox="0 0 64 52" className="w-12 h-10 drop-shadow-[0_4px_10px_rgba(34,211,238,0.28)]" aria-hidden="true">
-        <ellipse cx="32" cy="41" rx="18" ry="6" fill="#0E7490" stroke="#67E8F9" strokeWidth="1.4" />
-        <path d="M14 35v6c0 3.3 8.1 6 18 6s18-2.7 18-6v-6" fill="#0891B2" />
-        <ellipse cx="32" cy="35" rx="18" ry="6" fill="#06B6D4" stroke="#A5F3FC" strokeWidth="1.4" />
-        <path d="M14 27v6c0 3.3 8.1 6 18 6s18-2.7 18-6v-6" fill="#0891B2" />
-        <ellipse cx="32" cy="27" rx="18" ry="6" fill="#22D3EE" stroke="#CFFAFE" strokeWidth="1.4" />
-        <path d="M14 19v6c0 3.3 8.1 6 18 6s18-2.7 18-6v-6" fill="#06B6D4" />
-        <ellipse cx="32" cy="19" rx="18" ry="6" fill="#67E8F9" stroke="#ECFEFF" strokeWidth="1.5" />
+      <svg viewBox="0 0 64 52" className="w-12 h-10 drop-shadow-[0_4px_10px_rgba(253,164,175,0.28)]" aria-hidden="true">
+        <ellipse cx="32" cy="41" rx="18" ry="6" fill="#C2410C" stroke="#FECDD3" strokeWidth="1.4" />
+        <path d="M14 35v6c0 3.3 8.1 6 18 6s18-2.7 18-6v-6" fill="#BE123C" />
+        <ellipse cx="32" cy="35" rx="18" ry="6" fill="#E11D48" stroke="#FFE4E6" strokeWidth="1.4" />
+        <path d="M14 27v6c0 3.3 8.1 6 18 6s18-2.7 18-6v-6" fill="#BE123C" />
+        <ellipse cx="32" cy="27" rx="18" ry="6" fill="#FDA4AF" stroke="#CFFAFE" strokeWidth="1.4" />
+        <path d="M14 19v6c0 3.3 8.1 6 18 6s18-2.7 18-6v-6" fill="#E11D48" />
+        <ellipse cx="32" cy="19" rx="18" ry="6" fill="#FECDD3" stroke="#ECFEFF" strokeWidth="1.5" />
         <text x="32" y="22" textAnchor="middle" fontSize="9" fontWeight="900" fill="#083344">
           $
         </text>
@@ -124,16 +127,16 @@ function PackGameIcon({ packId }: { packId: string }) {
 
   if (packId === 'binge_r40') {
     return (
-      <svg viewBox="0 0 64 52" className="w-12 h-10 drop-shadow-[0_4px_10px_rgba(139,92,246,0.32)]" aria-hidden="true">
-        <ellipse cx="22" cy="40" rx="14" ry="5" fill="#5B21B6" />
-        <ellipse cx="22" cy="35" rx="14" ry="5" fill="#7C3AED" stroke="#C4B5FD" strokeWidth="1.4" />
-        <ellipse cx="22" cy="29" rx="14" ry="5" fill="#8B5CF6" stroke="#DDD6FE" strokeWidth="1.4" />
-        <ellipse cx="22" cy="23" rx="14" ry="5" fill="#A78BFA" stroke="#F5F3FF" strokeWidth="1.4" />
-        <ellipse cx="42" cy="42" rx="14" ry="5" fill="#0E7490" />
-        <ellipse cx="42" cy="36" rx="14" ry="5" fill="#0891B2" stroke="#A5F3FC" strokeWidth="1.4" />
-        <ellipse cx="42" cy="30" rx="14" ry="5" fill="#06B6D4" stroke="#CFFAFE" strokeWidth="1.4" />
-        <ellipse cx="42" cy="24" rx="14" ry="5" fill="#22D3EE" stroke="#ECFEFF" strokeWidth="1.4" />
-        <circle cx="32" cy="14" r="7" fill="#22D3EE" stroke="#ECFEFF" strokeWidth="1.5" />
+      <svg viewBox="0 0 64 52" className="w-12 h-10 drop-shadow-[0_4px_10px_rgba(225,29,72,0.32)]" aria-hidden="true">
+        <ellipse cx="22" cy="40" rx="14" ry="5" fill="#C2410C" />
+        <ellipse cx="22" cy="35" rx="14" ry="5" fill="#E11D48" stroke="#FDA4AF" strokeWidth="1.4" />
+        <ellipse cx="22" cy="29" rx="14" ry="5" fill="#E11D48" stroke="#FECDD3" strokeWidth="1.4" />
+        <ellipse cx="22" cy="23" rx="14" ry="5" fill="#FDA4AF" stroke="#F5F3FF" strokeWidth="1.4" />
+        <ellipse cx="42" cy="42" rx="14" ry="5" fill="#C2410C" />
+        <ellipse cx="42" cy="36" rx="14" ry="5" fill="#BE123C" stroke="#FFE4E6" strokeWidth="1.4" />
+        <ellipse cx="42" cy="30" rx="14" ry="5" fill="#E11D48" stroke="#CFFAFE" strokeWidth="1.4" />
+        <ellipse cx="42" cy="24" rx="14" ry="5" fill="#FDA4AF" stroke="#ECFEFF" strokeWidth="1.4" />
+        <circle cx="32" cy="14" r="7" fill="#FDA4AF" stroke="#ECFEFF" strokeWidth="1.5" />
         <text x="32" y="17" textAnchor="middle" fontSize="9" fontWeight="900" fill="#083344">
           $
         </text>
@@ -144,27 +147,27 @@ function PackGameIcon({ packId }: { packId: string }) {
   if (packId === 'vip_party_r75') {
     return (
       <svg viewBox="0 0 64 52" className="w-12 h-10 drop-shadow-[0_4px_12px_rgba(217,70,239,0.4)]" aria-hidden="true">
-        <path d="M12 22c0-7 9-12 20-12s20 5 20 12H12z" fill="#4C1D95" stroke="#E879F9" strokeWidth="2" />
+        <path d="M12 22c0-7 9-12 20-12s20 5 20 12H12z" fill="#9D174D" stroke="#E879F9" strokeWidth="2" />
         <rect x="11" y="22" width="42" height="23" rx="4" fill="#3B0764" stroke="#C084FC" strokeWidth="2" />
         <rect x="11" y="21" width="42" height="5" fill="#A855F7" />
-        <circle cx="24" cy="19" r="4.5" fill="#22D3EE" stroke="#ECFEFF" strokeWidth="1.2" />
+        <circle cx="24" cy="19" r="4.5" fill="#FDA4AF" stroke="#ECFEFF" strokeWidth="1.2" />
         <circle cx="32" cy="17" r="5" fill="#F472B6" stroke="#FDF2F8" strokeWidth="1.2" />
-        <circle cx="40" cy="19" r="4.5" fill="#22D3EE" stroke="#ECFEFF" strokeWidth="1.2" />
-        <rect x="28" y="24" width="8" height="9" rx="2" fill="#67E8F9" stroke="#1E1B4B" strokeWidth="1.5" />
+        <circle cx="40" cy="19" r="4.5" fill="#FDA4AF" stroke="#ECFEFF" strokeWidth="1.2" />
+        <rect x="28" y="24" width="8" height="9" rx="2" fill="#FECDD3" stroke="#1E1B4B" strokeWidth="1.5" />
       </svg>
     );
   }
 
   return (
-    <svg viewBox="0 0 64 52" className="w-12 h-10 drop-shadow-[0_4px_12px_rgba(34,211,238,0.34)]" aria-hidden="true">
+    <svg viewBox="0 0 64 52" className="w-12 h-10 drop-shadow-[0_4px_12px_rgba(253,164,175,0.34)]" aria-hidden="true">
       <rect x="10" y="10" width="44" height="34" rx="6" fill="#0F172A" stroke="#C084FC" strokeWidth="2.4" />
-      <rect x="15" y="15" width="34" height="24" rx="3" fill="#1E1B4B" stroke="#22D3EE" strokeWidth="1.5" />
-      <circle cx="24" cy="33" r="5.5" fill="#22D3EE" stroke="#ECFEFF" strokeWidth="1.2" />
+      <rect x="15" y="15" width="34" height="24" rx="3" fill="#1E1B4B" stroke="#FDA4AF" strokeWidth="1.5" />
+      <circle cx="24" cy="33" r="5.5" fill="#FDA4AF" stroke="#ECFEFF" strokeWidth="1.2" />
       <circle cx="32" cy="30" r="6" fill="#A855F7" stroke="#F5F3FF" strokeWidth="1.2" />
-      <circle cx="40" cy="33" r="5.5" fill="#22D3EE" stroke="#ECFEFF" strokeWidth="1.2" />
-      <circle cx="28" cy="24" r="5" fill="#67E8F9" stroke="#ECFEFF" strokeWidth="1.2" />
+      <circle cx="40" cy="33" r="5.5" fill="#FDA4AF" stroke="#ECFEFF" strokeWidth="1.2" />
+      <circle cx="28" cy="24" r="5" fill="#FECDD3" stroke="#ECFEFF" strokeWidth="1.2" />
       <circle cx="37" cy="24" r="5" fill="#C084FC" stroke="#F5F3FF" strokeWidth="1.2" />
-      <path d="M46 21l6-3v18l-6-3z" fill="#22D3EE" stroke="#CFFAFE" strokeWidth="1.5" />
+      <path d="M46 21l6-3v18l-6-3z" fill="#FDA4AF" stroke="#CFFAFE" strokeWidth="1.5" />
     </svg>
   );
 }
@@ -180,45 +183,45 @@ interface PackCardTheme {
 function getPackCardTheme(pack: CoinPack): PackCardTheme {
   if (pack.id === 'starter_r20') {
     return {
-      headerBg: 'bg-slate-900/90 border-b border-cyan-500/25 text-cyan-300',
+      headerBg: 'bg-slate-900/90 border-b border-[#5C1D2E]/50 text-rose-300',
       headerText: 'STARTER',
       cardBg: 'bg-gradient-to-b from-[#11172B] via-[#0E1324] to-[#0A0D18]',
-      borderClass: 'border-cyan-500/30 hover:border-cyan-400/75',
+      borderClass: 'border-[#5C1D2E]/50 hover:border-rose-400/75',
       btnClass:
-        'bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-black shadow-[0_4px_14px_rgba(34,211,238,0.3)]',
+        'bg-rose-400 hover:bg-rose-300 text-slate-950 font-black shadow-[0_4px_14px_rgba(253,164,175,0.3)]',
     };
   }
   if (pack.id === 'binge_r40') {
     return {
-      headerBg: 'bg-violet-950/80 border-b border-violet-400/35 text-violet-200',
+      headerBg: 'bg-rose-950/80 border-b border-[#5C1D2E]/50 text-rose-200',
       headerText: '+20% BONUS',
       cardBg: 'bg-gradient-to-b from-[#131830] via-[#0F1426] to-[#0A0D18]',
-      borderClass: 'border-violet-500/35 hover:border-cyan-400/75',
+      borderClass: 'border-[#5C1D2E]/50 hover:border-rose-400/75',
       btnClass:
-        'bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-black shadow-[0_4px_14px_rgba(34,211,238,0.3)]',
+        'bg-rose-400 hover:bg-rose-300 text-slate-950 font-black shadow-[0_4px_14px_rgba(253,164,175,0.3)]',
     };
   }
   if (pack.id === 'vip_party_r75') {
     return {
       headerBg:
-        'bg-gradient-to-r from-violet-600 via-fuchsia-500 to-pink-500 border-b border-pink-300/40 text-white',
+        'bg-gradient-to-r from-rose-600 via-rose-500 to-rose-500 border-b border-rose-300/40 text-white',
       headerText: 'BEST VALUE',
       cardBg:
         'bg-[radial-gradient(circle_at_50%_15%,rgba(168,85,247,0.24)_0%,#12162B_58%,#0B0E1A_100%)]',
       borderClass:
-        'border-fuchsia-400/80 ring-1 ring-violet-400/40 shadow-[0_0_24px_rgba(168,85,247,0.32)] hover:border-pink-300',
+        'border-rose-400/80 ring-1 ring-rose-400/40 shadow-[0_0_24px_rgba(168,85,247,0.32)] hover:border-rose-300',
       btnClass:
-        'bg-gradient-to-r from-violet-600 via-fuchsia-500 to-cyan-400 hover:brightness-110 text-white font-black shadow-[0_4px_18px_rgba(168,85,247,0.45)]',
+        'bg-gradient-to-r from-rose-600 via-rose-500 to-rose-400 hover:brightness-110 text-white font-black shadow-[0_4px_18px_rgba(168,85,247,0.45)]',
     };
   }
   return {
     headerBg:
-      'bg-gradient-to-r from-violet-700/75 via-indigo-700/75 to-cyan-600/65 border-b border-cyan-400/35 text-cyan-100',
+      'bg-gradient-to-r from-rose-700/75 via-indigo-700/75 to-orange-600/65 border-b border-[#5C1D2E]/50 text-rose-100',
     headerText: '2X SOVEREIGN',
     cardBg: 'bg-gradient-to-b from-[#141933] via-[#101427] to-[#0A0D18]',
-    borderClass: 'border-violet-400/40 hover:border-cyan-400/80',
+    borderClass: 'border-[#5C1D2E]/50 hover:border-rose-400/80',
     btnClass:
-      'bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-black shadow-[0_4px_14px_rgba(34,211,238,0.32)]',
+      'bg-rose-400 hover:bg-rose-300 text-slate-950 font-black shadow-[0_4px_14px_rgba(253,164,175,0.32)]',
   };
 }
 
@@ -375,7 +378,7 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
           onError: (err) => {
             console.error('PayPal checkout error:', err);
             if (!cancelled) {
-              setPaypalError(sanitizePayPalMessage(err));
+              setPaypalError(formatPayPalError(err));
             }
           },
         });
@@ -385,7 +388,7 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
       })
       .catch((err) => {
         if (!cancelled) {
-          setPaypalError(sanitizePayPalMessage(err));
+          setPaypalError(formatPayPalError(err));
         }
       })
       .finally(() => {
@@ -430,59 +433,47 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="coin-store-heading"
-      onClick={() => {
-        if (!isBusy) onClose();
-      }}
-      className="fixed inset-0 z-[120] bg-black/85 backdrop-blur-md p-3 sm:p-6 flex items-center justify-center overflow-y-auto"
+      className="fixed inset-0 z-50 w-full min-h-screen overflow-y-auto bg-[#12060A] flex flex-col pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
     >
-      {/* Deep Midnight Navy, Electric Violet & Neon Cyan Modal Board */}
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="coin-store-pop-in relative w-full max-w-[396px] max-h-[92vh] overflow-y-auto my-auto rounded-2xl border border-violet-500/40 bg-[#0B0E17] px-4 pt-5 pb-4 shadow-[0_24px_72px_rgba(0,0,0,0.95),0_0_48px_rgba(139,92,246,0.22),0_0_24px_rgba(34,211,238,0.14)] space-y-3.5 z-10"
-      >
-        {/* Top Violet-to-Cyan Gradient Rim & Ambient Glow */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-violet-500 via-fuchsia-500 to-cyan-400"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-64 h-36 rounded-full bg-violet-600/20 blur-2xl"
-        />
-
-        {/* High-Contrast Dark Slate Circular X Close Button (36x36px) Safely Inside Top-Right */}
+      {/* Sticky Top Header */}
+      <header className="sticky top-0 z-20 px-4 sm:px-6 py-3.5 border-b border-[#5C1D2E]/50 bg-[#1A080E]/95 backdrop-blur-md flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#E11D48] to-[#FF6B00] text-white flex items-center justify-center shadow-lg shadow-[#E11D48]/30 shrink-0">
+            <Coins className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <h2
+              id="coin-store-heading"
+              className="text-base font-display font-bold text-white leading-tight truncate"
+            >
+              Coin Store
+            </h2>
+            <p className="text-[11px] text-[#FDA4AF]/80 truncate">
+              Use coins to host Watch Rooms, unlock episodes &amp; spin for rewards
+            </p>
+          </div>
+        </div>
         <button
           type="button"
           disabled={isBusy}
           onClick={onClose}
           aria-label="Close Coin Store"
-          className="absolute top-3 right-3 z-50 w-9 h-9 rounded-full bg-slate-800/95 hover:bg-slate-700 border border-cyan-400/50 text-cyan-200 hover:text-white active:scale-95 flex items-center justify-center shadow-[0_4px_14px_rgba(0,0,0,0.55)] transition cursor-pointer disabled:opacity-50"
+          className="shrink-0 min-h-[38px] px-3.5 rounded-xl bg-[#2E0D17] hover:bg-[#3A111D] border border-[#5C1D2E]/50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition disabled:opacity-50"
         >
-          <X className="w-4 h-4 stroke-[2.7]" />
+          <X className="w-4 h-4" />
+          <span>Close</span>
         </button>
+      </header>
 
-        {/* Sleek Electric Violet Header Pill + Subtitle */}
-        <div className="relative z-10 pr-11 space-y-1.5 text-left">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-[0_4px_16px_rgba(139,92,246,0.42)]">
-            <Coins className="w-3.5 h-3.5 text-cyan-200 shrink-0" />
-            <h2
-              id="coin-store-heading"
-              className="text-xs font-display font-black uppercase tracking-wider text-white"
-            >
-              COIN STORE
-            </h2>
-          </div>
-          <p className="text-[11px] leading-snug text-slate-300">
-            Use coins to host Watch Rooms, unlock episodes &amp; spin for rewards
-          </p>
-        </div>
+      {/* Full-Screen Matte Maroon Store Body */}
+      <div className="flex-1 w-full max-w-lg mx-auto px-4 py-5 space-y-4">
 
         {/* Aligned Balance Pill (Glowing Cyan) + Compact Receipt Email Input */}
         <div className="relative z-10 grid grid-cols-12 gap-2 items-center">
-          <div className="col-span-5 rounded-xl bg-[#111629] border border-cyan-400/45 px-2.5 py-1.5 flex items-center gap-2 shadow-[0_0_16px_rgba(34,211,238,0.14)] min-w-0">
-            <Coins className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+          <div className="col-span-5 rounded-xl bg-[#240A12] border border-[#5C1D2E]/50 px-2.5 py-2 flex items-center gap-2 min-w-0">
+            <Coins className="w-3.5 h-3.5 text-rose-400 shrink-0" />
             <div className="min-w-0 leading-tight">
-              <span className="block text-[9px] font-bold uppercase tracking-wider text-cyan-300/80">
+              <span className="block text-[9px] font-bold uppercase tracking-wider text-rose-300/80">
                 Balance
               </span>
               <span className="block font-mono-num text-xs font-black text-white truncate tabular-nums">
@@ -491,7 +482,7 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
             </div>
           </div>
 
-          <div className="col-span-7 rounded-xl bg-[#111629] border border-slate-700/75 px-2.5 py-1.5 flex items-center gap-2 focus-within:border-cyan-400/75 transition-colors min-w-0">
+          <div className="col-span-7 rounded-xl bg-[#111629] border border-slate-700/75 px-2.5 py-1.5 flex items-center gap-2 focus-within:border-rose-400/75 transition-colors min-w-0">
             <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             <div className="flex-1 min-w-0 leading-tight">
               <label
@@ -519,9 +510,9 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
         {successNotice && (
           <div
             role="status"
-            className="relative z-10 rounded-xl bg-gradient-to-r from-violet-600/30 via-cyan-500/20 to-violet-600/30 border border-cyan-400/65 px-3 py-2 flex items-center gap-2 text-cyan-100 shadow-[0_0_24px_rgba(34,211,238,0.28)]"
+            className="relative z-10 rounded-xl bg-gradient-to-r from-rose-600/30 via-rose-500/20 to-orange-600/30 border border-rose-400/65 px-3 py-2 flex items-center gap-2 text-rose-100 shadow-[0_0_24px_rgba(253,164,175,0.28)]"
           >
-            <Sparkles className="w-4 h-4 text-cyan-300 shrink-0" />
+            <Sparkles className="w-4 h-4 text-rose-300 shrink-0" />
             <span className="text-xs font-black tracking-tight truncate">
               +{successNotice.coins.toLocaleString()} Coins Credited to Wallet!
             </span>
@@ -596,11 +587,11 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
                   setPaypalError(null);
                   setErrorMsg(null);
                 }}
-                className="inline-flex items-center gap-1 py-1 text-xs font-bold text-cyan-300 hover:text-cyan-200 transition cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1 py-1 text-xs font-bold text-rose-300 hover:text-rose-200 transition cursor-pointer disabled:opacity-50"
               >
                 ← Back to Packs
               </button>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-violet-300">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-rose-300">
                 USD Checkout
               </span>
             </div>
@@ -608,13 +599,13 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
             {/* Selected Pack Summary Card */}
             <div
               className={`rounded-xl border p-3 flex items-center justify-between gap-3 ${
-                selectedTheme?.borderClass || 'border-violet-500/40'
+                selectedTheme?.borderClass || 'border-[#5C1D2E]/50'
               } ${selectedTheme?.cardBg || 'bg-[#111629]'}`}
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <PackGameIcon packId={selectedPack.id} />
                 <div className="min-w-0">
-                  <span className="inline-block text-[9px] font-black uppercase tracking-wider text-cyan-300">
+                  <span className="inline-block text-[9px] font-black uppercase tracking-wider text-rose-300">
                     {selectedTheme?.headerText || selectedPack.name}
                   </span>
                   <p className="font-mono-num text-sm font-black text-white truncate tabular-nums">
@@ -626,24 +617,24 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
                 <span className="block text-[9px] font-semibold uppercase tracking-wider text-slate-400">
                   Total
                 </span>
-                <span className="font-mono-num text-base font-black text-cyan-300 tabular-nums">
+                <span className="font-mono-num text-base font-black text-rose-300 tabular-nums">
                   ${selectedPack.priceUsd.toFixed(2)}
                 </span>
               </div>
             </div>
 
             {/* Live PayPal Checkout (Sole Checkout Method) */}
-            <div className="rounded-xl bg-[#111629] border border-violet-500/35 p-3 space-y-2.5">
+            <div className="rounded-xl bg-[#111629] border border-[#5C1D2E]/50 p-3 space-y-2.5">
               {processingPayPal && (
-                <div className="rounded-xl bg-cyan-500/15 border border-cyan-400/50 px-3 py-2 flex items-center justify-center gap-2 text-xs font-bold text-cyan-100">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-300" />
+                <div className="rounded-xl bg-rose-500/15 border border-rose-400/50 px-3 py-2 flex items-center justify-center gap-2 text-xs font-bold text-rose-100">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-300" />
                   <span>Crediting {selectedPack.coins.toLocaleString()} Coins...</span>
                 </div>
               )}
 
               {paypalLoading && (
-                <div className="rounded-xl bg-slate-900/80 border border-slate-700/80 py-2.5 flex items-center justify-center gap-2 text-xs font-medium text-cyan-200">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-400" />
+                <div className="rounded-xl bg-slate-900/80 border border-slate-700/80 py-2.5 flex items-center justify-center gap-2 text-xs font-medium text-rose-200">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-400" />
                   <span>Loading PayPal Checkout (${selectedPack.priceUsd.toFixed(2)})...</span>
                 </div>
               )}
@@ -655,12 +646,12 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
                 >
                   <div className="flex items-start justify-center gap-2 text-left text-[11px] font-semibold text-rose-100 leading-snug">
                     <AlertCircle className="w-4 h-4 text-rose-300 shrink-0 mt-0.5" />
-                    <span>{paypalError}</span>
+                    <span className="break-words min-w-0">{paypalError}</span>
                   </div>
                   <button
                     type="button"
                     onClick={handleRetryPayPal}
-                    className="w-full min-h-[38px] px-3 rounded-lg bg-gradient-to-r from-cyan-400 to-blue-500 hover:brightness-110 active:scale-[0.98] text-slate-950 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
+                    className="w-full min-h-[38px] px-3 rounded-lg bg-gradient-to-r from-rose-400 to-blue-500 hover:brightness-110 active:scale-[0.98] text-slate-950 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
                   >
                     <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                     <span>Retry PayPal Checkout</span>

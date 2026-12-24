@@ -355,14 +355,14 @@ export const SpotlightWalkthrough: React.FC<SpotlightWalkthroughProps> = ({ open
             <button
               type="button"
               onClick={finishTour}
-              className="min-h-[34px] px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] font-semibold text-slate-300 hover:text-white transition cursor-pointer"
+              className="min-h-[34px] px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-[#5C1D2E]/50 text-[11px] font-semibold text-slate-300 hover:text-white transition cursor-pointer"
             >
               Skip
             </button>
             <button
               type="button"
               onClick={handleNext}
-              className="min-h-[34px] px-3.5 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-violet-600 hover:brightness-110 active:scale-[0.98] border border-indigo-300/40 text-[11px] font-bold text-white shadow-[0_6px_18px_rgba(99,102,241,0.45)] inline-flex items-center gap-1 transition cursor-pointer whitespace-nowrap"
+              className="min-h-[34px] px-3.5 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-orange-600 hover:brightness-110 active:scale-[0.98] border border-indigo-300/40 text-[11px] font-bold text-white shadow-[0_6px_18px_rgba(99,102,241,0.45)] inline-flex items-center gap-1 transition cursor-pointer whitespace-nowrap"
             >
               <span>
                 {stepIndex < TOUR_STEPS.length - 1

@@ -225,7 +225,7 @@ const EpisodeCover: React.FC<{
 
   if (failed || !activeSrc) {
     return (
-      <div className="w-full h-full bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c]" />
+      <div className="w-full h-full bg-gradient-to-br from-[#2C0D16] via-[#131118] to-[#08080c]" />
     );
   }
 
@@ -352,7 +352,7 @@ const HeroSlidePreview: React.FC<{
   const isHlsStream = /\.m3u8(\?|#|$)/i.test(effectiveVideoUrl);
 
   return (
-    <div className="absolute inset-0 w-full h-full overflow-hidden bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c]">
+    <div className="absolute inset-0 w-full h-full overflow-hidden bg-gradient-to-br from-[#2C0D16] via-[#131118] to-[#08080c]">
       <EpisodeCover
         src={show.coverUrl}
         fallbackSrc={getYouTubeFallbackThumbnailUrl(show.coverUrl) || ''}
@@ -403,8 +403,8 @@ const ModernShowPosterCard: React.FC<{
           onWatch(show);
         }
       }}
-      className={`group relative aspect-[2/3] rounded-2xl bg-gradient-to-br from-[#261b08] via-[#131118] to-[#08080c] border border-white/[0.12] hover:border-amber-400/70 overflow-hidden transition-all shadow-[0_12px_32px_rgba(0,0,0,0.62)] flex flex-col justify-between cursor-pointer ${
-        scrollable ? 'w-40 shrink-0 snap-start' : 'w-full'
+      className={`group relative aspect-[2/3] rounded-2xl bg-gradient-to-br from-[#2C0D16] via-[#240A12] to-[#0D0B0E] border border-[#5C1D2E]/50 hover:border-[#E11D48]/80 overflow-hidden transition-all shadow-[0_12px_32px_rgba(0,0,0,0.62)] flex flex-col justify-between cursor-pointer ${
+        scrollable ? 'w-[165px] shrink-0 snap-start' : 'w-full'
       }`}
     >
       {show.coverUrl ? (
@@ -421,38 +421,38 @@ const ModernShowPosterCard: React.FC<{
       ) : null}
 
       {/* Light Bottom-Only Scrim so Dark Posters Remain Vivid & Sharp */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[46%] bg-gradient-to-t from-black/88 via-black/42 to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[46%] bg-gradient-to-t from-[#0D0B0E]/95 via-[#0D0B0E]/45 to-transparent" />
 
       {/* Top Badges: Genre + Unlock Status */}
-      <div className="relative z-10 p-2.5 flex items-center justify-between gap-1.5">
-        <span className="px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-md border border-white/20 text-[10px] font-bold uppercase tracking-wider text-white shadow-sm">
+      <div className="relative z-10 p-2 flex items-center justify-between gap-1">
+        <span className="px-1.5 py-0.5 rounded-md bg-[#0D0B0E]/80 backdrop-blur-md border border-[#5C1D2E]/50 text-[9.5px] font-bold uppercase tracking-wider text-white shadow-sm truncate">
           {show.genre}
         </span>
 
         {isUnlocked && hasArchiveLock ? (
-          <span className="px-2 py-0.5 rounded-md bg-emerald-950/85 backdrop-blur-md border border-emerald-400/50 text-[10px] font-bold text-emerald-200 inline-flex items-center gap-1 shadow-sm">
+          <span className="px-1.5 py-0.5 rounded-md bg-[rgba(225,29,72,0.22)] backdrop-blur-md border border-[#FDA4AF]/55 text-[9.5px] font-bold text-[#FDA4AF] inline-flex items-center gap-0.5 shadow-sm drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)] shrink-0">
             <Unlock className="w-2.5 h-2.5" />
             <span>Unlocked</span>
           </span>
         ) : (
-          <span className="px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-md border border-indigo-400/45 font-mono-num text-[10px] font-bold text-indigo-100 shadow-sm">
+          <span className="px-1.5 py-0.5 rounded-md bg-gradient-to-r from-[#E11D48] to-[#BE123C] backdrop-blur-md border border-white/25 font-mono-num text-[9.5px] font-bold text-white shadow-sm shrink-0">
             HD
           </span>
         )}
       </div>
 
       {/* Bottom Title + Watch CTA */}
-      <div className="relative z-10 p-2.5 sm:p-3 pt-6 bg-gradient-to-t from-black/80 via-black/35 to-transparent space-y-2">
-        <div className="space-y-1">
-          <div className="flex items-center justify-between gap-1.5">
-            <span className="text-[10px] font-mono-num font-bold text-amber-300 drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
+      <div className="relative z-10 p-2.5 pt-5 bg-gradient-to-t from-[#0D0B0E]/95 via-[#0D0B0E]/55 to-transparent space-y-1.5">
+        <div className="space-y-0.5">
+          <div className="flex items-center justify-between gap-1">
+            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[rgba(225,29,72,0.2)] backdrop-blur-xs border border-rose-300/35 text-[10px] font-mono-num font-bold text-[#FDA4AF] drop-shadow-[0_1px_4px_rgba(0,0,0,0.98)]">
               {show.episodesLabel}
             </span>
           </div>
-          <h3 className="text-sm font-display font-extrabold text-white line-clamp-2 leading-snug drop-shadow-[0_2px_10px_rgba(0,0,0,1)] group-hover:text-amber-300 transition-colors">
+          <h3 className="text-[13px] font-display font-extrabold text-white line-clamp-2 leading-snug drop-shadow-[0_2px_10px_rgba(0,0,0,1)] group-hover:text-[#FDA4AF] transition-colors">
             {sanitizeVideoTitle(show.title)}
           </h3>
-          <p className="text-[11px] text-zinc-200 line-clamp-1 drop-shadow-[0_1px_6px_rgba(0,0,0,0.95)]">
+          <p className="text-[10.5px] text-slate-300 line-clamp-1 drop-shadow-[0_1px_6px_rgba(0,0,0,0.95)]">
             {show.tagline}
           </p>
         </div>
@@ -463,7 +463,7 @@ const ModernShowPosterCard: React.FC<{
             e.stopPropagation();
             onWatch(show);
           }}
-          className="w-full min-h-[40px] px-3 rounded-xl gold-gradient-bg text-[#181307] text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-[0_8px_20px_rgba(212,175,55,0.45)] hover:brightness-105 active:scale-[0.98] cursor-pointer transition"
+          className="w-full min-h-[36px] px-3 rounded-xl bg-gradient-to-r from-[#E11D48] to-[#BE123C] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-[0_8px_20px_rgba(225,29,72,0.42)] hover:brightness-110 active:scale-[0.98] cursor-pointer transition"
         >
           <Play className="w-3.5 h-3.5 fill-current" />
           <span>Watch</span>
@@ -488,14 +488,14 @@ const CreatorSpotlightAvatar: React.FC<{
         alt={creator.displayName}
         referrerPolicy="no-referrer"
         onError={() => setImgError(true)}
-        className={`${sizeClass} rounded-xl object-cover border border-[#D4AF37]/55 shadow-md shadow-black/60 shrink-0`}
+        className={`${sizeClass} rounded-xl object-cover border border-[#E11D48]/55 shadow-md shadow-black/60 shrink-0`}
       />
     );
   }
 
   return (
     <div
-      className={`${sizeClass} rounded-xl bg-gradient-to-br from-indigo-950 via-[#151328] to-[#2B200B] border border-[#D4AF37]/50 flex items-center justify-center font-display font-bold text-xs sm:text-sm text-[#FCE7A2] shrink-0`}
+      className={`${sizeClass} rounded-xl bg-gradient-to-br from-indigo-950 via-[#151328] to-[#2E0D17] border border-[#E11D48]/50 flex items-center justify-center font-display font-bold text-xs sm:text-sm text-[#FDA4AF] shrink-0`}
     >
       {getCreatorInitials(creator.displayName, creator.handle)}
     </div>
@@ -819,6 +819,35 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
       ),
     [selectedCategory, liveShows]
   );
+
+  const groupedShowRows = useMemo(() => {
+    if (modernShows.length === 0) return [];
+    if (selectedCategory !== 'All') {
+      return [
+        {
+          id: `cat-${selectedCategory.toLowerCase()}`,
+          title: `${selectedCategory} Series`,
+          layout: 'grid' as const,
+          shows: modernShows,
+        },
+      ];
+    }
+
+    return [
+      {
+        id: 'trending-now',
+        title: 'Trending Now',
+        layout: 'row' as const,
+        shows: modernShows,
+      },
+      {
+        id: 'all-series',
+        title: 'All Series',
+        layout: 'grid' as const,
+        shows: modernShows,
+      },
+    ];
+  }, [modernShows, selectedCategory]);
 
   const combinedEpisodesForPlayer = useMemo(() => {
     const map = new Map<string, DramaEpisode>();
@@ -1153,7 +1182,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
               onMouseLeave={() => setIsHeroHovered(false)}
               onTouchStart={() => setIsHeroHovered(true)}
               onTouchEnd={() => setIsHeroHovered(false)}
-              className="relative w-full h-[205px] sm:h-[260px] rounded-2xl overflow-hidden border border-white/[0.1] bg-[#111116] shadow-[0_16px_48px_rgba(0,0,0,0.7)] group"
+              className="relative w-full min-h-[340px] h-[44vh] sm:h-[420px] rounded-2xl overflow-hidden border border-[#5C1D2E]/50 bg-[#240A12] shadow-[0_18px_52px_rgba(0,0,0,0.75)] group"
             >
               <div
                 ref={heroScrollRef}
@@ -1186,12 +1215,12 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                     }
                   }
                 }}
-                className="absolute inset-0 flex overflow-x-auto snap-x snap-mandatory no-scrollbar w-full h-full scroll-smooth"
+                className="absolute inset-0 flex overflow-x-auto overflow-y-hidden snap-x snap-mandatory no-scrollbar w-full h-full scroll-smooth"
               >
                 {heroSlides.map((slide, idx) => (
                   <div
                     key={slide.key}
-                    className="relative w-full h-full shrink-0 snap-start overflow-hidden pointer-events-auto"
+                    className="relative w-full h-full shrink-0 snap-center overflow-hidden pointer-events-auto"
                   >
                     <HeroSlidePreview
                       show={slide.show}
@@ -1215,19 +1244,19 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                             <span className="px-2 py-0.5 rounded-full bg-black/75 text-white backdrop-blur-md border border-white/25 text-[10px] font-bold uppercase tracking-wider shadow-sm">
                               {slide.show.genre}
                             </span>
-                            <span className="px-2 py-0.5 rounded-full bg-black/75 backdrop-blur-md border border-[#D4AF37]/55 text-[10px] font-mono-num font-semibold text-[#FCE7A2] shadow-sm">
+                            <span className="px-2 py-0.5 rounded-full bg-[rgba(225,29,72,0.2)] backdrop-blur-md border border-rose-400/50 text-[10px] font-mono-num font-bold text-[#FDA4AF] drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)] shadow-sm">
                               {slide.show.episodesLabel}
                             </span>
                           </div>
-                          <h1 className="text-lg sm:text-3xl font-display font-bold text-white line-clamp-2 leading-tight text-balance drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                          <h1 className="text-xl sm:text-3xl font-display font-bold text-white line-clamp-2 leading-tight text-balance drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
                             {sanitizeVideoTitle(slide.show.title)}
                           </h1>
-                          <p className="text-xs text-zinc-100 line-clamp-1 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
+                          <p className="text-xs text-slate-200 line-clamp-1 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
                             {slide.show.tagline}
                           </p>
                         </div>
 
-                        <span className="shrink-0 px-3.5 py-2 rounded-full gold-gradient-bg text-[#181307] text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shadow-[0_6px_20px_rgba(212,175,55,0.45)] group-hover:brightness-105 transition">
+                        <span className="shrink-0 px-4 py-2.5 rounded-full bg-gradient-to-r from-[#E11D48] to-[#BE123C] text-white text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shadow-[0_6px_22px_rgba(225,29,72,0.5)] group-hover:brightness-110 transition">
                           <span>Watch Now</span>
                           <Play className="w-3.5 h-3.5 fill-current shrink-0" />
                         </span>
@@ -1251,14 +1280,14 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                   title={heroPreviewMuted ? 'Unmute preview' : 'Mute preview'}
                   className={`absolute top-3 right-14 z-20 w-8 h-8 rounded-full backdrop-blur-md border flex items-center justify-center shadow-[0_4px_14px_rgba(0,0,0,0.55)] cursor-pointer active:scale-95 transition ${
                     heroPreviewMuted
-                      ? 'bg-black/55 border-white/25 text-white hover:border-amber-400/60'
-                      : 'bg-black/65 border-[#D4AF37]/70 text-[#FCE7A2] shadow-[0_0_12px_rgba(251,191,36,0.3)]'
+                      ? 'bg-[#0D0B0E]/65 border-white/25 text-white hover:border-[#FDA4AF]/70'
+                      : 'bg-[rgba(225,29,72,0.28)] border-[#FDA4AF]/80 text-[#FDA4AF] shadow-[0_0_12px_rgba(225,29,72,0.45)]'
                   }`}
                 >
                   {heroPreviewMuted ? (
                     <VolumeX className="w-4 h-4" />
                   ) : (
-                    <Volume2 className="w-4 h-4 text-[#FBBF24]" />
+                    <Volume2 className="w-4 h-4 text-[#FDA4AF]" />
                   )}
                 </button>
               )}
@@ -1273,7 +1302,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                       heroScrollRef.current?.scrollTo({ left: next * heroScrollRef.current.clientWidth, behavior: 'smooth' });
                     }}
                     aria-label="Previous featured slide"
-                    className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-white items-center justify-center hover:border-amber-400/50 cursor-pointer"
+                    className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/60 backdrop-blur-md border border-[#5C1D2E]/50 text-white items-center justify-center hover:border-rose-400/50 cursor-pointer"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
@@ -1285,7 +1314,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                       heroScrollRef.current?.scrollTo({ left: next * heroScrollRef.current.clientWidth, behavior: 'smooth' });
                     }}
                     aria-label="Next featured slide"
-                    className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-white items-center justify-center hover:border-amber-400/50 cursor-pointer"
+                    className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/60 backdrop-blur-md border border-[#5C1D2E]/50 text-white items-center justify-center hover:border-rose-400/50 cursor-pointer"
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
@@ -1310,7 +1339,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                       aria-selected={active}
                       className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
                         active
-                          ? 'w-7 bg-gradient-to-r from-[#FCE7A2] via-[#D4AF37] to-[#B58E29] shadow-[0_0_12px_rgba(212,175,55,0.85)]'
+                          ? 'w-7 bg-gradient-to-r from-[#E11D48] to-[#BE123C] shadow-[0_0_12px_rgba(225,29,72,0.75)]'
                           : 'w-2 bg-white/25 hover:bg-white/45'
                       }`}
                     />
@@ -1324,58 +1353,62 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
         {/* 3. Standout Watch Party Lobby Card */}
         {onOpenWatchPartyLobby && (
           <div className="pt-0 pb-0">
-            <div className="watch-party-banner-glow relative rounded-2xl p-[1.5px]">
+            <div className="relative rounded-2xl">
               <button
                 type="button"
                 data-tour-id="tour-watch-party"
                 onClick={() => onOpenWatchPartyLobby(null)}
                 aria-label="Open Watch Party Lobby"
-                className="group relative w-full rounded-[calc(1rem-1.5px)] overflow-hidden text-left px-3 py-2.5 sm:px-4 sm:py-3 flex items-center gap-2.5 sm:gap-3 bg-gradient-to-r from-[#0B0E17] via-[#171133] to-[#0D1A2B] border border-violet-500/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] cursor-pointer active:scale-[0.99] transition"
+                className="group relative w-full rounded-2xl overflow-hidden text-left px-3 py-2.5 flex items-center gap-2 sm:gap-3 bg-gradient-to-r from-[#2A0818] via-[#3B0D22] to-[#2E1306] border-2 border-[#FF5E00]/90 shadow-[0_0_28px_rgba(255,0,127,0.45),0_0_14px_rgba(255,107,0,0.35)] cursor-pointer active:scale-[0.99] transition"
               >
-                {/* Ambient Radial Midnight/Violet/Cyan Glow */}
+                {/* Ambient Neon Pink & Neon Orange Glow */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_10%_50%,rgba(34,211,238,0.16)_0%,transparent_45%),radial-gradient(circle_at_90%_50%,rgba(124,58,237,0.28)_0%,transparent_48%)]"
+                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_12%_50%,rgba(255,0,127,0.22)_0%,transparent_48%),radial-gradient(circle_at_90%_50%,rgba(255,107,0,0.24)_0%,transparent_52%)]"
                 />
 
                 {/* Animated Diagonal Light-Beam Shimmer Sweep */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 overflow-hidden rounded-[calc(1rem-1.5px)]"
+                  className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl"
                 >
                   <div className="watch-party-banner-shimmer absolute inset-y-0 left-0 w-[55%]" />
                 </div>
 
-                {/* Left: Glowing Icon with Live Dot */}
+                {/* Left: Glowing Neon Pink/Orange Icon with Live Dot */}
                 <div className="relative z-10 shrink-0">
-                  <div className="p-[1.5px] rounded-xl bg-gradient-to-br from-violet-500 via-indigo-400/70 to-cyan-400 shadow-[0_0_12px_rgba(34,211,238,0.25)]">
-                    <div className="w-9 h-9 rounded-[10px] bg-[#0B0E17]/85 backdrop-blur-md flex items-center justify-center text-cyan-300 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]">
-                      <Users className="w-4 h-4 drop-shadow-[0_0_8px_rgba(34,211,238,0.75)]" />
+                  <div className="p-[1.5px] rounded-xl bg-gradient-to-br from-[#FF007F] to-[#FF6B00] shadow-[0_0_14px_rgba(255,107,0,0.42)]">
+                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-[10px] bg-[#2A0818]/90 backdrop-blur-md flex items-center justify-center text-[#FFA94D] shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]">
+                      <Users className="w-4 h-4 drop-shadow-[0_0_8px_rgba(255,107,0,0.75)]" />
                     </div>
                   </div>
                   <span className="absolute -top-0.5 -right-0.5 flex h-2 w-2 z-20">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-85" />
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400 ring-2 ring-[#0B0E17]" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400 ring-2 ring-[#2A0818]" />
                   </span>
                 </div>
 
-                {/* Middle: Title + Small LIVE SYNC Badge + One-Line Subtitle */}
+                {/* Middle: Full Unclipped Title + Small LIVE SYNC Badge + Subtitle */}
                 <div className="relative z-10 min-w-0 flex-1 space-y-0.5">
-                  <div className="flex items-center gap-1.5">
-                    <h2 className="text-sm sm:text-base font-display font-extrabold text-white tracking-tight leading-none truncate">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <h2 className="text-[13px] sm:text-base font-display font-extrabold text-white tracking-tight leading-none whitespace-nowrap shrink-0">
                       Watch Party
                     </h2>
-                    <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-400/40 text-[8.5px] sm:text-[9.5px] font-black uppercase tracking-wider leading-none whitespace-nowrap shrink-0">
-                      LIVE SYNC
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#FF6B00]/20 text-[#FFA94D] border border-[#FF6B00]/55 text-[10px] font-black uppercase tracking-wider leading-none whitespace-nowrap shrink-0">
+                      <span className="relative flex h-1.5 w-1.5 shrink-0">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-90" />
+                        <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-400" />
+                      </span>
+                      <span>LIVE SYNC</span>
                     </span>
                   </div>
-                  <p className="text-[11px] sm:text-xs font-medium text-slate-300 leading-tight truncate">
+                  <p className="text-[10.5px] sm:text-xs font-medium text-pink-100/80 leading-tight truncate">
                     Watch series &amp; YouTube synced with friends
                   </p>
                 </div>
 
-                {/* Right: Compact Join / Host Pill Button */}
-                <span className="watch-party-cta-aura relative z-10 overflow-hidden shrink-0 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-full bg-gradient-to-r from-violet-600 via-indigo-500 to-cyan-500 group-hover:brightness-110 text-white text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1 whitespace-nowrap shadow-[0_4px_16px_rgba(99,102,241,0.35)] transition">
+                {/* Right: Bright Neon Orange to Neon Pink Join / Host Pill Button */}
+                <span className="watch-party-cta-aura relative z-10 overflow-hidden shrink-0 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-full bg-gradient-to-r from-[#FF6B00] to-[#FF007F] group-hover:brightness-110 text-white text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shadow-[0_0_16px_rgba(255,0,127,0.45)] transition">
                   <span
                     aria-hidden="true"
                     className="watch-party-btn-shine pointer-events-none absolute inset-y-0 left-0 w-[68%]"
@@ -1393,11 +1426,11 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           <div className="pt-0.5 pb-0.5 space-y-1.5">
             <div className="flex items-center justify-between gap-2 px-0.5">
               <div className="flex items-center gap-2 min-w-0">
-                <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500/25 to-[#D4AF37]/20 border border-[#D4AF37]/40 flex items-center justify-center shrink-0">
-                  <Sparkles className="w-3.5 h-3.5 text-[#FCE7A2]" />
+                <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500/25 to-[#E11D48]/20 border border-[#5C1D2E]/50 flex items-center justify-center shrink-0">
+                  <Sparkles className="w-3.5 h-3.5 text-[#FDA4AF]" />
                 </div>
                 <div className="min-w-0">
-                  <h2 className="text-sm sm:text-base font-display font-extrabold text-[#F6F2E9] tracking-tight truncate">
+                  <h2 className="text-sm sm:text-base font-display font-extrabold text-[#F1F5F9] tracking-tight truncate">
                     Featured Creators
                   </h2>
                 </div>
@@ -1407,7 +1440,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                 <button
                   type="button"
                   onClick={onOpenDiscoverCreators}
-                  className="min-h-[32px] px-3 rounded-lg bg-indigo-950/60 border border-indigo-400/35 hover:border-[#D4AF37]/55 text-[11px] font-bold text-indigo-200 hover:text-[#FCE7A2] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors shrink-0"
+                  className="min-h-[32px] px-3 rounded-lg bg-indigo-950/60 border border-indigo-400/35 hover:border-[#E11D48]/55 text-[11px] font-bold text-indigo-200 hover:text-[#FDA4AF] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors shrink-0"
                 >
                   <span>Discover All ({visibleApprovedCreators.length})</span>
                   <ChevronRight className="w-3.5 h-3.5" />
@@ -1439,20 +1472,20 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                         onOpenCreatorProfile?.(creator);
                       }
                     }}
-                    className="group min-w-[238px] max-w-[260px] sm:min-w-[258px] shrink-0 snap-start rounded-2xl bg-gradient-to-br from-[#0F1021] via-[#0B0B12] to-[#141008] border border-indigo-500/30 hover:border-[#D4AF37]/60 p-3 flex flex-col justify-between gap-2.5 shadow-lg shadow-black/50 cursor-pointer transition-all"
+                    className="group min-w-[238px] max-w-[260px] sm:min-w-[258px] shrink-0 snap-start rounded-2xl bg-gradient-to-br from-[#240A12] via-[#0B0B12] to-[#240A12] border border-indigo-500/30 hover:border-[#E11D48]/60 p-3 flex flex-col justify-between gap-2.5 shadow-lg shadow-black/50 cursor-pointer transition-all"
                   >
                     <div className="flex items-start gap-2.5 min-w-0">
                       <CreatorSpotlightAvatar creator={creator} />
                       <div className="min-w-0 flex-1 space-y-0.5">
                         <div className="flex items-center gap-1.5">
-                          <h3 className="text-xs sm:text-sm font-display font-bold text-[#F6F2E9] group-hover:text-[#FCE7A2] transition-colors truncate">
+                          <h3 className="text-xs sm:text-sm font-display font-bold text-[#F1F5F9] group-hover:text-[#FDA4AF] transition-colors truncate">
                             {creator.displayName}
                           </h3>
                         </div>
                         <p className="text-[11px] font-semibold text-indigo-300 truncate">
                           {creator.handle}
                         </p>
-                        <div className="flex items-center gap-2 text-[10px] font-mono-num text-[#A69F91]">
+                        <div className="flex items-center gap-2 text-[10px] font-mono-num text-[#94A3B8]">
                           <span>{stats?.seriesCount || 0} Series</span>
                           <span>•</span>
                           <span>{stats?.episodeCount || 0} Videos</span>
@@ -1461,7 +1494,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                     </div>
 
                     <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06]">
-                      <span className="text-[10px] font-mono-num text-[#E8C96D] truncate">
+                      <span className="text-[10px] font-mono-num text-[#FDA4AF] truncate">
                         {creator.followerCount.toLocaleString()} followers
                         {socialHandleBadge ? ` · ${socialHandleBadge}` : ''}
                       </span>
@@ -1476,12 +1509,12 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                         className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition disabled:opacity-60 ${
                           isFollowing
                             ? 'bg-indigo-500/20 border border-indigo-400/50 text-indigo-100'
-                            : 'gold-gradient-bg text-[#181307] shadow-sm shadow-[#D4AF37]/25 hover:brightness-105'
+                            : 'gold-gradient-bg text-[#FFFFFF] shadow-sm shadow-[#E11D48]/25 hover:brightness-105'
                         }`}
                       >
                         {isFollowing ? (
                           <>
-                            <UserCheck className="w-3 h-3 text-[#FCE7A2]" />
+                            <UserCheck className="w-3 h-3 text-[#FDA4AF]" />
                             <span>Following</span>
                           </>
                         ) : (
@@ -1516,8 +1549,8 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                 onClick={() => setSelectedCategory(genre)}
                 className={`px-3.5 py-1.5 rounded-full border text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer inline-flex items-center gap-1.5 leading-tight ${
                   isSelected
-                    ? 'bg-gradient-to-r from-amber-400 to-yellow-500 border-amber-200 text-zinc-950 shadow-[0_0_16px_rgba(251,191,36,0.35)]'
-                    : 'bg-white/[0.05] border-white/[0.1] text-zinc-300 hover:text-white hover:border-amber-400/40'
+                    ? 'bg-gradient-to-r from-[#E11D48] to-[#BE123C] border-rose-400/70 text-white shadow-[0_0_16px_rgba(225,29,72,0.45)]'
+                    : 'bg-[#240A12] border-[#5C1D2E]/50 text-slate-300 hover:text-white hover:border-[#E11D48]/50'
                 }`}
               >
                 {genre === 'All' && <Layers className="w-3.5 h-3.5" />}
@@ -1527,15 +1560,15 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           })}
         </div>
 
-        {/* 2-Column Vertical Grid of Series Cards */}
+        {/* Trending Now Row + 2-Column All Series Grid */}
         {modernShows.length === 0 ? (
-          <div className="py-12 px-4 text-center rounded-2xl bg-[#0D0D13] border border-white/[0.08] max-w-xl mx-auto space-y-2.5 shadow-2xl">
-            <Film className="w-9 h-9 text-amber-400/70 mx-auto" />
+          <div className="py-12 px-4 text-center rounded-2xl bg-[#240A12] border border-[#5C1D2E]/50 max-w-xl mx-auto space-y-2.5 shadow-2xl">
+            <Film className="w-9 h-9 text-[#E11D48]/80 mx-auto" />
             <p className="text-base font-semibold text-white font-display">
               No {selectedCategory === 'All' ? '' : `${selectedCategory} `}series available yet
             </p>
             {catalogError ? (
-              <div className="mt-2 rounded-lg bg-rose-950/70 border border-rose-500/40 px-3 py-2 text-left">
+              <div className="mt-2 rounded-lg bg-rose-950/70 border border-[#5C1D2E]/50 px-3 py-2 text-left">
                 <p className="text-[11px] font-bold text-rose-300 mb-0.5">
                   Firestore Error Details:
                 </p>
@@ -1544,21 +1577,52 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                 </p>
               </div>
             ) : (
-              <p className="text-xs text-zinc-400 max-w-md mx-auto leading-relaxed">
+              <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
                 Add episodes in Admin or switch genre tabs above to keep watching DramaWin Originals.
               </p>
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-3 pb-6">
-            {modernShows.map((show) => (
-              <ModernShowPosterCard
-                key={show.id}
-                show={show}
-                scrollable={false}
-                isUnlocked={unlockedSet.has(show.id)}
-                onWatch={handleWatchModernShow}
-              />
+          <div className="space-y-5 pb-6">
+            {groupedShowRows.map((row) => (
+              <section key={row.id} aria-label={row.title} className="space-y-2">
+                <div className="flex items-center justify-between gap-2 px-0.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-1 h-4 rounded-full bg-gradient-to-b from-[#E11D48] to-[#BE123C] shrink-0" />
+                    <h2 className="text-sm sm:text-base font-display font-extrabold text-white tracking-tight truncate">
+                      {row.title}
+                    </h2>
+                  </div>
+                  <span className="text-[10.5px] font-mono-num font-semibold text-[#FDA4AF] shrink-0">
+                    {row.shows.length} {row.shows.length === 1 ? 'show' : 'shows'}
+                  </span>
+                </div>
+                {row.layout === 'row' ? (
+                  <div className="flex overflow-x-auto snap-x gap-3 no-scrollbar pb-1">
+                    {row.shows.map((show) => (
+                      <ModernShowPosterCard
+                        key={`${row.id}-${show.id}`}
+                        show={show}
+                        scrollable={true}
+                        isUnlocked={unlockedSet.has(show.id)}
+                        onWatch={handleWatchModernShow}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3">
+                    {row.shows.map((show) => (
+                      <ModernShowPosterCard
+                        key={`${row.id}-${show.id}`}
+                        show={show}
+                        scrollable={false}
+                        isUnlocked={unlockedSet.has(show.id)}
+                        onWatch={handleWatchModernShow}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
             ))}
           </div>
         )}
@@ -1567,14 +1631,14 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
         <div className="pt-2 pb-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-950 via-[#151326] to-[#2B200B] border border-[#D4AF37]/45 flex items-center justify-center shrink-0">
-                <Users className="w-4 h-4 text-[#FCE7A2]" />
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-950 via-[#240A12] to-[#2E0D17] border border-[#5C1D2E]/50 flex items-center justify-center shrink-0">
+                <Users className="w-4 h-4 text-[#FDA4AF]" />
               </div>
               <div>
-                <h2 className="text-base sm:text-lg font-display font-extrabold text-[#F6F2E9] tracking-tight leading-tight">
+                <h2 className="text-base sm:text-lg font-display font-extrabold text-[#F1F5F9] tracking-tight leading-tight">
                   Discover Creators
                 </h2>
-                <p className="text-[11px] text-[#A69F91]">
+                <p className="text-[11px] text-[#94A3B8]">
                   Browse approved DramaWin partner creators, watch their series, and follow your favorites
                 </p>
               </div>
@@ -1584,7 +1648,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
               <button
                 type="button"
                 onClick={onOpenDiscoverCreators}
-                className="min-h-[36px] px-3.5 rounded-xl bg-indigo-950/65 border border-indigo-400/40 hover:border-[#D4AF37]/60 text-xs font-bold text-indigo-100 hover:text-[#FCE7A2] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="min-h-[36px] px-3.5 rounded-xl bg-indigo-950/65 border border-indigo-400/40 hover:border-[#E11D48]/60 text-xs font-bold text-indigo-100 hover:text-[#FDA4AF] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <span>Browse All Creators</span>
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -1593,17 +1657,17 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           </div>
 
           {visibleApprovedCreators.length === 0 ? (
-            <div className="rounded-2xl bg-[#0D0D13] border border-indigo-500/25 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="rounded-2xl bg-[#240A12] border border-indigo-500/25 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-1">
-                <p className="text-sm font-display font-bold text-[#F6F2E9]">
+                <p className="text-sm font-display font-bold text-[#F1F5F9]">
                   Approved Creators Coming Soon
                 </p>
-                <p className="text-xs text-[#A69F91] max-w-xl leading-relaxed">
+                <p className="text-xs text-[#94A3B8] max-w-xl leading-relaxed">
                   Only admin-approved DramaWin partner creators and their published series appear here. Check back soon as new creator channels go live.
                 </p>
               </div>
               <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-950/60 border border-indigo-400/35 text-[11px] font-semibold text-indigo-200 shrink-0 self-start sm:self-auto">
-                <Sparkles className="w-3.5 h-3.5 text-[#FCE7A2]" />
+                <Sparkles className="w-3.5 h-3.5 text-[#FDA4AF]" />
                 <span>Curated Lineup</span>
               </span>
             </div>
@@ -1634,7 +1698,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                         onOpenCreatorProfile?.(creator);
                       }
                     }}
-                    className="group rounded-2xl bg-[#0B0C14] border border-white/[0.1] hover:border-[#D4AF37]/55 p-4 flex flex-col justify-between gap-3 cursor-pointer transition-all shadow-lg shadow-black/40"
+                    className="group rounded-2xl bg-[#0B0C14] border border-[#5C1D2E]/50 hover:border-[#E11D48]/55 p-4 flex flex-col justify-between gap-3 cursor-pointer transition-all shadow-lg shadow-black/40"
                   >
                     <div className="space-y-2.5">
                       <div className="flex items-start justify-between gap-2.5">
@@ -1642,11 +1706,11 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                           <CreatorSpotlightAvatar creator={creator} sizeClass="w-12 h-12" />
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <h3 className="text-sm font-display font-bold text-[#F6F2E9] group-hover:text-[#FCE7A2] transition-colors truncate">
+                              <h3 className="text-sm font-display font-bold text-[#F1F5F9] group-hover:text-[#FDA4AF] transition-colors truncate">
                                 {creator.displayName}
                               </h3>
                               {creator.isFeatured && (
-                                <span className="px-1.5 py-0.5 rounded bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[9px] font-bold uppercase tracking-wider text-[#FCE7A2]">
+                                <span className="px-1.5 py-0.5 rounded bg-[#E11D48]/15 border border-[#5C1D2E]/50 text-[9px] font-bold uppercase tracking-wider text-[#FDA4AF]">
                                   Featured
                                 </span>
                               )}
@@ -1667,12 +1731,12 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                           className={`min-h-[34px] px-3 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition disabled:opacity-60 ${
                             isFollowing
                               ? 'bg-indigo-500/20 border border-indigo-400/50 text-indigo-100'
-                              : 'gold-gradient-bg text-[#181307] hover:brightness-105'
+                              : 'gold-gradient-bg text-[#FFFFFF] hover:brightness-105'
                           }`}
                         >
                           {isFollowing ? (
                             <>
-                              <UserCheck className="w-3.5 h-3.5 text-[#FCE7A2]" />
+                              <UserCheck className="w-3.5 h-3.5 text-[#FDA4AF]" />
                               <span>Following</span>
                             </>
                           ) : (
@@ -1685,7 +1749,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                       </div>
 
                       {creator.bio && (
-                        <p className="text-xs text-[#A69F91] line-clamp-2 leading-relaxed">
+                        <p className="text-xs text-[#94A3B8] line-clamp-2 leading-relaxed">
                           {creator.bio}
                         </p>
                       )}
@@ -1726,28 +1790,28 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                               key={s.id}
                               className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-950/60 border border-indigo-400/30 text-[10px] font-semibold text-indigo-100 truncate max-w-[165px]"
                             >
-                              <Tv className="w-2.5 h-2.5 text-[#D4AF37] shrink-0" />
+                              <Tv className="w-2.5 h-2.5 text-[#E11D48] shrink-0" />
                               <span className="truncate">{s.title}</span>
                             </span>
                           ))}
                           {stats.seriesList.length > 2 && (
-                            <span className="px-1.5 py-0.5 text-[10px] text-[#A69F91] font-mono-num">
+                            <span className="px-1.5 py-0.5 text-[10px] text-[#94A3B8] font-mono-num">
                               +{stats.seriesList.length - 2} more
                             </span>
                           )}
                         </div>
                       ) : (
-                        <p className="text-[11px] text-[#8D867A]">
+                        <p className="text-[11px] text-[#94A3B8]">
                           New releases arriving soon
                         </p>
                       )}
 
                       <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-mono-num text-[#E8C96D]">
+                        <span className="font-mono-num text-[#FDA4AF]">
                           {stats?.seriesCount || 0} Series · {stats?.episodeCount || 0} Videos ·{' '}
                           {creator.followerCount.toLocaleString()} Followers
                         </span>
-                        <span className="font-semibold text-indigo-300 group-hover:text-[#FCE7A2] inline-flex items-center gap-0.5">
+                        <span className="font-semibold text-indigo-300 group-hover:text-[#FDA4AF] inline-flex items-center gap-0.5">
                           <span>View Library</span>
                           <ChevronRight className="w-3.5 h-3.5" />
                         </span>
@@ -1850,7 +1914,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                             setPreviewShow(null);
                             onOpenCreatorProfile(matchedPreviewCreator);
                           }}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-950/85 border border-indigo-400/50 hover:border-[#D4AF37]/70 text-[11px] font-semibold tracking-wide text-indigo-200 hover:text-[#FCE7A2] shadow-[0_0_12px_rgba(99,102,241,0.35)] cursor-pointer transition-colors"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-950/85 border border-indigo-400/50 hover:border-[#E11D48]/70 text-[11px] font-semibold tracking-wide text-indigo-200 hover:text-[#FDA4AF] shadow-[0_0_12px_rgba(99,102,241,0.35)] cursor-pointer transition-colors"
                         >
                           <span>Created by {previewBadgeLabel}</span>
                           <ChevronRight className="w-3 h-3" />
@@ -1877,7 +1941,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => launchModernShowPlayback(activePreviewShow, 0)}
-                    className="flex-1 min-h-[50px] px-5 rounded-full bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-500 text-white text-sm sm:text-base font-black inline-flex items-center justify-center gap-2 shadow-[0_12px_32px_rgba(99,102,241,0.48)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer whitespace-nowrap"
+                    className="flex-1 min-h-[50px] px-5 rounded-full bg-gradient-to-r from-indigo-600 via-rose-600 to-indigo-500 text-white text-sm sm:text-base font-black inline-flex items-center justify-center gap-2 shadow-[0_12px_32px_rgba(99,102,241,0.48)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer whitespace-nowrap"
                   >
                     <Play className="w-4 h-4 fill-current shrink-0" />
                     <span>Watch Now</span>
@@ -1913,7 +1977,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                         onClick={() => launchModernShowPlayback(activePreviewShow, idx)}
                         className={`min-h-[44px] px-4 rounded-full font-mono-num text-xs font-bold whitespace-nowrap shrink-0 border transition cursor-pointer active:scale-95 ${
                           idx === 0
-                            ? 'bg-gradient-to-r from-indigo-600/50 to-violet-600/50 border-indigo-400/75 text-white shadow-[0_0_16px_rgba(99,102,241,0.35)] hover:brightness-110'
+                            ? 'bg-gradient-to-r from-indigo-600/50 to-orange-600/50 border-indigo-400/75 text-white shadow-[0_0_16px_rgba(99,102,241,0.35)] hover:brightness-110'
                             : isWatched
                               ? 'bg-emerald-950/55 border-emerald-400/45 text-emerald-200 hover:border-indigo-400/70'
                               : 'bg-white/[0.08] backdrop-blur-md border-indigo-400/30 text-indigo-100 hover:bg-indigo-500/25 hover:border-indigo-300/70'
@@ -1986,7 +2050,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                             setSelectedSeriesId(null);
                             onOpenCreatorProfile(matchedCreator);
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-950/85 border border-indigo-400/50 hover:border-[#D4AF37]/70 text-[11px] font-semibold tracking-wide text-indigo-200 hover:text-[#FCE7A2] shadow-[0_0_12px_rgba(99,102,241,0.35)] cursor-pointer transition-colors"
+                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-950/85 border border-indigo-400/50 hover:border-[#E11D48]/70 text-[11px] font-semibold tracking-wide text-indigo-200 hover:text-[#FDA4AF] shadow-[0_0_12px_rgba(99,102,241,0.35)] cursor-pointer transition-colors"
                         >
                           <span>Created by {badgeLabel}</span>
                           <ChevronRight className="w-3 h-3" />

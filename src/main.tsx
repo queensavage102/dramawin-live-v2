@@ -19,16 +19,22 @@ if (typeof window !== 'undefined') {
   });
 
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
+    const registerSW = () => {
       navigator.serviceWorker
-        .register('/sw.js', { updateViaCache: 'none' })
+        .register('/sw.js', { scope: '/', updateViaCache: 'none' })
         .then((registration) => {
           void registration.update().catch(() => {});
         })
         .catch(() => {
           // Ignore service worker registration errors
         });
-    });
+    };
+
+    if (document.readyState === 'complete') {
+      registerSW();
+    } else {
+      window.addEventListener('load', registerSW, { once: true });
+    }
   }
 }
 

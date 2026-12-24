@@ -172,6 +172,7 @@ interface AdminBoardPageProps {
     newCoins: number,
     newWeeklyCoins: number
   ) => Promise<void>;
+  onResetHumanCheck?: () => void;
 }
 
 const ResolvedThumb: React.FC<{ src: string; alt: string; className?: string }> = ({
@@ -194,8 +195,8 @@ const ResolvedThumb: React.FC<{ src: string; alt: string; className?: string }> 
 
   if (!activeSrc || failed) {
     return (
-      <div className="w-full h-full flex flex-col items-center justify-center bg-[#0C0C10] text-[#8D867A] gap-1 p-1.5 text-center">
-        <ImageIcon className="w-4 h-4 text-[#D4AF37]/50" />
+      <div className="w-full h-full flex flex-col items-center justify-center bg-[#0D0B0E] text-[#94A3B8] gap-1 p-1.5 text-center">
+        <ImageIcon className="w-4 h-4 text-[#E11D48]/50" />
         <span className="text-[9px] leading-tight">No Poster</span>
       </div>
     );
@@ -253,7 +254,7 @@ const AdminVideoPreview: React.FC<{ videoUrl: string; title: string }> = ({
         referrerPolicy="strict-origin-when-cross-origin"
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
         allowFullScreen
-        className="w-full h-full border-0 block bg-[#060608] transform-gpu"
+        className="w-full h-full border-0 block bg-[#0D0B0E] transform-gpu"
       />
     );
   }
@@ -272,7 +273,7 @@ const AdminVideoPreview: React.FC<{ videoUrl: string; title: string }> = ({
         referrerPolicy="strict-origin-when-cross-origin"
         allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
         allowFullScreen
-        className="w-full h-full border-0 block bg-[#060608] transform-gpu"
+        className="w-full h-full border-0 block bg-[#0D0B0E] transform-gpu"
       />
     );
   }
@@ -290,14 +291,14 @@ const AdminVideoPreview: React.FC<{ videoUrl: string; title: string }> = ({
           if (e.currentTarget.error?.code === 1) return;
           setHasError(true);
         }}
-        className="w-full h-full object-contain bg-[#060608] transform-gpu"
+        className="w-full h-full object-contain bg-[#0D0B0E] transform-gpu"
       />
     );
   }
 
   return (
-    <div className="w-full h-full flex flex-col items-center justify-center bg-[#08080B] text-[#8D867A] gap-1.5 p-3 text-center">
-      <Video className="w-6 h-6 text-[#D4AF37]/50" />
+    <div className="w-full h-full flex flex-col items-center justify-center bg-[#08080B] text-[#94A3B8] gap-1.5 p-3 text-center">
+      <Video className="w-6 h-6 text-[#E11D48]/50" />
       <span className="text-[11px]">
         {hasError
           ? 'Video preview failed to load — verify the stream URL or CORS headers.'
@@ -356,6 +357,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
   onUpdateSeriesPoster,
   onRestoreDefaultEpisodes,
   onAdjustPlayerCoins,
+  onResetHumanCheck,
 }) => {
   const [passwordInput, setPasswordInput] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
@@ -2213,21 +2215,21 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
   );
 
   return (
-    <div className="min-h-screen bg-[#070709] text-[#F6F2E9] pb-16">
+    <div className="min-h-screen bg-[#0D0B0E] text-[#F1F5F9] pb-16">
       {/* Top Admin Header */}
-      <header className="sticky top-0 z-30 h-[56px] bg-[#09090D]/95 backdrop-blur-md border-b border-[#D4AF37]/25">
+      <header className="sticky top-0 z-30 h-[56px] bg-[#0D0B0E]/95 backdrop-blur-md border-b border-[#5C1D2E]/50">
         <div className="max-w-5xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={onBackToApp}
-              className="min-h-[40px] px-3 rounded-xl border border-white/[0.12] text-xs font-semibold text-[#F6F2E9] hover:border-[#D4AF37]/50 inline-flex items-center gap-1.5 transition-colors shrink-0"
+              className="min-h-[40px] px-3 rounded-xl border border-[#5C1D2E]/50 text-xs font-semibold text-[#F1F5F9] hover:border-[#E11D48]/50 inline-flex items-center gap-1.5 transition-colors shrink-0"
             >
-              <ArrowLeft className="w-4 h-4 text-[#D4AF37]" />
+              <ArrowLeft className="w-4 h-4 text-[#E11D48]" />
               <span>Back to App</span>
             </button>
             <div className="min-w-0">
-              <h1 className="text-sm sm:text-base font-display font-bold text-[#F6F2E9] truncate">
+              <h1 className="text-sm sm:text-base font-display font-bold text-[#F1F5F9] truncate">
                 {BRAND_NAME} — /admin Board
               </h1>
             </div>
@@ -2248,19 +2250,19 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
         {!unlocked ? (
-          <section className="max-w-md mx-auto mt-10 obsidian-card rounded-2xl p-6 sm:p-8 space-y-5 border border-[#D4AF37]/40 shadow-2xl">
-            <div className="w-12 h-12 rounded-xl gold-gradient-bg text-[#181307] mx-auto flex items-center justify-center shadow-lg shadow-[#D4AF37]/25">
+          <section className="max-w-md mx-auto mt-10 obsidian-card rounded-2xl p-6 sm:p-8 space-y-5 border border-[#5C1D2E]/50 shadow-2xl">
+            <div className="w-12 h-12 rounded-xl gold-gradient-bg text-[#FFFFFF] mx-auto flex items-center justify-center shadow-lg shadow-[#E11D48]/25">
               <Lock className="w-6 h-6" />
             </div>
 
             <div className="space-y-1 text-center">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D4AF37]">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#E11D48]">
                 Restricted /admin Route
               </p>
-              <h2 className="text-2xl font-display font-bold text-[#F6F2E9]">
+              <h2 className="text-2xl font-display font-bold text-[#F1F5F9]">
                 Admin Password Required
               </h2>
-              <p className="text-xs text-[#A69F91]">
+              <p className="text-xs text-[#94A3B8]">
                 Enter the {BRAND_NAME} operator passcode to manage episode sections, videos, thumbnails, and rewards.
               </p>
             </div>
@@ -2269,7 +2271,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
               <div className="space-y-1.5">
                 <label
                   htmlFor="admin-route-password"
-                  className="block text-xs font-semibold text-[#E8C96D]"
+                  className="block text-xs font-semibold text-[#FDA4AF]"
                 >
                   Admin Passcode
                 </label>
@@ -2281,7 +2283,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                   value={passwordInput}
                   onChange={(e) => setPasswordInput(e.target.value)}
                   placeholder="Enter admin password"
-                  className="w-full min-h-[46px] px-4 rounded-xl bg-[#070709] border border-[#D4AF37]/30 text-sm text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                  className="w-full min-h-[46px] px-4 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                 />
               </div>
 
@@ -2294,7 +2296,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
               <button
                 type="submit"
                 disabled={unlocking}
-                className="w-full min-h-[46px] rounded-xl gold-gradient-bg text-[#181307] font-bold text-sm hover:brightness-105 active:scale-[0.98] transition-all disabled:opacity-60"
+                className="w-full min-h-[46px] rounded-xl gold-gradient-bg text-[#FFFFFF] font-bold text-sm hover:brightness-105 active:scale-[0.98] transition-all disabled:opacity-60"
               >
                 {unlocking ? 'Verifying...' : 'Unlock /admin Board'}
               </button>
@@ -2308,7 +2310,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                 aria-live="polite"
                 className="fixed top-16 left-1/2 -translate-x-1/2 z-[80] px-4 w-full max-w-md pointer-events-none"
               >
-                <div className="pointer-events-auto rounded-xl gold-gradient-bg border border-[#FCE7A2] text-[#181307] px-4 py-2.5 shadow-2xl shadow-[#D4AF37]/35 flex items-center gap-2 text-xs sm:text-sm font-bold">
+                <div className="pointer-events-auto rounded-xl gold-gradient-bg border border-[#FDA4AF] text-[#FFFFFF] px-4 py-2.5 shadow-2xl shadow-[#E11D48]/35 flex items-center gap-2 text-xs sm:text-sm font-bold">
                   <Check className="w-4 h-4 shrink-0" />
                   <span>{floatingToast}</span>
                 </div>
@@ -2320,7 +2322,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
               className={`rounded-xl border px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
                 firebaseUserEmail
                   ? 'bg-[#0F1711] border-emerald-500/35 text-emerald-200'
-                  : 'bg-[#17130A] border-[#D4AF37]/40 text-[#FCE7A2]'
+                  : 'bg-[#2A0C15] border-[#5C1D2E]/50 text-[#FDA4AF]'
               }`}
             >
               <span className="font-medium">
@@ -2345,7 +2347,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                       setConnectingFirebase(false);
                     }
                   }}
-                  className="min-h-[34px] px-3.5 rounded-lg gold-gradient-bg text-[#181307] font-bold text-xs whitespace-nowrap hover:brightness-105 disabled:opacity-60 cursor-pointer"
+                  className="min-h-[34px] px-3.5 rounded-lg gold-gradient-bg text-[#FFFFFF] font-bold text-xs whitespace-nowrap hover:brightness-105 disabled:opacity-60 cursor-pointer"
                 >
                   {connectingFirebase ? 'Connecting...' : 'Connect Firebase (Google)'}
                 </button>
@@ -2377,9 +2379,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
             {statusMessage && (
               <div
                 role="status"
-                className="rounded-xl bg-[#16140D] border border-[#D4AF37]/55 px-4 py-3 text-xs sm:text-sm text-[#FCE7A2] flex items-center gap-2"
+                className="rounded-xl bg-[#16140D] border border-[#E11D48]/55 px-4 py-3 text-xs sm:text-sm text-[#FDA4AF] flex items-center gap-2"
               >
-                <Check className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                <Check className="w-4 h-4 text-[#E11D48] shrink-0" />
                 <span>{statusMessage}</span>
               </div>
             )}
@@ -2388,7 +2390,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
             <div
               role="tablist"
               aria-label="Admin workspace sections"
-              className="flex flex-wrap items-center gap-2 p-1.5 rounded-xl bg-[#0B0E17] border border-indigo-500/25"
+              className="flex flex-wrap items-center gap-2 p-1.5 rounded-xl bg-[#0D0B0E] border border-indigo-500/25"
             >
               <button
                 type="button"
@@ -2397,8 +2399,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                 onClick={() => setAdminViewMode('all')}
                 className={`min-h-[38px] px-3.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
                   adminViewMode === 'all'
-                    ? 'gold-gradient-bg text-[#181307]'
-                    : 'text-[#C8C0B2] hover:text-white hover:bg-white/[0.04]'
+                    ? 'gold-gradient-bg text-[#FFFFFF]'
+                    : 'text-[#CBD5E1] hover:text-white hover:bg-white/[0.04]'
                 }`}
               >
                 <span>All Admin Tools</span>
@@ -2410,8 +2412,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                 onClick={() => setAdminViewMode('analytics')}
                 className={`min-h-[38px] px-3.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
                   adminViewMode === 'analytics'
-                    ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white'
-                    : 'text-[#C8C0B2] hover:text-white hover:bg-white/[0.04]'
+                    ? 'bg-gradient-to-r from-indigo-600 to-orange-600 text-white'
+                    : 'text-[#CBD5E1] hover:text-white hover:bg-white/[0.04]'
                 }`}
               >
                 <BarChart3 className="w-3.5 h-3.5" />
@@ -2424,8 +2426,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                 onClick={() => setAdminViewMode('studio')}
                 className={`min-h-[38px] px-3.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
                   adminViewMode === 'studio'
-                    ? 'bg-[#1D1B29] border border-[#D4AF37]/40 text-[#FCE7A2]'
-                    : 'text-[#C8C0B2] hover:text-white hover:bg-white/[0.04]'
+                    ? 'bg-[#2E0D17] border border-[#5C1D2E]/50 text-[#FDA4AF]'
+                    : 'text-[#CBD5E1] hover:text-white hover:bg-white/[0.04]'
                 }`}
               >
                 <Table2 className="w-3.5 h-3.5" />
@@ -2440,15 +2442,15 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
             {adminViewMode !== 'analytics' && (
               <>
             {/* 0. Series Watch Sheet — Spreadsheet-Style Fast Manual Series Manager */}
-            <section className="obsidian-card rounded-2xl p-5 sm:p-6 space-y-5 border border-[#D4AF37]/40">
+            <section className="obsidian-card rounded-2xl p-5 sm:p-6 space-y-5 border border-[#5C1D2E]/50">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Table2 className="w-5 h-5 text-[#D4AF37]" />
-                  <h2 className="text-lg sm:text-xl font-display font-bold text-[#F6F2E9]">
+                  <Table2 className="w-5 h-5 text-[#E11D48]" />
+                  <h2 className="text-lg sm:text-xl font-display font-bold text-[#F1F5F9]">
                     Series Watch Sheet ({watchSheetRows.length})
                   </h2>
                 </div>
-                <span className="text-[11px] font-mono-num text-[#E8C96D]">
+                <span className="text-[11px] font-mono-num text-[#FDA4AF]">
                   Fast Manual Series Rows → Syncs Directly to Watch / Series Tab
                 </span>
               </div>
@@ -2456,14 +2458,14 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
               {/* Quick-Add Row Bar */}
               <form
                 onSubmit={handleWsAddRow}
-                className="rounded-xl bg-[#09090D] border border-[#D4AF37]/30 p-3.5 sm:p-4 space-y-3"
+                className="rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 p-3.5 sm:p-4 space-y-3"
               >
-                <p className="text-xs font-semibold text-[#FCE7A2]">
+                <p className="text-xs font-semibold text-[#FDA4AF]">
                   Quick-Add New Series Row
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
                   <div className="md:col-span-3 space-y-1">
-                    <label className="text-[11px] text-[#A69F91]">Series Title *</label>
+                    <label className="text-[11px] text-[#94A3B8]">Series Title *</label>
                     <input
                       type="text"
                       required
@@ -2477,19 +2479,19 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                         }
                       }}
                       placeholder="e.g. Midnight Vows"
-                      className="w-full min-h-[42px] px-3 rounded-lg bg-[#070709] border border-white/[0.12] text-xs sm:text-sm text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                      className="w-full min-h-[42px] px-3 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 text-xs sm:text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                     />
                   </div>
 
                   <div className="md:col-span-2 space-y-1">
-                    <label className="text-[11px] text-[#A69F91]">Genre / Category</label>
+                    <label className="text-[11px] text-[#94A3B8]">Genre / Category</label>
                     <select
                       value={wsCategory}
                       onChange={(e) => {
                         setWsCategory(e.target.value);
                         setWsCategoryManual(true);
                       }}
-                      className="w-full min-h-[42px] px-2.5 rounded-lg bg-[#070709] border border-white/[0.12] text-xs text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                      className="w-full min-h-[42px] px-2.5 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 text-xs text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                     >
                       {DRAMA_CATEGORIES.map((cat) => (
                         <option key={cat} value={cat}>
@@ -2500,13 +2502,13 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                   </div>
 
                   <div className="md:col-span-3 space-y-1">
-                    <label className="text-[11px] text-[#A69F91]">
+                    <label className="text-[11px] text-[#94A3B8]">
                       Poster URL (posterUrl) / Upload 2:3
                     </label>
                     <div className="flex gap-1.5 items-center">
                       <div
                         title="Live 2:3 Poster Preview"
-                        className="w-10 aspect-[2/3] rounded-md overflow-hidden border border-[#D4AF37]/35 bg-[#070709] shrink-0"
+                        className="w-10 aspect-[2/3] rounded-md overflow-hidden border border-[#5C1D2E]/50 bg-[#0D0B0E] shrink-0"
                       >
                         <ResolvedThumb src={wsPreviewThumb} alt={wsTitle || 'Poster Preview'} />
                       </div>
@@ -2515,11 +2517,11 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                         value={wsThumbUrl}
                         onChange={(e) => setWsThumbUrl(e.target.value)}
                         placeholder="https://... or blank = auto YT"
-                        className="flex-1 min-w-0 min-h-[42px] px-3 rounded-lg bg-[#070709] border border-white/[0.12] text-xs text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                        className="flex-1 min-w-0 min-h-[42px] px-3 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 text-xs text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                       />
                       <label
                         title="Upload 2:3 Poster Image to Firebase Storage"
-                        className="min-h-[42px] px-2.5 rounded-lg border border-[#D4AF37]/40 bg-[#15120A] text-[#FCE7A2] hover:bg-[#1F1A0D] text-[11px] font-semibold inline-flex items-center justify-center cursor-pointer shrink-0"
+                        className="min-h-[42px] px-2.5 rounded-lg border border-[#5C1D2E]/50 bg-[#15120A] text-[#FDA4AF] hover:bg-[#1F1A0D] text-[11px] font-semibold inline-flex items-center justify-center cursor-pointer shrink-0"
                       >
                         <Upload className="w-3.5 h-3.5" />
                         <span className="sr-only">Upload 2:3 poster image</span>
@@ -2534,24 +2536,24 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                   </div>
 
                   <div className="md:col-span-4 space-y-1">
-                    <label className="text-[11px] text-[#A69F91]">EP 01 Video URL (YT / DM / Vimeo / IA / MP4)</label>
+                    <label className="text-[11px] text-[#94A3B8]">EP 01 Video URL (YT / DM / Vimeo / IA / MP4)</label>
                     <input
                       type="text"
                       value={wsVideoUrl}
                       onChange={(e) => setWsVideoUrl(e.target.value)}
                       placeholder="YouTube, dai.ly, vimeo, archive.org, .mp4/.m3u8"
-                      className="w-full min-h-[42px] px-3 rounded-lg bg-[#070709] border border-white/[0.12] text-xs text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                      className="w-full min-h-[42px] px-3 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 text-xs text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                     />
                   </div>
 
                   <div className="md:col-span-7 space-y-1">
-                    <label className="text-[11px] text-[#A69F91]">Description</label>
+                    <label className="text-[11px] text-[#94A3B8]">Description</label>
                     <input
                       type="text"
                       value={wsDescription}
                       onChange={(e) => setWsDescription(e.target.value)}
                       placeholder="Short hook..."
-                      className="w-full min-h-[42px] px-3 rounded-lg bg-[#070709] border border-white/[0.12] text-xs text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                      className="w-full min-h-[42px] px-3 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 text-xs text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                     />
                   </div>
 
@@ -2573,7 +2575,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                             setWsCreatorName('');
                           }
                         }}
-                        className="sm:w-44 min-h-[42px] px-2.5 rounded-lg bg-[#070709] border border-indigo-500/35 text-xs text-indigo-100 focus:outline-none focus:border-indigo-400"
+                        className="sm:w-44 min-h-[42px] px-2.5 rounded-lg bg-[#0D0B0E] border border-indigo-500/35 text-xs text-indigo-100 focus:outline-none focus:border-indigo-400"
                       >
                         <option value="">Manual @handle / None</option>
                         {creatorsList.map((c) => (
@@ -2588,15 +2590,15 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                         value={wsCreatorHandle}
                         onChange={(e) => setWsCreatorHandle(e.target.value)}
                         placeholder="e.g. @CreatorName"
-                        className="flex-1 min-w-0 min-h-[42px] px-3 rounded-lg bg-[#070709] border border-indigo-500/35 text-xs text-[#F6F2E9] placeholder:text-indigo-200/40 focus:outline-none focus:border-indigo-400"
+                        className="flex-1 min-w-0 min-h-[42px] px-3 rounded-lg bg-[#0D0B0E] border border-indigo-500/35 text-xs text-[#F1F5F9] placeholder:text-indigo-200/40 focus:outline-none focus:border-indigo-400"
                       />
                     </div>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <div className="flex items-center gap-2 text-[11px] text-[#A69F91]">
-                    <span className="font-mono-num text-[#E8C96D]">
+                  <div className="flex items-center gap-2 text-[11px] text-[#94A3B8]">
+                    <span className="font-mono-num text-[#FDA4AF]">
                       {wsUploadingThumb
                         ? 'Uploading 2:3 poster to Firebase Storage...'
                         : sanitizePosterUrl(wsThumbUrl)
@@ -2609,7 +2611,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                   <button
                     type="submit"
                     disabled={wsAdding || wsUploadingThumb}
-                    className="min-h-[42px] px-5 rounded-xl gold-gradient-bg text-[#181307] font-bold text-xs sm:text-sm inline-flex items-center gap-1.5 hover:brightness-105 disabled:opacity-60 cursor-pointer"
+                    className="min-h-[42px] px-5 rounded-xl gold-gradient-bg text-[#FFFFFF] font-bold text-xs sm:text-sm inline-flex items-center gap-1.5 hover:brightness-105 disabled:opacity-60 cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
                     <span>{wsAdding ? 'Adding...' : '+ Add Row to Watch Sheet'}</span>
@@ -2618,10 +2620,10 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
               </form>
 
               {/* Spreadsheet Table Rows */}
-              <div className="overflow-x-auto rounded-xl border border-white/[0.08] bg-[#070709]">
+              <div className="overflow-x-auto rounded-xl border border-[#5C1D2E]/50 bg-[#0D0B0E]">
                 <table className="w-full text-left border-collapse min-w-[1080px]">
                   <thead>
-                    <tr className="border-b border-white/[0.08] bg-[#0D0D13] text-[11px] font-semibold uppercase tracking-wider text-[#A69F91]">
+                    <tr className="border-b border-[#5C1D2E]/50 bg-[#240A12] text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
                       <th className="py-2.5 px-3 w-20">Order</th>
                       <th className="py-2.5 px-3">Series Title</th>
                       <th className="py-2.5 px-3 w-32">Genre</th>
@@ -2662,7 +2664,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                         <tr key={row.seriesId} className="hover:bg-white/[0.02] align-middle">
                           <td className="py-2.5 px-3">
                             <div className="flex items-center gap-1">
-                              <span className="font-mono-num text-[#E8C96D] w-4">
+                              <span className="font-mono-num text-[#FDA4AF] w-4">
                                 {index + 1}
                               </span>
                               <button
@@ -2670,7 +2672,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                                 disabled={index === 0}
                                 onClick={() => void handleWsMoveRow(index, -1)}
                                 aria-label={`Move ${row.seriesName} up`}
-                                className="p-1 rounded border border-white/10 text-[#A69F91] hover:text-[#FCE7A2] disabled:opacity-30 cursor-pointer"
+                                className="p-1 rounded border border-[#5C1D2E]/50 text-[#94A3B8] hover:text-[#FDA4AF] disabled:opacity-30 cursor-pointer"
                               >
                                 <ArrowUp className="w-3.5 h-3.5" />
                               </button>
@@ -2679,7 +2681,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                                 disabled={index === watchSheetRows.length - 1}
                                 onClick={() => void handleWsMoveRow(index, 1)}
                                 aria-label={`Move ${row.seriesName} down`}
-                                className="p-1 rounded border border-white/10 text-[#A69F91] hover:text-[#FCE7A2] disabled:opacity-30 cursor-pointer"
+                                className="p-1 rounded border border-[#5C1D2E]/50 text-[#94A3B8] hover:text-[#FDA4AF] disabled:opacity-30 cursor-pointer"
                               >
                                 <ArrowDown className="w-3.5 h-3.5" />
                               </button>
@@ -2692,9 +2694,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                               maxLength={60}
                               value={draft.title}
                               onChange={(e) => updateDraft({ title: e.target.value })}
-                              className="w-full min-h-[36px] px-2.5 rounded-lg bg-[#0D0D13] border border-white/[0.1] text-xs font-semibold text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                              className="w-full min-h-[36px] px-2.5 rounded-lg bg-[#240A12] border border-[#5C1D2E]/50 text-xs font-semibold text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                             />
-                            <p className="text-[10px] text-[#8D867A] mt-1 font-mono-num">
+                            <p className="text-[10px] text-[#94A3B8] mt-1 font-mono-num">
                               {row.episodeCount} {row.episodeCount === 1 ? 'ep' : 'eps'} · {row.seriesId}
                             </p>
                           </td>
@@ -2703,7 +2705,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                             <select
                               value={draft.category}
                               onChange={(e) => updateDraft({ category: e.target.value })}
-                              className="w-full min-h-[36px] px-2 rounded-lg bg-[#0D0D13] border border-white/[0.1] text-xs text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                              className="w-full min-h-[36px] px-2 rounded-lg bg-[#240A12] border border-[#5C1D2E]/50 text-xs text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                             >
                               {DRAMA_CATEGORIES.map((cat) => (
                                 <option key={cat} value={cat}>
@@ -2718,7 +2720,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
 
                           <td className="py-2.5 px-3">
                             <div className="flex items-center gap-2">
-                              <div className="w-10 aspect-[2/3] rounded overflow-hidden border border-[#D4AF37]/30 bg-[#0D0D13] shrink-0">
+                              <div className="w-10 aspect-[2/3] rounded overflow-hidden border border-[#5C1D2E]/50 bg-[#240A12] shrink-0">
                                 <ResolvedThumb src={rowPreviewPoster} alt={draft.title} />
                               </div>
                               <input
@@ -2726,11 +2728,11 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                                 value={draft.posterUrl}
                                 onChange={(e) => updateDraft({ posterUrl: e.target.value })}
                                 placeholder="Poster URL (or auto YT)"
-                                className="w-28 min-h-[36px] px-2 rounded-lg bg-[#0D0D13] border border-white/[0.1] text-[11px] text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                                className="w-28 min-h-[36px] px-2 rounded-lg bg-[#240A12] border border-[#5C1D2E]/50 text-[11px] text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                               />
                               <label
                                 title="Upload 2:3 Poster Image to Firebase Storage"
-                                className="min-h-[36px] px-2 rounded-lg border border-[#D4AF37]/35 text-[#FCE7A2] hover:bg-[#D4AF37]/10 inline-flex items-center gap-1 cursor-pointer shrink-0 text-[10px] font-semibold"
+                                className="min-h-[36px] px-2 rounded-lg border border-[#5C1D2E]/50 text-[#FDA4AF] hover:bg-[#E11D48]/10 inline-flex items-center gap-1 cursor-pointer shrink-0 text-[10px] font-semibold"
                               >
                                 <Upload className="w-3 h-3" />
                                 {isRowUploading && <span>...</span>}
@@ -2751,7 +2753,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                               value={draft.videoUrl}
                               onChange={(e) => updateDraft({ videoUrl: e.target.value })}
                               placeholder="YT, Dailymotion, Vimeo, Archive, .mp4/.m3u8"
-                              className="w-full min-h-[36px] px-2.5 rounded-lg bg-[#0D0D13] border border-white/[0.1] text-[11px] text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                              className="w-full min-h-[36px] px-2.5 rounded-lg bg-[#240A12] border border-[#5C1D2E]/50 text-[11px] text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                             />
                           </td>
 
@@ -2761,7 +2763,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                               value={draft.description}
                               onChange={(e) => updateDraft({ description: e.target.value })}
                               placeholder="Episodes / description"
-                              className="w-full min-h-[36px] px-2.5 rounded-lg bg-[#0D0D13] border border-white/[0.1] text-xs text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                              className="w-full min-h-[36px] px-2.5 rounded-lg bg-[#240A12] border border-[#5C1D2E]/50 text-xs text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                             />
                           </td>
 
@@ -2786,7 +2788,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                                   }
                                 }}
                                 aria-label={`Assign creator profile for ${row.seriesName}`}
-                                className="w-full min-h-[32px] px-2 rounded-lg bg-[#0D0D13] border border-indigo-500/30 text-[11px] text-indigo-100 focus:outline-none focus:border-indigo-400"
+                                className="w-full min-h-[32px] px-2 rounded-lg bg-[#240A12] border border-indigo-500/30 text-[11px] text-indigo-100 focus:outline-none focus:border-indigo-400"
                               >
                                 <option value="">Manual / No Profile</option>
                                 {creatorsList.map((c) => (
@@ -2801,7 +2803,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                                 value={draft.creatorHandle}
                                 onChange={(e) => updateDraft({ creatorHandle: e.target.value })}
                                 placeholder="@CreatorName"
-                                className="w-full min-h-[32px] px-2.5 rounded-lg bg-[#0D0D13] border border-indigo-500/35 text-xs text-indigo-200 placeholder:text-indigo-200/35 focus:outline-none focus:border-indigo-400"
+                                className="w-full min-h-[32px] px-2.5 rounded-lg bg-[#240A12] border border-indigo-500/35 text-xs text-indigo-200 placeholder:text-indigo-200/35 focus:outline-none focus:border-indigo-400"
                               />
                             </div>
                           </td>
@@ -2811,7 +2813,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleQuickAddEpisodeToSeries(row.seriesName)}
-                                className="min-h-[34px] px-2.5 rounded-lg border border-[#D4AF37]/45 bg-[#17130A] text-[#FCE7A2] hover:bg-[#231D0F] font-semibold text-[11px] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                                className="min-h-[34px] px-2.5 rounded-lg border border-[#5C1D2E]/50 bg-[#2A0C15] text-[#FDA4AF] hover:bg-[#231D0F] font-semibold text-[11px] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
                               >
                                 <Plus className="w-3 h-3" />
                                 <span>Add Ep</span>
@@ -2820,7 +2822,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                                 type="button"
                                 disabled={isRowSaving || isRowUploading}
                                 onClick={() => void handleWsSaveRow(row, draft)}
-                                className="min-h-[34px] px-3 rounded-lg gold-gradient-bg text-[#181307] font-bold text-[11px] hover:brightness-105 disabled:opacity-60 cursor-pointer"
+                                className="min-h-[34px] px-3 rounded-lg gold-gradient-bg text-[#FFFFFF] font-bold text-[11px] hover:brightness-105 disabled:opacity-60 cursor-pointer"
                               >
                                 {isRowSaving ? 'Saving...' : 'Save'}
                               </button>
@@ -2847,8 +2849,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
             <section className="obsidian-card rounded-2xl p-5 sm:p-6 space-y-5 border border-indigo-500/35">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Users className="w-5 h-5 text-[#D4AF37]" />
-                  <h2 className="text-lg sm:text-xl font-display font-bold text-[#F6F2E9]">
+                  <Users className="w-5 h-5 text-[#E11D48]" />
+                  <h2 className="text-lg sm:text-xl font-display font-bold text-[#F1F5F9]">
                     Approved Creators &amp; Featured Directory ({creatorsList.length})
                   </h2>
                 </div>
@@ -2878,14 +2880,14 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                 className="rounded-xl bg-[#09090F] border border-indigo-500/30 p-4 space-y-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-[#FCE7A2]">
+                  <p className="text-xs font-semibold text-[#FDA4AF]">
                     {editingCreatorId ? 'Edit Creator Profile' : '+ Create / Approve Creator Profile'}
                   </p>
                   {editingCreatorId && (
                     <button
                       type="button"
                       onClick={resetCreatorForm}
-                      className="text-xs text-[#A69F91] hover:text-white underline cursor-pointer"
+                      className="text-xs text-[#94A3B8] hover:text-white underline cursor-pointer"
                     >
                       Cancel Edit
                     </button>
@@ -2894,7 +2896,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                   <div className="space-y-1">
-                    <label className="text-[11px] text-[#A69F91]">Creator Display Name *</label>
+                    <label className="text-[11px] text-[#94A3B8]">Creator Display Name *</label>
                     <input
                       type="text"
                       required
@@ -2902,7 +2904,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                       value={creatorNameInput}
                       onChange={(e) => setCreatorNameInput(e.target.value)}
                       placeholder="e.g. Maya Vance Studios"
-                      className="w-full min-h-[40px] px-3 rounded-lg bg-[#070709] border border-white/[0.12] text-xs text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                      className="w-full min-h-[40px] px-3 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 text-xs text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                     />
                   </div>
                   <div className="space-y-1">
@@ -2914,20 +2916,20 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                       value={creatorHandleInput}
                       onChange={(e) => setCreatorHandleInput(e.target.value)}
                       placeholder="e.g. @MayaVance"
-                      className="w-full min-h-[40px] px-3 rounded-lg bg-[#070709] border border-indigo-500/35 text-xs text-[#F6F2E9] focus:outline-none focus:border-indigo-400"
+                      className="w-full min-h-[40px] px-3 rounded-lg bg-[#0D0B0E] border border-indigo-500/35 text-xs text-[#F1F5F9] focus:outline-none focus:border-indigo-400"
                     />
                   </div>
                   <div className="sm:col-span-2 space-y-1">
-                    <label className="text-[11px] text-[#A69F91]">Avatar URL or Upload Image</label>
+                    <label className="text-[11px] text-[#94A3B8]">Avatar URL or Upload Image</label>
                     <div className="flex gap-1.5 items-center">
                       <input
                         type="text"
                         value={creatorAvatarInput}
                         onChange={(e) => setCreatorAvatarInput(e.target.value)}
                         placeholder="https://... avatar image URL"
-                        className="flex-1 min-w-0 min-h-[40px] px-3 rounded-lg bg-[#070709] border border-white/[0.12] text-xs text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                        className="flex-1 min-w-0 min-h-[40px] px-3 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 text-xs text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                       />
-                      <label className="min-h-[40px] px-3 rounded-lg border border-[#D4AF37]/40 bg-[#15120A] text-[#FCE7A2] hover:bg-[#1F1A0D] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0">
+                      <label className="min-h-[40px] px-3 rounded-lg border border-[#5C1D2E]/50 bg-[#15120A] text-[#FDA4AF] hover:bg-[#1F1A0D] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0">
                         <Upload className="w-3.5 h-3.5" />
                         <span>{uploadingCreatorAvatar ? '...' : 'Upload'}</span>
                         <input
@@ -2944,83 +2946,83 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
                   <div className="space-y-1">
-                    <label className="text-[11px] text-[#A69F91]">TikTok Handle / URL</label>
+                    <label className="text-[11px] text-[#94A3B8]">TikTok Handle / URL</label>
                     <input
                       type="text"
                       maxLength={120}
                       value={creatorTiktokInput}
                       onChange={(e) => setCreatorTiktokInput(e.target.value)}
                       placeholder="@creator or https://..."
-                      className="w-full min-h-[38px] px-3 rounded-lg bg-[#070709] border border-white/[0.1] text-xs text-[#F6F2E9] focus:outline-none focus:border-indigo-400"
+                      className="w-full min-h-[38px] px-3 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 text-xs text-[#F1F5F9] focus:outline-none focus:border-indigo-400"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11px] text-[#A69F91]">YouTube Channel / @Handle</label>
+                    <label className="text-[11px] text-[#94A3B8]">YouTube Channel / @Handle</label>
                     <input
                       type="text"
                       maxLength={120}
                       value={creatorYoutubeInput}
                       onChange={(e) => setCreatorYoutubeInput(e.target.value)}
                       placeholder="@channel or https://..."
-                      className="w-full min-h-[38px] px-3 rounded-lg bg-[#070709] border border-white/[0.1] text-xs text-[#F6F2E9] focus:outline-none focus:border-indigo-400"
+                      className="w-full min-h-[38px] px-3 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 text-xs text-[#F1F5F9] focus:outline-none focus:border-indigo-400"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11px] text-[#A69F91]">Instagram</label>
+                    <label className="text-[11px] text-[#94A3B8]">Instagram</label>
                     <input
                       type="text"
                       maxLength={120}
                       value={creatorInstagramInput}
                       onChange={(e) => setCreatorInstagramInput(e.target.value)}
                       placeholder="@creator or https://..."
-                      className="w-full min-h-[38px] px-3 rounded-lg bg-[#070709] border border-white/[0.1] text-xs text-[#F6F2E9] focus:outline-none focus:border-indigo-400"
+                      className="w-full min-h-[38px] px-3 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 text-xs text-[#F1F5F9] focus:outline-none focus:border-indigo-400"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11px] text-[#A69F91]">X / Twitter</label>
+                    <label className="text-[11px] text-[#94A3B8]">X / Twitter</label>
                     <input
                       type="text"
                       maxLength={120}
                       value={creatorXInput}
                       onChange={(e) => setCreatorXInput(e.target.value)}
                       placeholder="@creator or https://..."
-                      className="w-full min-h-[38px] px-3 rounded-lg bg-[#070709] border border-white/[0.1] text-xs text-[#F6F2E9] focus:outline-none focus:border-indigo-400"
+                      className="w-full min-h-[38px] px-3 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 text-xs text-[#F1F5F9] focus:outline-none focus:border-indigo-400"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11px] text-[#A69F91]">Website / Portfolio</label>
+                    <label className="text-[11px] text-[#94A3B8]">Website / Portfolio</label>
                     <input
                       type="text"
                       maxLength={180}
                       value={creatorWebsiteInput}
                       onChange={(e) => setCreatorWebsiteInput(e.target.value)}
                       placeholder="https://..."
-                      className="w-full min-h-[38px] px-3 rounded-lg bg-[#070709] border border-white/[0.1] text-xs text-[#F6F2E9] focus:outline-none focus:border-indigo-400"
+                      className="w-full min-h-[38px] px-3 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 text-xs text-[#F1F5F9] focus:outline-none focus:border-indigo-400"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-end">
                   <div className="lg:col-span-6 space-y-1">
-                    <label className="text-[11px] text-[#A69F91]">Creator Bio (optional)</label>
+                    <label className="text-[11px] text-[#94A3B8]">Creator Bio (optional)</label>
                     <input
                       type="text"
                       maxLength={320}
                       value={creatorBioInput}
                       onChange={(e) => setCreatorBioInput(e.target.value)}
                       placeholder="Short creator intro shown on public profile..."
-                      className="w-full min-h-[40px] px-3 rounded-lg bg-[#070709] border border-white/[0.1] text-xs text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                      className="w-full min-h-[40px] px-3 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 text-xs text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                     />
                   </div>
                   <div className="lg:col-span-2 space-y-1">
-                    <label className="text-[11px] text-[#A69F91]">Featured Order</label>
+                    <label className="text-[11px] text-[#94A3B8]">Featured Order</label>
                     <input
                       type="number"
                       min={0}
                       max={9999}
                       value={creatorFeaturedOrderInput}
                       onChange={(e) => setCreatorFeaturedOrderInput(e.target.value)}
-                      className="w-full min-h-[40px] px-3 rounded-lg bg-[#070709] border border-white/[0.1] text-xs font-mono-num text-[#F6F2E9]"
+                      className="w-full min-h-[40px] px-3 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 text-xs font-mono-num text-[#F1F5F9]"
                     />
                   </div>
                   <div className="lg:col-span-4 flex flex-wrap items-center justify-between gap-2">
@@ -3030,16 +3032,16 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                           type="checkbox"
                           checked={creatorApprovedInput}
                           onChange={(e) => setCreatorApprovedInput(e.target.checked)}
-                          className="accent-[#D4AF37]"
+                          className="accent-[#E11D48]"
                         />
-                        <span className="text-[#FCE7A2] font-semibold">Approved</span>
+                        <span className="text-[#FDA4AF] font-semibold">Approved</span>
                       </label>
                       <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
                         <input
                           type="checkbox"
                           checked={creatorFeaturedInput}
                           onChange={(e) => setCreatorFeaturedInput(e.target.checked)}
-                          className="accent-[#D4AF37]"
+                          className="accent-[#E11D48]"
                         />
                         <span className="text-indigo-200 font-semibold">Featured</span>
                       </label>
@@ -3047,7 +3049,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                     <button
                       type="submit"
                       disabled={savingCreator || uploadingCreatorAvatar}
-                      className="min-h-[40px] px-4 rounded-xl gold-gradient-bg text-[#181307] font-bold text-xs inline-flex items-center gap-1.5 hover:brightness-105 disabled:opacity-60 cursor-pointer"
+                      className="min-h-[40px] px-4 rounded-xl gold-gradient-bg text-[#FFFFFF] font-bold text-xs inline-flex items-center gap-1.5 hover:brightness-105 disabled:opacity-60 cursor-pointer"
                     >
                       {editingCreatorId ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
                       <span>
@@ -3063,13 +3065,13 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
               </form>
 
               {creatorsLoading ? (
-                <p className="text-xs text-[#A69F91]">Loading creator profiles...</p>
+                <p className="text-xs text-[#94A3B8]">Loading creator profiles...</p>
               ) : creatorsList.length === 0 ? (
-                <p className="text-xs text-[#8D867A]">
+                <p className="text-xs text-[#94A3B8]">
                   No creator profiles yet. When you approve an email applicant, add their Creator Profile above and assign them when uploading series or episodes.
                 </p>
               ) : (
-                <div className="divide-y divide-white/[0.06] rounded-xl border border-white/[0.08] bg-[#070709]">
+                <div className="divide-y divide-white/[0.06] rounded-xl border border-[#5C1D2E]/50 bg-[#0D0B0E]">
                   {creatorsList.map((creator) => {
                     const linkedSeriesCount = existingSeriesCatalog.filter(
                       (s) =>
@@ -3089,18 +3091,18 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                         className="p-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-white/[0.02]"
                       >
                         <div className="flex items-center gap-3 min-w-0 flex-1">
-                          <div className="w-11 h-11 rounded-xl overflow-hidden border border-[#D4AF37]/40 bg-indigo-950/60 flex items-center justify-center shrink-0">
+                          <div className="w-11 h-11 rounded-xl overflow-hidden border border-[#5C1D2E]/50 bg-indigo-950/60 flex items-center justify-center shrink-0">
                             {creator.avatarUrl ? (
                               <ResolvedThumb src={creator.avatarUrl} alt={creator.displayName} />
                             ) : (
-                              <span className="font-display font-bold text-xs text-[#FCE7A2]">
+                              <span className="font-display font-bold text-xs text-[#FDA4AF]">
                                 {getCreatorInitials(creator.displayName, creator.handle)}
                               </span>
                             )}
                           </div>
                           <div className="min-w-0 space-y-0.5">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-sm font-bold text-[#F6F2E9] truncate">
+                              <span className="text-sm font-bold text-[#F1F5F9] truncate">
                                 {creator.displayName}
                               </span>
                               <span className="text-xs font-semibold text-indigo-300">
@@ -3110,18 +3112,18 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                                 className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
                                   creator.approved
                                     ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-500/40'
-                                    : 'bg-zinc-800 text-zinc-300 border border-white/10'
+                                    : 'bg-zinc-800 text-zinc-300 border border-[#5C1D2E]/50'
                                 }`}
                               >
                                 {creator.approved ? 'Public' : 'Hidden'}
                               </span>
                               {creator.isFeatured && (
-                                <span className="px-2 py-0.5 rounded bg-[#D4AF37]/20 text-[#FCE7A2] border border-[#D4AF37]/40 text-[10px] font-bold uppercase">
+                                <span className="px-2 py-0.5 rounded bg-[#E11D48]/20 text-[#FDA4AF] border border-[#5C1D2E]/50 text-[10px] font-bold uppercase">
                                   Featured
                                 </span>
                               )}
                             </div>
-                            <p className="text-[11px] font-mono-num text-[#8D867A] truncate">
+                            <p className="text-[11px] font-mono-num text-[#94A3B8] truncate">
                               {linkedSeriesCount} Series · {linkedEpCount} Videos ·{' '}
                               {creator.followerCount.toLocaleString()} Followers
                               {creator.socialLinks?.tiktok ? ` · TikTok: ${creator.socialLinks.tiktok}` : ''}
@@ -3135,7 +3137,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                             type="button"
                             disabled={togglingCreatorActionId === `${creator.creatorId}:approved`}
                             onClick={() => void handleToggleCreatorFlag(creator, 'approved')}
-                            className="min-h-[32px] px-2.5 rounded-lg border border-white/15 text-[11px] font-semibold text-[#F6F2E9] hover:border-[#D4AF37]/50 cursor-pointer disabled:opacity-50"
+                            className="min-h-[32px] px-2.5 rounded-lg border border-[#5C1D2E]/50 text-[11px] font-semibold text-[#F1F5F9] hover:border-[#E11D48]/50 cursor-pointer disabled:opacity-50"
                           >
                             {creator.approved ? 'Hide' : 'Approve'}
                           </button>
@@ -3145,7 +3147,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                             onClick={() => void handleToggleCreatorFlag(creator, 'isFeatured')}
                             className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-semibold cursor-pointer disabled:opacity-50 ${
                               creator.isFeatured
-                                ? 'border-[#D4AF37]/60 bg-[#D4AF37]/15 text-[#FCE7A2]'
+                                ? 'border-[#E11D48]/60 bg-[#E11D48]/15 text-[#FDA4AF]'
                                 : 'border-indigo-500/35 text-indigo-200 hover:border-indigo-400'
                             }`}
                           >
@@ -3154,7 +3156,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                           <button
                             type="button"
                             onClick={() => handleStartEditCreator(creator)}
-                            className="min-h-[32px] px-2.5 rounded-lg border border-[#D4AF37]/30 text-[#E8C96D] hover:bg-[#D4AF37]/10 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            className="min-h-[32px] px-2.5 rounded-lg border border-[#5C1D2E]/50 text-[#FDA4AF] hover:bg-[#E11D48]/10 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                           >
                             <Pencil className="w-3 h-3" />
                             <span>Edit</span>
@@ -3179,12 +3181,12 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
             {/* 1. Create Episode Sections / Categories */}
             <section className="obsidian-card rounded-2xl p-5 sm:p-6 space-y-4">
               <div className="flex items-center gap-2">
-                <FolderPlus className="w-4 h-4 text-[#D4AF37]" />
-                <h2 className="text-lg font-display font-bold text-[#F6F2E9]">
+                <FolderPlus className="w-4 h-4 text-[#E11D48]" />
+                <h2 className="text-lg font-display font-bold text-[#F1F5F9]">
                   Episode Sections &amp; Categories ({existingSeriesList.length})
                 </h2>
               </div>
-              <p className="text-xs text-[#A69F91]">
+              <p className="text-xs text-[#94A3B8]">
                 Create new drama sections manually, then add extra individual episodes into any section below.
               </p>
 
@@ -3196,11 +3198,11 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                   value={newSectionInput}
                   onChange={(e) => setNewSectionInput(e.target.value)}
                   placeholder="e.g. Royal Betrayal [Season 2]"
-                  className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-[#D4AF37]/30 text-sm text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                  className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                 />
                 <button
                   type="submit"
-                  className="min-h-[44px] px-5 rounded-xl gold-gradient-bg text-[#181307] font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 hover:brightness-105 cursor-pointer"
+                  className="min-h-[44px] px-5 rounded-xl gold-gradient-bg text-[#FFFFFF] font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 hover:brightness-105 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                   <span>+ Create Section / Series</span>
@@ -3218,8 +3220,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                   return (
                     <div
                       key={sec}
-                      className={`rounded-xl bg-[#09090D] border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs transition-colors ${
-                        isSelected ? 'border-[#D4AF37]/65' : 'border-white/[0.1]'
+                      className={`rounded-xl bg-[#0D0B0E] border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs transition-colors ${
+                        isSelected ? 'border-[#E11D48]/65' : 'border-[#5C1D2E]/50'
                       }`}
                     >
                       {isRenaming ? (
@@ -3229,19 +3231,19 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                             maxLength={60}
                             value={renameSectionValue}
                             onChange={(e) => setRenameSectionValue(e.target.value)}
-                            className="flex-1 min-w-[160px] min-h-[36px] px-3 rounded-lg bg-[#070709] border border-[#D4AF37]/50 text-xs text-[#F6F2E9] focus:outline-none"
+                            className="flex-1 min-w-[160px] min-h-[36px] px-3 rounded-lg bg-[#0D0B0E] border border-[#E11D48]/50 text-xs text-[#F1F5F9] focus:outline-none"
                           />
                           <button
                             type="button"
                             onClick={() => void handleConfirmRenameSection(sec)}
-                            className="min-h-[36px] px-3 rounded-lg gold-gradient-bg text-[#181307] font-bold"
+                            className="min-h-[36px] px-3 rounded-lg gold-gradient-bg text-[#FFFFFF] font-bold"
                           >
                             Save Name
                           </button>
                           <button
                             type="button"
                             onClick={() => setRenamingSection(null)}
-                            className="min-h-[36px] px-3 rounded-lg border border-white/10 text-[#A69F91]"
+                            className="min-h-[36px] px-3 rounded-lg border border-[#5C1D2E]/50 text-[#94A3B8]"
                           >
                             Cancel
                           </button>
@@ -3251,14 +3253,14 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                           <button
                             type="button"
                             onClick={() => handleSelectSeriesInForm(sec)}
-                            className="flex items-center gap-2 min-w-0 text-left hover:text-[#FCE7A2]"
+                            className="flex items-center gap-2 min-w-0 text-left hover:text-[#FDA4AF]"
                           >
-                            <span className="font-semibold text-[#F6F2E9] truncate">{sec}</span>
-                            <span className="font-mono-num text-[#E8C96D] shrink-0">
+                            <span className="font-semibold text-[#F1F5F9] truncate">{sec}</span>
+                            <span className="font-mono-num text-[#FDA4AF] shrink-0">
                               ({count} {count === 1 ? 'ep' : 'eps'})
                             </span>
                             {isSelected && (
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-[#181307] gold-gradient-bg px-1.5 py-0.5 rounded">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-[#FFFFFF] gold-gradient-bg px-1.5 py-0.5 rounded">
                                 Selected
                               </span>
                             )}
@@ -3273,7 +3275,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                                 setConfirmDeleteSection(null);
                               }}
                               aria-label={`Rename section ${sec}`}
-                              className="min-h-[34px] px-2.5 rounded-lg border border-[#D4AF37]/30 text-[#E8C96D] hover:bg-[#D4AF37]/10 inline-flex items-center gap-1"
+                              className="min-h-[34px] px-2.5 rounded-lg border border-[#5C1D2E]/50 text-[#FDA4AF] hover:bg-[#E11D48]/10 inline-flex items-center gap-1"
                             >
                               <Pencil className="w-3.5 h-3.5" />
                               <span>Rename</span>
@@ -3291,7 +3293,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteSection(null)}
-                                  className="min-h-[34px] px-2 rounded-lg border border-white/10 text-[#A69F91]"
+                                  className="min-h-[34px] px-2 rounded-lg border border-[#5C1D2E]/50 text-[#94A3B8]"
                                 >
                                   Cancel
                                 </button>
@@ -3329,8 +3331,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Film className="w-4 h-4 text-[#D4AF37]" />
-                  <h2 className="text-lg font-display font-bold text-[#F6F2E9]">
+                  <Film className="w-4 h-4 text-[#E11D48]" />
+                  <h2 className="text-lg font-display font-bold text-[#F1F5F9]">
                     {editingEpisodeId
                       ? 'Edit Episode'
                       : `Manage Episodes (${episodes.length})`}
@@ -3352,7 +3354,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                     <button
                       type="button"
                       onClick={() => resetEpisodeForm()}
-                      className="text-xs font-medium text-[#A69F91] hover:text-[#F6F2E9]"
+                      className="text-xs font-medium text-[#94A3B8] hover:text-[#F1F5F9]"
                     >
                       Cancel Edit
                     </button>
@@ -3383,18 +3385,18 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                   </div>
                 )}
                 {/* Content Type Toggle: Series Episode vs Lobby Movie */}
-                <div className="sm:col-span-2 rounded-xl bg-[#141209] border border-[#D4AF37]/40 p-3.5 flex items-center justify-between gap-3">
+                <div className="sm:col-span-2 rounded-xl bg-[#141209] border border-[#5C1D2E]/50 p-3.5 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
-                    <Film className="w-4 h-4 text-[#FCE7A2]" />
+                    <Film className="w-4 h-4 text-[#FDA4AF]" />
                     <span className="text-xs font-bold text-white">Content Type:</span>
                   </div>
-                  <div className="inline-flex rounded-xl bg-black/60 border border-white/10 p-1 gap-1">
+                  <div className="inline-flex rounded-xl bg-black/60 border border-[#5C1D2E]/50 p-1 gap-1">
                     <button
                       type="button"
                       onClick={() => setAdminContentType('series')}
                       className={`min-h-[36px] px-3.5 rounded-lg text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5 ${
                         adminContentType === 'series'
-                          ? 'gold-gradient-bg text-[#181307] shadow'
+                          ? 'gold-gradient-bg text-[#FFFFFF] shadow'
                           : 'text-zinc-300 hover:text-white'
                       }`}
                     >
@@ -3406,7 +3408,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                       onClick={() => setAdminContentType('lobby_movie')}
                       className={`min-h-[36px] px-3.5 rounded-lg text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5 ${
                         adminContentType === 'lobby_movie'
-                          ? 'gold-gradient-bg text-[#181307] shadow'
+                          ? 'gold-gradient-bg text-[#FFFFFF] shadow'
                           : 'text-zinc-300 hover:text-white'
                       }`}
                     >
@@ -3417,10 +3419,10 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                 </div>
 
                 {adminContentType === 'lobby_movie' ? (
-                  <div className="sm:col-span-2 rounded-xl bg-[#0D0B07] border border-[#D4AF37]/35 p-4 space-y-3">
+                  <div className="sm:col-span-2 rounded-xl bg-[#0D0B07] border border-[#5C1D2E]/50 p-4 space-y-3">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1">
-                        <label className="text-xs font-semibold text-[#FCE7A2]">
+                        <label className="text-xs font-semibold text-[#FDA4AF]">
                           Movie Title *
                         </label>
                         <input
@@ -3429,17 +3431,17 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                           value={epTitle}
                           onChange={(e) => setEpTitle(e.target.value)}
                           placeholder="e.g. Cyber Valhalla"
-                          className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-[#D4AF37]/40 text-sm font-medium text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                          className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-sm font-medium text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-xs font-semibold text-[#FCE7A2]">
+                        <label className="text-xs font-semibold text-[#FDA4AF]">
                           Genre / Category *
                         </label>
                         <select
                           value={epCategory}
                           onChange={(e) => setEpCategory(e.target.value)}
-                          className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-[#D4AF37]/30 text-sm text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                          className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                         >
                           {['Romance', 'Horror', 'Thriller', 'Sci-Fi', 'Drama', 'Action', 'Mystery'].map((cat) => (
                             <option key={`movie-cat-${cat}`} value={cat}>
@@ -3450,7 +3452,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                       </div>
                     </div>
                     <div className="space-y-1">
-                      <label className="text-xs font-semibold text-[#FCE7A2]">
+                      <label className="text-xs font-semibold text-[#FDA4AF]">
                         Duration (e.g. 1h 45m) *
                       </label>
                       <input
@@ -3459,18 +3461,18 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                         value={epDuration}
                         onChange={(e) => setEpDuration(e.target.value)}
                         placeholder="1h 45m"
-                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-white/[0.1] text-sm text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                       />
                     </div>
                   </div>
                 ) : (
                   /* Step 1: Choose Target Series & Category First */
-                  <div className="sm:col-span-2 rounded-xl bg-[#0D0B07] border border-[#D4AF37]/35 p-4 space-y-3">
+                  <div className="sm:col-span-2 rounded-xl bg-[#0D0B07] border border-[#5C1D2E]/50 p-4 space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <label
                         htmlFor="ep-series-select"
-                        className="text-xs font-semibold text-[#FCE7A2]"
+                        className="text-xs font-semibold text-[#FDA4AF]"
                       >
                         1. Select Existing Series (or Create New)
                       </label>
@@ -3478,7 +3480,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                         id="ep-series-select"
                         value={seriesSelect}
                         onChange={(e) => handleSelectSeriesInForm(e.target.value)}
-                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-[#D4AF37]/40 text-sm font-medium text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-sm font-medium text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                       >
                         {existingSeriesCatalog.map((item) => (
                           <option key={item.seriesId} value={item.seriesName}>
@@ -3493,7 +3495,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                     <div className="space-y-1">
                       <label
                         htmlFor="ep-category-select"
-                        className="text-xs font-semibold text-[#FCE7A2]"
+                        className="text-xs font-semibold text-[#FDA4AF]"
                       >
                         2. Genre / Category Row
                       </label>
@@ -3504,7 +3506,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                           setEpCategory(e.target.value);
                           setEpCategoryManual(true);
                         }}
-                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-[#D4AF37]/30 text-sm text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                       >
                         {DRAMA_CATEGORIES.map((cat) => (
                           <option key={cat} value={cat}>
@@ -3520,7 +3522,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
 
                   {seriesSelect === NEW_SERIES_OPTION ? (
                     <div className="space-y-1">
-                      <label className="text-[11px] text-[#E8C96D]">New Series Name *</label>
+                      <label className="text-[11px] text-[#FDA4AF]">New Series Name *</label>
                       <input
                         type="text"
                         required
@@ -3534,38 +3536,38 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                           }
                         }}
                         placeholder="e.g. Midnight Vows"
-                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-[#D4AF37]/40 text-sm text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                       />
                     </div>
                   ) : selectedCatalogSeries ? (
-                    <div className="rounded-lg bg-[#070709]/85 border border-white/[0.08] p-3 space-y-3 text-xs">
+                    <div className="rounded-lg bg-[#0D0B0E]/85 border border-[#5C1D2E]/50 p-3 space-y-3 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="min-w-0 space-y-0.5">
-                          <p className="text-[#F6F2E9] font-medium truncate">
+                          <p className="text-[#F1F5F9] font-medium truncate">
                             Selected Series:{' '}
-                            <span className="text-[#FCE7A2] font-semibold">
+                            <span className="text-[#FDA4AF] font-semibold">
                               {selectedCatalogSeries.seriesName}
                             </span>{' '}
-                            <span className="text-[10px] font-mono-num text-[#8D867A]">
+                            <span className="text-[10px] font-mono-num text-[#94A3B8]">
                               ({selectedCatalogSeries.episodes.length}{' '}
                               {selectedCatalogSeries.episodes.length === 1 ? 'ep' : 'eps'})
                             </span>
                           </p>
-                          <p className="text-[11px] text-[#A69F91]">
+                          <p className="text-[11px] text-[#94A3B8]">
                             {selectedCatalogSeries.episodes.length > 0
                               ? 'Manage or remove individual episodes below without deleting the whole series.'
                               : 'No episodes yet — publish Episode 1 below.'}
                           </p>
                         </div>
                         {!editingEpisodeId && (
-                          <span className="px-2.5 py-1 rounded-md bg-[#D4AF37]/15 border border-[#D4AF37]/40 font-mono-num text-[11px] font-bold text-[#FCE7A2] shrink-0">
+                          <span className="px-2.5 py-1 rounded-md bg-[#E11D48]/15 border border-[#5C1D2E]/50 font-mono-num text-[11px] font-bold text-[#FDA4AF] shrink-0">
                             Next: {selectedCatalogSeries.nextEpLabel}
                           </span>
                         )}
                       </div>
 
                       {selectedCatalogSeries.episodes.length > 0 && (
-                        <div className="max-h-60 overflow-y-auto divide-y divide-white/[0.06] rounded-lg border border-white/[0.08] bg-[#0B0B10]">
+                        <div className="max-h-60 overflow-y-auto divide-y divide-white/[0.06] rounded-lg border border-[#5C1D2E]/50 bg-[#0B0B10]">
                           {selectedCatalogSeries.episodes.map((ep) => {
                             const thumb = resolveEpisodeCover(ep);
                             const rawVid = (ep.videoUrl || ep.youtubeUrl || '').trim();
@@ -3576,17 +3578,17 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                                 className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 hover:bg-white/[0.02]"
                               >
                                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                                  <div className="w-12 h-8 rounded overflow-hidden border border-white/10 shrink-0 bg-[#070709]">
+                                  <div className="w-12 h-8 rounded overflow-hidden border border-[#5C1D2E]/50 shrink-0 bg-[#0D0B0E]">
                                     <ResolvedThumb src={thumb} alt={ep.title} />
                                   </div>
                                   <div className="min-w-0">
-                                    <p className="text-xs font-semibold text-[#F6F2E9] truncate">
-                                      <span className="font-mono-num text-[#FCE7A2] mr-1.5">
+                                    <p className="text-xs font-semibold text-[#F1F5F9] truncate">
+                                      <span className="font-mono-num text-[#FDA4AF] mr-1.5">
                                         {ep.episodeLabel}
                                       </span>
                                       {ep.title}
                                     </p>
-                                    <p className="text-[10px] font-mono-num text-[#8D867A] truncate">
+                                    <p className="text-[10px] font-mono-num text-[#94A3B8] truncate">
                                       {rawVid || 'No video URL'}
                                     </p>
                                   </div>
@@ -3596,7 +3598,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => handleStartEditEpisode(ep)}
-                                    className="min-h-[32px] px-2.5 rounded-lg border border-[#D4AF37]/30 text-[#E8C96D] hover:bg-[#D4AF37]/10 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                    className="min-h-[32px] px-2.5 rounded-lg border border-[#5C1D2E]/50 text-[#FDA4AF] hover:bg-[#E11D48]/10 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                                   >
                                     <Pencil className="w-3 h-3" />
                                     <span>Edit</span>
@@ -3623,11 +3625,11 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                 )}
 
                 {/* Video URL OR Local Video Upload */}
-                <div className="sm:col-span-2 rounded-xl bg-[#09090D] border border-white/[0.08] p-4 space-y-2.5">
+                <div className="sm:col-span-2 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 p-4 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <label
                       htmlFor="ep-video-url"
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#E8C96D]"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#FDA4AF]"
                     >
                       <Video className="w-3.5 h-3.5" />
                       <span>
@@ -3635,15 +3637,15 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                       </span>
                     </label>
                     {extractedPlaylistId ? (
-                      <span className="font-mono-num text-[11px] font-semibold text-[#FCE7A2]">
+                      <span className="font-mono-num text-[11px] font-semibold text-[#FDA4AF]">
                         YouTube Playlist Ready
                       </span>
                     ) : extractedVideoId ? (
-                      <span className="font-mono-num text-[11px] text-[#FCE7A2]">
+                      <span className="font-mono-num text-[11px] text-[#FDA4AF]">
                         YouTube ID: {extractedVideoId}
                       </span>
                     ) : epVideoUrl.trim() ? (
-                      <span className="font-mono-num text-[11px] text-[#FCE7A2]">
+                      <span className="font-mono-num text-[11px] text-[#FDA4AF]">
                         {describeVideoSourceLabel(epVideoUrl)} Ready
                       </span>
                     ) : null}
@@ -3656,9 +3658,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                       value={epVideoUrl}
                       onChange={(e) => setEpVideoUrl(e.target.value)}
                       placeholder="Paste YouTube, Dailymotion (dai.ly), Vimeo, Internet Archive, .mp4, or .m3u8 URL"
-                      className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-[#D4AF37]/25 text-sm text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                      className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                     />
-                    <label className="min-h-[44px] px-4 rounded-xl border border-[#D4AF37]/45 bg-[#15120A] text-[#FCE7A2] hover:bg-[#1F1A0D] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
+                    <label className="min-h-[44px] px-4 rounded-xl border border-[#5C1D2E]/50 bg-[#15120A] text-[#FDA4AF] hover:bg-[#1F1A0D] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
                       <Upload className="w-3.5 h-3.5" />
                       <span>{uploadingVideo ? 'Uploading...' : 'Upload Video'}</span>
                       <input
@@ -3672,10 +3674,10 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                 </div>
 
                 {/* Poster URL OR 2:3 Firebase Storage Upload + Live Preview */}
-                <div className="sm:col-span-2 rounded-xl bg-[#09090D] border border-white/[0.08] p-4 space-y-2.5">
+                <div className="sm:col-span-2 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 p-4 space-y-2.5">
                   <label
                     htmlFor="ep-cover-url"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#E8C96D]"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#FDA4AF]"
                   >
                     <ImageIcon className="w-3.5 h-3.5" />
                     <span>Series / Episode Poster (posterUrl — Direct URL or Upload 2:3 Image)</span>
@@ -3688,9 +3690,9 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                       value={epCoverUrl}
                       onChange={(e) => setEpCoverUrl(e.target.value)}
                       placeholder="https://... poster image URL (or leave blank to auto-fetch YouTube maxresdefault.jpg)"
-                      className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-[#D4AF37]/25 text-sm text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                      className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                     />
-                    <label className="min-h-[44px] px-4 rounded-xl border border-[#D4AF37]/45 bg-[#15120A] text-[#FCE7A2] hover:bg-[#1F1A0D] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
+                    <label className="min-h-[44px] px-4 rounded-xl border border-[#5C1D2E]/50 bg-[#15120A] text-[#FDA4AF] hover:bg-[#1F1A0D] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
                       <Upload className="w-3.5 h-3.5" />
                       <span>{uploadingThumb ? 'Uploading 2:3...' : 'Upload 2:3 Poster'}</span>
                       <input
@@ -3701,38 +3703,38 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                         className="sr-only"
                       />
                     </label>
-                    <div className="w-14 aspect-[2/3] rounded-lg overflow-hidden border border-[#D4AF37]/30 bg-[#070709] shrink-0 mx-auto sm:mx-0">
+                    <div className="w-14 aspect-[2/3] rounded-lg overflow-hidden border border-[#5C1D2E]/50 bg-[#0D0B0E] shrink-0 mx-auto sm:mx-0">
                       <ResolvedThumb src={previewThumb} alt="Poster preview" />
                     </div>
                   </div>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] text-[#A69F91]">Episode Number</label>
+                  <label className="text-[11px] text-[#94A3B8]">Episode Number</label>
                   <input
                     type="text"
                     required
                     value={epLabel}
                     onChange={(e) => setEpLabel(e.target.value)}
                     placeholder="EP 02"
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-white/[0.1] text-sm font-mono-num text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-sm font-mono-num text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] text-[#A69F91]">Episode Title (optional)</label>
+                  <label className="text-[11px] text-[#94A3B8]">Episode Title (optional)</label>
                   <input
                     type="text"
                     value={epTitle}
                     onChange={(e) => setEpTitle(e.target.value)}
                     placeholder={`e.g. ${selectedCatalogSeries?.nextEpLabel || 'EP 01'} — Secret Witness`}
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-white/[0.1] text-sm text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <label className="text-[11px] text-[#A69F91]">Coin Reward</label>
+                    <label className="text-[11px] text-[#94A3B8]">Coin Reward</label>
                     <input
                       type="number"
                       required
@@ -3741,24 +3743,24 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                       value={epReward}
                       onChange={(e) => setEpReward(e.target.value)}
                       placeholder="100"
-                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-white/[0.1] text-sm text-[#F6F2E9] font-mono-num focus:outline-none focus:border-[#D4AF37]"
+                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-sm text-[#F1F5F9] font-mono-num focus:outline-none focus:border-[#E11D48]"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11px] text-[#A69F91]">Duration</label>
+                    <label className="text-[11px] text-[#94A3B8]">Duration</label>
                     <input
                       type="text"
                       value={epDuration}
                       onChange={(e) => setEpDuration(e.target.value)}
                       placeholder="Watch 30s+"
-                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-white/[0.1] text-sm text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <label htmlFor="ep-start-time" className="text-[11px] text-[#A69F91]">
+                    <label htmlFor="ep-start-time" className="text-[11px] text-[#94A3B8]">
                       Start At (seconds)
                     </label>
                     <input
@@ -3769,11 +3771,11 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                       value={epStartTime}
                       onChange={(e) => setEpStartTime(e.target.value)}
                       placeholder="28"
-                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-white/[0.1] text-sm font-mono-num text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-sm font-mono-num text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11px] text-[#A69F91]">
+                    <label className="text-[11px] text-[#94A3B8]">
                       Optional Sponsor URL override
                     </label>
                     <input
@@ -3781,7 +3783,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                       value={epSponsorUrl}
                       onChange={(e) => setEpSponsorUrl(e.target.value)}
                       placeholder="Leave blank to use global Sponsor Ad URL"
-                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-white/[0.1] text-sm text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                     />
                   </div>
                 </div>
@@ -3805,7 +3807,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                           setEpCreatorName('');
                         }
                       }}
-                      className="w-full min-h-[44px] px-3 rounded-xl bg-[#070709] border border-indigo-500/35 text-sm text-indigo-100 focus:outline-none focus:border-indigo-400"
+                      className="w-full min-h-[44px] px-3 rounded-xl bg-[#0D0B0E] border border-indigo-500/35 text-sm text-indigo-100 focus:outline-none focus:border-indigo-400"
                     >
                       <option value="">Manual @handle / None</option>
                       {creatorsList.map((c) => (
@@ -3826,43 +3828,43 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                       value={epCreatorHandle}
                       onChange={(e) => setEpCreatorHandle(e.target.value)}
                       placeholder="e.g. @CreatorName"
-                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-indigo-500/35 text-sm text-[#F6F2E9] placeholder:text-indigo-200/40 focus:outline-none focus:border-indigo-400"
+                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0D0B0E] border border-indigo-500/35 text-sm text-[#F1F5F9] placeholder:text-indigo-200/40 focus:outline-none focus:border-indigo-400"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11px] text-[#A69F91]">Short Synopsis</label>
+                    <label className="text-[11px] text-[#94A3B8]">Short Synopsis</label>
                     <input
                       type="text"
                       value={epSynopsis}
                       onChange={(e) => setEpSynopsis(e.target.value)}
                       placeholder="Brief dramatic hook for viewers"
-                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-white/[0.1] text-sm text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                     />
                   </div>
                 </div>
 
                 {/* Instant Visual Preview Before Publishing (Thumbnail + Playable Video) */}
-                <div className="sm:col-span-2 rounded-xl bg-[#09090D] border border-[#D4AF37]/25 p-4 space-y-3">
+                <div className="sm:col-span-2 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#FCE7A2]">
+                    <span className="text-xs font-semibold text-[#FDA4AF]">
                       Live Episode Media Preview (Before Publishing)
                     </span>
-                    <span className="text-[11px] font-mono-num text-[#E8C96D]">
+                    <span className="text-[11px] font-mono-num text-[#FDA4AF]">
                       {resolvedSeriesName || 'Select Section'}
                     </span>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
                     <div className="md:col-span-4 space-y-1.5">
-                      <p className="text-[11px] text-[#A69F91]">
+                      <p className="text-[11px] text-[#94A3B8]">
                         2:3 Series Card Poster Preview
                       </p>
-                      <div className="w-full max-w-[170px] aspect-[2/3] rounded-xl overflow-hidden border border-white/[0.1] bg-[#070709]">
+                      <div className="w-full max-w-[170px] aspect-[2/3] rounded-xl overflow-hidden border border-[#5C1D2E]/50 bg-[#0D0B0E]">
                         <ResolvedThumb src={previewThumb} alt={epTitle || 'Poster Preview'} />
                       </div>
                     </div>
                     <div className="md:col-span-8 space-y-1.5">
-                      <p className="text-[11px] text-[#A69F91]">Video Player Preview</p>
-                      <div className="aspect-video w-full rounded-xl overflow-hidden border border-white/[0.1] bg-black">
+                      <p className="text-[11px] text-[#94A3B8]">Video Player Preview</p>
+                      <div className="aspect-video w-full rounded-xl overflow-hidden border border-[#5C1D2E]/50 bg-black">
                         <AdminVideoPreview videoUrl={epVideoUrl} title={epTitle} />
                       </div>
                     </div>
@@ -3872,7 +3874,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                 <button
                   type="submit"
                   disabled={savingEp || uploadingThumb || uploadingVideo}
-                  className="sm:col-span-2 min-h-[48px] px-4 rounded-xl gold-gradient-bg text-[#181307] font-bold text-sm inline-flex items-center justify-center gap-2 hover:brightness-105 disabled:opacity-60 cursor-pointer"
+                  className="sm:col-span-2 min-h-[48px] px-4 rounded-xl gold-gradient-bg text-[#FFFFFF] font-bold text-sm inline-flex items-center justify-center gap-2 hover:brightness-105 disabled:opacity-60 cursor-pointer"
                 >
                   {editingEpisodeId ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
                   <span>
@@ -3888,19 +3890,19 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
               {/* Published Episodes List (with inline Thumbnail + Video verification preview) */}
               {/* Published Lobby Movies Management Shelf */}
               {episodes.filter((ep) => ep.isLobbyMovie).length > 0 && (
-                <div className="mb-6 rounded-2xl bg-[#110e08] border border-[#D4AF37]/40 p-4 sm:p-5 space-y-3">
+                <div className="mb-6 rounded-2xl bg-[#110e08] border border-[#5C1D2E]/50 p-4 sm:p-5 space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <span className="w-8 h-8 rounded-lg gold-gradient-bg text-[#181307] flex items-center justify-center font-bold text-sm">
+                      <span className="w-8 h-8 rounded-lg gold-gradient-bg text-[#FFFFFF] flex items-center justify-center font-bold text-sm">
                         🎬
                       </span>
-                      <h3 className="text-sm font-bold text-[#FCE7A2]">Published Lobby Movies</h3>
+                      <h3 className="text-sm font-bold text-[#FDA4AF]">Published Lobby Movies</h3>
                     </div>
-                    <span className="text-xs font-mono-num text-amber-200">
+                    <span className="text-xs font-mono-num text-rose-200">
                       {episodes.filter((ep) => ep.isLobbyMovie).length} Movies
                     </span>
                   </div>
-                  <div className="divide-y divide-white/[0.06] border-t border-white/[0.08]">
+                  <div className="divide-y divide-white/[0.06] border-t border-[#5C1D2E]/50">
                     {episodes.filter((ep) => ep.isLobbyMovie).map((movie) => {
                       const thumb = resolveEpisodeCover(movie);
                       const rawVid = (movie.videoUrl || movie.youtubeUrl || '').trim();
@@ -3908,13 +3910,13 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                       return (
                         <div key={movie.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
                           <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-14 h-20 rounded-lg overflow-hidden border border-white/10 shrink-0 bg-[#08080B]">
+                            <div className="w-14 h-20 rounded-lg overflow-hidden border border-[#5C1D2E]/50 shrink-0 bg-[#08080B]">
                               <ResolvedThumb src={thumb} alt={movie.title} />
                             </div>
                             <div className="min-w-0 space-y-0.5">
-                              <p className="text-sm font-semibold text-[#F6F2E9] truncate">{movie.title}</p>
-                              <p className="text-xs text-[#8D867A] truncate">
-                                Genre: <span className="text-[#FCE7A2] font-medium">{movie.category || 'Romance'}</span> · Duration: {movie.duration || '1h 45m'} · +{movie.rewardCoins} Coins
+                              <p className="text-sm font-semibold text-[#F1F5F9] truncate">{movie.title}</p>
+                              <p className="text-xs text-[#94A3B8] truncate">
+                                Genre: <span className="text-[#FDA4AF] font-medium">{movie.category || 'Romance'}</span> · Duration: {movie.duration || '1h 45m'} · +{movie.rewardCoins} Coins
                               </p>
                               <p className="text-[10px] font-mono-num text-zinc-500 truncate">{rawVid}</p>
                             </div>
@@ -3923,7 +3925,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                             <button
                               type="button"
                               onClick={() => handleStartEditEpisode(movie)}
-                              className="min-h-[34px] px-3 rounded-lg border border-[#D4AF37]/30 text-[#E8C96D] hover:bg-[#D4AF37]/10 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                              className="min-h-[34px] px-3 rounded-lg border border-[#5C1D2E]/50 text-[#FDA4AF] hover:bg-[#E11D48]/10 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                             >
                               <Pencil className="w-3.5 h-3.5" />
                               <span>Edit</span>
@@ -3945,7 +3947,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                 </div>
               )}
 
-              <div className="divide-y divide-white/[0.06] border-t border-white/[0.08]">
+              <div className="divide-y divide-white/[0.06] border-t border-[#5C1D2E]/50">
                 {episodes.map((ep) => {
                   const thumb = resolveEpisodeCover(ep);
                   const rawVid = (ep.videoUrl || ep.youtubeUrl || '').trim();
@@ -3956,14 +3958,14 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                     <div key={ep.id} className="py-3.5 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-20 h-12 rounded-lg overflow-hidden border border-white/10 shrink-0 bg-[#08080B]">
+                          <div className="w-20 h-12 rounded-lg overflow-hidden border border-[#5C1D2E]/50 shrink-0 bg-[#08080B]">
                             <ResolvedThumb src={thumb} alt={ep.title} />
                           </div>
                           <div className="min-w-0">
-                            <p className="text-sm font-semibold text-[#F6F2E9] truncate">
+                            <p className="text-sm font-semibold text-[#F1F5F9] truncate">
                               {ep.title}
                             </p>
-                            <p className="text-xs text-[#8D867A] truncate">
+                            <p className="text-xs text-[#94A3B8] truncate">
                               {ep.series} · {inferEpisodeCategory(ep.series, ep.title, ep.category)} · {ep.episodeLabel} · +{ep.rewardCoins} Coins · {vidKind}
                             </p>
                           </div>
@@ -3975,16 +3977,16 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                             onClick={() =>
                               setPreviewPublishedId(isPreviewOpen ? null : ep.id)
                             }
-                            className="min-h-[38px] px-3 rounded-lg border border-white/[0.14] text-[#FCE7A2] hover:border-[#D4AF37]/50 text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+                            className="min-h-[38px] px-3 rounded-lg border border-[#5C1D2E]/50 text-[#FDA4AF] hover:border-[#E11D48]/50 text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
                           >
-                            <Video className="w-3.5 h-3.5 text-[#D4AF37]" />
+                            <Video className="w-3.5 h-3.5 text-[#E11D48]" />
                             <span>{isPreviewOpen ? 'Hide Preview' : 'Preview'}</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => handleStartEditEpisode(ep)}
                             aria-label={`Edit ${ep.title}`}
-                            className="min-h-[38px] px-3 rounded-lg border border-[#D4AF37]/30 text-[#E8C96D] hover:bg-[#D4AF37]/10 text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+                            className="min-h-[38px] px-3 rounded-lg border border-[#5C1D2E]/50 text-[#FDA4AF] hover:bg-[#E11D48]/10 text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
                           >
                             <Pencil className="w-3.5 h-3.5" />
                             <span>Edit</span>
@@ -4003,11 +4005,11 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                       </div>
 
                       {isPreviewOpen && (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 rounded-xl bg-[#09090D] border border-[#D4AF37]/25 p-3">
-                          <div className="aspect-video rounded-lg overflow-hidden border border-white/10">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 p-3">
+                          <div className="aspect-video rounded-lg overflow-hidden border border-[#5C1D2E]/50">
                             <ResolvedThumb src={thumb} alt={ep.title} />
                           </div>
-                          <div className="aspect-video rounded-lg overflow-hidden border border-white/10 bg-black">
+                          <div className="aspect-video rounded-lg overflow-hidden border border-[#5C1D2E]/50 bg-black">
                             <AdminVideoPreview videoUrl={rawVid} title={ep.title} />
                           </div>
                         </div>
@@ -4022,8 +4024,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
             <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               <div className="obsidian-card rounded-2xl p-5 space-y-3">
                 <div className="flex items-center gap-2">
-                  <Link2 className="w-4 h-4 text-[#D4AF37]" />
-                  <h2 className="text-base font-display font-bold text-[#F6F2E9]">
+                  <Link2 className="w-4 h-4 text-[#E11D48]" />
+                  <h2 className="text-base font-display font-bold text-[#F1F5F9]">
                     Sponsor Ad URL
                   </h2>
                 </div>
@@ -4034,12 +4036,12 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                     value={sponsorUrlInput}
                     onChange={(e) => setSponsorUrlInput(e.target.value)}
                     placeholder="https://uplcm.com/4/12320047"
-                    className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-[#070709] border border-[#D4AF37]/25 text-sm text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                    className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                   />
                   <button
                     type="submit"
                     disabled={savingUrl}
-                    className="min-h-[44px] px-5 rounded-xl gold-gradient-bg text-[#181307] font-semibold text-xs sm:text-sm whitespace-nowrap shrink-0 hover:brightness-105 disabled:opacity-60"
+                    className="min-h-[44px] px-5 rounded-xl gold-gradient-bg text-[#FFFFFF] font-semibold text-xs sm:text-sm whitespace-nowrap shrink-0 hover:brightness-105 disabled:opacity-60"
                   >
                     {savingUrl ? 'Saving...' : 'Update URL'}
                   </button>
@@ -4048,8 +4050,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
 
               <div className="obsidian-card rounded-2xl p-5 space-y-3">
                 <div className="flex items-center gap-2">
-                  <Code2 className="w-4 h-4 text-[#D4AF37]" />
-                  <h2 className="text-base font-display font-bold text-[#F6F2E9]">
+                  <Code2 className="w-4 h-4 text-[#E11D48]" />
+                  <h2 className="text-base font-display font-bold text-[#F1F5F9]">
                     Extra Embedded Ad HTML
                   </h2>
                 </div>
@@ -4060,13 +4062,13 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                     value={embeddedAdInput}
                     onChange={(e) => setEmbeddedAdInput(e.target.value)}
                     placeholder='<script src="https://..."></script> or HTML ad banner markup'
-                    className="w-full p-3 rounded-xl bg-[#070709] border border-[#D4AF37]/25 text-xs font-mono text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                    className="w-full p-3 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-xs font-mono text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                   />
                   <div className="flex flex-wrap justify-end gap-2">
                     <button
                       type="button"
                       onClick={() => setEmbeddedAdInput(DEFAULT_REAL_AD_SCRIPT)}
-                      className="min-h-[38px] px-3 rounded-xl border border-[#D4AF37]/35 text-xs font-medium text-[#FCE7A2] hover:bg-[#D4AF37]/10"
+                      className="min-h-[38px] px-3 rounded-xl border border-[#5C1D2E]/50 text-xs font-medium text-[#FDA4AF] hover:bg-[#E11D48]/10"
                     >
                       Use Default 320x50 Script
                     </button>
@@ -4074,7 +4076,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                       <button
                         type="button"
                         onClick={() => setEmbeddedAdInput('')}
-                        className="min-h-[38px] px-3 rounded-xl border border-white/[0.1] text-xs text-[#A69F91] hover:text-[#F6F2E9]"
+                        className="min-h-[38px] px-3 rounded-xl border border-[#5C1D2E]/50 text-xs text-[#94A3B8] hover:text-[#F1F5F9]"
                       >
                         Clear
                       </button>
@@ -4082,7 +4084,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                     <button
                       type="submit"
                       disabled={savingEmbed}
-                      className="min-h-[38px] px-4 rounded-xl gold-gradient-bg text-[#181307] font-semibold text-xs hover:brightness-105 disabled:opacity-60"
+                      className="min-h-[38px] px-4 rounded-xl gold-gradient-bg text-[#FFFFFF] font-semibold text-xs hover:brightness-105 disabled:opacity-60"
                     >
                       {savingEmbed ? 'Saving...' : 'Save Embed'}
                     </button>
@@ -4095,12 +4097,12 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
             <section className="obsidian-card rounded-2xl p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Gift className="w-4 h-4 text-[#D4AF37]" />
-                  <h2 className="text-base sm:text-lg font-display font-bold text-[#F6F2E9]">
+                  <Gift className="w-4 h-4 text-[#E11D48]" />
+                  <h2 className="text-base sm:text-lg font-display font-bold text-[#F1F5F9]">
                     Secret Mystery Vault ({MYSTERY_CYCLE_BOXES}-Box Coin Cycle) &amp; Sunday Pool Controls
                   </h2>
                 </div>
-                <span className="text-[11px] font-mono-num text-[#E8C96D]">
+                <span className="text-[11px] font-mono-num text-[#FDA4AF]">
                   Box #11: +1,000 Coins Jackpot · Auto-reset after 12 boxes · Gmail: {ADMIN_NOTIFICATION_EMAIL}
                 </span>
               </div>
@@ -4110,25 +4112,25 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                 className="grid grid-cols-1 sm:grid-cols-2 gap-3"
               >
                 <div className="space-y-1">
-                  <label className="text-[11px] text-[#A69F91]">Sunday Coin Pool Base Units (x1,000 Coins)</label>
+                  <label className="text-[11px] text-[#94A3B8]">Sunday Coin Pool Base Units (x1,000 Coins)</label>
                   <input
                     type="number"
                     min={0}
                     max={1000000}
                     value={poolPrizeInput}
                     onChange={(e) => setPoolPrizeInput(e.target.value)}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-[#070709] border border-[#D4AF37]/25 text-sm font-mono-num text-[#F6F2E9]"
+                    className="w-full min-h-[42px] px-3 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-sm font-mono-num text-[#F1F5F9]"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[11px] text-[#A69F91]">Rollover From Last Week (Units)</label>
+                  <label className="text-[11px] text-[#94A3B8]">Rollover From Last Week (Units)</label>
                   <input
                     type="number"
                     min={0}
                     max={1000000}
                     value={rolloverInput}
                     onChange={(e) => setRolloverInput(e.target.value)}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-[#070709] border border-[#D4AF37]/25 text-sm font-mono-num text-[#F6F2E9]"
+                    className="w-full min-h-[42px] px-3 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-sm font-mono-num text-[#F1F5F9]"
                   />
                 </div>
 
@@ -4136,7 +4138,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                   <button
                     type="submit"
                     disabled={savingVaultConfig}
-                    className="min-h-[40px] px-4 rounded-xl gold-gradient-bg text-[#181307] text-xs font-bold hover:brightness-105 disabled:opacity-60"
+                    className="min-h-[40px] px-4 rounded-xl gold-gradient-bg text-[#FFFFFF] text-xs font-bold hover:brightness-105 disabled:opacity-60"
                   >
                     Save Pool Settings
                   </button>
@@ -4144,7 +4146,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                     type="button"
                     disabled={savingVaultConfig}
                     onClick={() => void handleForceSundayResetNow()}
-                    className="min-h-[40px] px-3.5 rounded-xl bg-[#2A1F0B] border border-[#FCE7A2]/60 text-[#FCE7A2] hover:bg-[#3A2B0E] text-xs font-bold inline-flex items-center gap-1.5"
+                    className="min-h-[40px] px-3.5 rounded-xl bg-[#2A1F0B] border border-[#FDA4AF]/60 text-[#FDA4AF] hover:bg-[#3A2B0E] text-xs font-bold inline-flex items-center gap-1.5"
                   >
                     <Trophy className="w-3.5 h-3.5" />
                     <span>Force Sunday Reset Now</span>
@@ -4153,7 +4155,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                     type="button"
                     disabled={savingVaultConfig}
                     onClick={() => void handleQuickTestRollover()}
-                    className="min-h-[40px] px-3.5 rounded-xl border border-[#D4AF37]/35 text-[#E8C96D] hover:bg-[#D4AF37]/10 text-xs font-semibold"
+                    className="min-h-[40px] px-3.5 rounded-xl border border-[#5C1D2E]/50 text-[#FDA4AF] hover:bg-[#E11D48]/10 text-xs font-semibold"
                   >
                     Trigger Test Rollover (+50,000 Coins)
                   </button>
@@ -4161,7 +4163,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                     type="button"
                     disabled={savingVaultConfig}
                     onClick={() => void handleResetPoolBase()}
-                    className="min-h-[40px] px-3.5 rounded-xl border border-white/[0.12] text-[#A69F91] hover:text-[#F6F2E9] text-xs font-medium inline-flex items-center gap-1.5"
+                    className="min-h-[40px] px-3.5 rounded-xl border border-[#5C1D2E]/50 text-[#94A3B8] hover:text-[#F1F5F9] text-xs font-medium inline-flex items-center gap-1.5"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Reset Pool to 50,000 Coins</span>
@@ -4171,14 +4173,14 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
 
               <form
                 onSubmit={handleSaveLiveTicker}
-                className="pt-3 border-t border-white/[0.08] space-y-3"
+                className="pt-3 border-t border-[#5C1D2E]/50 space-y-3"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-xs font-semibold text-[#E8C96D]">
+                    <p className="text-xs font-semibold text-[#FDA4AF]">
                       Live &ldquo;Recent Winners&rdquo; Ticker
                     </p>
-                    <p className="text-[11px] text-[#8D867A]">
+                    <p className="text-[11px] text-[#94A3B8]">
                       Toggle or customize displayed winner names on the Home screen.
                     </p>
                   </div>
@@ -4189,15 +4191,15 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                     onClick={() => setTickerEnabledInput((v) => !v)}
                     className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors ${
                       tickerEnabledInput
-                        ? 'bg-[#D4AF37] border-[#FCE7A2]'
-                        : 'bg-[#17171D] border-white/15'
+                        ? 'bg-[#E11D48] border-[#FDA4AF]'
+                        : 'bg-[#240A12] border-[#5C1D2E]/50'
                     }`}
                   >
                     <span
                       className={`inline-block h-5 w-5 transform rounded-full transition-transform ${
                         tickerEnabledInput
-                          ? 'translate-x-6 bg-[#181307]'
-                          : 'translate-x-1 bg-[#8D867A]'
+                          ? 'translate-x-6 bg-[#FFFFFF]'
+                          : 'translate-x-1 bg-[#94A3B8]'
                       }`}
                     />
                   </button>
@@ -4209,24 +4211,24 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                     value={tickerNamesInput}
                     onChange={(e) => setTickerNamesInput(e.target.value)}
                     placeholder="Thabo_M, Lerato_K, Sipho_ZN, Zanele_99"
-                    className="flex-1 min-h-[40px] px-3.5 rounded-xl bg-[#070709] border border-white/[0.1] text-xs text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                    className="flex-1 min-h-[40px] px-3.5 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-xs text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                   />
                   <button
                     type="submit"
                     disabled={savingTicker}
-                    className="min-h-[40px] px-4 rounded-xl border border-[#D4AF37]/40 text-[#FCE7A2] hover:bg-[#D4AF37]/10 text-xs font-semibold whitespace-nowrap disabled:opacity-60"
+                    className="min-h-[40px] px-4 rounded-xl border border-[#5C1D2E]/50 text-[#FDA4AF] hover:bg-[#E11D48]/10 text-xs font-semibold whitespace-nowrap disabled:opacity-60"
                   >
                     {savingTicker ? 'Saving...' : 'Save Ticker'}
                   </button>
                 </div>
               </form>
 
-              <div className="pt-3 border-t border-white/[0.08] space-y-2">
-                <p className="text-xs font-semibold text-[#E8C96D]">
+              <div className="pt-3 border-t border-[#5C1D2E]/50 space-y-2">
+                <p className="text-xs font-semibold text-[#FDA4AF]">
                   Mystery Vault Log ({mysteryWinners.length})
                 </p>
                 {mysteryWinners.length === 0 ? (
-                  <p className="text-xs text-[#8D867A]">
+                  <p className="text-xs text-[#94A3B8]">
                     No legacy Mystery Vault voucher winners recorded.
                   </p>
                 ) : (
@@ -4237,12 +4239,12 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                         className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
                       >
                         <div className="min-w-0">
-                          <span className="font-semibold text-[#F6F2E9]">{w.username}</span>
-                          <span className="text-[#8D867A]"> · {w.contact}</span>
+                          <span className="font-semibold text-[#F1F5F9]">{w.username}</span>
+                          <span className="text-[#94A3B8]"> · {w.contact}</span>
                         </div>
                         <div className="flex items-center gap-2 font-mono-num shrink-0">
-                          <span className="text-[#E8C96D] font-bold">{w.voucherCode}</span>
-                          <span className="text-[#8D867A]">
+                          <span className="text-[#FDA4AF] font-bold">{w.voucherCode}</span>
+                          <span className="text-[#94A3B8]">
                             {w.createdAt?.toDate
                               ? w.createdAt.toDate().toLocaleDateString()
                               : w.createdAtMs
@@ -4256,18 +4258,18 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                 )}
               </div>
 
-              <div className="pt-3 border-t border-white/[0.08] space-y-2">
+              <div className="pt-3 border-t border-[#5C1D2E]/50 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-[#E8C96D]">
+                  <p className="text-xs font-semibold text-[#FDA4AF]">
                     Prize Wins &amp; Sunday Pool Payouts (`prize_wins`: {prizeWins.length})
                   </p>
-                  <span className="text-[11px] text-[#8D867A] inline-flex items-center gap-1">
-                    <Mail className="w-3 h-3 text-[#D4AF37]" />
+                  <span className="text-[11px] text-[#94A3B8] inline-flex items-center gap-1">
+                    <Mail className="w-3 h-3 text-[#E11D48]" />
                     <span>Auto-emails {ADMIN_NOTIFICATION_EMAIL}</span>
                   </span>
                 </div>
                 {prizeWins.length === 0 ? (
-                  <p className="text-xs text-[#8D867A]">
+                  <p className="text-xs text-[#94A3B8]">
                     No Sunday Pool prize wins recorded yet.
                   </p>
                 ) : (
@@ -4278,24 +4280,24 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                         className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
                       >
                         <div className="min-w-0">
-                          <p className="font-semibold text-[#F6F2E9] truncate">
+                          <p className="font-semibold text-[#F1F5F9] truncate">
                             {win.username}{' '}
-                            <span className="text-[11px] font-normal text-[#A69F91]">
+                            <span className="text-[11px] font-normal text-[#94A3B8]">
                               · {win.summary}
                             </span>
                           </p>
-                          <p className="text-[11px] text-[#8D867A] font-mono-num">
+                          <p className="text-[11px] text-[#94A3B8] font-mono-num">
                             {win.prizeType} {win.voucherCode ? `· ${win.voucherCode}` : ''}{' '}
                             {win.contact ? `· ${win.contact}` : ''}
                           </p>
                         </div>
                         <div className="flex items-center gap-2 font-mono-num shrink-0">
                           {win.coinsAwarded > 0 && (
-                            <span className="text-[#E8C96D]">
+                            <span className="text-[#FDA4AF]">
                               +{win.coinsAwarded.toLocaleString()} Coins
                             </span>
                           )}
-                          <span className="text-[#8D867A]">
+                          <span className="text-[#94A3B8]">
                             {win.createdAt?.toDate
                               ? win.createdAt.toDate().toLocaleDateString()
                               : win.createdAtMs
@@ -4311,11 +4313,11 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
             </section>
 
             {/* VIP Watch Room Codes Generator (Firestore promo_codes · Midnight Navy, Electric Violet & Neon Cyan) */}
-            <section className="rounded-2xl bg-[#0B0E17] border border-violet-500/40 p-5 sm:p-6 space-y-4 shadow-[0_18px_50px_rgba(6,10,24,0.8)]">
+            <section className="rounded-2xl bg-[#0D0B0E] border border-[#5C1D2E]/50 p-5 sm:p-6 space-y-4 shadow-[0_18px_50px_rgba(6,10,24,0.8)]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="space-y-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 text-[10px] font-black uppercase tracking-wider text-white">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-rose-600 to-orange-600 text-[10px] font-black uppercase tracking-wider text-white">
                       <Tv className="w-3 h-3" />
                       <span>VIP Host Pass</span>
                     </span>
@@ -4327,7 +4329,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                     Create $0.00 bypass codes for Custom Movie / VIP Host Watch Party rooms in Firestore.
                   </p>
                 </div>
-                <span className="px-2.5 py-1 rounded-full bg-cyan-500/10 border border-cyan-400/35 text-[11px] font-mono-num font-bold text-cyan-300 shrink-0">
+                <span className="px-2.5 py-1 rounded-full bg-rose-500/10 border border-[#5C1D2E]/50 text-[11px] font-mono-num font-bold text-rose-300 shrink-0">
                   {vipWatchCodes.filter((c) => c.active && c.usesLeft > 0).length} Active Codes
                 </span>
               </div>
@@ -4353,12 +4355,12 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                           setVipWatchCodeInput(normalizeVipWatchPromoCode(e.target.value))
                         }
                         placeholder="e.g. DW-VIP-777"
-                        className="min-w-0 flex-1 min-h-[42px] px-3 rounded-xl bg-[#060913] border border-violet-500/35 focus:border-cyan-400 focus:outline-none text-xs font-mono-num font-bold text-white uppercase placeholder:normal-case placeholder:font-normal placeholder:text-slate-500"
+                        className="min-w-0 flex-1 min-h-[42px] px-3 rounded-xl bg-[#060913] border border-[#5C1D2E]/50 focus:border-rose-400 focus:outline-none text-xs font-mono-num font-bold text-white uppercase placeholder:normal-case placeholder:font-normal placeholder:text-slate-500"
                       />
                       <button
                         type="button"
                         onClick={() => setVipWatchCodeInput(generateRandomVipWatchCode())}
-                        className="shrink-0 min-h-[42px] px-3.5 rounded-xl bg-violet-600/25 hover:bg-violet-600/40 border border-violet-400/50 text-xs font-bold text-cyan-200 whitespace-nowrap cursor-pointer transition"
+                        className="shrink-0 min-h-[42px] px-3.5 rounded-xl bg-rose-600/25 hover:bg-rose-600/40 border border-rose-400/50 text-xs font-bold text-rose-200 whitespace-nowrap cursor-pointer transition"
                       >
                         Random
                       </button>
@@ -4375,7 +4377,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                       max={100000}
                       value={vipWatchMaxUsesInput}
                       onChange={(e) => setVipWatchMaxUsesInput(e.target.value)}
-                      className="w-full min-h-[42px] px-3 rounded-xl bg-[#060913] border border-violet-500/35 focus:border-cyan-400 focus:outline-none text-xs font-mono-num font-bold text-white"
+                      className="w-full min-h-[42px] px-3 rounded-xl bg-[#060913] border border-[#5C1D2E]/50 focus:border-rose-400 focus:outline-none text-xs font-mono-num font-bold text-white"
                     />
                     <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                       {[1, 5, 25, 100].map((preset) => {
@@ -4387,8 +4389,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                             onClick={() => setVipWatchMaxUsesInput(String(preset))}
                             className={`px-2 py-0.5 rounded-md text-[10px] font-mono-num font-bold border cursor-pointer transition ${
                               selected
-                                ? 'bg-cyan-500/25 border-cyan-400 text-cyan-200'
-                                : 'bg-white/[0.04] border-white/10 text-slate-400 hover:text-white hover:border-violet-400/40'
+                                ? 'bg-rose-500/25 border-rose-400 text-rose-200'
+                                : 'bg-white/[0.04] border-[#5C1D2E]/50 text-slate-400 hover:text-white hover:border-[#5C1D2E]/50'
                             }`}
                           >
                             {preset}
@@ -4408,7 +4410,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                       value={vipWatchNoteInput}
                       onChange={(e) => setVipWatchNoteInput(e.target.value)}
                       placeholder="e.g. Creator partner @alex"
-                      className="w-full min-h-[42px] px-3 rounded-xl bg-[#060913] border border-violet-500/35 focus:border-cyan-400 focus:outline-none text-xs text-white placeholder:text-slate-500"
+                      className="w-full min-h-[42px] px-3 rounded-xl bg-[#060913] border border-[#5C1D2E]/50 focus:border-rose-400 focus:outline-none text-xs text-white placeholder:text-slate-500"
                     />
                   </div>
                 </div>
@@ -4417,7 +4419,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                   <button
                     type="submit"
                     disabled={savingVipWatchCode}
-                    className="w-full sm:w-auto min-h-[42px] px-5 rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-cyan-500 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 hover:brightness-110 disabled:opacity-60 cursor-pointer shadow-[0_8px_24px_rgba(139,92,246,0.35)] transition"
+                    className="w-full sm:w-auto min-h-[42px] px-5 rounded-xl bg-gradient-to-r from-rose-600 via-rose-600 to-orange-500 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 hover:brightness-110 disabled:opacity-60 cursor-pointer shadow-[0_8px_24px_rgba(225,29,72,0.35)] transition"
                   >
                     {savingVipWatchCode ? (
                       <>
@@ -4434,14 +4436,14 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                 </div>
               </form>
 
-              <div className="pt-3 border-t border-violet-500/20 space-y-2">
+              <div className="pt-3 border-t border-[#5C1D2E]/50 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-cyan-300">
+                  <p className="text-xs font-semibold text-rose-300">
                     Saved VIP Watch Room Codes ({vipWatchCodes.length})
                   </p>
                   {vipWatchCodesLoading && (
                     <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
-                      <Loader2 className="w-3 h-3 animate-spin text-cyan-400" />
+                      <Loader2 className="w-3 h-3 animate-spin text-rose-400" />
                       <span>Syncing...</span>
                     </span>
                   )}
@@ -4452,7 +4454,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                     No VIP Watch Room codes created yet. Generate one above to share $0.00 VIP passes.
                   </p>
                 ) : (
-                  <div className="divide-y divide-violet-500/15 max-h-64 overflow-y-auto">
+                  <div className="divide-y divide-rose-500/15 max-h-64 overflow-y-auto">
                     {vipWatchCodes.map((item) => {
                       const isUsable = item.active && item.usesLeft > 0;
                       const isToggling = togglingVipCodeId === item.code;
@@ -4463,13 +4465,13 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                         >
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="px-2.5 py-1 rounded-lg bg-cyan-500/10 border border-cyan-400/40 font-mono-num font-black text-cyan-300">
+                              <span className="px-2.5 py-1 rounded-lg bg-rose-500/10 border border-[#5C1D2E]/50 font-mono-num font-black text-rose-300">
                                 {item.code}
                               </span>
                               <span
                                 className={`px-2 py-0.5 rounded-full font-mono-num text-[11px] font-bold border ${
                                   isUsable
-                                    ? 'bg-violet-500/15 border-violet-400/40 text-violet-200'
+                                    ? 'bg-rose-500/15 border-[#5C1D2E]/50 text-rose-200'
                                     : 'bg-slate-800/80 border-slate-700 text-slate-400'
                                 }`}
                               >
@@ -4487,7 +4489,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                             <button
                               type="button"
                               onClick={() => handleCopyVipWatchCode(item.code)}
-                              className="min-h-[34px] px-3 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition"
+                              className="min-h-[34px] px-3 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-[#5C1D2E]/50 text-rose-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition"
                             >
                               {copiedVipWatchCode === item.code ? (
                                 <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -4542,31 +4544,31 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
             <section className="obsidian-card rounded-2xl p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Ticket className="w-4 h-4 text-[#D4AF37]" />
-                  <h2 className="text-base sm:text-lg font-display font-bold text-[#F6F2E9]">
+                  <Ticket className="w-4 h-4 text-[#E11D48]" />
+                  <h2 className="text-base sm:text-lg font-display font-bold text-[#F1F5F9]">
                     Promo Code Generator &amp; Manager
                   </h2>
                 </div>
-                <span className="text-[11px] font-mono-num text-[#E8C96D]">
+                <span className="text-[11px] font-mono-num text-[#FDA4AF]">
                   {promoCodesList.length} Active Promo Codes
                 </span>
               </div>
 
               <form onSubmit={handleCreatePromoCode} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
                 <div className="sm:col-span-5 space-y-1">
-                  <label className="text-[11px] text-[#A69F91]">Code Name</label>
+                  <label className="text-[11px] text-[#94A3B8]">Code Name</label>
                   <div className="flex gap-1.5">
                     <input
                       type="text"
                       value={newPromoCodeName}
                       onChange={(e) => setNewPromoCodeName(e.target.value.toUpperCase())}
                       placeholder="e.g. VIPWEEKEND"
-                      className="flex-1 min-h-[42px] px-3 rounded-xl bg-[#070709] border border-[#D4AF37]/25 text-xs font-bold text-[#F6F2E9] uppercase placeholder:normal-case placeholder:font-normal"
+                      className="flex-1 min-h-[42px] px-3 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-xs font-bold text-[#F1F5F9] uppercase placeholder:normal-case placeholder:font-normal"
                     />
                     <button
                       type="button"
                       onClick={() => setNewPromoCodeName(generateRandomPromoCode())}
-                      className="min-h-[42px] px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-[#E8C96D] whitespace-nowrap cursor-pointer"
+                      className="min-h-[42px] px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-[#5C1D2E]/50 text-xs font-semibold text-[#FDA4AF] whitespace-nowrap cursor-pointer"
                     >
                       Generate Random
                     </button>
@@ -4574,11 +4576,11 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                 </div>
 
                 <div className="sm:col-span-4 space-y-1">
-                  <label className="text-[11px] text-[#A69F91]">Coin Reward Amount</label>
+                  <label className="text-[11px] text-[#94A3B8]">Coin Reward Amount</label>
                   <select
                     value={newPromoCoins}
                     onChange={(e) => setNewPromoCoins(e.target.value)}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-[#070709] border border-[#D4AF37]/25 text-xs font-mono-num text-[#F6F2E9]"
+                    className="w-full min-h-[42px] px-3 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-xs font-mono-num text-[#F1F5F9]"
                   >
                     <option value="500">500 Coins</option>
                     <option value="1000">1,000 Coins</option>
@@ -4591,7 +4593,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                 <div className="sm:col-span-3">
                   <button
                     type="submit"
-                    className="w-full min-h-[42px] px-4 rounded-xl gold-gradient-bg text-[#181307] text-xs font-black inline-flex items-center justify-center gap-1.5 hover:brightness-105 cursor-pointer shadow"
+                    className="w-full min-h-[42px] px-4 rounded-xl gold-gradient-bg text-[#FFFFFF] text-xs font-black inline-flex items-center justify-center gap-1.5 hover:brightness-105 cursor-pointer shadow"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Create Promo Code</span>
@@ -4599,8 +4601,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                 </div>
               </form>
 
-              <div className="pt-3 border-t border-white/[0.08] space-y-2">
-                <p className="text-xs font-semibold text-[#E8C96D]">
+              <div className="pt-3 border-t border-[#5C1D2E]/50 space-y-2">
+                <p className="text-xs font-semibold text-[#FDA4AF]">
                   Active Promo Codes List ({promoCodesList.length})
                 </p>
                 <div className="divide-y divide-white/[0.06] max-h-56 overflow-y-auto">
@@ -4610,7 +4612,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                       className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="px-2.5 py-1 rounded-lg bg-amber-400/15 border border-amber-400/40 font-mono-num font-black text-amber-300">
+                        <span className="px-2.5 py-1 rounded-lg bg-rose-400/15 border border-[#5C1D2E]/50 font-mono-num font-black text-rose-300">
                           {item.code}
                         </span>
                         <span className="font-mono-num font-bold text-white">
@@ -4621,7 +4623,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                         <button
                           type="button"
                           onClick={() => handleCopyPromoShareText(item)}
-                          className="min-h-[32px] px-3 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-[#FCE7A2] text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition"
+                          className="min-h-[32px] px-3 rounded-lg bg-white/10 hover:bg-white/15 border border-[#5C1D2E]/50 text-[#FDA4AF] text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition"
                         >
                           {copiedPromoName === item.code ? (
                             <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -4635,7 +4637,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                           onClick={() => handleDeletePromoCode(item.code)}
                           title="Delete / Expire Code"
                           aria-label={`Delete promo code ${item.code}`}
-                          className="min-h-[32px] px-2.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 border border-rose-500/40 text-rose-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition"
+                          className="min-h-[32px] px-2.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 border border-[#5C1D2E]/50 text-rose-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           <span>Delete</span>
@@ -4650,16 +4652,16 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
             {/* 4B. Support Tickets Delivery Notice */}
             <section className="obsidian-card rounded-2xl p-5 sm:p-6">
               <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/35 flex items-center justify-center shrink-0">
-                  <Mail className="w-5 h-5 text-[#FCE7A2]" />
+                <div className="w-10 h-10 rounded-xl bg-[#E11D48]/15 border border-[#5C1D2E]/50 flex items-center justify-center shrink-0">
+                  <Mail className="w-5 h-5 text-[#FDA4AF]" />
                 </div>
                 <div className="space-y-1 min-w-0">
-                  <h2 className="text-base sm:text-lg font-display font-bold text-[#F6F2E9]">
+                  <h2 className="text-base sm:text-lg font-display font-bold text-[#F1F5F9]">
                     Support Tickets
                   </h2>
                   <p className="text-xs sm:text-sm text-[#BFB7A6] leading-relaxed">
                     All visitor messages from the DramaWin VIP Support AI chat are sent directly to your configured support Gmail (
-                    <span className="font-semibold text-[#FCE7A2]">{ADMIN_NOTIFICATION_EMAIL}</span>
+                    <span className="font-semibold text-[#FDA4AF]">{ADMIN_NOTIFICATION_EMAIL}</span>
                     ) via Web3Forms. Check your Gmail inbox to read and reply to player tickets directly.
                   </p>
                 </div>
@@ -4670,8 +4672,8 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
             <section className="obsidian-card rounded-2xl p-5 sm:p-6 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
-                  <Coins className="w-4 h-4 text-[#D4AF37]" />
-                  <h2 className="text-base sm:text-lg font-display font-bold text-[#F6F2E9]">
+                  <Coins className="w-4 h-4 text-[#E11D48]" />
+                  <h2 className="text-base sm:text-lg font-display font-bold text-[#F1F5F9]">
                     Adjust Player Coin Balances
                   </h2>
                 </div>
@@ -4680,7 +4682,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                   value={playerSearch}
                   onChange={(e) => setPlayerSearch(e.target.value)}
                   placeholder="Filter players..."
-                  className="min-h-[40px] px-3 rounded-xl bg-[#070709] border border-white/[0.1] text-xs text-[#F6F2E9] focus:outline-none focus:border-[#D4AF37]"
+                  className="min-h-[40px] px-3 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-xs text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
                 />
               </div>
 
@@ -4697,16 +4699,16 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                       className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold text-[#F6F2E9] truncate">
+                        <p className="text-sm font-semibold text-[#F1F5F9] truncate">
                           {p.username}
                         </p>
-                        <p className="font-mono-num text-xs text-[#8D867A]">
+                        <p className="font-mono-num text-xs text-[#94A3B8]">
                           Total: {p.coins.toLocaleString()} Coins · Weekly: {p.weeklyCoins.toLocaleString()} Coins
                         </p>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
-                        <label className="text-[11px] text-[#A69F91] flex items-center gap-1">
+                        <label className="text-[11px] text-[#94A3B8] flex items-center gap-1">
                           <span>Total</span>
                           <input
                             type="number"
@@ -4718,10 +4720,10 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                                 [p.uid]: { coins: e.target.value, weekly: draft.weekly },
                               }))
                             }
-                            className="w-24 min-h-[38px] px-2.5 rounded-lg bg-[#070709] border border-white/[0.12] text-xs font-mono-num text-[#F6F2E9]"
+                            className="w-24 min-h-[38px] px-2.5 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 text-xs font-mono-num text-[#F1F5F9]"
                           />
                         </label>
-                        <label className="text-[11px] text-[#A69F91] flex items-center gap-1">
+                        <label className="text-[11px] text-[#94A3B8] flex items-center gap-1">
                           <span>Weekly</span>
                           <input
                             type="number"
@@ -4733,7 +4735,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                                 [p.uid]: { coins: draft.coins, weekly: e.target.value },
                               }))
                             }
-                            className="w-24 min-h-[38px] px-2.5 rounded-lg bg-[#070709] border border-white/[0.12] text-xs font-mono-num text-[#F6F2E9]"
+                            className="w-24 min-h-[38px] px-2.5 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 text-xs font-mono-num text-[#F1F5F9]"
                           />
                         </label>
                         <button
@@ -4755,7 +4757,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                               setSavingPlayerId(null);
                             }
                           }}
-                          className="min-h-[38px] px-3.5 rounded-lg gold-gradient-bg text-[#181307] text-xs font-semibold hover:brightness-105 disabled:opacity-60"
+                          className="min-h-[38px] px-3.5 rounded-lg gold-gradient-bg text-[#FFFFFF] text-xs font-semibold hover:brightness-105 disabled:opacity-60"
                         >
                           {savingPlayerId === p.uid ? 'Saving...' : 'Save'}
                         </button>
@@ -4766,6 +4768,30 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
               </div>
             </section>
               </>
+            )}
+
+            {onResetHumanCheck && (
+              <section className="obsidian-card rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <h2 className="text-sm font-display font-bold text-[#F1F5F9]">
+                    Human Verification Gate (Admin Testing)
+                  </h2>
+                  <p className="text-xs text-[#94A3B8]">
+                    Reset this browser&apos;s verified status to re-test the full-screen human check gate. Hidden from public players.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onResetHumanCheck();
+                    setStatusMessage('Human verification reset for this browser.');
+                  }}
+                  className="min-h-[38px] px-4 rounded-xl bg-[#2E0D17] hover:bg-[#3A111D] border border-[#5C1D2E]/50 text-[#FDA4AF] hover:text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-[#E11D48]" />
+                  <span>Reset Human Check</span>
+                </button>
+              </section>
             )}
           </>
         )}

@@ -47,9 +47,9 @@ export const SignUpScreen: React.FC<SignUpScreenProps> = ({
   const displayError = localError || authError;
 
   return (
-    <div className="min-h-screen bg-[#070709] text-[#F6F2E9] flex flex-col lg:grid lg:grid-cols-12">
+    <div className="min-h-screen bg-[#0D0B0E] text-[#F1F5F9] flex flex-col lg:grid lg:grid-cols-12">
       {/* Left / Top Cinema Visual Showcase */}
-      <div className="relative lg:col-span-6 min-h-[240px] lg:min-h-screen overflow-hidden border-b lg:border-b-0 lg:border-r border-[#D4AF37]/15">
+      <div className="relative lg:col-span-6 min-h-[240px] lg:min-h-screen overflow-hidden border-b lg:border-b-0 lg:border-r border-[#E11D48]/15">
         {!imgFailed ? (
           <img
             src="/src/assets/images/drama_velvet_crown_1794573505264.jpg"
@@ -59,25 +59,25 @@ export const SignUpScreen: React.FC<SignUpScreenProps> = ({
             className="absolute inset-0 w-full h-full object-cover object-top opacity-75"
           />
         ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-[#1B1508] via-[#0C0C10] to-[#070709]" />
+          <div className="absolute inset-0 bg-gradient-to-br from-[#2E0D17] via-[#0D0B0E] to-[#0D0B0E]" />
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#070709] via-[#070709]/65 to-[#070709]/35" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0D0B0E] via-[#0D0B0E]/65 to-[#0D0B0E]/35" />
 
         <div className="relative z-10 h-full flex flex-col justify-between p-6 lg:p-12">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl gold-gradient-bg flex items-center justify-center text-[#181307] shadow-lg shadow-[#D4AF37]/20">
+            <div className="w-9 h-9 rounded-xl gold-gradient-bg flex items-center justify-center text-[#FFFFFF] shadow-lg shadow-[#E11D48]/20">
               <Crown className="w-5 h-5" />
             </div>
-            <span className="font-display text-xl font-bold tracking-tight text-[#F6F2E9]">
+            <span className="font-display text-xl font-bold tracking-tight text-[#F1F5F9]">
               DramaWin Coins
             </span>
           </div>
 
           <div className="max-w-lg pt-10 lg:pt-0 space-y-3">
-            <p className="text-xs font-medium tracking-[0.18em] uppercase text-[#E8C96D]">
+            <p className="text-xs font-medium tracking-[0.18em] uppercase text-[#FDA4AF]">
               Members-Only Rewards Club
             </p>
-            <h1 className="text-3xl lg:text-5xl font-display font-bold leading-tight text-[#F6F2E9]">
+            <h1 className="text-3xl lg:text-5xl font-display font-bold leading-tight text-[#F1F5F9]">
               Your nightly drama ritual, rewarded in gold.
             </h1>
             <p className="text-sm lg:text-base text-[#C4BDB0] leading-relaxed">
@@ -91,10 +91,10 @@ export const SignUpScreen: React.FC<SignUpScreenProps> = ({
       <div className="lg:col-span-6 flex items-center justify-center p-6 sm:p-10 lg:p-16">
         <div className="w-full max-w-md space-y-6">
           <div className="space-y-2">
-            <h2 className="text-2xl sm:text-3xl font-display font-bold text-[#F6F2E9]">
+            <h2 className="text-2xl sm:text-3xl font-display font-bold text-[#F1F5F9]">
               Create Player Profile
             </h2>
-            <p className="text-sm text-[#A69F91]">
+            <p className="text-sm text-[#94A3B8]">
               Set up your player handle and contact before entering DramaWin Coins.
             </p>
           </div>
@@ -103,7 +103,7 @@ export const SignUpScreen: React.FC<SignUpScreenProps> = ({
             <div className="space-y-1.5">
               <label
                 htmlFor="signup-username"
-                className="block text-xs font-semibold tracking-wide text-[#E8C96D]"
+                className="block text-xs font-semibold tracking-wide text-[#FDA4AF]"
               >
                 Username
               </label>
@@ -116,14 +116,14 @@ export const SignUpScreen: React.FC<SignUpScreenProps> = ({
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="e.g. Kagiso_Gold"
-                className="w-full min-h-[46px] px-4 rounded-xl bg-[#070709] border border-[#D4AF37]/25 text-sm text-[#F6F2E9] placeholder-[#6B655B] focus:outline-none focus:border-[#D4AF37] transition-colors"
+                className="w-full min-h-[46px] px-4 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-sm text-[#F1F5F9] placeholder-[#6B655B] focus:outline-none focus:border-[#E11D48] transition-colors"
               />
             </div>
 
             <div className="space-y-1.5">
               <label
                 htmlFor="signup-contact"
-                className="block text-xs font-semibold tracking-wide text-[#E8C96D]"
+                className="block text-xs font-semibold tracking-wide text-[#FDA4AF]"
               >
                 Email or WhatsApp number
               </label>
@@ -136,9 +136,9 @@ export const SignUpScreen: React.FC<SignUpScreenProps> = ({
                 value={contact}
                 onChange={(e) => setContact(e.target.value)}
                 placeholder="name@email.com or +27 82 000 0000"
-                className="w-full min-h-[46px] px-4 rounded-xl bg-[#070709] border border-[#D4AF37]/25 text-sm text-[#F6F2E9] placeholder-[#6B655B] focus:outline-none focus:border-[#D4AF37] transition-colors"
+                className="w-full min-h-[46px] px-4 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-sm text-[#F1F5F9] placeholder-[#6B655B] focus:outline-none focus:border-[#E11D48] transition-colors"
               />
-              <p className="text-xs text-[#8D867A]">
+              <p className="text-xs text-[#94A3B8]">
                 Used strictly for tournament account &amp; leaderboard notices.
               </p>
             </div>
@@ -155,7 +155,7 @@ export const SignUpScreen: React.FC<SignUpScreenProps> = ({
             <button
               type="submit"
               disabled={submitting}
-              className="w-full min-h-[48px] px-5 rounded-xl gold-gradient-bg text-[#181307] font-semibold text-sm flex items-center justify-center gap-2 shadow-lg shadow-[#D4AF37]/15 hover:brightness-105 active:scale-[0.98] transition-all disabled:opacity-60"
+              className="w-full min-h-[48px] px-5 rounded-xl gold-gradient-bg text-[#FFFFFF] font-semibold text-sm flex items-center justify-center gap-2 shadow-lg shadow-[#E11D48]/15 hover:brightness-105 active:scale-[0.98] transition-all disabled:opacity-60"
             >
               <span>
                 {submitting
@@ -168,13 +168,13 @@ export const SignUpScreen: React.FC<SignUpScreenProps> = ({
             </button>
 
             {!firebaseUser && (
-              <div className="pt-2 border-t border-white/[0.08] flex items-center justify-between gap-2">
-                <span className="text-xs text-[#8D867A]">Already have a profile?</span>
+              <div className="pt-2 border-t border-[#5C1D2E]/50 flex items-center justify-between gap-2">
+                <span className="text-xs text-[#94A3B8]">Already have a profile?</span>
                 <button
                   type="button"
                   disabled={submitting}
                   onClick={() => void onGoogleSignInOnly()}
-                  className="min-h-[40px] px-3 text-xs font-semibold text-[#E8C96D] hover:text-[#FCE7A2] transition-colors whitespace-nowrap shrink-0"
+                  className="min-h-[40px] px-3 text-xs font-semibold text-[#FDA4AF] hover:text-[#FDA4AF] transition-colors whitespace-nowrap shrink-0"
                 >
                   Sign in with Google
                 </button>
@@ -182,9 +182,9 @@ export const SignUpScreen: React.FC<SignUpScreenProps> = ({
             )}
           </form>
 
-          <div className="flex items-center justify-between text-xs text-[#8D867A] px-1">
+          <div className="flex items-center justify-between text-xs text-[#94A3B8] px-1">
             <span className="inline-flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <Sparkles className="w-3.5 h-3.5 text-[#E11D48]" />
               50,000 Coins Sunday Pool
             </span>
             <span>1st 25k · 2nd 15k · 3rd 10k Coins</span>

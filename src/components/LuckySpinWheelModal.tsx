@@ -143,40 +143,38 @@ export const LuckySpinWheelModal: React.FC<LuckySpinWheelModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Daily Lucky Spin Wheel"
-      className="fixed inset-0 z-[92] bg-black/85 backdrop-blur-md flex items-center justify-center p-3.5 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-50 w-full min-h-screen overflow-y-auto bg-[#12060A] flex flex-col pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
     >
-      <div className="relative w-full max-w-md rounded-3xl bg-gradient-to-b from-[#1B150A] via-[#100D08] to-[#08080A] border border-[#D4AF37]/50 shadow-[0_0_80px_rgba(212,175,55,0.3)] ring-1 ring-inset ring-[#FCE7A2]/15 p-5 sm:p-6 text-center space-y-4 my-auto overflow-hidden">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-72 h-44 rounded-full bg-[radial-gradient(circle,rgba(252,231,162,0.24),transparent_70%)] blur-2xl"
-        />
-
-        {/* Top-right Skip X button */}
+      {/* Sticky Top Header */}
+      <header className="sticky top-0 z-20 px-4 sm:px-6 py-3.5 border-b border-[#5C1D2E]/50 bg-[#1A080E]/95 backdrop-blur-md flex items-center justify-between gap-3 shrink-0">
+        <div className="inline-flex items-center gap-2 min-w-0">
+          <Sparkles className="w-4 h-4 text-[#FF6B00] shrink-0" />
+          <div className="min-w-0">
+            <h2 className="text-base font-display font-bold text-white leading-tight truncate">
+              Lucky Spin Wheel
+            </h2>
+            <p className="text-[10.5px] font-bold uppercase tracking-widest text-[#FDA4AF] truncate">
+              Daily Bonus Event
+            </p>
+          </div>
+        </div>
         <button
           type="button"
           disabled={spinning}
           onClick={onClose}
-          aria-label="Skip Daily Lucky Spin"
-          className="absolute top-3.5 right-3.5 z-20 min-h-[36px] px-3 rounded-xl bg-white/[0.06] border border-white/[0.14] text-xs font-bold text-[#C4BDB0] hover:text-white hover:border-[#D4AF37]/50 inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          aria-label="Close Daily Lucky Spin"
+          className="shrink-0 min-h-[38px] px-3.5 rounded-xl bg-[#2E0D17] hover:bg-[#3A111D] border border-[#5C1D2E]/50 text-xs font-bold text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
         >
-          <span>Skip</span>
           <X className="w-4 h-4" />
+          <span>Close</span>
         </button>
+      </header>
 
-        {/* Header */}
-        <div className="relative pt-1 space-y-1">
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#E8C96D]">
-            <Sparkles className="w-3.5 h-3.5 text-[#FCE7A2]" />
-            <span>Daily Bonus Event</span>
-          </div>
-          <h2 className="text-2xl sm:text-3xl font-display font-extrabold gold-gradient-text">
-            Lucky Spin Wheel
-          </h2>
-          <p className="text-xs text-[#C4BDB0]">
-            Win up to <strong className="text-[#FCE7A2]">+1,000 Coins</strong> or a{' '}
-            <strong className="text-[#FCE7A2]">Free Respin</strong> every day!
-          </p>
-        </div>
+      <div className="flex-1 w-full max-w-md mx-auto px-4 py-6 text-center flex flex-col items-center justify-center gap-5">
+        <p className="text-xs text-zinc-300">
+          Win up to <strong className="text-[#FDA4AF]">+1,000 Coins</strong> or a{' '}
+          <strong className="text-[#FF6B00]">Free Respin</strong> every day!
+        </p>
 
         {/* Wheel Stage */}
         <div className="relative mx-auto w-[272px] h-[272px] sm:w-[296px] sm:h-[296px] flex items-center justify-center select-none">
@@ -188,15 +186,15 @@ export const LuckySpinWheelModal: React.FC<LuckySpinWheelModalProps> = ({
             <svg width="32" height="34" viewBox="0 0 32 34">
               <defs>
                 <linearGradient id="spinPointerGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#FFFDF0" />
-                  <stop offset="45%" stopColor="#FCE7A2" />
-                  <stop offset="100%" stopColor="#C48F17" />
+                  <stop offset="0%" stopColor="#FFFFFF" />
+                  <stop offset="48%" stopColor="#FF6B00" />
+                  <stop offset="100%" stopColor="#E11D48" />
                 </linearGradient>
               </defs>
               <path
                 d="M16 32 L4 6 Q16 0 28 6 Z"
                 fill="url(#spinPointerGrad)"
-                stroke="#181307"
+                stroke="#FFFFFF"
                 strokeWidth="2"
               />
             </svg>
@@ -205,7 +203,7 @@ export const LuckySpinWheelModal: React.FC<LuckySpinWheelModalProps> = ({
           {/* Outer Bezel Glow */}
           <div
             aria-hidden="true"
-            className="absolute inset-2 rounded-full border-2 border-[#D4AF37]/50 shadow-[0_0_36px_rgba(212,175,55,0.35)] pointer-events-none"
+            className="absolute inset-2 rounded-full border-2 border-[#E11D48]/50 shadow-[0_0_36px_rgba(225,29,72,0.35)] pointer-events-none"
           />
 
           {/* Rotating Wheel SVG */}
@@ -223,34 +221,39 @@ export const LuckySpinWheelModal: React.FC<LuckySpinWheelModalProps> = ({
               className="w-full h-full drop-shadow-[0_12px_28px_rgba(0,0,0,0.85)]"
             >
               <defs>
-                <linearGradient id="spinGoldSliceA" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#FFF4C4" />
-                  <stop offset="45%" stopColor="#E6BC47" />
-                  <stop offset="100%" stopColor="#9E7112" />
+                <linearGradient id="spinCrimsonSlice" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#F43F5E" />
+                  <stop offset="55%" stopColor="#E11D48" />
+                  <stop offset="100%" stopColor="#BE123C" />
                 </linearGradient>
-                <linearGradient id="spinDarkSliceB" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#262015" />
-                  <stop offset="55%" stopColor="#14110B" />
-                  <stop offset="100%" stopColor="#090806" />
+                <linearGradient id="spinMaroonSlice" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#3B101E" />
+                  <stop offset="55%" stopColor="#2E0D17" />
+                  <stop offset="100%" stopColor="#1A060C" />
+                </linearGradient>
+                <linearGradient id="spinOrangeSlice" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#FF8533" />
+                  <stop offset="55%" stopColor="#FF6B00" />
+                  <stop offset="100%" stopColor="#C2410C" />
                 </linearGradient>
                 <radialGradient id="spinHubGrad" cx="35%" cy="30%" r="70%">
-                  <stop offset="0%" stopColor="#FFFDF2" />
-                  <stop offset="45%" stopColor="#F5D062" />
-                  <stop offset="100%" stopColor="#8F630A" />
+                  <stop offset="0%" stopColor="#FF6B00" />
+                  <stop offset="52%" stopColor="#E11D48" />
+                  <stop offset="100%" stopColor="#9F1239" />
                 </radialGradient>
               </defs>
 
-              {/* Outer metallic rim */}
+              {/* Outer matte velvet rim */}
               <circle
                 cx={WHEEL_CENTER}
                 cy={WHEEL_CENTER}
                 r={WHEEL_RADIUS + 10}
-                fill="#181307"
-                stroke="#D4AF37"
+                fill="#1A060C"
+                stroke="#5C1D2E"
                 strokeWidth="3.5"
               />
 
-              {/* 16 Outer Gold Studs */}
+              {/* 16 Outer Accent Studs */}
               {Array.from({ length: 16 }, (_, i) => {
                 const pos = polarToCartesian(WHEEL_CENTER, WHEEL_CENTER, WHEEL_RADIUS + 5, i * 22.5);
                 return (
@@ -259,17 +262,23 @@ export const LuckySpinWheelModal: React.FC<LuckySpinWheelModalProps> = ({
                     cx={pos.x}
                     cy={pos.y}
                     r={i % 2 === 0 ? 3.1 : 2.1}
-                    fill={i % 2 === 0 ? '#FFF4C4' : '#D4AF37'}
+                    fill={i % 2 === 0 ? '#FF6B00' : '#E11D48'}
                   />
                 );
               })}
 
-              {/* 8 Alternating Gold & Black Slices */}
+              {/* 8 Alternating Cinema Crimson, Matte Maroon, and Neon Orange Slices */}
               {LUCKY_SPIN_SLICES.map((slice, idx) => {
                 const startDeg = idx * SLICE_DEG;
                 const endDeg = startDeg + SLICE_DEG;
                 const midDeg = startDeg + SLICE_DEG / 2;
-                const isGoldSlice = idx % 2 === 0;
+                const colorSlot = idx % 3;
+                const sliceFill =
+                  colorSlot === 0
+                    ? 'url(#spinCrimsonSlice)'
+                    : colorSlot === 1
+                      ? 'url(#spinMaroonSlice)'
+                      : 'url(#spinOrangeSlice)';
                 const labelPos = polarToCartesian(
                   WHEEL_CENTER,
                   WHEEL_CENTER,
@@ -287,8 +296,8 @@ export const LuckySpinWheelModal: React.FC<LuckySpinWheelModalProps> = ({
                         startDeg,
                         endDeg
                       )}
-                      fill={isGoldSlice ? 'url(#spinGoldSliceA)' : 'url(#spinDarkSliceB)'}
-                      stroke="#D4AF37"
+                      fill={sliceFill}
+                      stroke="#0D0B0E"
                       strokeWidth="1.7"
                     />
                     <g
@@ -308,13 +317,7 @@ export const LuckySpinWheelModal: React.FC<LuckySpinWheelModalProps> = ({
                             ? 'ui-monospace, SFMono-Regular, Menlo, monospace'
                             : 'inherit'
                         }
-                        fill={
-                          isGoldSlice
-                            ? '#181307'
-                            : slice.kind === 'respin'
-                              ? '#FFF4C4'
-                              : '#FCE7A2'
-                        }
+                        fill="#FFFFFF"
                       >
                         {slice.topText}
                       </text>
@@ -326,7 +329,7 @@ export const LuckySpinWheelModal: React.FC<LuckySpinWheelModalProps> = ({
                         fontSize="7.5"
                         fontWeight="800"
                         letterSpacing="0.7"
-                        fill={isGoldSlice ? '#3B2804' : '#D4AF37'}
+                        fill={colorSlot === 1 ? '#FDA4AF' : 'rgba(255,255,255,0.88)'}
                       >
                         {slice.bottomText}
                       </text>
@@ -335,13 +338,13 @@ export const LuckySpinWheelModal: React.FC<LuckySpinWheelModalProps> = ({
                 );
               })}
 
-              {/* Center Gold Hub */}
+              {/* Center Cinema Crimson & Neon Orange Hub */}
               <circle
                 cx={WHEEL_CENTER}
                 cy={WHEEL_CENTER}
                 r="26"
                 fill="url(#spinHubGrad)"
-                stroke="#FFF7D6"
+                stroke="#FFFFFF"
                 strokeWidth="2.5"
               />
               <text
@@ -352,7 +355,7 @@ export const LuckySpinWheelModal: React.FC<LuckySpinWheelModalProps> = ({
                 fontSize="11"
                 fontWeight="900"
                 letterSpacing="1"
-                fill="#181307"
+                fill="#FFFFFF"
               >
                 SPIN
               </text>
@@ -366,32 +369,32 @@ export const LuckySpinWheelModal: React.FC<LuckySpinWheelModalProps> = ({
             role="status"
             className={`rounded-2xl px-4 py-2.5 text-center space-y-0.5 border ${
               lastSpinResult.kind === 'oops'
-                ? 'bg-[#1D170E] border-[#D4AF37]/45'
-                : 'bg-gradient-to-r from-[#FCE7A2]/15 via-[#D4AF37]/20 to-[#FCE7A2]/15 border-[#FCE7A2]/50'
+                ? 'bg-[#2E0D17] border-[#5C1D2E]/50'
+                : 'bg-gradient-to-r from-[#E11D48]/20 via-[#2E0D17] to-[#FF6B00]/20 border-[#E11D48]/50'
             }`}
           >
             {lastSpinResult.kind === 'respin' ? (
               <>
-                <p className="text-sm font-extrabold text-[#FCE7A2]">
-                  🎉 Lucky! You won 1 Free Respin!
+                <p className="text-sm font-extrabold text-[#FF6B00]">
+                  Lucky! You won 1 Free Respin!
                 </p>
-                <p className="text-[11px] text-[#D6CEBF]">
+                <p className="text-[11px] text-zinc-300">
                   +1 Free Spin granted — spin again right away!
                 </p>
               </>
             ) : lastSpinResult.kind === 'oops' ? (
               <>
-                <p className="text-sm font-extrabold text-[#FCE7A2]">
-                  😅 Oops! No coins this time—unlock an extra spin below!
+                <p className="text-sm font-extrabold text-[#FDA4AF]">
+                  Oops! No coins this time—unlock an extra spin below!
                 </p>
-                <p className="text-[11px] text-[#B8B0A2]">0 Coins added</p>
+                <p className="text-[11px] text-zinc-400">0 Coins added</p>
               </>
             ) : (
               <>
-                <p className="text-sm font-extrabold text-[#FCE7A2]">
-                  🎉 You won +{lastSpinResult.coins.toLocaleString()} Coins!
+                <p className="text-sm font-extrabold text-white">
+                  You won +{lastSpinResult.coins.toLocaleString()} Coins!
                 </p>
-                <p className="text-[11px] text-[#D6CEBF]">
+                <p className="text-[11px] text-[#FDA4AF]">
                   Added straight to your tournament wallet.
                 </p>
               </>
@@ -400,20 +403,20 @@ export const LuckySpinWheelModal: React.FC<LuckySpinWheelModalProps> = ({
         )}
 
         {/* Action Controls */}
-        <div className="relative space-y-2.5 pt-1">
+        <div className="relative w-full space-y-2.5 pt-1">
           {totalSpinsAvailable > 0 && (
             <button
               type="button"
               disabled={spinning}
               onClick={handleSpinNow}
-              className="w-full min-h-[52px] px-5 rounded-2xl bg-gradient-to-r from-[#FCE7A2] via-[#E8C96D] to-[#D4AF37] text-[#181307] font-extrabold text-sm sm:text-base shadow-[0_0_28px_rgba(212,175,55,0.5)] hover:brightness-105 active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-65 disabled:cursor-wait"
+              className="w-full min-h-[52px] px-5 rounded-2xl bg-gradient-to-r from-[#E11D48] via-[#BE123C] to-[#FF6B00] text-white font-extrabold text-sm sm:text-base shadow-[0_0_26px_rgba(225,29,72,0.45)] hover:brightness-110 active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-65 disabled:cursor-wait"
             >
               <span>
                 {spinning
-                  ? '🎡 Spinning the Wheel...'
+                  ? 'Spinning the Wheel...'
                   : freeSpinsLeft > 0
-                    ? '🎡 Spin Free Wheel Now!'
-                    : `🎡 Spin Extra Wheel (${extraSpinsAvailable} Left)`}
+                    ? 'Spin Free Wheel Now!'
+                    : `Spin Extra Wheel (${extraSpinsAvailable} Left)`}
               </span>
             </button>
           )}
@@ -423,23 +426,23 @@ export const LuckySpinWheelModal: React.FC<LuckySpinWheelModalProps> = ({
               type="button"
               disabled={spinning}
               onClick={onUnlockExtraSpin}
-              className={`w-full min-h-[52px] px-4 rounded-2xl bg-gradient-to-r from-[#FCE7A2] via-[#E8C96D] to-[#D4AF37] text-[#181307] font-extrabold text-sm hover:brightness-105 active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 ${
+              className={`w-full min-h-[52px] px-4 rounded-2xl bg-gradient-to-r from-[#E11D48] to-[#FF6B00] text-white font-extrabold text-sm hover:brightness-110 active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 ${
                 isOopsHighlight
-                  ? 'ring-2 ring-[#FFF6D6] shadow-[0_0_40px_rgba(252,231,162,0.9)] animate-pulse'
-                  : 'shadow-[0_0_30px_rgba(212,175,55,0.55)]'
+                  ? 'ring-2 ring-white/80 shadow-[0_0_32px_rgba(255,107,0,0.75)] animate-pulse'
+                  : 'shadow-[0_0_26px_rgba(225,29,72,0.5)]'
               }`}
             >
-              <span>🎡 Unlock Extra Spin (Partner Offer)</span>
+              <span>Unlock Extra Spin (Partner Offer)</span>
             </button>
           )}
 
           {totalSpinsAvailable === 0 && !canUnlockMoreExtra && (
-            <div className="rounded-2xl bg-white/[0.04] border border-white/[0.1] px-4 py-3 text-xs font-semibold text-[#C4BDB0]">
+            <div className="rounded-2xl bg-white/[0.04] border border-[#5C1D2E]/50 px-4 py-3 text-xs font-semibold text-[#C4BDB0]">
               All daily spins claimed (1 Free + 3 Extra)! Come back tomorrow for a fresh Free Spin.
             </div>
           )}
 
-          <p className="text-[11px] font-mono-num text-[#A69F91]">
+          <p className="text-[11px] font-mono-num text-[#94A3B8]">
             Free Spin: {freeSpinsLeft}/1 · Extra Partner Spins Unlocked:{' '}
             {spinState.extraSpinsUnlocked}/{MAX_EXTRA_SPINS_PER_DAY}
           </p>

@@ -1,15 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User, onAuthStateChanged, signInAnonymously, signInWithPopup } from 'firebase/auth';
-import { AlertTriangle, Crown, Flame, HelpCircle, ShieldCheck, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  Clapperboard,
+  Crown,
+  FileText,
+  Flame,
+  Gamepad2,
+  HelpCircle,
+  ScrollText,
+  ShieldCheck,
+  Trophy,
+  X,
+} from 'lucide-react';
 import { AdminBoardPage } from './components/AdminBoardPage';
-import { type ArcadeGameId } from './components/BoostMiniGames';
+import { type ArcadeGameId, MemoryArcadeSection } from './components/BoostMiniGames';
 import { BoostSponsorAdModal } from './components/BoostSponsorAdModal';
 import { BoostTab } from './components/BoostTab';
+import { InviteShareModal } from './components/InviteShareModal';
 import { BottomNavBar } from './components/BottomNavBar';
 import { CheckInVaultTab } from './components/CheckInVaultTab';
 import { CoinStoreModal } from './components/CoinStoreModal';
 import { ConfettiExplosion } from './components/ConfettiExplosion';
 import { CreatorProfileModal } from './components/CreatorProfileModal';
+import CreatorSubmissionForm from './components/CreatorSubmissionForm';
 import { DiscoverCreatorsModal } from './components/DiscoverCreatorsModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FeaturedPartnerOfferModal } from './components/FeaturedPartnerOfferModal';
@@ -20,9 +34,12 @@ import {
   resetHumanVerified,
 } from './components/HumanVerificationModal';
 import { InAppBrowserBanner } from './components/InAppBrowserBanner';
+import { InstallAppModal } from './components/InstallAppWidget';
+import { usePWAInstall } from './hooks/usePWAInstall';
+import { LeaderboardTab } from './components/LeaderboardTab';
 import { LuckySpinWheelModal, type SpinSliceSpec } from './components/LuckySpinWheelModal';
 import { MeSettingsModal } from './components/MeSettingsModal';
-import { MeTab } from './components/MeTab';
+import { MeTab, readProfileAvatarForLeaderboard } from './components/MeTab';
 import { MysteryRevealState, MysteryVaultCard } from './components/MysteryVaultCard';
 import { RealisticGoldCoin } from './components/RealisticGoldCoin';
 import {
@@ -40,6 +57,7 @@ import {
   BRAND_NAME,
   DEFAULT_POOL_PRIZE_ZAR,
   DEFAULT_QUALIFICATION_THRESHOLD,
+  MONETAG_AD_URL,
   MYSTERY_CYCLE_BOXES,
   REFERRAL_REWARD_COINS,
   STREAK_DAYS,
@@ -332,6 +350,17 @@ function DramaWinApp() {
   const [legalModalOpen, setLegalModalOpen] = useState(false);
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [leaderboardModalOpen, setLeaderboardModalOpen] = useState(false);
+  const [creatorPortalOpen, setCreatorPortalOpen] = useState(false);
+  const [arcadeGamesModalOpen, setArcadeGamesModalOpen] = useState(false);
+  const [inviteShareModalOpen, setInviteShareModalOpen] = useState(false);
+  const [installModalOpen, setInstallModalOpen] = useState(false);
+  const [profileVersion, setProfileVersion] = useState(0);
+  const {
+    isInstallable: isPwaInstallable,
+    isInstalled: isPwaInstalled,
+    install: triggerPwaInstall,
+  } = usePWAInstall();
   const [referralsJoinedCount, setReferralsJoinedCount] = useState(0);
   const [myListSeriesIds, setMyListSeriesIds] = useState<string[]>(() => loadMyListSeriesIds());
   const [followedCreatorIds, setFollowedCreatorIds] = useState<string[]>(() =>
@@ -484,6 +513,7 @@ function DramaWinApp() {
     if (watchPartyModalOpen || isWatchPartyRoomActiveOrEnded(activeWatchPartyRoom)) {
       setSponsorOffer(null);
       setBoostAdModalOpen(false);
+      setBoostAdOfferLaunchedAt(null);
     }
   }, [watchPartyModalOpen, activeWatchPartyRoom]);
 
@@ -1514,6 +1544,7 @@ function DramaWinApp() {
   }, [showToast]);
 
   const [boostAdModalOpen, setBoostAdModalOpen] = useState(false);
+  const [boostAdOfferLaunchedAt, setBoostAdOfferLaunchedAt] = useState<number | null>(null);
 
   const [spinState, setSpinState] = useState<DailySpinState>(() =>
     loadDailySpinState(guestPlayer.uid)
@@ -1552,6 +1583,10 @@ function DramaWinApp() {
       legalModalOpen ||
       howItWorksOpen ||
       settingsModalOpen ||
+      leaderboardModalOpen ||
+      creatorPortalOpen ||
+      arcadeGamesModalOpen ||
+      inviteShareModalOpen ||
       hasCompletedWalkthrough()
     ) {
       return;
@@ -1567,11 +1602,15 @@ function DramaWinApp() {
   }, [
     activeTab,
     activeWatchPartyRoom,
+    arcadeGamesModalOpen,
     boostAdModalOpen,
     coinStoreOpen,
+    creatorPortalOpen,
     giftVaultModalOpen,
+    inviteShareModalOpen,
     isAdminRoute,
     isHumanVerified,
+    leaderboardModalOpen,
     legalModalOpen,
     howItWorksOpen,
     settingsModalOpen,
@@ -1600,7 +1639,11 @@ function DramaWinApp() {
       watchPartyModalOpen ||
       legalModalOpen ||
       howItWorksOpen ||
-      settingsModalOpen;
+      settingsModalOpen ||
+      leaderboardModalOpen ||
+      creatorPortalOpen ||
+      arcadeGamesModalOpen ||
+      inviteShareModalOpen;
 
     setSupportChatOpen(false);
     setCoinStoreOpen(false);
@@ -1610,6 +1653,10 @@ function DramaWinApp() {
     setLegalModalOpen(false);
     setHowItWorksOpen(false);
     setSettingsModalOpen(false);
+    setLeaderboardModalOpen(false);
+    setCreatorPortalOpen(false);
+    setArcadeGamesModalOpen(false);
+    setInviteShareModalOpen(false);
 
     if (activeTab !== 'watch') {
       setActiveTab('watch');
@@ -1629,8 +1676,12 @@ function DramaWinApp() {
     }
   }, [
     activeTab,
+    arcadeGamesModalOpen,
     coinStoreOpen,
+    creatorPortalOpen,
     giftVaultModalOpen,
+    inviteShareModalOpen,
+    leaderboardModalOpen,
     legalModalOpen,
     howItWorksOpen,
     settingsModalOpen,
@@ -1902,6 +1953,7 @@ function DramaWinApp() {
 
   const handleComplete20sSponsorAd = useCallback(async (): Promise<void> => {
     setBoostAdModalOpen(false);
+    setBoostAdOfferLaunchedAt(null);
     const {
       isCloudMode: cloudNow,
       currentPlayer: playerNow,
@@ -2065,6 +2117,7 @@ function DramaWinApp() {
 
   const handleAbort20sSponsorAd = useCallback(() => {
     setBoostAdModalOpen(false);
+    setBoostAdOfferLaunchedAt(null);
     showToast('Ad exited early — stay for the full 20s to count!', undefined, 'error', undefined, 3600);
   }, [showToast]);
 
@@ -3605,13 +3658,18 @@ function DramaWinApp() {
         onReorderSeries={reorderSeries}
         onRestoreDefaultEpisodes={handleRestoreDefaultEpisodes}
         onAdjustPlayerCoins={handleAdjustPlayerCoins}
+        onResetHumanCheck={() => {
+          resetHumanVerified();
+          setIsHumanVerified(false);
+          navigateToApp();
+        }}
       />
     );
   }
 
   if (!splashDone) {
     return (
-      <div className="min-h-screen bg-[#060608] text-[#F6F2E9]">
+      <div className="min-h-screen bg-[#0D0B0E] text-[#F1F5F9]">
         <VipSplashScreen onComplete={() => setSplashDone(true)} />
       </div>
     );
@@ -3619,7 +3677,7 @@ function DramaWinApp() {
 
   if (!isHumanVerified) {
     return (
-      <div className="min-h-screen bg-[#02040A] text-[#F6F2E9] relative">
+      <div className="min-h-screen bg-[#0D0B0E] text-[#F1F5F9] relative">
         <HumanVerificationModal
           open={true}
           fullScreenGate
@@ -3633,8 +3691,8 @@ function DramaWinApp() {
 
   return (
     <div
-      className={`min-h-screen text-[#F6F2E9] pb-36 pb-safe transition-colors duration-200 ${
-        activeTab === 'boost' ? 'bg-[#07080F]' : 'bg-[#09090b]'
+      className={`min-h-screen text-[#F1F5F9] pb-36 pb-safe transition-colors duration-200 ${
+        activeTab === 'boost' ? 'bg-[#0D0B0E]' : 'bg-[#0D0B0E]'
       }`}
     >
       <ConfettiExplosion
@@ -3691,6 +3749,7 @@ function DramaWinApp() {
           )
         )}
         sponsorUrl={appConfig.sponsorAdUrl}
+        offerLaunchedAt={boostAdOfferLaunchedAt}
         onComplete={handleComplete20sSponsorAd}
         onAbortEarly={handleAbort20sSponsorAd}
       />
@@ -3725,9 +3784,35 @@ function DramaWinApp() {
         )}
         onOpenGiftVault={handleOpenGiftVaultFromHeader}
         onOpenCoinStore={handleOpenCoinStoreStandalone}
+        onOpenLeaderboard={() => setLeaderboardModalOpen(true)}
+        onOpenBoost={() => setActiveTab('boost')}
+        onOpenArcadeGames={() => setArcadeGamesModalOpen(true)}
+        onOpenInviteShare={() => setInviteShareModalOpen(true)}
         onOpenSpinWheel={() => setSpinModalOpen(true)}
         onOpenWatchPartyLobby={() => handleOpenWatchPartyLobby()}
+        onOpenCreatorPortal={() => setCreatorPortalOpen(true)}
+        onOpenTermsPrivacy={() => setLegalModalOpen(true)}
         onOpenHowItWorks={() => setHowItWorksOpen(true)}
+        isAppInstalled={isPwaInstalled}
+        onOpenInstallApp={() => {
+          if (isPwaInstalled) {
+            showToast('App Installed on Home Screen ✓', undefined, 'neutral', undefined, 2500);
+            return;
+          }
+          const nativePrompt =
+            typeof window !== 'undefined'
+              ? window.__deferredPrompt || window.__dramawinInstallPrompt
+              : null;
+          if (nativePrompt || isPwaInstallable) {
+            void triggerPwaInstall().then((outcome) => {
+              if (outcome === 'unavailable') {
+                setInstallModalOpen(true);
+              }
+            });
+            return;
+          }
+          setInstallModalOpen(true);
+        }}
         onOpenSettings={() => setSettingsModalOpen(true)}
       />
 
@@ -3741,10 +3826,10 @@ function DramaWinApp() {
               toast.tone === 'error'
                 ? 'bg-red-950/95 border-red-500/80 text-red-100 shadow-2xl shadow-red-950/60'
                 : toast.tone === 'reminder'
-                  ? 'bg-[#121218]/95 backdrop-blur-md border-[#D4AF37]/45 text-[#F6F2E9] shadow-2xl shadow-black/70'
+                  ? 'bg-[#240A12]/95 backdrop-blur-md border-[#5C1D2E]/50 text-[#F1F5F9] shadow-2xl shadow-black/70'
                   : toast.tone === 'neutral'
-                    ? 'bg-[#14141A]/95 border-white/15 text-[#F6F2E9] shadow-2xl'
-                    : 'bg-gradient-to-r from-yellow-300 via-amber-400 to-yellow-500 border-yellow-100 text-zinc-950 shadow-[0_10px_36px_rgba(251,191,36,0.7)] ring-2 ring-amber-200/60'
+                    ? 'bg-[#14141A]/95 border-[#5C1D2E]/50 text-[#F1F5F9] shadow-2xl'
+                    : 'bg-gradient-to-r from-[#E11D48] to-[#BE123C] border-rose-100 text-white shadow-[0_10px_36px_rgba(225,29,72,0.7)] ring-2 ring-rose-200/60'
             }`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
@@ -3757,7 +3842,7 @@ function DramaWinApp() {
                 <AlertTriangle className="w-4 h-4 text-red-300 shrink-0" />
               )}
               {toast.tone === 'reminder' && (
-                <Flame className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                <Flame className="w-4 h-4 text-[#E11D48] shrink-0" />
               )}
               <span className="text-xs sm:text-sm font-extrabold leading-snug tracking-tight">
                 {toast.message}
@@ -3766,7 +3851,7 @@ function DramaWinApp() {
 
             <div className="flex items-center gap-1.5 shrink-0">
               {toast.coinsAwarded && (
-                <span className="font-mono-num text-xs font-black bg-zinc-950 text-amber-300 px-2.5 py-1 rounded-full shadow">
+                <span className="font-mono-num text-xs font-black bg-zinc-950 text-rose-300 px-2.5 py-1 rounded-full shadow">
                   +{toast.coinsAwarded}
                 </span>
               )}
@@ -3777,7 +3862,7 @@ function DramaWinApp() {
                     toast.onAction?.();
                     setToast(null);
                   }}
-                  className="relative z-20 pointer-events-auto cursor-pointer min-h-[32px] px-3 rounded-lg gold-gradient-bg text-[#181307] text-xs font-bold whitespace-nowrap hover:brightness-105"
+                  className="relative z-20 pointer-events-auto cursor-pointer min-h-[32px] px-3 rounded-lg gold-gradient-bg text-[#FFFFFF] text-xs font-bold whitespace-nowrap hover:brightness-105"
                 >
                   {toast.actionLabel}
                 </button>
@@ -3796,7 +3881,7 @@ function DramaWinApp() {
                 className={`relative z-20 pointer-events-auto cursor-pointer min-h-[32px] min-w-[32px] rounded-lg flex items-center justify-center transition-colors ${
                   toast.tone === 'gold' || !toast.tone
                     ? 'text-zinc-900/70 hover:text-zinc-950 hover:bg-black/10'
-                    : 'text-[#A69F91] hover:text-[#F6F2E9] hover:bg-white/[0.1]'
+                    : 'text-[#94A3B8] hover:text-[#F1F5F9] hover:bg-white/[0.1]'
                 }`}
               >
                 <X className="w-3.5 h-3.5" />
@@ -3922,16 +4007,25 @@ function DramaWinApp() {
                 boostState.claimedTasks?.tg_join ||
                 boostState.telegramClaimed
             )}
-            sponsorAdUrl={appConfig.sponsorAdUrl}
-            onOpenWatch5AdsModal={() => setBoostAdModalOpen(true)}
+            onOpenWatch5AdsModal={() => {
+              const targetUrl =
+                appConfig.sponsorAdUrl && /^https?:\/\//i.test(appConfig.sponsorAdUrl.trim())
+                  ? appConfig.sponsorAdUrl.trim()
+                  : MONETAG_AD_URL;
+              let opened: Window | null = null;
+              try {
+                opened = window.open(targetUrl, '_blank', 'noopener,noreferrer');
+              } catch {
+                opened = null;
+              }
+              setBoostAdOfferLaunchedAt(opened ? Date.now() : null);
+              setBoostAdModalOpen(true);
+            }}
             onJoinTelegramChannel={handleJoinTelegramChannel}
-            onClaimArcadeWin={handleClaimArcadeWin}
-            referralUserId={referralUserId}
-            referralsJoinedCount={referralsJoinedCount}
-            onInviteLinkCopied={handleInviteLinkCopied}
-            onWhatsappShared={handleWhatsappShared}
-            onFollowTiktok={handleFollowTiktok}
             onOpenCoinStore={handleOpenCoinStoreStandalone}
+            trackingId={playerTrackingId}
+            playerName={currentPlayer.username}
+            onSeriesRequestReward={handleSeriesRequestReward}
           />
         )}
 
@@ -3969,36 +4063,25 @@ function DramaWinApp() {
             myListSeriesIds={myListSeriesIds}
             qualificationThreshold={qualificationThreshold}
             poolPrizeZar={appConfig.poolPrizeZar}
-            players={leaderboard}
-            rolloverAmountZar={appConfig.rolloverAmountZar || 0}
-            lastPoolWinnerSummary={appConfig.lastPoolWinnerSummary || ''}
-            qualifiedCount={qualifiedCount}
-            streakActivityDates={privateProfile.streakActivityDates || []}
-            transactions={transactions}
             isHumanVerified={isHumanVerified}
-            onSundayZeroTick={handleSundayZeroTick}
-            onUpdatePlayerName={handleUpdatePlayerName}
+            profileVersion={profileVersion}
             onToggleMyList={handleToggleMyList}
             onGoToHome={() => setActiveTab('watch')}
             onOpenCoinStore={handleOpenCoinStoreStandalone}
             onOpenSettings={() => setSettingsModalOpen(true)}
-            onRequestHumanVerification={() => {
-              resetHumanVerified();
-              setIsHumanVerified(false);
-            }}
           />
         )}
 
         {/* Compliance Footer */}
-        <footer className="pt-4 pb-2 border-t border-white/[0.06] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs text-[#8D867A]">
+        <footer className="pt-4 pb-2 border-t border-white/[0.06] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs text-[#94A3B8]">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <span className="inline-flex items-center gap-1.5">
-              <Crown className="w-3.5 h-3.5 text-[#D4AF37]" />
-              <strong className="text-[#E8C96D]">{BRAND_NAME}</strong>
+              <Crown className="w-3.5 h-3.5 text-[#E11D48]" />
+              <strong className="text-[#FDA4AF]">{BRAND_NAME}</strong>
               <span>· Instant Play</span>
             </span>
             <span className="text-white/20">•</span>
-            <span className="text-[11px] text-[#9E978B]">
+            <span className="text-[11px] text-[#94A3B8]">
               Featured Romance, Horror, Thriller, Drama &amp; Anime Streaming
             </span>
           </div>
@@ -4006,7 +4089,7 @@ function DramaWinApp() {
             <button
               type="button"
               onClick={() => setLegalModalOpen(true)}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-[#E8C96D] hover:text-[#F6D778] underline underline-offset-4 cursor-pointer"
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-[#FDA4AF] hover:text-[#FDA4AF] underline underline-offset-4 cursor-pointer"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               Privacy Policy &amp; Affiliate Disclosure
@@ -4047,27 +4130,34 @@ function DramaWinApp() {
         />
       )}
 
-      {/* Exclusive Gift Box Vault Modal (Header Gift Box icon opens ONLY this, never Daily Sign-In) */}
+      {/* Full-Screen Secret Mystery Vault */}
       {giftVaultModalOpen && (
         <div
-          className="fixed inset-0 z-[65] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+          className="fixed inset-0 z-50 w-full min-h-screen overflow-y-auto bg-[#12060A] flex flex-col pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
           role="dialog"
           aria-modal="true"
           aria-label="Secret Mystery Gift Vault"
-          onClick={handleDismissGiftVaultModal}
         >
-          <div
-            className="relative w-full max-w-2xl my-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <header className="sticky top-0 z-20 px-4 sm:px-6 py-3.5 border-b border-[#5C1D2E]/50 bg-[#1A080E]/95 backdrop-blur-md flex items-center justify-between gap-3 shrink-0">
+            <div className="min-w-0">
+              <h2 className="text-base font-display font-bold text-white leading-tight truncate">
+                Free Mystery Vault
+              </h2>
+              <p className="text-[11px] text-[#FDA4AF]/80 truncate">
+                Open your glowing daily gift box for bonus coins
+              </p>
+            </div>
             <button
               type="button"
               onClick={handleDismissGiftVaultModal}
               aria-label="Close Gift Box Vault"
-              className="absolute -top-3 -right-2 z-20 min-h-[44px] min-w-[44px] rounded-full bg-[#18181f] border border-white/20 text-white hover:bg-zinc-800 flex items-center justify-center shadow-xl cursor-pointer"
+              className="min-h-[38px] px-3.5 rounded-xl bg-[#2E0D17] hover:bg-[#3A111D] border border-[#5C1D2E]/50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
+              <span>Close</span>
             </button>
+          </header>
+          <div className="flex-1 w-full max-w-2xl mx-auto px-4 py-5">
             <MysteryVaultCard
               highlightVault
               todayKey={getTodayDateKey()}
@@ -4148,75 +4238,88 @@ function DramaWinApp() {
         onCancel={() => setPendingWatchPartyGate(null)}
       />
 
-      {/* Privacy Policy & Affiliate Disclosure Modal */}
+      {/* Full-Screen Terms & Privacy Page (Virtual Coins Disclaimer, Privacy Policy & Terms of Service) */}
       {legalModalOpen && (
         <div
-          className="fixed inset-0 z-[70] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+          className="fixed inset-0 z-50 w-full min-h-screen overflow-y-auto bg-[#12060A] flex flex-col pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
           role="dialog"
           aria-modal="true"
-          aria-label="Privacy Policy and Affiliate Disclosure"
-          onClick={() => setLegalModalOpen(false)}
+          aria-label="Terms and Privacy"
         >
-          <div
-            className="relative w-full max-w-lg my-auto rounded-2xl bg-[#121218] border border-[#D4AF37]/30 p-5 sm:p-6 shadow-2xl text-left"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3 pb-3 border-b border-white/10">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-[#D4AF37] shrink-0" />
-                <h2 className="text-base sm:text-lg font-bold text-white">
-                  Privacy Policy &amp; Affiliate Disclosure
-                </h2>
+          <header className="sticky top-0 z-20 px-4 sm:px-6 py-3.5 border-b border-[#5C1D2E]/50 bg-[#1A080E]/95 backdrop-blur-md flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-[#2E0D17] border border-[#5C1D2E]/50 flex items-center justify-center text-[#FDA4AF] shrink-0">
+                <ScrollText className="w-4 h-4" />
               </div>
-              <button
-                type="button"
-                onClick={() => setLegalModalOpen(false)}
-                aria-label="Close Privacy Policy and Affiliate Disclosure"
-                className="min-h-[38px] min-w-[38px] rounded-full bg-white/5 border border-white/15 text-zinc-200 hover:bg-white/10 flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="min-w-0">
+                <h2 className="text-base font-display font-bold text-white leading-tight truncate">
+                  Terms &amp; Privacy
+                </h2>
+                <p className="text-[11px] text-zinc-400 truncate">
+                  Virtual coins disclaimer, Privacy Policy &amp; Terms of Service
+                </p>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={() => setLegalModalOpen(false)}
+              aria-label="Close Terms and Privacy"
+              className="min-h-[38px] px-3.5 rounded-xl bg-[#2E0D17] hover:bg-[#3A111D] border border-[#5C1D2E]/50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition"
+            >
+              <X className="w-4 h-4" />
+              <span>Close</span>
+            </button>
+          </header>
 
-            <div className="mt-4 space-y-4 text-xs sm:text-sm text-[#C8C0B2] leading-relaxed max-h-[65vh] overflow-y-auto pr-1">
-              <section className="space-y-1.5">
-                <h3 className="font-semibold text-[#E8C96D]">1. Affiliate &amp; Sponsor Disclosure</h3>
+          <div className="flex-1 w-full max-w-2xl mx-auto px-4 py-5 pb-10 space-y-4">
+            {/* Virtual Coins Disclaimer */}
+            <section className="rounded-2xl bg-[#2E0D17] border border-[#E11D48]/45 p-4 space-y-1.5">
+              <h3 className="text-sm font-display font-bold text-white">
+                Virtual Coins Disclaimer
+              </h3>
+              <p className="text-xs sm:text-sm text-[#FDA4AF] leading-relaxed">
+                Coins on {BRAND_NAME} are strictly <strong>virtual in-app entertainment points with zero real-money cash value</strong>. They cannot be withdrawn, sold, or exchanged for currency.
+              </p>
+            </section>
+
+            {/* Privacy Policy */}
+            <section className="rounded-2xl bg-[#240A12] border border-[#5C1D2E]/50 p-5 space-y-3.5 text-xs sm:text-sm text-[#CBD5E1] leading-relaxed">
+              <div className="flex items-center gap-2 pb-2 border-b border-[#5C1D2E]/40">
+                <ShieldCheck className="w-4 h-4 text-[#E11D48] shrink-0" />
+                <h3 className="text-sm sm:text-base font-display font-bold text-white">
+                  Privacy Policy
+                </h3>
+              </div>
+
+              <div className="space-y-1">
+                <h4 className="font-semibold text-[#FDA4AF]">1. Player Tracking ID &amp; Data Storage</h4>
                 <p>
-                  Some external sponsor offers and partner placements on {BRAND_NAME} are referral or
-                  affiliate links. Opening or engaging with sponsor placements may earn {BRAND_NAME}{' '}
-                  a commission or reward credit at no extra cost to you.
+                  {BRAND_NAME} assigns a permanent Player Tracking ID (<code className="text-[#FDA4AF]">{playerTrackingId}</code>) to save your progress, coin balance, check-in streaks, and watchlist locally and in our cloud database across sessions. Optional feedback, series requests, and support messages are used solely to process your request.
                 </p>
-              </section>
+              </div>
 
-              <section className="space-y-1.5">
-                <h3 className="font-semibold text-[#E8C96D]">2. Privacy &amp; Data Storage</h3>
+              <div className="space-y-1">
+                <h4 className="font-semibold text-[#FDA4AF]">2. Third-Party Ads, Offerwalls &amp; Affiliates</h4>
                 <p>
-                  {BRAND_NAME} stores your player progress, coin balance, watchlist, and tracking ID
-                  locally in your browser and, when signed in or synced, in our cloud database so
-                  your rewards stay intact across sessions. Optional feedback, series requests, and
-                  support messages are transmitted solely to process your request.
+                  Some external sponsor offers and partner placements on {BRAND_NAME} are referral or affiliate links. Partner sites operate under their own privacy policies and cookie practices.
                 </p>
-              </section>
+              </div>
 
-              <section className="space-y-1.5">
-                <h3 className="font-semibold text-[#E8C96D]">3. Catalog Metadata Attribution</h3>
+              <div className="space-y-1">
+                <h4 className="font-semibold text-[#FDA4AF]">3. Catalog Metadata Attribution</h4>
                 <p>
-                  Show metadata, synopses, cover artwork, and official trailer references are
-                  provided by{' '}
-                  <strong className="text-white">TVMaze</strong> and{' '}
-                  <strong className="text-white">Jikan (MyAnimeList)</strong> public APIs. All
-                  trademarks and show artwork belong to their respective owners.
+                  Show metadata, synopses, cover artwork, and official trailer references are provided by <strong className="text-white">TVMaze</strong> and <strong className="text-white">Jikan (MyAnimeList)</strong> public APIs. All trademarks and artwork belong to their respective owners.
                 </p>
-              </section>
+              </div>
 
-              <section className="space-y-2 rounded-xl bg-[#09090D] border border-white/10 p-3.5">
-                <div className="flex items-center justify-between gap-2">
+              <div className="space-y-2 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="font-semibold text-[#E8C96D] text-xs sm:text-sm">
+                    <h4 className="font-semibold text-[#FDA4AF] text-xs sm:text-sm">
                       4. Anonymous Traffic Analytics &amp; Privacy Choice
-                    </h3>
-                    <p className="text-[11px] text-[#9E978B] mt-0.5">
-                      {BRAND_NAME} uses privacy-conscious, non-PII session identifiers (no email, phone, or IP stored) and honors browser Do Not Track settings.
+                    </h4>
+                    <p className="text-[11px] text-[#94A3B8] mt-0.5">
+                      Privacy-conscious, non-PII session identifiers (no email, phone, or IP stored) and honors Do Not Track settings.
                     </p>
                   </div>
                   <button
@@ -4232,70 +4335,86 @@ function DramaWinApp() {
                     className={`min-h-[34px] px-3 rounded-lg border text-[11px] font-bold shrink-0 cursor-pointer transition ${
                       analyticsOptOutState
                         ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
-                        : 'bg-white/5 border-white/15 text-zinc-200 hover:border-[#D4AF37]/50'
+                        : 'bg-[#2E0D17] border-[#5C1D2E]/50 text-zinc-200 hover:border-[#E11D48]/60'
                     }`}
                   >
                     {analyticsOptOutState ? 'Analytics Opted Out' : 'Opt Out'}
                   </button>
                 </div>
-              </section>
+              </div>
+            </section>
 
-              <section className="space-y-1">
-                <h3 className="font-semibold text-[#E8C96D]">5. Support &amp; Inquiries</h3>
-                <p className="text-[#9E978B]">
-                  For privacy questions or support inquiries, contact{' '}
-                  <span className="text-white font-medium">gerinaicker04@gmail.com</span> or use the
-                  in-app VIP Support chat.
+            {/* Terms of Service */}
+            <section className="rounded-2xl bg-[#240A12] border border-[#5C1D2E]/50 p-5 space-y-3.5 text-xs sm:text-sm text-[#CBD5E1] leading-relaxed">
+              <div className="flex items-center gap-2 pb-2 border-b border-[#5C1D2E]/40">
+                <FileText className="w-4 h-4 text-[#E11D48] shrink-0" />
+                <h3 className="text-sm sm:text-base font-display font-bold text-white">
+                  Terms of Service
+                </h3>
+              </div>
+
+              <div className="space-y-1">
+                <h4 className="font-semibold text-[#FDA4AF]">1. Virtual Entertainment Platform</h4>
+                <p>
+                  By using {BRAND_NAME}, you agree that all coins, spins, mystery boxes, and leaderboard rankings are for entertainment purposes only and carry zero monetary value.
                 </p>
-              </section>
-            </div>
+              </div>
 
-            <div className="mt-5 pt-3 border-t border-white/10 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setLegalModalOpen(false)}
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F3D36B] text-black font-bold text-xs sm:text-sm cursor-pointer hover:brightness-105 transition"
-              >
-                Close
-              </button>
-            </div>
+              <div className="space-y-1">
+                <h4 className="font-semibold text-[#FDA4AF]">2. Eligibility &amp; Fair Play</h4>
+                <p>
+                  One account per player. Automated bots, scripts, VPN/proxy abuse, emulator farming, or exploiting verification timers may result in coin adjustments or disqualification.
+                </p>
+              </div>
+
+              <div className="space-y-1">
+                <h4 className="font-semibold text-[#FDA4AF]">3. Service Changes &amp; Contact</h4>
+                <p>
+                  Episode catalogs, reward values, and partner offers may change at any time. For privacy or legal questions, email <span className="text-white font-medium">gerinaicker04@gmail.com</span> or message VIP Support chat.
+                </p>
+              </div>
+            </section>
           </div>
         </div>
       )}
 
-      {/* How It Works / VIP Rules Modal */}
+      {/* Full-Screen How It Works / VIP Rules */}
       {howItWorksOpen && (
         <div
-          className="fixed inset-0 z-[70] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+          className="fixed inset-0 z-50 w-full min-h-screen overflow-y-auto bg-[#12060A] flex flex-col pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
           role="dialog"
           aria-modal="true"
           aria-label="How It Works and VIP Rules"
-          onClick={() => setHowItWorksOpen(false)}
         >
-          <div
-            className="relative w-full max-w-lg my-auto rounded-2xl bg-[#121218] border border-indigo-400/35 p-5 sm:p-6 shadow-2xl text-left"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3 pb-3 border-b border-white/10">
-              <div className="flex items-center gap-2">
-                <HelpCircle className="w-5 h-5 text-indigo-300 shrink-0" />
-                <h2 className="text-base sm:text-lg font-bold text-white">
+          <header className="sticky top-0 z-20 px-4 sm:px-6 py-3.5 border-b border-[#5C1D2E]/50 bg-[#1A080E]/95 backdrop-blur-md flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-[#2E0D17] border border-[#5C1D2E]/50 flex items-center justify-center text-[#FDA4AF] shrink-0">
+                <HelpCircle className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-base font-display font-bold text-white leading-tight truncate">
                   How It Works &amp; VIP Rules
                 </h2>
+                <p className="text-[11px] text-zinc-400 truncate">
+                  Earning coins, daily rewards &amp; fair play guide
+                </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setHowItWorksOpen(false)}
-                aria-label="Close How It Works and VIP Rules"
-                className="min-h-[38px] min-w-[38px] rounded-full bg-white/5 border border-white/15 text-zinc-200 hover:bg-white/10 flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
             </div>
+            <button
+              type="button"
+              onClick={() => setHowItWorksOpen(false)}
+              aria-label="Close How It Works and VIP Rules"
+              className="min-h-[38px] px-3.5 rounded-xl bg-[#2E0D17] hover:bg-[#3A111D] border border-[#5C1D2E]/50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition"
+            >
+              <X className="w-4 h-4" />
+              <span>Close</span>
+            </button>
+          </header>
 
-            <div className="mt-4 space-y-3.5 text-xs sm:text-sm text-[#C8C0B2] leading-relaxed max-h-[65vh] overflow-y-auto pr-1">
+          <div className="flex-1 w-full max-w-2xl mx-auto px-4 py-5 space-y-4">
+            <div className="rounded-2xl bg-[#240A12] border border-[#5C1D2E]/50 p-5 space-y-4 text-xs sm:text-sm text-[#CBD5E1] leading-relaxed">
               <section className="space-y-1">
-                <h3 className="font-semibold text-[#E8C96D]">1. Watch &amp; Earn Virtual Coins</h3>
+                <h3 className="font-semibold text-[#FDA4AF]">1. Watch &amp; Earn Virtual Coins</h3>
                 <p>
                   Watch short dramas on Home or For You to fill your Coin Pot and earn bonus coins.
                   Coins are virtual in-app entertainment points used to unlock episodes, boost
@@ -4304,7 +4423,7 @@ function DramaWinApp() {
               </section>
 
               <section className="space-y-1">
-                <h3 className="font-semibold text-[#E8C96D]">2. Daily Spin Wheel &amp; Free Mystery Vault</h3>
+                <h3 className="font-semibold text-[#FDA4AF]">2. Daily Spin Wheel &amp; Free Mystery Vault</h3>
                 <p>
                   Open the menu (⋮) anytime to spin the Daily Lucky Wheel or open glowing gift
                   boxes in the Secret Mystery Vault for extra coin rewards.
@@ -4312,16 +4431,16 @@ function DramaWinApp() {
               </section>
 
               <section className="space-y-1">
-                <h3 className="font-semibold text-[#E8C96D]">3. Watch Party &amp; VIP Lobby Rules</h3>
+                <h3 className="font-semibold text-[#FDA4AF]">3. Watch Party &amp; VIP Lobby Rules</h3>
                 <p>
-                  Tap the purple Watch Party card on the homepage to join live synced rooms or host
+                  Tap the Watch Party card on the homepage to join live synced rooms or host
                   your own private ($2.99) or public ($4.99) room via PayPal. Valid VIP bypass
                   codes unlock instant room creation without a fee.
                 </p>
               </section>
 
               <section className="space-y-1">
-                <h3 className="font-semibold text-[#E8C96D]">4. Fair Play &amp; Safety</h3>
+                <h3 className="font-semibold text-[#FDA4AF]">4. Fair Play &amp; Safety</h3>
                 <p>
                   One account per player. Automated bots, VPN abuse, or exploits will reset
                   tournament progress. Need help? Tap the floating AI Assistant sparkle button
@@ -4330,18 +4449,18 @@ function DramaWinApp() {
               </section>
             </div>
 
-            <div className="mt-5 pt-3 border-t border-white/10 flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 pt-1">
               <button
                 type="button"
                 onClick={handleReplayWalkthrough}
-                className="px-3.5 py-2 rounded-xl bg-indigo-950/80 border border-indigo-400/45 text-indigo-200 hover:bg-indigo-900/70 font-semibold text-xs sm:text-sm cursor-pointer transition"
+                className="min-h-[40px] px-4 rounded-xl bg-[#2E0D17] hover:bg-[#3A111D] border border-[#5C1D2E]/50 text-[#FDA4AF] font-semibold text-xs sm:text-sm cursor-pointer transition"
               >
                 Start Quick Tour
               </button>
               <button
                 type="button"
                 onClick={() => setHowItWorksOpen(false)}
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F3D36B] text-black font-bold text-xs sm:text-sm cursor-pointer hover:brightness-105 transition"
+                className="min-h-[40px] px-5 rounded-xl bg-gradient-to-r from-[#E11D48] to-[#BE123C] text-white font-bold text-xs sm:text-sm cursor-pointer hover:brightness-105 transition"
               >
                 Got It
               </button>
@@ -4350,19 +4469,170 @@ function DramaWinApp() {
         </div>
       )}
 
-      {/* Compact Settings & Account Modal (Opened via ⋮ menu or Me tab gear icon) */}
+      {/* Full-Screen Settings & Account View (WhatsApp-Style Profile Editor + Install App) */}
       <MeSettingsModal
         open={settingsModalOpen}
         onClose={() => setSettingsModalOpen(false)}
-        player={currentPlayer}
         trackingId={playerTrackingId}
-        boostState={boostState}
-        onSeriesRequestReward={handleSeriesRequestReward}
-        onResetHumanCheck={() => {
-          resetHumanVerified();
-          setIsHumanVerified(false);
-        }}
+        playerName={currentPlayer.username}
+        onUpdatePlayerName={handleUpdatePlayerName}
+        onProfileUpdated={() => setProfileVersion((v) => v + 1)}
       />
+
+      {/* Install App / Add to Home Screen Modal (iOS & Android) */}
+      <InstallAppModal
+        open={installModalOpen}
+        onClose={() => setInstallModalOpen(false)}
+      />
+
+      {/* Full-Screen Arcade Games View (Opened via 3-dot menu) */}
+      {arcadeGamesModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Arcade Games"
+          className="fixed inset-0 z-50 w-full min-h-screen overflow-y-auto bg-[#12060A] flex flex-col pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
+        >
+          <header className="sticky top-0 z-20 px-4 sm:px-6 py-3.5 border-b border-[#5C1D2E]/50 bg-[#1A080E]/95 backdrop-blur-md flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#E11D48] to-[#FF6B00] text-white flex items-center justify-center shrink-0">
+                <Gamepad2 className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-base font-display font-bold text-white leading-tight truncate">
+                  Arcade Games
+                </h2>
+                <p className="text-[11px] text-[#FDA4AF]/80 truncate">
+                  Play mini-games to earn extra coins
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setArcadeGamesModalOpen(false)}
+              aria-label="Close Arcade Games"
+              className="min-h-[38px] px-3.5 rounded-xl bg-[#2E0D17] hover:bg-[#3A111D] border border-[#5C1D2E]/50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition"
+            >
+              <X className="w-4 h-4" />
+              <span>Close</span>
+            </button>
+          </header>
+          <div className="flex-1 w-full max-w-2xl mx-auto px-4 py-5 pb-10">
+            <MemoryArcadeSection
+              dailyGameCoins={boostState.dailyGameCoins}
+              arcadeLastWinAt={boostState.arcadeLastWinAt}
+              onClaimArcadeWin={handleClaimArcadeWin}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Full-Screen Invite & Share View (Opened via 3-dot menu) */}
+      <InviteShareModal
+        open={inviteShareModalOpen}
+        onClose={() => setInviteShareModalOpen(false)}
+        referralUserId={referralUserId}
+        referralsJoinedCount={referralsJoinedCount}
+        isFirstShareDone={Boolean(
+          privateProfile.claimedTasks?.first_share || boostState.claimedTasks?.first_share
+        )}
+        isTiktokDone={Boolean(
+          privateProfile.claimedTasks?.tiktok_follow ||
+            boostState.claimedTasks?.tiktok_follow ||
+            boostState.tiktokClaimed
+        )}
+        onInviteLinkCopied={handleInviteLinkCopied}
+        onWhatsappShared={handleWhatsappShared}
+        onFollowTiktok={handleFollowTiktok}
+      />
+
+      {/* Full-Screen Creator Partner Portal View (Opened via 3-dot menu) */}
+      {creatorPortalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Creator Partner Portal"
+          className="fixed inset-0 z-50 w-full min-h-screen overflow-y-auto bg-[#12060A] flex flex-col pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
+        >
+          <header className="sticky top-0 z-20 px-4 sm:px-6 py-3.5 border-b border-[#5C1D2E]/50 bg-[#1A080E]/95 backdrop-blur-md flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-[#2E0D17] border border-[#5C1D2E]/50 flex items-center justify-center text-[#FDA4AF] shrink-0">
+                <Clapperboard className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-base font-display font-bold text-white leading-tight truncate">
+                  Creator Portal
+                </h2>
+                <p className="text-[11px] text-[#FDA4AF]/80 truncate">
+                  Submit your original series to get featured on {BRAND_NAME}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCreatorPortalOpen(false)}
+              aria-label="Close Creator Portal"
+              className="min-h-[38px] px-3.5 rounded-xl bg-[#2E0D17] hover:bg-[#3A111D] border border-[#5C1D2E]/50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition"
+            >
+              <X className="w-4 h-4" />
+              <span>Close</span>
+            </button>
+          </header>
+          <div className="flex-1 w-full max-w-2xl mx-auto px-4 py-5 pb-10">
+            <CreatorSubmissionForm />
+          </div>
+        </div>
+      )}
+
+      {/* Full-Screen Leaderboard View (Opened via 3-dot menu) */}
+      {leaderboardModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Player Leaderboard"
+          className="fixed inset-0 z-50 w-full min-h-screen overflow-y-auto bg-[#12060A] flex flex-col pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
+        >
+          <header className="sticky top-0 z-20 px-4 sm:px-6 py-3.5 border-b border-[#5C1D2E]/50 bg-[#1A080E]/95 backdrop-blur-md flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#E11D48] to-[#FF6B00] text-white flex items-center justify-center shrink-0">
+                <Trophy className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-base font-display font-bold text-white leading-tight truncate">
+                  Leaderboard
+                </h2>
+                <p className="text-[11px] text-[#FDA4AF]/80 truncate">
+                  Live weekly player rankings &amp; prize pool
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setLeaderboardModalOpen(false)}
+              aria-label="Close Leaderboard"
+              className="min-h-[38px] px-3.5 rounded-xl bg-[#2E0D17] hover:bg-[#3A111D] border border-[#5C1D2E]/50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition shrink-0"
+            >
+              <X className="w-4 h-4" />
+              <span>Close</span>
+            </button>
+          </header>
+          <div className="flex-1 w-full max-w-3xl mx-auto px-4 py-5 pb-10">
+            <LeaderboardTab
+              players={leaderboard}
+              currentUserId={currentPlayer.uid}
+              poolPrizeZar={appConfig.poolPrizeZar}
+              rolloverAmountZar={appConfig.rolloverAmountZar || 0}
+              lastPoolWinnerSummary={appConfig.lastPoolWinnerSummary || ''}
+              qualifiedCount={qualifiedCount}
+              qualificationThreshold={qualificationThreshold}
+              streakActivityDates={privateProfile.streakActivityDates || []}
+              transactions={transactions}
+              currentUserAvatar={readProfileAvatarForLeaderboard(playerTrackingId)}
+              onSundayZeroTick={handleSundayZeroTick}
+            />
+          </div>
+        </div>
+      )}
       {/* Discover Approved Creators Directory Modal */}
       <DiscoverCreatorsModal
         open={discoverCreatorsOpen}

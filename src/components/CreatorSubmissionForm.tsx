@@ -126,27 +126,29 @@ export default function CreatorSubmissionForm() {
   };
 
   return (
-    <div className="bg-[#0d0d14] border border-indigo-500/30 rounded-2xl p-5 text-white my-4 shadow-lg shadow-indigo-950/20">
-      <div className="flex items-center justify-between mb-2">
-        <h3 className="text-lg font-bold text-indigo-400">🎬 Creator Partner Portal</h3>
-        <span className="text-xs bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-2.5 py-1 rounded-full">
+    <div className="bg-[#240A12] border border-[#5C1D2E]/50 rounded-2xl p-5 text-white shadow-xl shadow-black/40">
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <h3 className="text-lg font-display font-bold text-white">
+          🎬 Creator Partner Portal
+        </h3>
+        <span className="text-[11px] font-bold bg-[#E11D48]/20 text-[#FDA4AF] border border-[#5C1D2E]/50 px-2.5 py-1 rounded-full shrink-0">
           Get Featured
         </span>
       </div>
-      <p className="text-xs text-gray-400 mb-4">
+      <p className="text-xs text-zinc-300 mb-4 leading-relaxed">
         Submit your original short drama or AI series to get featured on DramaWin with full creator credit.
       </p>
 
       {status === 'success' ? (
-        <div className="bg-indigo-950/50 border border-indigo-500/40 rounded-xl p-4 text-center">
-          <p className="text-sm font-semibold text-indigo-300">Submission Received!</p>
-          <p className="text-xs text-gray-300 mt-1">
+        <div className="bg-[#2E0D17] border border-[#E11D48]/50 rounded-xl p-4 text-center space-y-1.5">
+          <p className="text-sm font-bold text-white">Submission Received!</p>
+          <p className="text-xs text-zinc-300">
             We will review your series and reach out via email or DM within 48 hours.
           </p>
           <button
             type="button"
             onClick={() => setStatus('idle')}
-            className="mt-3 text-xs text-indigo-400 underline hover:text-indigo-300 cursor-pointer"
+            className="mt-2 inline-block text-xs font-semibold text-[#FDA4AF] underline hover:text-white cursor-pointer"
           >
             Submit another series
           </button>
@@ -161,10 +163,10 @@ export default function CreatorSubmissionForm() {
             aria-label="Creator / Studio Name"
             value={form.creatorName}
             onChange={(e) => setForm({ ...form, creatorName: e.target.value })}
-            className="w-full bg-[#07070b] border border-gray-800 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:border-indigo-500 outline-none transition"
+            className="w-full bg-[#0D0B0E] border border-[#5C1D2E]/50 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-[#E11D48] outline-none transition"
           />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <input
               type="text"
               required
@@ -173,7 +175,7 @@ export default function CreatorSubmissionForm() {
               aria-label="Social Media Handle (TikTok/YouTube/IG)"
               value={form.socialHandle}
               onChange={(e) => setForm({ ...form, socialHandle: e.target.value })}
-              className="w-full bg-[#07070b] border border-gray-800 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:border-indigo-500 outline-none transition"
+              className="w-full bg-[#0D0B0E] border border-[#5C1D2E]/50 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-[#E11D48] outline-none transition"
             />
             <input
               type="email"
@@ -183,11 +185,11 @@ export default function CreatorSubmissionForm() {
               aria-label="Contact Email"
               value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
-              className="w-full bg-[#07070b] border border-gray-800 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:border-indigo-500 outline-none transition"
+              className="w-full bg-[#0D0B0E] border border-[#5C1D2E]/50 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-[#E11D48] outline-none transition"
             />
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-2.5">
             <input
               type="text"
               required
@@ -196,13 +198,13 @@ export default function CreatorSubmissionForm() {
               aria-label="Series Title"
               value={form.seriesTitle}
               onChange={(e) => setForm({ ...form, seriesTitle: e.target.value })}
-              className="col-span-2 bg-[#07070b] border border-gray-800 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:border-indigo-500 outline-none transition"
+              className="col-span-2 bg-[#0D0B0E] border border-[#5C1D2E]/50 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-[#E11D48] outline-none transition"
             />
             <select
               aria-label="Genre"
               value={form.genre}
               onChange={(e) => setForm({ ...form, genre: e.target.value as CreatorGenre })}
-              className="bg-[#07070b] border border-gray-800 rounded-xl px-2.5 py-2.5 text-sm text-gray-200 focus:border-indigo-500 outline-none transition"
+              className="bg-[#0D0B0E] border border-[#5C1D2E]/50 rounded-xl px-2.5 py-2.5 text-sm text-zinc-200 focus:border-[#E11D48] outline-none transition"
             >
               <option value="Drama">Drama</option>
               <option value="Romance">Romance</option>
@@ -220,16 +222,16 @@ export default function CreatorSubmissionForm() {
             aria-label="Video Link (Google Drive, Dropbox, or MP4 URL)"
             value={form.videoUrl}
             onChange={(e) => setForm({ ...form, videoUrl: e.target.value })}
-            className="w-full bg-[#07070b] border border-gray-800 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:border-indigo-500 outline-none transition"
+            className="w-full bg-[#0D0B0E] border border-[#5C1D2E]/50 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-[#E11D48] outline-none transition"
           />
 
-          <label className="flex items-start gap-2.5 text-xs text-gray-300 pt-1 cursor-pointer">
+          <label className="flex items-start gap-2.5 text-xs text-zinc-300 pt-1 cursor-pointer">
             <input
               type="checkbox"
               required
               checked={form.rightsConfirmed}
               onChange={(e) => setForm({ ...form, rightsConfirmed: e.target.checked })}
-              className="mt-0.5 accent-indigo-500"
+              className="mt-0.5 accent-[#E11D48]"
             />
             <span>
               I confirm I own 100% of the rights to this video and grant DramaWin non-exclusive permission to stream it.
@@ -237,13 +239,13 @@ export default function CreatorSubmissionForm() {
           </label>
 
           {status === 'error' && (
-            <p className="text-xs text-red-400">Something went wrong. Please try again.</p>
+            <p className="text-xs text-rose-400 font-medium">Something went wrong. Please try again.</p>
           )}
 
           <button
             type="submit"
             disabled={status === 'submitting'}
-            className="w-full bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold py-3 rounded-xl text-sm hover:from-indigo-500 hover:to-violet-500 transition shadow-md shadow-indigo-600/20 cursor-pointer disabled:opacity-60"
+            className="w-full bg-[#E11D48] hover:brightness-110 active:scale-[0.99] text-white font-bold py-3 rounded-xl text-sm transition shadow-lg shadow-[#E11D48]/25 cursor-pointer disabled:opacity-60"
           >
             {status === 'submitting' ? 'Submitting...' : 'Submit Series for Review'}
           </button>

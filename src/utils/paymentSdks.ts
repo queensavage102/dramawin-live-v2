@@ -1,4 +1,26 @@
-import { PAYPAL_CLIENT_ID } from '../constants';
+import { PAYPAL_CLIENT_ID as DEFAULT_PAYPAL_CLIENT_ID } from '../constants';
+
+export function resolvePayPalClientId(): string {
+  const env = (import.meta.env || {}) as Record<string, string | undefined>;
+  const fromVite = (env.VITE_PAYPAL_CLIENT_ID || '').trim();
+  if (fromVite) return fromVite;
+
+  const fromNextPublic = (env.NEXT_PUBLIC_PAYPAL_CLIENT_ID || '').trim();
+  if (fromNextPublic) return fromNextPublic;
+
+  const fromPlain = (env.PAYPAL_CLIENT_ID || '').trim();
+  if (fromPlain) return fromPlain;
+
+  if (typeof process !== 'undefined' && process.env) {
+    const pEnv =
+      (process.env.VITE_PAYPAL_CLIENT_ID || '').trim() ||
+      (process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID || '').trim() ||
+      (process.env.PAYPAL_CLIENT_ID || '').trim();
+    if (pEnv) return pEnv;
+  }
+
+  return (DEFAULT_PAYPAL_CLIENT_ID || '').trim();
+}
 
 export interface PayPalButtonsInstance {
   render: (container: HTMLElement) => Promise<void>;
@@ -87,7 +109,15 @@ export function resetPayPalSdk(): void {
 }
 
 export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> {
-  const targetSrc = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(PAYPAL_CLIENT_ID)}&components=hosted-buttons&disable-funding=venmo&currency=USD`;
+  const clientId = resolvePayPalClientId();
+  if (!clientId) {
+    return Promise.reject(
+      new PayPalScriptLoadError(
+        'Missing PayPal Client ID. Set VITE_PAYPAL_CLIENT_ID (or NEXT_PUBLIC_PAYPAL_CLIENT_ID / PAYPAL_CLIENT_ID).'
+      )
+    );
+  }
+  const targetSrc = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(clientId)}&components=hosted-buttons&disable-funding=venmo&currency=USD`;
 
   if (typeof window !== 'undefined' && window.paypal?.HostedButtons) {
     const existingMatching = document.querySelector<HTMLScriptElement>(
@@ -179,7 +209,15 @@ export function ensurePayPalSdkLoaded(): Promise<NonNullable<Window['paypal']>> 
 }
 
 export function ensurePayPalButtonsSdkLoaded(): Promise<NonNullable<Window['paypal']>> {
-  const targetSrc = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(PAYPAL_CLIENT_ID)}&currency=USD&intent=capture`;
+  const clientId = resolvePayPalClientId();
+  if (!clientId) {
+    return Promise.reject(
+      new PayPalScriptLoadError(
+        'Missing PayPal Client ID. Set VITE_PAYPAL_CLIENT_ID (or NEXT_PUBLIC_PAYPAL_CLIENT_ID / PAYPAL_CLIENT_ID).'
+      )
+    );
+  }
+  const targetSrc = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(clientId)}&currency=USD&intent=capture`;
 
   if (typeof window !== 'undefined' && window.paypal?.Buttons) {
     const existingMatching = document.querySelector<HTMLScriptElement>(
@@ -211,7 +249,7 @@ export function ensurePayPalButtonsSdkLoaded(): Promise<NonNullable<Window['payp
       }
       reject(
         new PayPalScriptLoadError(
-          'Connection timed out while loading PayPal. Please check your connection and tap Retry.'
+          `PayPal SDK load timed out after 15s (client-id: ${clientId.slice(0, 8)}..., src: ${targetSrc}). Check network or iframe restrictions.`
         )
       );
     }, 15000);
@@ -224,7 +262,7 @@ export function ensurePayPalButtonsSdkLoaded(): Promise<NonNullable<Window['payp
         resetPayPalSdk();
         reject(
           new PayPalScriptLoadError(
-            'PayPal checkout could not initialize right now. Please tap Retry.'
+            'PayPal SDK script loaded, but window.paypal.Buttons is unavailable. Check VITE_PAYPAL_CLIENT_ID and iframe sandbox settings.'
           )
         );
       }
@@ -239,12 +277,12 @@ export function ensurePayPalButtonsSdkLoaded(): Promise<NonNullable<Window['payp
       existing.addEventListener('load', handleReady, { once: true });
       existing.addEventListener(
         'error',
-        () => {
+        (ev) => {
           window.clearTimeout(timeoutId);
           existing.remove();
           reject(
             new PayPalScriptLoadError(
-              'Unable to load PayPal checkout. Please check your connection and tap Retry.'
+              `Failed to load PayPal JS SDK (${targetSrc}). ${ev instanceof ErrorEvent && ev.message ? ev.message : 'Blocked by network, ad-blocker, or iframe CSP.'}`
             )
           );
         },
@@ -257,12 +295,12 @@ export function ensurePayPalButtonsSdkLoaded(): Promise<NonNullable<Window['payp
     script.src = targetSrc;
     script.async = true;
     script.onload = handleReady;
-    script.onerror = () => {
+    script.onerror = (ev) => {
       window.clearTimeout(timeoutId);
       script.remove();
       reject(
         new PayPalScriptLoadError(
-          'Unable to load PayPal checkout. Please check your connection and tap Retry.'
+          `Failed to load PayPal JS SDK (${targetSrc}). ${ev instanceof ErrorEvent && ev.message ? ev.message : 'Blocked by network, ad-blocker, or iframe CSP.'}`
         )
       );
     };

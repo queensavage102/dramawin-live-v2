@@ -4,6 +4,12 @@ import { getSundayCountdown, getTodayWeekdayKey } from '../constants';
 import { CoinTransaction, LeaderboardPlayer } from '../types';
 import { StreakHistoryChart } from './StreakHistoryChart';
 
+export interface LeaderboardUserAvatar {
+  customAvatarDataUrl?: string | null;
+  emoji?: string | null;
+  gradient?: string | null;
+}
+
 interface LeaderboardTabProps {
   players: LeaderboardPlayer[];
   currentUserId: string;
@@ -14,6 +20,7 @@ interface LeaderboardTabProps {
   qualificationThreshold: number;
   streakActivityDates?: string[];
   transactions?: CoinTransaction[];
+  currentUserAvatar?: LeaderboardUserAvatar;
   onSundayZeroTick?: () => void;
 }
 
@@ -27,6 +34,7 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({
   qualificationThreshold,
   streakActivityDates = [],
   transactions = [],
+  currentUserAvatar,
   onSundayZeroTick,
 }) => {
   const [countdown, setCountdown] = useState(() => getSundayCountdown());
@@ -83,8 +91,8 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({
         placeLabel: '1st',
         prizeZar: p1,
         badgeClass:
-          'bg-gradient-to-r from-[#FCE7A2] via-[#D4AF37] to-[#A88220] text-[#181307] border border-[#FFF2C6]',
-        rowAccentClass: 'bg-[#D4AF37]/[0.08]',
+          'bg-gradient-to-r from-[#FDA4AF] via-[#E11D48] to-[#BE123C] text-[#FFFFFF] border border-[#FFF2C6]',
+        rowAccentClass: 'bg-[#E11D48]/[0.08]',
       };
     }
     if (qIndex === 1) {
@@ -101,8 +109,8 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({
         placeLabel: '3rd',
         prizeZar: p3,
         badgeClass:
-          'bg-gradient-to-r from-[#F3B98E] via-[#CD7F32] to-[#8C4A19] text-[#1A0E05] border border-[#F5C7A3]/80',
-        rowAccentClass: 'bg-amber-700/[0.06]',
+          'bg-gradient-to-r from-[#E11D48] to-[#BE123C] text-white border border-rose-300/70',
+        rowAccentClass: 'bg-rose-500/[0.06]',
       };
     }
     return null;
@@ -112,25 +120,25 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({
     <div className="space-y-6">
       {/* Header & Official Sunday Notice */}
       <div className="space-y-2.5 px-1">
-        <h1 className="text-2xl sm:text-3xl font-display font-bold text-[#F6F2E9]">
+        <h1 className="text-2xl sm:text-3xl font-display font-bold text-[#F1F5F9]">
           THE WEEKLY CLIMB — Live Leaderboard
         </h1>
-        <p className="text-xs sm:text-sm font-medium text-[#FCE7A2] bg-[#16130A] border border-[#D4AF37]/40 rounded-xl px-4 py-3">
+        <p className="text-xs sm:text-sm font-medium text-[#FDA4AF] bg-[#16130A] border border-[#5C1D2E]/50 rounded-xl px-4 py-3">
           Winners crowned every Sunday! Target: 500,000 Coins. If target is not reached, the Coin pool rolls over to next Sunday.
         </p>
 
         {rolloverAmountZar > 0 && (
-          <div className="inline-block gold-gradient-bg text-[#181307] rounded-xl px-4 py-2 text-xs font-bold shadow-md shadow-[#D4AF37]/20">
+          <div className="inline-block gold-gradient-bg text-[#FFFFFF] rounded-xl px-4 py-2 text-xs font-bold shadow-md shadow-[#E11D48]/20">
             🔥 ROLLOVER POOL: {poolDisplayCoins.toLocaleString()} Coins — Carried over from last week!
           </div>
         )}
 
         {lastPoolWinnerSummary && (
-          <div className="rounded-xl bg-[#1A1508] border border-[#D4AF37]/45 px-4 py-2.5 text-xs text-[#FCE7A2]">
+          <div className="rounded-xl bg-[#1A1508] border border-[#5C1D2E]/50 px-4 py-2.5 text-xs text-[#FDA4AF]">
             Previous Sunday Winners: {lastPoolWinnerSummary}
           </div>
         )}
-        <p className="text-xs text-[#A69F91]">
+        <p className="text-xs text-[#94A3B8]">
           Register or update your player name in the Me tab.
         </p>
       </div>
@@ -138,27 +146,27 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({
       {/* 3 Metric Cards: Qualified players, Sunday Coin Pool, Live Sunday Countdown */}
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
         <div className="obsidian-card rounded-2xl p-4 sm:p-5 space-y-2">
-          <div className="flex items-center justify-between text-xs text-[#A69F91]">
+          <div className="flex items-center justify-between text-xs text-[#94A3B8]">
             <span>Qualified (500,000+)</span>
-            <Users className="w-4 h-4 text-[#D4AF37]" />
+            <Users className="w-4 h-4 text-[#E11D48]" />
           </div>
-          <div className="font-mono-num text-2xl font-bold text-[#F6F2E9]">
+          <div className="font-mono-num text-2xl font-bold text-[#F1F5F9]">
             {qualifiedCount.toLocaleString()}
           </div>
-          <p className="text-xs text-[#8D867A]">
+          <p className="text-xs text-[#94A3B8]">
             {poolUnlocked ? 'Pool unlocked (3+ qualified)' : 'Climbing toward 500,000 Coins'}
           </p>
         </div>
 
         <div className="obsidian-card rounded-2xl p-4 sm:p-5 space-y-2">
-          <div className="flex items-center justify-between text-xs text-[#A69F91]">
+          <div className="flex items-center justify-between text-xs text-[#94A3B8]">
             <span>Sunday Coin Pool</span>
-            <Trophy className="w-4 h-4 text-[#D4AF37]" />
+            <Trophy className="w-4 h-4 text-[#E11D48]" />
           </div>
           <div className="font-mono-num text-2xl font-bold gold-gradient-text">
             {poolDisplayCoins.toLocaleString()} Coins
           </div>
-          <p className="text-xs text-[#A69F91]">
+          <p className="text-xs text-[#94A3B8]">
             {isSunday
               ? qualifiedTop3.length > 0
                 ? 'Sunday Reveal Active'
@@ -168,14 +176,14 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({
         </div>
 
         <div className="obsidian-card rounded-2xl p-4 sm:p-5 space-y-2">
-          <div className="flex items-center justify-between text-xs text-[#A69F91]">
+          <div className="flex items-center justify-between text-xs text-[#94A3B8]">
             <span>Sunday countdown</span>
-            <Clock className="w-4 h-4 text-[#D4AF37]" />
+            <Clock className="w-4 h-4 text-[#E11D48]" />
           </div>
-          <div className="font-mono-num text-xl sm:text-2xl font-bold text-[#F6F2E9] tracking-tight">
+          <div className="font-mono-num text-xl sm:text-2xl font-bold text-[#F1F5F9] tracking-tight">
             {countdown.days}d : {countdown.hours}h : {countdown.minutes}m : {countdown.seconds}s
           </div>
-          <p className="text-xs text-[#8D867A]">Resets Sunday 23:59 SAST</p>
+          <p className="text-xs text-[#94A3B8]">Resets Sunday 23:59 SAST</p>
         </div>
       </section>
 
@@ -187,27 +195,27 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({
 
       {/* Current User Rank Summary */}
       {userRow && userRank !== null && (
-        <div className="rounded-2xl bg-gradient-to-r from-[#1A1508] to-[#111116] border border-[#D4AF37]/50 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="rounded-2xl bg-gradient-to-r from-[#1A1508] to-[#240A12] border border-[#E11D48]/50 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl gold-gradient-bg text-[#181307] font-mono-num font-bold text-sm flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl gold-gradient-bg text-[#FFFFFF] font-mono-num font-bold text-sm flex items-center justify-center shrink-0">
               #{userRank}
             </div>
             <div>
-              <p className="text-xs text-[#E8C96D] font-semibold">Your Current Standing</p>
-              <p className="text-sm sm:text-base font-bold text-[#F6F2E9]">{userRow.username}</p>
+              <p className="text-xs text-[#FDA4AF] font-semibold">Your Current Standing</p>
+              <p className="text-sm sm:text-base font-bold text-[#F1F5F9]">{userRow.username}</p>
             </div>
           </div>
 
           <div className="flex items-center gap-4 text-right">
             <div>
-              <p className="text-xs text-[#A69F91]">Weekly Coins</p>
-              <p className="font-mono-num text-base font-bold text-[#E8C96D]">
+              <p className="text-xs text-[#94A3B8]">Weekly Coins</p>
+              <p className="font-mono-num text-base font-bold text-[#FDA4AF]">
                 {userRow.weeklyCoins.toLocaleString()}
               </p>
             </div>
             <div>
-              <p className="text-xs text-[#A69F91]">Target</p>
-              <p className="font-mono-num text-xs font-semibold text-[#F6F2E9]">
+              <p className="text-xs text-[#94A3B8]">Target</p>
+              <p className="font-mono-num text-xs font-semibold text-[#F1F5F9]">
                 {userRow.weeklyCoins >= qualificationThreshold
                   ? 'Qualified (500,000+)'
                   : `${Math.max(0, qualificationThreshold - userRow.weeklyCoins).toLocaleString()} left`}
@@ -219,13 +227,13 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({
 
       {/* Ranked Player Rows (Strictly Rank, Name, and Coin Total Mon-Sat; Winner Badges ONLY Sunday >= 500,000) */}
       <section className="obsidian-card rounded-2xl overflow-hidden">
-        <div className="px-4 sm:px-6 py-3.5 border-b border-white/[0.08] flex items-center justify-between text-xs font-semibold text-[#A69F91]">
+        <div className="px-4 sm:px-6 py-3.5 border-b border-[#5C1D2E]/50 flex items-center justify-between text-xs font-semibold text-[#94A3B8]">
           <span>Rank &amp; Player</span>
           <span>Coins</span>
         </div>
 
         {players.length === 0 ? (
-          <div className="p-8 text-center text-sm text-[#A69F91]">
+          <div className="p-8 text-center text-sm text-[#94A3B8]">
             No ranked players yet. Be the first to earn coins this week.
           </div>
         ) : (
@@ -243,11 +251,11 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({
                   .slice(0, 2)
                   .toUpperCase();
               const avatarPalette = [
-                'from-amber-400 to-orange-500 text-zinc-950',
-                'from-fuchsia-500 to-purple-600 text-white',
+                'from-[#E11D48] to-rose-500 text-white',
+                'from-rose-500 to-orange-600 text-white',
                 'from-emerald-400 to-teal-600 text-zinc-950',
-                'from-sky-400 to-indigo-600 text-white',
-                'from-rose-400 to-pink-600 text-white',
+                'from-rose-400 to-indigo-600 text-white',
+                'from-rose-400 to-rose-600 text-white',
               ][idx % 5];
 
               return (
@@ -255,7 +263,7 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({
                   key={entry.uid}
                   className={`px-4 sm:px-6 py-3.5 min-h-[60px] flex items-center justify-between gap-3 transition-colors ${
                     isMe
-                      ? 'bg-[#D4AF37]/12'
+                      ? 'bg-[#E11D48]/12'
                       : sundayWinner
                         ? sundayWinner.rowAccentClass
                         : 'hover:bg-white/[0.02]'
@@ -264,28 +272,40 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({
                   <div className="flex items-center gap-3 min-w-0">
                     <span
                       className={`font-mono-num text-sm font-bold w-8 shrink-0 ${
-                        sundayWinner || rank <= 3 ? 'text-[#E8C96D]' : 'text-[#8D867A]'
+                        sundayWinner || rank <= 3 ? 'text-[#FDA4AF]' : 'text-[#94A3B8]'
                       }`}
                     >
                       #{rank}
                     </span>
 
-                    <div
-                      aria-hidden="true"
-                      className={`w-9 h-9 rounded-full bg-gradient-to-br ${
-                        isMe ? 'from-yellow-300 via-amber-400 to-orange-500 text-zinc-950 ring-2 ring-amber-300/70' : avatarPalette
-                      } flex items-center justify-center font-bold text-xs shrink-0 shadow-md`}
-                    >
-                      {initials}
-                    </div>
+                    {isMe && currentUserAvatar?.customAvatarDataUrl ? (
+                      <img
+                        src={currentUserAvatar.customAvatarDataUrl}
+                        alt={entry.username}
+                        className="w-9 h-9 rounded-full object-cover ring-2 ring-rose-300/70 shrink-0 shadow-md"
+                      />
+                    ) : (
+                      <div
+                        aria-hidden="true"
+                        className={`w-9 h-9 rounded-full bg-gradient-to-br ${
+                          isMe
+                            ? `${currentUserAvatar?.gradient || 'from-[#E11D48] via-[#E11D48] to-orange-500'} text-white ring-2 ring-rose-300/70`
+                            : avatarPalette
+                        } flex items-center justify-center font-bold shrink-0 shadow-md ${
+                          isMe && currentUserAvatar?.emoji ? 'text-base' : 'text-xs'
+                        }`}
+                      >
+                        {isMe && currentUserAvatar?.emoji ? currentUserAvatar.emoji : initials}
+                      </div>
+                    )}
 
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-[#F6F2E9] truncate">
+                        <span className="text-sm font-semibold text-[#F1F5F9] truncate">
                           {entry.username}
                         </span>
                         {isMe && (
-                          <span className="text-xs font-semibold text-[#E8C96D] shrink-0">
+                          <span className="text-xs font-semibold text-[#FDA4AF] shrink-0">
                             (You)
                           </span>
                         )}
@@ -304,10 +324,10 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({
                   </div>
 
                   <div className="text-right shrink-0">
-                    <span className="font-mono-num text-sm sm:text-base font-bold text-[#F6F2E9]">
+                    <span className="font-mono-num text-sm sm:text-base font-bold text-[#F1F5F9]">
                       {entry.weeklyCoins.toLocaleString()}
                     </span>
-                    <p className="font-mono-num text-[11px] text-[#8D867A]">
+                    <p className="font-mono-num text-[11px] text-[#94A3B8]">
                       {entry.coins.toLocaleString()} total
                     </p>
                   </div>

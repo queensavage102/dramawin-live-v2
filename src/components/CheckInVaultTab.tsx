@@ -207,23 +207,23 @@ export const CheckInVaultTab: React.FC<CheckInVaultTabProps> = ({
       {/* Redeem Promo Code Card (Deep Navy, Electric Purple & Gold Theme) */}
       <section
         aria-label="Redeem Promo Code"
-        className="relative overflow-hidden rounded-2xl border border-[#FACC15]/45 bg-gradient-to-br from-[#0F172A] via-[#1E1348] to-[#0B1120] p-4 shadow-[0_12px_32px_rgba(15,23,42,0.75),0_0_24px_rgba(124,58,237,0.22)] ring-1 ring-inset ring-white/10 space-y-3"
+        className="relative overflow-hidden rounded-2xl border border-[#FACC15]/45 bg-gradient-to-br from-[#0F172A] via-[#1E1348] to-[#0B1120] p-4 shadow-[0_12px_32px_rgba(15,23,42,0.75),0_0_24px_rgba(225,29,72,0.22)] ring-1 ring-inset ring-white/10 space-y-3"
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-12 -right-10 w-36 h-36 rounded-full bg-purple-600/20 blur-2xl"
+          className="pointer-events-none absolute -top-12 -right-10 w-36 h-36 rounded-full bg-rose-600/20 blur-2xl"
         />
 
         <div className="relative z-10 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#7C3AED] to-[#4C1D95] border border-[#FACC15]/60 text-[#FEF08A] flex items-center justify-center shadow-[0_0_14px_rgba(124,58,237,0.55)] shrink-0">
+            <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#E11D48] to-[#9D174D] border border-[#FACC15]/60 text-[#FEF08A] flex items-center justify-center shadow-[0_0_14px_rgba(225,29,72,0.55)] shrink-0">
               <Ticket className="w-4 h-4" />
             </span>
             <div className="min-w-0">
               <h2 className="text-sm sm:text-base font-display font-extrabold text-white tracking-tight truncate">
                 Redeem Promo Code
               </h2>
-              <p className="text-[11px] text-purple-200/80 truncate">
+              <p className="text-[11px] text-rose-200/80 truncate">
                 Unlock instant bonus Coins with official DramaWin codes
               </p>
             </div>
@@ -251,12 +251,12 @@ export const CheckInVaultTab: React.FC<CheckInVaultTabProps> = ({
             autoCapitalize="characters"
             autoCorrect="off"
             spellCheck={false}
-            className="flex-1 min-w-0 min-h-[44px] rounded-xl bg-[#070B19]/90 border border-purple-400/45 focus:border-[#FACC15] px-3.5 text-xs sm:text-sm font-bold uppercase tracking-wider text-white placeholder:normal-case placeholder:tracking-normal placeholder:font-medium placeholder:text-slate-400 outline-none transition"
+            className="flex-1 min-w-0 min-h-[44px] rounded-xl bg-[#070B19]/90 border border-rose-400/45 focus:border-[#FACC15] px-3.5 text-xs sm:text-sm font-bold uppercase tracking-wider text-white placeholder:normal-case placeholder:tracking-normal placeholder:font-medium placeholder:text-slate-400 outline-none transition"
           />
           <button
             type="submit"
             disabled={claimingPromo}
-            className="min-h-[44px] px-4 sm:px-5 rounded-xl bg-gradient-to-r from-[#FACC15] via-[#F59E0B] to-[#EAB308] border border-[#FEF08A] text-[#181307] text-xs sm:text-sm font-black inline-flex items-center justify-center gap-1.5 shadow-[0_0_18px_rgba(250,204,21,0.45)] hover:brightness-105 active:scale-[0.98] disabled:opacity-60 transition cursor-pointer shrink-0"
+            className="min-h-[44px] px-4 sm:px-5 rounded-xl bg-gradient-to-r from-[#FACC15] via-[#E11D48] to-[#EAB308] border border-[#FEF08A] text-[#FFFFFF] text-xs sm:text-sm font-black inline-flex items-center justify-center gap-1.5 shadow-[0_0_18px_rgba(250,204,21,0.45)] hover:brightness-105 active:scale-[0.98] disabled:opacity-60 transition cursor-pointer shrink-0"
           >
             <Sparkles className="w-3.5 h-3.5 shrink-0" />
             <span>{claimingPromo ? 'Claiming...' : 'Claim'}</span>
@@ -286,7 +286,7 @@ export const CheckInVaultTab: React.FC<CheckInVaultTabProps> = ({
             href="https://t.me"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-[11px] font-bold text-amber-300 hover:text-amber-200 underline underline-offset-4 inline-flex items-center gap-1 transition cursor-pointer"
+            className="text-[11px] font-bold text-rose-300 hover:text-rose-200 underline underline-offset-4 inline-flex items-center gap-1 transition cursor-pointer"
           >
             <span>Follow our Telegram for secret promo codes →</span>
           </a>
@@ -297,7 +297,7 @@ export const CheckInVaultTab: React.FC<CheckInVaultTabProps> = ({
       <div
         role="tablist"
         aria-label="Rewards sections"
-        className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#111116] border border-white/[0.08]"
+        className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#240A12] border border-[#5C1D2E]/50"
       >
         <button
           type="button"
@@ -306,7 +306,7 @@ export const CheckInVaultTab: React.FC<CheckInVaultTabProps> = ({
           onClick={() => setSubView('gifts')}
           className={`min-h-[42px] rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
             subView === 'gifts'
-              ? 'bg-gradient-to-r from-amber-400 to-fuchsia-500 text-zinc-950 shadow'
+              ? 'bg-gradient-to-r from-[#E11D48] to-rose-500 text-white shadow'
               : 'text-zinc-400 hover:text-white'
           }`}
         >
@@ -321,7 +321,7 @@ export const CheckInVaultTab: React.FC<CheckInVaultTabProps> = ({
           onClick={() => setSubView('leaderboard')}
           className={`min-h-[42px] rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
             subView === 'leaderboard'
-              ? 'bg-gradient-to-r from-amber-400 to-fuchsia-500 text-zinc-950 shadow'
+              ? 'bg-gradient-to-r from-[#E11D48] to-rose-500 text-white shadow'
               : 'text-zinc-400 hover:text-white'
           }`}
         >

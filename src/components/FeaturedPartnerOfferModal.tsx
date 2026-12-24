@@ -275,12 +275,12 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
       role="dialog"
       aria-modal="true"
       aria-label={isComplete ? claimLabel : 'Featured Partner Offer'}
-      className="fixed inset-0 z-[2147483600] bg-[#09090b] flex flex-col w-full h-[100dvh] overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
+      className="fixed inset-0 z-[2147483600] bg-[#0D0B0E] flex flex-col w-full h-[100dvh] overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
     >
       {/* 1) Top Status Bar with Sponsor Countdown, Progress Bar, and Claim / Cancel Pill */}
-      <header className="shrink-0 w-full bg-[#12100B] border-b border-[#D4AF37]/40 shadow-[0_6px_28px_rgba(0,0,0,0.8)]">
+      <header className="shrink-0 w-full bg-[#240A12] border-b border-[#5C1D2E]/50 shadow-[0_6px_28px_rgba(0,0,0,0.8)]">
         <div className="px-3 sm:px-5 py-2 flex items-center justify-between gap-2.5">
-          <div className="min-w-0 flex items-center gap-2 text-xs sm:text-sm font-extrabold text-[#FCE7A2]">
+          <div className="min-w-0 flex items-center gap-2 text-xs sm:text-sm font-extrabold text-[#FDA4AF]">
             <span
               className={`w-2 h-2 rounded-full shrink-0 ${
                 isComplete
@@ -289,7 +289,7 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
                     ? 'bg-rose-400'
                     : isCountingAway || adStarted
                       ? 'bg-emerald-400 animate-pulse'
-                      : 'bg-amber-400'
+                      : 'bg-[#E11D48]'
               }`}
             />
             <span className="truncate font-mono-num">{topBarMessage}</span>
@@ -307,7 +307,7 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
               </button>
             ) : (
               <>
-                <span className="min-h-[32px] px-2.5 rounded-full bg-white/[0.06] border border-white/15 text-zinc-200 font-mono-num text-xs font-extrabold inline-flex items-center">
+                <span className="min-h-[32px] px-2.5 rounded-full bg-white/[0.06] border border-[#5C1D2E]/50 text-zinc-200 font-mono-num text-xs font-extrabold inline-flex items-center">
                   {`🔒 ${secondsLeft}s`}
                 </span>
                 {onCancel && !submitting && (
@@ -315,7 +315,7 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
                     type="button"
                     onClick={handleCancelClean}
                     aria-label="Close sponsor offer"
-                    className="min-h-[32px] px-2.5 rounded-full bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 text-xs font-bold inline-flex items-center cursor-pointer transition"
+                    className="min-h-[32px] px-2.5 rounded-full bg-rose-500/15 hover:bg-rose-500/25 border border-[#5C1D2E]/50 text-rose-200 text-xs font-bold inline-flex items-center cursor-pointer transition"
                   >
                     ✕
                   </button>
@@ -330,7 +330,7 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
             className={`h-full will-change-[width] transition-[width] duration-150 ease-linear ${
               isComplete
                 ? 'bg-gradient-to-r from-emerald-400 via-green-400 to-emerald-500 shadow-[0_0_12px_rgba(16,185,129,0.85)]'
-                : 'bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 shadow-[0_0_12px_rgba(251,191,36,0.9)]'
+                : 'bg-gradient-to-r from-[#E11D48] to-[#BE123C] shadow-[0_0_12px_rgba(225,29,72,0.9)]'
             }`}
             style={{ width: `${isComplete ? 100 : Math.min(100, Math.max(0, adProgress))}%` }}
           />
@@ -338,25 +338,25 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
       </header>
 
       {/* 2) Dark-and-Gold Featured Sponsor Spotlight Card centered below top bar */}
-      <div className="flex-1 w-full bg-[#09090b] relative overflow-y-auto flex items-center justify-center p-4 sm:p-6">
+      <div className="flex-1 w-full bg-[#0D0B0E] relative overflow-y-auto flex items-center justify-center p-4 sm:p-6">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(212,175,55,0.18),transparent_68%)]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(225,29,72,0.18),transparent_68%)]"
         />
 
-        <div className="relative w-full max-w-md rounded-3xl bg-gradient-to-b from-[#1B150A] via-[#100D08] to-[#08080A] border border-[#D4AF37]/50 shadow-[0_0_75px_rgba(212,175,55,0.28)] ring-1 ring-inset ring-[#FCE7A2]/15 p-5 sm:p-8 text-center space-y-4 overflow-hidden my-auto">
+        <div className="relative w-full max-w-md rounded-3xl bg-gradient-to-b from-[#2B0C16] via-[#1F080F] to-[#0D0B0E] border border-[#E11D48]/50 shadow-[0_0_75px_rgba(225,29,72,0.28)] ring-1 ring-inset ring-[#FDA4AF]/15 p-5 sm:p-8 text-center space-y-4 overflow-hidden my-auto">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-72 h-40 rounded-full bg-[radial-gradient(circle,rgba(252,231,162,0.28),transparent_70%)] blur-2xl"
+            className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-72 h-40 rounded-full bg-[radial-gradient(circle,rgba(225,29,72,0.28),transparent_70%)] blur-2xl"
           />
 
-          <div className="relative inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/45 text-[10px] sm:text-[11px] font-bold uppercase tracking-widest text-[#FCE7A2]">
-            <Sparkles className="w-3.5 h-3.5 text-[#FCE7A2]" />
+          <div className="relative inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#E11D48]/15 border border-[#5C1D2E]/50 text-[10px] sm:text-[11px] font-bold uppercase tracking-widest text-[#FDA4AF]">
+            <Sparkles className="w-3.5 h-3.5 text-[#FDA4AF]" />
             <span>FEATURED SPONSOR SPOTLIGHT</span>
           </div>
 
           <div className="relative space-y-2">
-            <h3 className="text-xl sm:text-3xl font-display font-extrabold tracking-tight bg-gradient-to-r from-[#FFF7D6] via-[#F3D37A] to-[#D4AF37] bg-clip-text text-transparent drop-shadow-[0_0_20px_rgba(251,191,36,0.45)]">
+            <h3 className="text-xl sm:text-3xl font-display font-extrabold tracking-tight bg-gradient-to-r from-[#FFF7D6] via-[#E11D48] to-[#E11D48] bg-clip-text text-transparent drop-shadow-[0_0_20px_rgba(225,29,72,0.45)]">
               Featured Partner Offer
             </h3>
             <p className="text-xs sm:text-sm text-[#D6CEBF] leading-relaxed max-w-sm mx-auto">
@@ -367,7 +367,7 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
           {earlyReturnWarning && !isComplete && (
             <div
               role="alert"
-              className="relative rounded-2xl bg-rose-950/80 border border-rose-400/65 px-3.5 py-2.5 text-xs font-bold text-rose-200 flex items-center gap-2 text-left shadow-[0_0_20px_rgba(244,63,94,0.25)]"
+              className="relative rounded-2xl bg-rose-950/80 border border-rose-400/65 px-3.5 py-2.5 text-xs font-bold text-rose-200 flex items-center gap-2 text-left shadow-[0_0_20px_rgba(225,29,72,0.25)]"
             >
               <AlertCircle className="w-4 h-4 text-rose-300 shrink-0" />
               <span>{earlyReturnWarning}</span>
@@ -380,7 +380,7 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
               target="_blank"
               rel="noopener noreferrer"
               onClick={handleVisitSponsorClick}
-              className="w-full min-h-[50px] px-5 rounded-2xl bg-gradient-to-r from-[#FCE7A2] via-[#E8C96D] to-[#D4AF37] text-[#181307] font-extrabold text-sm sm:text-base shadow-[0_0_32px_rgba(212,175,55,0.5)] hover:brightness-105 active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full min-h-[50px] px-5 rounded-2xl bg-gradient-to-r from-[#FDA4AF] via-[#FDA4AF] to-[#E11D48] text-[#FFFFFF] font-extrabold text-sm sm:text-base shadow-[0_0_32px_rgba(225,29,72,0.5)] hover:brightness-105 active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
             >
               <span>
                 {earlyReturnWarning && !isComplete
@@ -390,7 +390,7 @@ export const FeaturedPartnerOfferModal: React.FC<FeaturedPartnerOfferModalProps>
             </a>
           </div>
 
-          <p className="relative text-[11px] font-mono-num font-semibold text-[#A69F91]">
+          <p className="relative text-[11px] font-mono-num font-semibold text-[#94A3B8]">
             {isComplete
               ? autoClaimOnComplete
                 ? 'Crediting reward...'

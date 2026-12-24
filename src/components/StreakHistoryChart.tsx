@@ -80,8 +80,8 @@ export const StreakHistoryChart: React.FC<StreakHistoryChartProps> = ({
       .attr('y1', '0%')
       .attr('x2', '0%')
       .attr('y2', '100%');
-    barGrad.append('stop').attr('offset', '0%').attr('stop-color', '#FCE7A2');
-    barGrad.append('stop').attr('offset', '55%').attr('stop-color', '#D4AF37');
+    barGrad.append('stop').attr('offset', '0%').attr('stop-color', '#FDA4AF');
+    barGrad.append('stop').attr('offset', '55%').attr('stop-color', '#E11D48');
     barGrad.append('stop').attr('offset', '100%').attr('stop-color', '#8F6C18');
 
     const g = svg
@@ -122,7 +122,7 @@ export const StreakHistoryChart: React.FC<StreakHistoryChartProps> = ({
       .attr('x', -8)
       .attr('y', (t) => yScale(t) + 3.5)
       .attr('text-anchor', 'end')
-      .attr('fill', '#8D867A')
+      .attr('fill', '#94A3B8')
       .attr('font-size', '10px')
       .attr('font-family', 'JetBrains Mono, monospace')
       .text((t) => (t === 0 ? '0' : `${t}`));
@@ -133,7 +133,7 @@ export const StreakHistoryChart: React.FC<StreakHistoryChartProps> = ({
       .attr('x2', innerWidth)
       .attr('y1', innerHeight)
       .attr('y2', innerHeight)
-      .attr('stroke', 'rgba(212,175,55,0.22)');
+      .attr('stroke', 'rgba(225,29,72,0.22)');
 
     // Bars
     const barGroups = g
@@ -162,7 +162,7 @@ export const StreakHistoryChart: React.FC<StreakHistoryChartProps> = ({
         d.checkedIn
           ? 'none'
           : d.isToday
-            ? 'rgba(212,175,55,0.45)'
+            ? 'rgba(225,29,72,0.45)'
             : 'rgba(255,255,255,0.08)'
       )
       .attr('stroke-dasharray', (d) => (d.checkedIn ? 'none' : '3,3'));
@@ -189,7 +189,7 @@ export const StreakHistoryChart: React.FC<StreakHistoryChartProps> = ({
         d.checkedIn ? yScale(Math.max(d.coinsEarned, 100)) - 8 : innerHeight - 22
       )
       .attr('r', 3.5)
-      .attr('fill', (d) => (d.checkedIn ? '#FCE7A2' : '#4A463E'));
+      .attr('fill', (d) => (d.checkedIn ? '#FDA4AF' : '#4A463E'));
 
     // X-axis weekday labels
     barGroups
@@ -197,7 +197,7 @@ export const StreakHistoryChart: React.FC<StreakHistoryChartProps> = ({
       .attr('x', bw / 2)
       .attr('y', innerHeight + 17)
       .attr('text-anchor', 'middle')
-      .attr('fill', (d) => (d.isToday ? '#FCE7A2' : '#C4BDB0'))
+      .attr('fill', (d) => (d.isToday ? '#FDA4AF' : '#C4BDB0'))
       .attr('font-size', '11px')
       .attr('font-weight', (d) => (d.isToday ? '700' : '500'))
       .text((d) => d.weekdayLabel);
@@ -207,7 +207,7 @@ export const StreakHistoryChart: React.FC<StreakHistoryChartProps> = ({
       .attr('x', bw / 2)
       .attr('y', innerHeight + 30)
       .attr('text-anchor', 'middle')
-      .attr('fill', '#7A746A')
+      .attr('fill', '#64748B')
       .attr('font-size', '9.5px')
       .attr('font-family', 'JetBrains Mono, monospace')
       .text((d) => d.shortDate);
@@ -220,17 +220,17 @@ export const StreakHistoryChart: React.FC<StreakHistoryChartProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-0.5">
           <div className="flex items-center gap-2">
-            <Flame className="w-4 h-4 text-[#D4AF37]" />
-            <h2 className="text-base sm:text-lg font-display font-bold text-[#F6F2E9]">
+            <Flame className="w-4 h-4 text-[#E11D48]" />
+            <h2 className="text-base sm:text-lg font-display font-bold text-[#F1F5F9]">
               Streak History (Last 7 Days)
             </h2>
           </div>
-          <p className="text-xs text-[#A69F91]">
+          <p className="text-xs text-[#94A3B8]">
             Daily check-in consistency and coins collected over the past week.
           </p>
         </div>
 
-        <div className="font-mono-num text-xs font-semibold text-[#FCE7A2]">
+        <div className="font-mono-num text-xs font-semibold text-[#FDA4AF]">
           {activeCount} / 7 Active Days
         </div>
       </div>
@@ -246,17 +246,17 @@ export const StreakHistoryChart: React.FC<StreakHistoryChartProps> = ({
       </div>
 
       {focusedDay && (
-        <div className="rounded-xl bg-[#09090D] border border-white/[0.07] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="rounded-xl bg-[#0D0B0E] border border-white/[0.07] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
             <span
               className={`w-2 h-2 rounded-full ${
-                focusedDay.checkedIn ? 'bg-[#FCE7A2]' : 'bg-[#5A544A]'
+                focusedDay.checkedIn ? 'bg-[#FDA4AF]' : 'bg-[#5A544A]'
               }`}
             />
-            <span className="font-semibold text-[#F6F2E9]">
+            <span className="font-semibold text-[#F1F5F9]">
               {focusedDay.weekdayLabel} ({focusedDay.shortDate})
             </span>
-            <span className="text-[#8D867A]">
+            <span className="text-[#94A3B8]">
               {focusedDay.checkedIn
                 ? 'Checked In'
                 : focusedDay.isToday
@@ -264,7 +264,7 @@ export const StreakHistoryChart: React.FC<StreakHistoryChartProps> = ({
                   : 'No Check-In'}
             </span>
           </div>
-          <span className="font-mono-num font-bold text-[#E8C96D]">
+          <span className="font-mono-num font-bold text-[#FDA4AF]">
             {focusedDay.coinsEarned > 0
               ? `+${focusedDay.coinsEarned.toLocaleString()} Coins`
               : focusedDay.checkedIn
