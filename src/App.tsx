@@ -3719,10 +3719,13 @@ function DramaWinApp() {
 
       <TopHeader
         coins={currentPlayer.coins}
+        hidden={Boolean(
+          (activeTab === 'watch' && watchPlayerOpen) ||
+            isWatchPartyRoomActiveOrEnded(activeWatchPartyRoom)
+        )}
         onOpenGiftVault={handleOpenGiftVaultFromHeader}
         onOpenCoinStore={handleOpenCoinStoreStandalone}
         onOpenSpinWheel={() => setSpinModalOpen(true)}
-        onOpenAiAssistant={() => setSupportChatOpen(true)}
         onOpenWatchPartyLobby={() => handleOpenWatchPartyLobby()}
         onOpenHowItWorks={() => setHowItWorksOpen(true)}
         onOpenSettings={() => setSettingsModalOpen(true)}
@@ -3804,7 +3807,7 @@ function DramaWinApp() {
       )}
 
       {/* Main Content — Clean 4-Tab Architecture */}
-      <main className="max-w-6xl mx-auto px-3 sm:px-6 pt-0 pb-24 space-y-2.5">
+      <main className="max-w-6xl mx-auto px-3 sm:px-6 pt-1.5 pb-24 space-y-2.5">
         {activeTab === 'watch' && (
           <WatchTab
             sections={sections}
@@ -4012,7 +4015,7 @@ function DramaWinApp() {
         </footer>
       </main>
 
-      {/* AI Assistant Support Chat Modal (Opened from top-right ☰ menu drawer) */}
+      {/* WhatsApp-Style Floating AI Assistant Button & Support Chat Modal */}
       <SupportChatWidget
         username={currentPlayer.username}
         contact={privateProfile.contact}
@@ -4024,7 +4027,11 @@ function DramaWinApp() {
         open={supportChatOpen}
         onOpen={() => setSupportChatOpen(true)}
         onClose={() => setSupportChatOpen(false)}
-        hideFloatingButton={true}
+        hideFloatingButton={Boolean(
+          (activeTab === 'watch' && watchPlayerOpen) ||
+            isWatchPartyRoomActiveOrEnded(activeWatchPartyRoom)
+        )}
+        floatingPositionClass="bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] right-3.5"
       />
 
       {/* Fixed 5-Tab Bottom Navigation Bar (Hidden while watching an episode full-screen or inside a Watch Party room) */}
@@ -4317,8 +4324,8 @@ function DramaWinApp() {
                 <h3 className="font-semibold text-[#E8C96D]">4. Fair Play &amp; Safety</h3>
                 <p>
                   One account per player. Automated bots, VPN abuse, or exploits will reset
-                  tournament progress. Need help? Message our AI Assistant (VIP Support) from the
-                  menu (⋮).
+                  tournament progress. Need help? Tap the floating AI Assistant sparkle button
+                  anytime for VIP Support.
                 </p>
               </section>
             </div>

@@ -63,13 +63,13 @@ const TOUR_STEPS: TourStepSpec[] = [
   },
   {
     id: 'ai-assistant',
-    targetSelector: '[data-tour-id="tour-menu-button"]',
-    roundedClass: 'rounded-xl',
+    targetSelector: '[data-tour-id="tour-ai-assistant"]',
+    roundedClass: 'rounded-2xl',
     padding: 5,
     isFixedTarget: true,
     label: '24/7 Support & Picks',
     description:
-      '✨ Open the menu (⋮) anytime to chat with the AI Assistant (VIP Support).',
+      '✨ Tap the floating AI Assistant button anytime for help, recommendations, or VIP support.',
   },
 ];
 

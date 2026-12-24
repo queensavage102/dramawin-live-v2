@@ -303,6 +303,13 @@ export const MeTab: React.FC<MeTabProps> = ({
 
   return (
     <div className="space-y-3 pt-1">
+      <input
+        ref={avatarFileInputRef}
+        type="file"
+        accept="image/*"
+        onChange={(e) => void handleCustomAvatarFile(e)}
+        className="sr-only"
+      />
       {/* Compact WhatsApp / TikTok-Style Profile Card */}
       <section
         aria-label="Player Profile Card"
@@ -311,43 +318,20 @@ export const MeTab: React.FC<MeTabProps> = ({
         {/* Slim Cover Banner with Gear Icon (Settings) & Edit Trigger */}
         <div className="relative h-14 sm:h-16 bg-gradient-to-r from-[#22143B] via-[#2C1A0B] to-[#112438] overflow-hidden">
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_30%,rgba(251,191,36,0.22),transparent_55%),radial-gradient(circle_at_80%_70%,rgba(168,85,247,0.25),transparent_55%)]" />
-          <div className="absolute top-2 right-2 flex items-center gap-1.5">
+          <div className="absolute top-2 right-12 flex items-center gap-1.5">
             {profileSavedFlash && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-950/90 border border-emerald-400/50 text-[10px] font-bold text-emerald-200">
                 <Check className="w-2.5 h-2.5" />
                 <span>Saved</span>
               </span>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                setProfileError(null);
-                setProfileNameDraft(player.username);
-                setProfileBioDraft(profileExtras.bio);
-                setProfileEditing((prev) => !prev);
-              }}
-              aria-label={profileEditing ? 'Cancel edit' : 'Edit profile'}
-              className="h-7 px-2.5 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md border border-white/20 text-[10.5px] font-bold text-zinc-100 inline-flex items-center gap-1 cursor-pointer transition"
-            >
-              {profileEditing ? (
-                <>
-                  <X className="w-3 h-3" />
-                  <span>Cancel</span>
-                </>
-              ) : (
-                <>
-                  <Edit3 className="w-3 h-3 text-amber-300" />
-                  <span>Edit</span>
-                </>
-              )}
-            </button>
             {onOpenSettings && (
               <button
                 type="button"
                 onClick={onOpenSettings}
                 aria-label="Open Settings"
                 title="Settings & Account"
-                className="w-7 h-7 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md border border-white/20 text-zinc-100 hover:text-amber-300 flex items-center justify-center cursor-pointer transition"
+                className="w-8 h-8 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md border border-white/20 text-zinc-100 hover:text-amber-300 flex items-center justify-center cursor-pointer transition"
               >
                 <Settings className="w-3.5 h-3.5" />
               </button>
@@ -448,13 +432,6 @@ export const MeTab: React.FC<MeTabProps> = ({
                 })}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <input
-                  ref={avatarFileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => void handleCustomAvatarFile(e)}
-                  className="sr-only"
-                />
                 <button
                   type="button"
                   onClick={() => avatarFileInputRef.current?.click()}
@@ -470,89 +447,50 @@ export const MeTab: React.FC<MeTabProps> = ({
             </div>
           )}
 
-          {/* Display Name + Human Verification Badge + Bio (or Compact Inline Editor) */}
-          {profileEditing ? (
-            <form onSubmit={(e) => void handleSaveProfileCard(e)} className="space-y-2 pt-0.5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input
-                  id="profile-display-name"
-                  type="text"
-                  maxLength={32}
-                  value={profileNameDraft}
-                  onChange={(e) => setProfileNameDraft(e.target.value)}
-                  placeholder="Display name (Leaderboard)"
-                  aria-label="Display name"
-                  className="w-full h-9 px-3 rounded-lg bg-[#07070A] border border-amber-400/35 focus:border-amber-300 text-xs sm:text-sm text-white focus:outline-none"
-                />
-                <input
-                  id="profile-bio-input"
-                  type="text"
-                  maxLength={90}
-                  value={profileBioDraft}
-                  onChange={(e) => setProfileBioDraft(e.target.value)}
-                  placeholder="Short bio / status..."
-                  aria-label="Short bio or status"
-                  className="w-full h-9 px-3 rounded-lg bg-[#07070A] border border-white/15 focus:border-amber-300 text-xs text-zinc-100 focus:outline-none"
-                />
-              </div>
-              {profileError && <p className="text-[11px] text-rose-400">{profileError}</p>}
-              <div className="flex items-center justify-end gap-1.5">
+          {/* Display Name + Edit Profile Button + Human Verification Badge + Bio */}
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h1 className="text-base sm:text-lg font-extrabold text-white tracking-tight truncate max-w-full">
+                {player.username}
+              </h1>
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileError(null);
+                  setAvatarUploadError(null);
+                  setProfileNameDraft(player.username);
+                  setProfileBioDraft(profileExtras.bio);
+                  setProfileEditing(true);
+                }}
+                aria-label="Edit Profile"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/45 text-[10px] font-bold text-amber-200 shrink-0 cursor-pointer transition active:scale-95"
+              >
+                <Edit3 className="w-2.5 h-2.5 text-amber-300" />
+                <span>Edit Profile</span>
+              </button>
+              {isHumanVerified ? (
+                <span
+                  title="Human Verified"
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-[9.5px] font-bold text-emerald-300 shrink-0"
+                >
+                  <BadgeCheck className="w-3 h-3 text-emerald-400" />
+                  <span>Verified</span>
+                </span>
+              ) : (
                 <button
                   type="button"
-                  onClick={() => setProfileEditing(false)}
-                  className="h-8 px-3 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] font-semibold text-zinc-200 cursor-pointer"
+                  onClick={onRequestHumanVerification}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-[9.5px] font-bold text-amber-200 shrink-0 cursor-pointer transition"
                 >
-                  Cancel
+                  <ShieldAlert className="w-3 h-3 text-amber-300" />
+                  <span>Verify Human</span>
                 </button>
-                <button
-                  type="submit"
-                  disabled={profileSaving}
-                  className="h-8 px-3.5 rounded-lg gold-gradient-bg text-[#181307] text-[11px] font-extrabold inline-flex items-center gap-1 hover:brightness-105 disabled:opacity-60 cursor-pointer"
-                >
-                  {profileSaving ? (
-                    <>
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                      <span>Saving...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Check className="w-3 h-3" />
-                      <span>Save</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </form>
-          ) : (
-            <div className="space-y-0.5">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <h1 className="text-base sm:text-lg font-extrabold text-white tracking-tight truncate max-w-full">
-                  {player.username}
-                </h1>
-                {isHumanVerified ? (
-                  <span
-                    title="Human Verified"
-                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-[9.5px] font-bold text-emerald-300 shrink-0"
-                  >
-                    <BadgeCheck className="w-3 h-3 text-emerald-400" />
-                    <span>Verified</span>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onRequestHumanVerification}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-[9.5px] font-bold text-amber-200 shrink-0 cursor-pointer transition"
-                  >
-                    <ShieldAlert className="w-3 h-3 text-amber-300" />
-                    <span>Verify Human</span>
-                  </button>
-                )}
-              </div>
-              <p className="text-[11.5px] text-zinc-300 leading-snug truncate">
-                {profileExtras.bio}
-              </p>
+              )}
             </div>
-          )}
+            <p className="text-[11.5px] text-zinc-300 leading-snug truncate">
+              {profileExtras.bio}
+            </p>
+          </div>
         </div>
       </section>
 
@@ -690,6 +628,177 @@ export const MeTab: React.FC<MeTabProps> = ({
         transactions={transactions}
         onSundayZeroTick={onSundayZeroTick}
       />
+
+      {/* Clean Edit Profile Modal (Display Name + Avatar + Bio/Status) */}
+      {profileEditing && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-profile-modal-title"
+          onClick={() => setProfileEditing(false)}
+          className="fixed inset-0 z-[80] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-[#111118] border border-amber-400/35 shadow-2xl overflow-hidden"
+          >
+            <div className="px-4 py-3 border-b border-white/[0.08] flex items-center justify-between gap-2">
+              <h2
+                id="edit-profile-modal-title"
+                className="text-sm sm:text-base font-bold text-white"
+              >
+                Edit Profile
+              </h2>
+              <button
+                type="button"
+                onClick={() => setProfileEditing(false)}
+                aria-label="Close Edit Profile"
+                className="w-8 h-8 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-zinc-200 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleSaveProfileCard(e)} className="p-4 space-y-3.5">
+              {/* Avatar Preview + Upload Photo */}
+              <div className="flex items-center gap-3">
+                <div
+                  className={`w-16 h-16 rounded-full ring-2 ring-amber-400/50 overflow-hidden flex items-center justify-center shrink-0 bg-gradient-to-br ${activePreset.gradient}`}
+                >
+                  {profileExtras.customAvatarDataUrl ? (
+                    <img
+                      src={profileExtras.customAvatarDataUrl}
+                      alt={`${player.username} avatar`}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <span className="text-2xl select-none" aria-hidden="true">
+                      {activePreset.emoji}
+                    </span>
+                  )}
+                </div>
+                <div className="space-y-1.5 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => avatarFileInputRef.current?.click()}
+                    className="h-8 px-3 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer transition"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-cyan-300" />
+                    <span>Upload Photo</span>
+                  </button>
+                  <p className="text-[10.5px] text-zinc-400">
+                    Or pick an avatar icon below
+                  </p>
+                  {avatarUploadError && (
+                    <p className="text-[10.5px] text-rose-400">{avatarUploadError}</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Avatar Preset Grid */}
+              <div className="grid grid-cols-4 gap-2">
+                {AVATAR_PRESETS.map((preset) => {
+                  const isSelected =
+                    !profileExtras.customAvatarDataUrl &&
+                    profileExtras.avatarPresetId === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        setAvatarUploadError(null);
+                        const updated: LocalProfileExtras = {
+                          ...profileExtras,
+                          avatarPresetId: preset.id,
+                          customAvatarDataUrl: null,
+                        };
+                        setProfileExtras(updated);
+                        saveLocalProfileExtras(trackingId, updated);
+                      }}
+                      title={preset.label}
+                      aria-label={`Select ${preset.label} avatar`}
+                      className={`h-10 rounded-xl bg-gradient-to-br ${preset.gradient} flex items-center justify-center text-xl cursor-pointer transition active:scale-95 ${
+                        isSelected
+                          ? 'ring-2 ring-amber-200 scale-[1.03]'
+                          : 'opacity-80 hover:opacity-100'
+                      }`}
+                    >
+                      {preset.emoji}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Display Name */}
+              <div className="space-y-1">
+                <label
+                  htmlFor="edit-profile-display-name"
+                  className="block text-[10.5px] font-bold uppercase tracking-wider text-zinc-400"
+                >
+                  Display Name (Leaderboard)
+                </label>
+                <input
+                  id="edit-profile-display-name"
+                  type="text"
+                  maxLength={32}
+                  value={profileNameDraft}
+                  onChange={(e) => setProfileNameDraft(e.target.value)}
+                  placeholder="Enter display name..."
+                  className="w-full h-10 px-3 rounded-xl bg-[#07070A] border border-amber-400/35 focus:border-amber-300 text-sm text-white focus:outline-none"
+                />
+              </div>
+
+              {/* Bio / Status */}
+              <div className="space-y-1">
+                <label
+                  htmlFor="edit-profile-bio"
+                  className="block text-[10.5px] font-bold uppercase tracking-wider text-zinc-400"
+                >
+                  Bio / Status
+                </label>
+                <input
+                  id="edit-profile-bio"
+                  type="text"
+                  maxLength={90}
+                  value={profileBioDraft}
+                  onChange={(e) => setProfileBioDraft(e.target.value)}
+                  placeholder="Drama lover · Watching live on DramaWin"
+                  className="w-full h-10 px-3 rounded-xl bg-[#07070A] border border-white/15 focus:border-amber-300 text-xs sm:text-sm text-zinc-100 focus:outline-none"
+                />
+              </div>
+
+              {profileError && <p className="text-xs text-rose-400">{profileError}</p>}
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setProfileEditing(false)}
+                  className="h-9 px-3.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-semibold text-zinc-200 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={profileSaving}
+                  className="h-9 px-4 rounded-xl gold-gradient-bg text-[#181307] text-xs font-extrabold inline-flex items-center gap-1.5 hover:brightness-105 disabled:opacity-60 cursor-pointer"
+                >
+                  {profileSaving ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Save Changes</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

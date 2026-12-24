@@ -1153,7 +1153,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
               onMouseLeave={() => setIsHeroHovered(false)}
               onTouchStart={() => setIsHeroHovered(true)}
               onTouchEnd={() => setIsHeroHovered(false)}
-              className="relative w-full h-[255px] sm:h-[320px] rounded-2xl overflow-hidden border border-white/[0.1] bg-[#111116] shadow-[0_16px_48px_rgba(0,0,0,0.7)] group"
+              className="relative w-full h-[205px] sm:h-[260px] rounded-2xl overflow-hidden border border-white/[0.1] bg-[#111116] shadow-[0_16px_48px_rgba(0,0,0,0.7)] group"
             >
               <div
                 ref={heroScrollRef}
@@ -1249,7 +1249,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                   aria-pressed={!heroPreviewMuted}
                   aria-label={heroPreviewMuted ? 'Unmute preview video' : 'Mute preview video'}
                   title={heroPreviewMuted ? 'Unmute preview' : 'Mute preview'}
-                  className={`absolute top-3 right-3 z-20 w-8 h-8 rounded-full backdrop-blur-md border flex items-center justify-center shadow-[0_4px_14px_rgba(0,0,0,0.55)] cursor-pointer active:scale-95 transition ${
+                  className={`absolute top-3 right-14 z-20 w-8 h-8 rounded-full backdrop-blur-md border flex items-center justify-center shadow-[0_4px_14px_rgba(0,0,0,0.55)] cursor-pointer active:scale-95 transition ${
                     heroPreviewMuted
                       ? 'bg-black/55 border-white/25 text-white hover:border-amber-400/60'
                       : 'bg-black/65 border-[#D4AF37]/70 text-[#FCE7A2] shadow-[0_0_12px_rgba(251,191,36,0.3)]'

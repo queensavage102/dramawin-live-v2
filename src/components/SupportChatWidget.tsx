@@ -457,13 +457,10 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
           data-tour-id="tour-ai-assistant"
           onClick={() => setOpen(true)}
           aria-label="AI Assistant"
-          title="AI Assistant"
-          className={`fixed z-[45] min-h-[42px] px-3.5 py-2 rounded-full bg-gradient-to-r from-[#1E1B4B] via-[#3B0764] to-[#1E3A8A] border-[1.5px] border-[#00D4FF] text-white inline-flex items-center gap-1.5 shadow-[0_0_18px_rgba(0,212,255,0.6),0_6px_20px_rgba(0,0,0,0.65)] ring-1 ring-inset ring-white/25 hover:brightness-110 active:scale-95 transition cursor-pointer ${floatingPositionClass}`}
+          title="AI Assistant (VIP Support)"
+          className={`fixed z-[45] w-12 h-12 rounded-2xl bg-gradient-to-br from-[#1E1B4B] via-[#3B0764] to-[#0E7490] border border-[#00D4FF]/80 text-white inline-flex items-center justify-center shadow-[0_8px_24px_rgba(0,0,0,0.65),0_0_16px_rgba(0,212,255,0.4)] ring-1 ring-inset ring-white/20 hover:brightness-110 active:scale-95 transition cursor-pointer ${floatingPositionClass}`}
         >
-          <Sparkles className="w-4 h-4 text-[#00D4FF] drop-shadow-[0_0_6px_rgba(0,212,255,0.9)] shrink-0" />
-          <span className="text-xs font-extrabold tracking-wide text-white whitespace-nowrap">
-            AI Assistant
-          </span>
+          <Sparkles className="w-5 h-5 text-[#00D4FF] drop-shadow-[0_0_8px_rgba(0,212,255,0.9)]" />
         </button>
       )}
     </>
