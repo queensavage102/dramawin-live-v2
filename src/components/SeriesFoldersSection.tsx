@@ -265,9 +265,10 @@ const EpisodeCover: React.FC<{
 const HeroSlidePreview: React.FC<{
   show: ModernShowItem;
   isActive: boolean;
+  isNext?: boolean;
   isPausedByModal: boolean;
   isMuted: boolean;
-}> = ({ show, isActive, isPausedByModal, isMuted }) => {
+}> = ({ show, isActive, isNext = false, isPausedByModal, isMuted }) => {
   const leadEp = show.episodes?.[0];
   const rawVideoUrl = sanitizeMediaUrl(
     (leadEp?.videoUrl || leadEp?.youtubeUrl || show.videoUrl || '').trim()
@@ -297,6 +298,15 @@ const HeroSlidePreview: React.FC<{
     !videoFailed &&
     videoSource.kind === 'direct' &&
     Boolean(effectiveVideoUrl);
+
+  const shouldPreloadNext =
+    !isActive &&
+    isNext &&
+    !isPausedByModal &&
+    !videoFailed &&
+    videoSource.kind === 'direct' &&
+    Boolean(effectiveVideoUrl) &&
+    !/\.m3u8(\?|#|$)/i.test(effectiveVideoUrl);
 
   useEffect(() => {
     setVideoReady(false);
@@ -378,6 +388,19 @@ const HeroSlidePreview: React.FC<{
           className={`pointer-events-none absolute inset-0 w-full h-full object-cover object-[50%_20%] transition-opacity duration-500 ${
             videoReady ? 'opacity-100' : 'opacity-0'
           }`}
+        />
+      )}
+      {shouldPreloadNext && (
+        <video
+          key={`hero-preload-${show.id}-${effectiveVideoUrl}`}
+          src={effectiveVideoUrl}
+          poster={posterUrl}
+          muted
+          playsInline
+          preload="metadata"
+          aria-hidden="true"
+          tabIndex={-1}
+          className="sr-only pointer-events-none"
         />
       )}
     </div>
@@ -1225,6 +1248,10 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
                     <HeroSlidePreview
                       show={slide.show}
                       isActive={heroIndex === idx}
+                      isNext={
+                        heroSlides.length > 1 &&
+                        idx === (heroIndex + 1) % heroSlides.length
+                      }
                       isPausedByModal={isModalOpen}
                       isMuted={heroPreviewMuted}
                     />

@@ -149,6 +149,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
   const [duration, setDuration] = useState(0);
   const [tapToUnmute, setTapToUnmute] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
+  const [directVideoCanPlay, setDirectVideoCanPlay] = useState(false);
   const [streamCacheBustToken, setStreamCacheBustToken] = useState<string | null>(null);
   const [videoError, setVideoError] = useState<string | null>(null);
   const [iframeRetryNonce, setIframeRetryNonce] = useState(0);
@@ -245,6 +246,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
     tapToUnmuteRef.current = false;
     setTapToUnmute(false);
     setIsBuffering(false);
+    setDirectVideoCanPlay(false);
     streamCacheBustRef.current = null;
     setStreamCacheBustToken(null);
     setVideoError(null);
@@ -313,7 +315,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
         }
       });
     };
-    if (vid.readyState < 3) {
+    if (vid.readyState < 2) {
       if (vid.dataset.awaitingCanPlay === '1') return;
       vid.dataset.awaitingCanPlay = '1';
       const onReady = () => {
@@ -966,6 +968,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
             onCanPlay={() => {
               setVideoError(null);
               setIsBuffering(false);
+              setDirectVideoCanPlay(true);
               if (videoRef.current && videoRef.current.paused && !userPausedRef.current) {
                 attemptDirectPlayWithFallback(videoRef.current);
               }
@@ -1041,6 +1044,7 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
               }
               setVideoError(null);
               setIsBuffering(false);
+              setDirectVideoCanPlay(true);
               setIsVideoPlaying(true);
               isVideoPlayingRef.current = true;
             }}
@@ -1050,8 +1054,35 @@ export const SovereignBigScreenPlayer: React.FC<SovereignBigScreenPlayerProps> =
               isVideoPlayingRef.current = false;
             }}
             onEnded={handleVideoEnded}
-            className="relative z-[1] w-full h-full object-cover cursor-pointer"
+            className={`relative z-[1] w-full h-full object-cover cursor-pointer transition-opacity duration-200 ${
+              directVideoCanPlay ? 'opacity-100' : 'opacity-0'
+            }`}
           />
+          {nextEpisode &&
+            (() => {
+              const nextRaw = (nextEpisode.videoUrl || nextEpisode.youtubeUrl || '').trim();
+              const nextSanitized = nextRaw ? sanitizeMediaUrl(nextRaw) : '';
+              const nextSource = nextSanitized ? resolveVideoSource(nextSanitized) : null;
+              if (
+                !nextSource ||
+                nextSource.kind !== 'direct' ||
+                /\.m3u8(\?|#|$)/i.test(nextSanitized)
+              ) {
+                return null;
+              }
+              return (
+                <video
+                  key={`sov-preload-${nextEpisode.id}`}
+                  src={nextSanitized}
+                  preload="metadata"
+                  muted
+                  playsInline
+                  aria-hidden="true"
+                  tabIndex={-1}
+                  className="sr-only pointer-events-none"
+                />
+              );
+            })()}
         </div>
       ) : (
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#0D0B0E] text-zinc-400 p-6 text-center gap-2">

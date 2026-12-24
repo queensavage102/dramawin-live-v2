@@ -198,6 +198,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
   const [retryCount, setRetryCount] = useState(0);
   const [isRecovering, setIsRecovering] = useState(false);
   const [isDirectBuffering, setIsDirectBuffering] = useState(false);
+  const [directVideoCanPlay, setDirectVideoCanPlay] = useState(false);
   const [tapToUnmute, setTapToUnmute] = useState(false);
   const [directCacheBustToken, setDirectCacheBustToken] = useState<string | null>(null);
   const [recoveryFailed, setRecoveryFailed] = useState(false);
@@ -488,6 +489,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     directCacheBustRef.current = null;
     setDirectCacheBustToken(null);
     setIsDirectBuffering(false);
+    setDirectVideoCanPlay(false);
     autoplayMutedFallbackRef.current = false;
     setTapToUnmute(false);
     setRetryCount(0);
@@ -522,6 +524,31 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
       clearStallPill();
     };
   }, [currentEpisode?.id, customStartSeconds, clearRecoveryTimers, clearStallPill]);
+
+  // Pause and unload cached video nodes outside the active ±1 window to keep mobile memory lean
+  useEffect(() => {
+    const keepIds = new Set<string>();
+    feedEpisodes.forEach((ep, idx) => {
+      if (Math.abs(idx - activeIndex) <= 1) {
+        keepIds.add(ep.id);
+      }
+    });
+    if (nextFeedEpisode) {
+      keepIds.add(nextFeedEpisode.id);
+    }
+    videoRefsMap.current.forEach((el, epId) => {
+      if (!keepIds.has(epId)) {
+        try {
+          el.pause();
+          el.removeAttribute('src');
+          el.load();
+        } catch {
+          // Ignore media cleanup errors
+        }
+        videoRefsMap.current.delete(epId);
+      }
+    });
+  }, [activeIndex, feedEpisodes, nextFeedEpisode]);
 
   useEffect(() => {
     if (!isPlaying || nextEpUnlockOpen || videoSource.kind === 'empty') {
@@ -829,7 +856,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
         }
       });
     };
-    if (vid.readyState < 3) {
+    if (vid.readyState < 2) {
       if (vid.dataset.awaitingCanPlay === '1') return;
       vid.dataset.awaitingCanPlay = '1';
       const onReady = () => {
@@ -881,6 +908,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     clearRecoveryTimers();
     clearStallPill();
     setIsDirectBuffering(false);
+    setDirectVideoCanPlay(true);
     setIsRecovering(false);
     setRecoveryFailed(false);
     if (videoRef.current && isPlayingRef.current && !userPausedRef.current && videoRef.current.paused) {
@@ -892,6 +920,7 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
     clearRecoveryTimers();
     clearStallPill();
     setIsDirectBuffering(false);
+    setDirectVideoCanPlay(true);
     setIsRecovering(false);
     setRecoveryFailed(false);
     setIsPlaying(true);
@@ -1990,8 +2019,37 @@ export const ForYouTab: React.FC<ForYouTabProps> = ({
                       setIsDirectBuffering(false);
                       handleSliceEndReachedRef.current(cur, dur);
                     }}
-                    className={`relative z-[1] ${isFitMode ? FORYOU_VIDEO_FIT_CLASS : FORYOU_VIDEO_FILL_CLASS}`}
+                    className={`relative z-[1] transition-opacity duration-200 ${
+                      directVideoCanPlay ? 'opacity-100' : 'opacity-0'
+                    } ${isFitMode ? FORYOU_VIDEO_FIT_CLASS : FORYOU_VIDEO_FILL_CLASS}`}
                   />
+                  {nextFeedEpisode &&
+                    nextFeedEpisode.id !== currentEpisode.id &&
+                    (() => {
+                      const nextRaw = sanitizeMediaUrl(
+                        (nextFeedEpisode.videoUrl || nextFeedEpisode.youtubeUrl || '').trim()
+                      );
+                      const nextSource = nextRaw ? resolveVideoSource(nextRaw) : null;
+                      if (
+                        !nextSource ||
+                        nextSource.kind !== 'direct' ||
+                        /\.m3u8(\?|#|$)/i.test(nextRaw)
+                      ) {
+                        return null;
+                      }
+                      return (
+                        <video
+                          key={`fy-preload-${nextFeedEpisode.id}`}
+                          src={nextRaw}
+                          preload="auto"
+                          muted
+                          playsInline
+                          aria-hidden="true"
+                          tabIndex={-1}
+                          className="sr-only pointer-events-none"
+                        />
+                      );
+                    })()}
                 </div>
               );
             })()

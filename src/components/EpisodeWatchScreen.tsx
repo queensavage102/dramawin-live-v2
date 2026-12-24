@@ -400,6 +400,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         /\.m3u8(\?|#|$)/i.test(effectiveDirectUrl)
     );
     const [useHlsJs, setUseHlsJs] = useState(false);
+    const [directVideoCanPlay, setDirectVideoCanPlay] = useState(false);
     const useHlsJsRef = useRef(false);
     useHlsJsRef.current = useHlsJs;
     const hlsInstanceRef = useRef<Hls | null>(null);
@@ -457,7 +458,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           }
         });
       };
-      if (vid.readyState < 3) {
+      if (vid.readyState < 2) {
         if (vid.dataset.awaitingCanPlay === '1') return;
         vid.dataset.awaitingCanPlay = '1';
         const onReady = () => {
@@ -713,8 +714,8 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         } else if (videoRef.current && Number.isFinite(videoRef.current.currentTime)) {
           currentPos = videoRef.current.currentTime;
         }
-        // If playback is within 4.5 seconds of target, do not interrupt playing video with a micro-seek
-        if (Math.abs(currentPos - target) <= 4.5) {
+        // If playback is within 2 seconds of host timestamp, do not interrupt playing video with a micro-seek
+        if (Math.abs(currentPos - target) <= 2) {
           return;
         }
       }
@@ -1537,7 +1538,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
             } else {
               if (pendingSeekRef.current !== null) {
                 const live = getYouTubePlayerTime(player);
-                if (live === null || Math.abs(live - pendingSeekRef.current) > 3) {
+                if (live === null || Math.abs(live - pendingSeekRef.current) > 2) {
                   player.seekTo?.(pendingSeekRef.current, true);
                 }
                 pendingSeekRef.current = null;
@@ -1575,7 +1576,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
               const target = pendingSeekRef.current;
               pendingSeekRef.current = null;
               const live = getYouTubePlayerTime(player);
-              if (live === null || Math.abs(live - target) > 3) {
+              if (live === null || Math.abs(live - target) > 2) {
                 player.seekTo?.(target, true);
               }
             }
@@ -1680,7 +1681,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           const targetSeek = pendingSeekRef.current;
           if (targetSeek !== null) {
             const live = getYouTubePlayerTime(player);
-            if (live === null || Math.abs(live - targetSeek) > 3) {
+            if (live === null || Math.abs(live - targetSeek) > 2) {
               player.seekTo?.(targetSeek, true);
             }
             pendingSeekRef.current = null;
@@ -1720,7 +1721,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
               const target = pendingSeekRef.current;
               pendingSeekRef.current = null;
               const live = getYouTubePlayerTime(player);
-              if (live === null || Math.abs(live - target) > 3) {
+              if (live === null || Math.abs(live - target) > 2) {
                 player.seekTo?.(target, true);
               }
             }
@@ -1931,6 +1932,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       clearRecoveryTimers();
       clearStallPill();
       setIsDirectBuffering(false);
+      setDirectVideoCanPlay(true);
       setIsRecovering(false);
       setRecoveryFailed(false);
       if (videoRef.current && !pausedRef.current && videoRef.current.paused) {
@@ -1953,6 +1955,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
       clearRecoveryTimers();
       clearStallPill();
       setIsDirectBuffering(false);
+      setDirectVideoCanPlay(true);
       setIsRecovering(false);
       setRecoveryFailed(false);
       if (pausedRef.current && videoRef.current) {
@@ -2315,7 +2318,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
     if (videoSource.kind === 'direct' && effectiveDirectUrl) {
       return (
         <div className="absolute inset-0 w-full h-full z-0 bg-black overflow-hidden flex items-center justify-center">
-          {hasPoster && paused && (
+          {hasPoster && (!directVideoCanPlay || paused) && (
             <img
               src={resolvedPosterUrl}
               alt=""
@@ -2339,6 +2342,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
             muted={muted}
             onLoadStart={() => {
               setRecoveryFailed(false);
+              setDirectVideoCanPlay(false);
               if (!pausedRef.current) {
                 setIsDirectBuffering(true);
               }
@@ -2362,7 +2366,9 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
               height: '100%',
               objectFit: fitMode ? 'contain' : 'cover',
             }}
-            className={`relative z-[1] ${directVideoClassName}`}
+            className={`relative z-[1] transition-opacity duration-200 ${
+              directVideoCanPlay ? 'opacity-100' : 'opacity-0'
+            } ${directVideoClassName}`}
           />
           {recoveryOverlay}
         </div>
@@ -2866,7 +2872,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       const drift = Math.abs(localTime - targetTime);
 
       const now = Date.now();
-      const driftThreshold = hostPlaying ? 4.5 : 1.5;
+      const driftThreshold = 2;
       const shouldSeek =
         forceSeek ||
         isInitialOrEpisodeSwitch ||
@@ -5575,6 +5581,34 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         }}
         onClose={() => setSeriesDrawerOpen(false)}
       />
+
+      {resolvedNextEpisode &&
+        resolvedNextEpisode.id !== episode.id &&
+        (() => {
+          const nextRaw = sanitizeMediaUrl(
+            (resolvedNextEpisode.videoUrl || resolvedNextEpisode.youtubeUrl || '').trim()
+          );
+          const nextSource = nextRaw ? resolveVideoSource(nextRaw) : null;
+          if (
+            !nextSource ||
+            nextSource.kind !== 'direct' ||
+            /\.m3u8(\?|#|$)/i.test(nextRaw)
+          ) {
+            return null;
+          }
+          return (
+            <video
+              key={`ep-preload-${resolvedNextEpisode.id}`}
+              src={nextRaw}
+              preload="metadata"
+              muted
+              playsInline
+              aria-hidden="true"
+              tabIndex={-1}
+              className="sr-only pointer-events-none"
+            />
+          );
+        })()}
     </div>
   );
 };
