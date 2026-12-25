@@ -9,6 +9,7 @@ import {
   MoreVertical,
   ScrollText,
   Settings,
+  Shield,
   Smartphone,
   Trophy,
   Tv,
@@ -33,6 +34,7 @@ interface TopHeaderProps {
   onOpenInstallApp?: () => void;
   isAppInstalled?: boolean;
   onOpenSettings?: () => void;
+  onOpenAdmin?: () => void;
 }
 
 export const TopHeader: React.FC<TopHeaderProps> = ({
@@ -52,6 +54,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onOpenInstallApp,
   isAppInstalled = false,
   onOpenSettings,
+  onOpenAdmin,
 }) => {
   const [displayCoins, setDisplayCoins] = useState(coins);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -329,6 +332,18 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               {isAppInstalled && (
                 <span className="text-[10px] font-bold text-emerald-400 shrink-0">✓</span>
               )}
+            </button>
+          )}
+
+          {onOpenAdmin && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => runMenuAction(onOpenAdmin)}
+              className="w-full px-3.5 py-1.5 text-left text-[13px] font-medium text-rose-300 hover:bg-[#2E0D17] flex items-center gap-2.5 transition-colors cursor-pointer"
+            >
+              <Shield className="w-4 h-4 text-[#E11D48] shrink-0" />
+              <span className="truncate">🛡️ Admin Portal</span>
             </button>
           )}
 

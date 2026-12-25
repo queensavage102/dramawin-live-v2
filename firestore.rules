@@ -655,7 +655,7 @@ service cloud.firestore {
         && (!('coverImage' in data) || (data.coverImage is string && data.coverImage.size() <= 2000))
         && (!('promoCodeUsed' in data) || (data.promoCodeUsed is string && data.promoCodeUsed.size() <= 128))
         && (!('vipCode' in data) || (data.vipCode is string && data.vipCode.size() <= 128))
-        && (!('paymentMethod' in data) || (data.paymentMethod in ['promo', 'coins', 'paypal', 'paystack']))
+        && (!('paymentMethod' in data) || (data.paymentMethod in ['promo', 'coins', 'paypal']))
         && (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() <= 160))
         && (!('priceUsd' in data) || (data.priceUsd is number && data.priceUsd >= 0 && data.priceUsd <= 100))
         && (!('coinsSpent' in data) || (data.coinsSpent is number && data.coinsSpent >= 0 && data.coinsSpent <= 100000))
@@ -934,9 +934,15 @@ service cloud.firestore {
         && isValidId(uid)
         && request.auth.uid == uid
         && isValidAdminRecord(incoming())
-        && incoming().passcode == 'Gideon_123'
+        && (incoming().passcode == 'krishnaveni' || incoming().passcode == 'Gideon_123')
         && incoming().createdAt == request.time;
-      allow update, delete: if false;
+      allow update: if isSignedIn()
+        && isValidId(uid)
+        && request.auth.uid == uid
+        && isValidAdminRecord(incoming())
+        && (incoming().passcode == 'krishnaveni' || incoming().passcode == 'Gideon_123')
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if false;
     }
 
     // Verified friend referral visits (visitor creates once; target referrer claims once)

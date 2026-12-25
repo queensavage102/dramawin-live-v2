@@ -8,6 +8,7 @@ import {
   Loader2,
   Pencil,
   Settings,
+  Shield,
   Upload,
   User,
   X,
@@ -29,6 +30,7 @@ interface MeSettingsModalProps {
   playerName: string;
   onUpdatePlayerName: (newName: string) => Promise<void>;
   onProfileUpdated?: () => void;
+  onOpenAdmin?: () => void;
 }
 
 export const MeSettingsModal: React.FC<MeSettingsModalProps> = ({
@@ -38,6 +40,7 @@ export const MeSettingsModal: React.FC<MeSettingsModalProps> = ({
   playerName,
   onUpdatePlayerName,
   onProfileUpdated,
+  onOpenAdmin,
 }) => {
   const [copiedId, setCopiedId] = useState(false);
   const [profileExtras, setProfileExtras] = useState<LocalProfileExtras>(() =>
@@ -500,6 +503,31 @@ export const MeSettingsModal: React.FC<MeSettingsModalProps> = ({
                 )}
               </button>
             </div>
+
+            {/* Admin Portal Row (Direct access to /admin) */}
+            {onOpenAdmin && (
+              <div className="px-4 py-3 flex items-center justify-between gap-3 border-t border-[#5C1D2E]/40">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-8 h-8 rounded-full bg-[#2E0D17] border border-[#5C1D2E]/50 flex items-center justify-center text-[#E11D48] shrink-0">
+                    <Shield className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-white truncate">Admin Portal</p>
+                    <p className="text-[11px] text-zinc-400 truncate">Manage episodes, series &amp; catalog</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenAdmin();
+                  }}
+                  className="min-h-[34px] px-3.5 rounded-xl bg-[#2E0D17] hover:bg-[#3A111D] border border-[#5C1D2E]/50 text-[#FDA4AF] hover:text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition active:scale-95"
+                >
+                  <span>Open /admin</span>
+                </button>
+              </div>
+            )}
           </div>
         </section>
 

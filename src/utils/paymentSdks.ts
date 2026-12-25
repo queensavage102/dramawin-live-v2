@@ -1,23 +1,53 @@
-import { PAYPAL_CLIENT_ID as DEFAULT_PAYPAL_CLIENT_ID } from '../constants';
+import {
+  ADMIN_NOTIFICATION_EMAIL,
+  PAYPAL_CLIENT_ID as DEFAULT_PAYPAL_CLIENT_ID,
+  PUBLIC_APP_SHARE_ORIGIN,
+} from '../constants';
+
+export function isInsideCrossOriginIframe(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+export function buildPayPalDirectCheckoutUrl(options: {
+  itemName: string;
+  amountUsd: number;
+  customId?: string;
+  itemNumber?: string;
+  returnUrl?: string;
+}): string {
+  const business =
+    ((import.meta.env?.VITE_PAYPAL_BUSINESS_EMAIL as string | undefined) || '').trim() ||
+    ADMIN_NOTIFICATION_EMAIL;
+  const targetReturn = options.returnUrl || PUBLIC_APP_SHARE_ORIGIN;
+  const params = new URLSearchParams({
+    cmd: '_xclick',
+    business,
+    item_name: options.itemName.trim().slice(0, 127) || 'DramaWin Order',
+    amount: Math.max(0.5, options.amountUsd).toFixed(2),
+    currency_code: 'USD',
+    no_shipping: '1',
+    no_note: '1',
+    rm: '2',
+    return: targetReturn,
+    cancel_return: targetReturn,
+  });
+  if (options.customId) {
+    params.set('custom', options.customId.slice(0, 255));
+  }
+  if (options.itemNumber) {
+    params.set('item_number', options.itemNumber.slice(0, 127));
+  }
+  return `https://www.paypal.com/cgi-bin/webscr?${params.toString()}`;
+}
 
 export function resolvePayPalClientId(): string {
-  const env = (import.meta.env || {}) as Record<string, string | undefined>;
-  const fromVite = (env.VITE_PAYPAL_CLIENT_ID || '').trim();
+  const fromVite = (import.meta.env?.VITE_PAYPAL_CLIENT_ID || '').trim();
   if (fromVite) return fromVite;
-
-  const fromNextPublic = (env.NEXT_PUBLIC_PAYPAL_CLIENT_ID || '').trim();
-  if (fromNextPublic) return fromNextPublic;
-
-  const fromPlain = (env.PAYPAL_CLIENT_ID || '').trim();
-  if (fromPlain) return fromPlain;
-
-  if (typeof process !== 'undefined' && process.env) {
-    const pEnv =
-      (process.env.VITE_PAYPAL_CLIENT_ID || '').trim() ||
-      (process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID || '').trim() ||
-      (process.env.PAYPAL_CLIENT_ID || '').trim();
-    if (pEnv) return pEnv;
-  }
 
   return (DEFAULT_PAYPAL_CLIENT_ID || '').trim();
 }
@@ -240,6 +270,7 @@ export function ensurePayPalButtonsSdkLoaded(): Promise<NonNullable<Window['payp
       'script[src*="paypal.com/sdk/js"]'
     );
 
+    const timeoutMs = isInsideCrossOriginIframe() ? 5000 : 15000;
     const timeoutId = window.setTimeout(() => {
       const timedOutScript = document.querySelector<HTMLScriptElement>(
         `script[src="${targetSrc}"]`
@@ -249,10 +280,10 @@ export function ensurePayPalButtonsSdkLoaded(): Promise<NonNullable<Window['payp
       }
       reject(
         new PayPalScriptLoadError(
-          `PayPal SDK load timed out after 15s (client-id: ${clientId.slice(0, 8)}..., src: ${targetSrc}). Check network or iframe restrictions.`
+          `PayPal SDK load timed out after ${Math.round(timeoutMs / 1000)}s (client-id: ${clientId.slice(0, 8)}..., src: ${targetSrc}). Check network or iframe restrictions.`
         )
       );
-    }, 15000);
+    }, timeoutMs);
 
     const handleReady = () => {
       window.clearTimeout(timeoutId);

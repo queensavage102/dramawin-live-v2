@@ -104,6 +104,7 @@ interface EpisodeWatchScreenProps {
   unlockedMovieIds?: string[];
   referralUserId?: string;
   sponsorAdUrl?: string;
+  embeddedAdHtml?: string;
   playerWeeklyCoins: number;
   playerTotalCoins: number;
   qualificationThreshold: number;
@@ -2420,6 +2421,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   episodes = [],
   unlockedMovieIds = [],
   sponsorAdUrl,
+  embeddedAdHtml,
   playerWeeklyCoins,
   qualificationThreshold,
   muted,
@@ -4227,7 +4229,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={episode.title}
-      className={`fixed inset-0 w-screen h-[100dvh] bg-black overflow-hidden ${
+      className={`fixed inset-0 w-full min-h-screen h-[100dvh] bg-black overflow-hidden ${
         isExpandedFull ? 'z-[75]' : 'z-50'
       }`}
     >
@@ -4246,7 +4248,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
       ) : (
         <div
           ref={playerContainerRef}
-          className="fixed inset-0 w-screen h-[100dvh] bg-black overflow-hidden flex flex-col"
+          className="fixed inset-0 w-full min-h-screen h-[100dvh] bg-black overflow-hidden flex flex-col"
         >
         {/* 1. Full-Screen Video Stage Above Bottom Ad Banner */}
         <div
@@ -5530,16 +5532,16 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
           )}
         </div>
 
-        {/* Bottom Ad Banner cleanly anchored below video stage, controls & Watch Party chat bar */}
-        <div
-          aria-label="Sponsored banner"
-          onClick={(e) => e.stopPropagation()}
-          className={`relative w-full shrink-0 border-t border-[#5C1D2E]/50 flex items-center justify-center z-30 pb-[env(safe-area-inset-bottom,0px)] ${
-            inWatchParty ? 'bg-[#1A070D]' : 'bg-[#0D0B0E]'
-          }`}
-        >
-          <BottomAdBanner />
-        </div>
+        {/* Bottom Ad Banner cleanly contained outside Watch Party rooms */}
+        {!inWatchParty && (
+          <div
+            aria-label="Sponsored banner"
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full h-[52px] min-h-[52px] max-h-[52px] shrink-0 border-t border-[#5C1D2E]/50 flex items-center justify-center z-20 overflow-hidden pb-[env(safe-area-inset-bottom,0px)] bg-[#0D0B0E]"
+          >
+            <BottomAdBanner embeddedHtml={embeddedAdHtml} />
+          </div>
+        )}
       </div>
       )}
 

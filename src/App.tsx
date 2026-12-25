@@ -19,6 +19,7 @@ import { BoostSponsorAdModal } from './components/BoostSponsorAdModal';
 import { BoostTab } from './components/BoostTab';
 import { InviteShareModal } from './components/InviteShareModal';
 import { BottomNavBar } from './components/BottomNavBar';
+import { BottomAdBanner } from './components/BottomAdBanner';
 import { CheckInVaultTab } from './components/CheckInVaultTab';
 import { CoinStoreModal } from './components/CoinStoreModal';
 import { ConfettiExplosion } from './components/ConfettiExplosion';
@@ -244,7 +245,20 @@ function writeCloudOpenedBoxes(uid: string, dateKey: string, boxes: number[]): v
 
 function isAdminPath(): boolean {
   if (typeof window === 'undefined') return false;
-  return window.location.pathname.replace(/\/+$/, '') === '/admin';
+  const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+  const hash = window.location.hash.toLowerCase();
+  const search = window.location.search.toLowerCase();
+  return (
+    path === '/admin' ||
+    path.endsWith('/admin') ||
+    hash === '#/admin' ||
+    hash === '#admin' ||
+    search.includes('route=admin') ||
+    search.includes('page=admin') ||
+    search.includes('tab=admin') ||
+    search.includes('admin=true') ||
+    search.includes('admin=1')
+  );
 }
 
 function extractReferralIdFromLocation(): string | null {
@@ -646,30 +660,40 @@ function DramaWinApp() {
     };
   }, []);
 
-  // Listen to browser history popstate for /admin route sync
+  // Listen to browser history popstate & hashchange for /admin route sync
   useEffect(() => {
     const handlePop = () => {
       setIsAdminRoute(isAdminPath());
     };
     window.addEventListener('popstate', handlePop);
+    window.addEventListener('hashchange', handlePop);
     return () => {
       window.removeEventListener('popstate', handlePop);
+      window.removeEventListener('hashchange', handlePop);
     };
   }, []);
 
-  const navigateToAdmin = () => {
+  const navigateToAdmin = useCallback(() => {
     if (typeof window !== 'undefined' && !isAdminPath()) {
-      window.history.pushState({}, '', '/admin');
+      try {
+        window.history.pushState({}, '', '/admin');
+      } catch {
+        window.location.hash = '#/admin';
+      }
     }
     setIsAdminRoute(true);
-  };
+  }, []);
 
-  const navigateToApp = () => {
+  const navigateToApp = useCallback(() => {
     if (typeof window !== 'undefined' && isAdminPath()) {
-      window.history.pushState({}, '', '/');
+      try {
+        window.history.pushState({}, '', '/');
+      } catch {
+        window.location.hash = '';
+      }
     }
     setIsAdminRoute(false);
-  };
+  }, []);
 
   const showToast = useCallback(
     (
@@ -2346,7 +2370,7 @@ function DramaWinApp() {
         url.searchParams.has('invite') ||
         url.searchParams.has('lobby') ||
         url.searchParams.has('party') ||
-        (url.pathname && url.pathname !== '/')
+        (url.pathname && url.pathname !== '/' && !url.pathname.endsWith('/admin'))
       ) {
         window.history.replaceState({}, '', '/');
       }
@@ -2491,26 +2515,27 @@ function DramaWinApp() {
     ) => {
       const cleanId = normalizeRoomCode(room.roomId);
       const isHost = isWatchPartyRoomHost(room) || role === 'host';
+      const isPaidCustom = isPaidCustomRoomData(room);
       const guestKey = 'dw_guest_unlocked_' + room.roomId;
       const guestKeyClean = 'dw_guest_unlocked_' + cleanId;
-      const isGuestUnlocked =
+      const isSessionUnlocked =
         typeof window !== 'undefined' &&
         (sessionStorage.getItem(guestKey) === 'true' || sessionStorage.getItem(guestKeyClean) === 'true');
 
       const isAlreadyUnlocked =
         Boolean(options?.skipGate) ||
-        isHost ||
-        isGuestUnlocked ||
+        (isPaidCustom && isHost) ||
+        isSessionUnlocked ||
         unlockedWatchPartyRoomIdsRef.current.includes(cleanId) ||
         activeWatchPartyRoomRef.current?.roomId === room.roomId;
 
-      if (!isHost && !isAlreadyUnlocked) {
+      if (!isAlreadyUnlocked) {
         seedWatchPartyRoomCache(room);
         setPendingWatchPartyGate({ room, role });
         return;
       }
 
-      if (!isHost && typeof window !== 'undefined') {
+      if (typeof window !== 'undefined') {
         try {
           sessionStorage.setItem(guestKey, 'true');
           sessionStorage.setItem(guestKeyClean, 'true');
@@ -2518,7 +2543,7 @@ function DramaWinApp() {
       }
 
       enterWatchPartyRoomImmediate(room, role);
-      if (!options?.skipCoinStorePrompt && !isHost && !isGuestUnlocked) {
+      if (!options?.skipCoinStorePrompt && !isHost && !isSessionUnlocked) {
         setCoinStoreOpen(true);
       }
     },
@@ -2888,7 +2913,10 @@ function DramaWinApp() {
   const handleEnterCreatedWatchPartyRoom = useCallback(
     (room: WatchPartyRoom) => {
       setWatchPartyModalOpen(false);
-      handleEnterWatchPartyRoom(room, 'host', { skipGate: true, skipCoinStorePrompt: true });
+      handleEnterWatchPartyRoom(room, 'host', {
+        skipGate: isPaidCustomRoomData(room),
+        skipCoinStorePrompt: true,
+      });
     },
     [handleEnterWatchPartyRoom]
   );
@@ -3641,7 +3669,7 @@ function DramaWinApp() {
   if (isAdminRoute) {
     return (
       <AdminBoardPage
-        unlocked={adminUnlocked && adminAuthReady}
+        unlocked={adminUnlocked}
         firebaseUserEmail={firebaseUser?.email || null}
         appConfig={appConfig}
         sections={sections}
@@ -3825,6 +3853,7 @@ function DramaWinApp() {
           setInstallModalOpen(true);
         }}
         onOpenSettings={() => setSettingsModalOpen(true)}
+        onOpenAdmin={navigateToAdmin}
       />
 
       {/* Bright Animated Floating Coin Earned Toast / Daily Streak Reminder / Warning (Hidden in Watch Party) */}
@@ -3919,6 +3948,7 @@ function DramaWinApp() {
             )}
             referralUserId={referralUserId}
             sponsorAdUrl={appConfig.sponsorAdUrl}
+            embeddedAdHtml={appConfig.embeddedAdHtml}
             playerWeeklyCoins={currentPlayer.weeklyCoins}
             playerTotalCoins={currentPlayer.coins}
             qualificationThreshold={qualificationThreshold}
@@ -4079,6 +4109,11 @@ function DramaWinApp() {
             onOpenSettings={() => setSettingsModalOpen(true)}
           />
         )}
+
+        {/* Fixed-Height Ad Slot Container (fails silently if blocked, never overlaps navigation or buttons) */}
+        <div className="w-full h-[52px] min-h-[52px] max-h-[52px] overflow-hidden flex items-center justify-center my-1.5 select-none pointer-events-auto">
+          <BottomAdBanner embeddedHtml={appConfig.embeddedAdHtml} />
+        </div>
 
         {/* Compliance Footer */}
         <footer className="pt-4 pb-2 border-t border-white/[0.06] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs text-[#94A3B8]">
@@ -4496,6 +4531,7 @@ function DramaWinApp() {
         playerName={currentPlayer.username}
         onUpdatePlayerName={handleUpdatePlayerName}
         onProfileUpdated={() => setProfileVersion((v) => v + 1)}
+        onOpenAdmin={navigateToAdmin}
       />
 
       {/* Install App / Add to Home Screen Modal (iOS & Android) */}

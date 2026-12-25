@@ -19,6 +19,7 @@ interface WatchTabProps {
   isAdmin?: boolean;
   referralUserId?: string;
   sponsorAdUrl?: string;
+  embeddedAdHtml?: string;
   playerWeeklyCoins: number;
   playerTotalCoins: number;
   qualificationThreshold: number;
@@ -96,6 +97,7 @@ export const WatchTab: React.FC<WatchTabProps> = ({
   isAdmin = false,
   referralUserId,
   sponsorAdUrl,
+  embeddedAdHtml,
   playerWeeklyCoins,
   playerTotalCoins,
   qualificationThreshold,
@@ -157,6 +159,7 @@ export const WatchTab: React.FC<WatchTabProps> = ({
       isAdmin={isAdmin}
       referralUserId={referralUserId}
       sponsorAdUrl={sponsorAdUrl}
+      embeddedAdHtml={embeddedAdHtml}
       playerWeeklyCoins={playerWeeklyCoins}
       playerTotalCoins={playerTotalCoins}
       qualificationThreshold={qualificationThreshold}

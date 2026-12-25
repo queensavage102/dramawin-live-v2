@@ -18,7 +18,7 @@ import {
 } from '../constants';
 
 export const WATCH_PARTY_AD_EXITED_EARLY_MESSAGE =
-  'Ad exited early — watch the 20s sponsor ad to enter';
+  `Ad exited early — watch the ${WATCH_PARTY_ENTRY_AD_SECONDS}s sponsor ad to enter`;
 
 const REQUIRED_AD_MS = WATCH_PARTY_ENTRY_AD_SECONDS * 1000;
 const LOBBY_AD_PROGRESS_PREFIX = 'dramawin_lobby_ad_progress_v2_';
@@ -115,7 +115,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
     setEntering(true);
     setStatusNotice({
       tone: 'success',
-      text: '20s Sponsor Ad Verified! Entering Watch Party...',
+      text: `${WATCH_PARTY_ENTRY_AD_SECONDS}s Sponsor Ad Verified! Entering Watch Party...`,
     });
 
     if (typeof document !== 'undefined') {
@@ -170,7 +170,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
         if (remaining > 0) {
           document.title = `⏳ ${remaining}s left — DramaWin`;
         } else {
-          document.title = `✅ 20s Done! Return to DramaWin`;
+          document.title = `✅ ${WATCH_PARTY_ENTRY_AD_SECONDS}s Done! Return to DramaWin`;
         }
         return;
       }
@@ -204,7 +204,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
       if (remaining > 0) {
         document.title = `⏳ ${remaining}s left — DramaWin`;
       } else {
-        document.title = `✅ 20s Done! Return to DramaWin`;
+        document.title = `✅ ${WATCH_PARTY_ENTRY_AD_SECONDS}s Done! Return to DramaWin`;
       }
 
       if (totalVisibleMs >= REQUIRED_AD_MS) {
@@ -242,7 +242,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
           setIsTabPaused(true);
           setStatusNotice({
             tone: 'warning',
-            text: '20s Sponsor Ad paused while tab was minimized.',
+            text: `${WATCH_PARTY_ENTRY_AD_SECONDS}s Sponsor Ad paused while tab was minimized.`,
           });
         }
         return;
@@ -274,7 +274,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
         setIsTabPaused(true);
         setStatusNotice({
           tone: 'warning',
-          text: `Returned early (${secondsLeft}s elapsed) — stay on the sponsor offer for 20s to enter free.`,
+          text: `Returned early (${elapsedSeconds}s/${WATCH_PARTY_ENTRY_AD_SECONDS}s) — stay on the sponsor offer for ${WATCH_PARTY_ENTRY_AD_SECONDS}s to enter free.`,
         });
         return;
       }
@@ -295,7 +295,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
       }
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [open, entering, finishAd, secondsLeft]);
+  }, [open, entering, finishAd]);
 
   if (!open) return null;
 
@@ -316,7 +316,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
     resetCurrentAdTimer();
     setStatusNotice(null);
     if (exitedBeforeDone) {
-      onEarlyExit?.('Ad exited early — watch the 20s sponsor ad to enter');
+      onEarlyExit?.(WATCH_PARTY_AD_EXITED_EARLY_MESSAGE);
     }
     onCancel();
   };
@@ -401,8 +401,8 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
               : isTabPaused
                 ? `Ad Paused (${secondsLeft}s left)`
                 : adStarted || isCountingAway
-                  ? `Watching 20s Sponsor Ad (${secondsLeft}s)`
-                  : 'Watch 1 Ad (20s) to Enter Free'}
+                  ? `Watching ${WATCH_PARTY_ENTRY_AD_SECONDS}s Sponsor Ad (${secondsLeft}s)`
+                  : `Watch 1 Ad (${WATCH_PARTY_ENTRY_AD_SECONDS}s) to Enter Free`}
           </h2>
 
           {(roomCode || roomTitle) && (
@@ -415,7 +415,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
           )}
         </div>
 
-        {/* 20-Second Ad Progress Card */}
+        {/* Sponsor Ad Progress Card */}
         <div className="rounded-2xl border border-[#5C1D2E]/60 bg-gradient-to-br from-[#240A12] via-[#14060B] to-[#0D0B0E] p-3.5 sm:p-4 space-y-2.5 text-center shadow-inner">
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-zinc-200">
@@ -432,7 +432,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
             aria-valuenow={Math.round(progressPct)}
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-label="20 second sponsor ad progress"
+            aria-label={`${WATCH_PARTY_ENTRY_AD_SECONDS} second sponsor ad progress`}
             className="w-full h-2.5 bg-white/15 rounded-full overflow-hidden"
           >
             <div
@@ -442,7 +442,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
           </div>
 
           <p className="text-[11px] text-zinc-300 leading-relaxed">
-            Stay on the opened sponsor offer tab for a full <strong className="text-white">20 seconds</strong> to unlock instant free entry.
+            Stay on the opened sponsor offer tab for a full <strong className="text-white">{WATCH_PARTY_ENTRY_AD_SECONDS} seconds</strong> to unlock instant free entry.
           </p>
         </div>
 
@@ -482,7 +482,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
                 ) : isTabPaused ? (
                   <>
                     <Play className="w-4 h-4 fill-current text-[#FDA4AF]" />
-                    <span>Paused · {secondsLeft}s left (Stay 20s)</span>
+                    <span>Paused · {secondsLeft}s left (Stay {WATCH_PARTY_ENTRY_AD_SECONDS}s)</span>
                   </>
                 ) : (
                   <>
@@ -539,7 +539,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
                   ? `Resume Ad (${secondsLeft}s left) ↗`
                   : adStarted || isCountingAway
                     ? `Sponsor Open (${secondsLeft}s remaining) ↗`
-                    : 'Watch 1 Ad (20s) to Enter Free ↗'}
+                    : `Watch 1 Ad (${WATCH_PARTY_ENTRY_AD_SECONDS}s) to Enter Free ↗`}
               </span>
             </button>
           )}

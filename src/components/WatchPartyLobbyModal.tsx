@@ -26,6 +26,7 @@ import {
   CUSTOM_ROOM_PRIVATE_PRICE_USD,
   CUSTOM_ROOM_PUBLIC_MAX_GUESTS,
   CUSTOM_ROOM_PUBLIC_PRICE_USD,
+  PUBLIC_APP_SHARE_ORIGIN,
   WATCH_PARTY_PRIVATE_CAPACITY,
   WATCH_PARTY_PUBLIC_CAPACITY,
   buildWatchPartyInviteLink,
@@ -60,7 +61,9 @@ import {
 } from '../utils/modernCatalog';
 import {
   PayPalButtonsInstance,
+  buildPayPalDirectCheckoutUrl,
   ensurePayPalButtonsSdkLoaded,
+  isInsideCrossOriginIframe,
   resetPayPalSdk,
 } from '../utils/paymentSdks';
 
@@ -1538,24 +1541,56 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
                                 </div>
                               )}
 
-                              {paypalError && !paypalLoading && (
-                                <div
-                                  role="alert"
-                                  className="rounded-xl bg-rose-950/85 border border-rose-400/55 p-3 space-y-2 text-center"
-                                >
-                                  <p className="text-[11px] font-semibold text-rose-100 leading-snug">
-                                    {paypalError}
-                                  </p>
-                                  <button
-                                    type="button"
-                                    onClick={handleRetryPayPal}
-                                    className="w-full min-h-[38px] px-3 rounded-lg bg-gradient-to-r from-rose-400 to-blue-500 hover:brightness-110 active:scale-[0.98] text-slate-950 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
-                                  >
-                                    <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                                    <span>Retry PayPal Checkout</span>
-                                  </button>
-                                </div>
-                              )}
+                              {paypalError && !paypalLoading && (() => {
+                                const directLobbyPayPalHref = buildPayPalDirectCheckoutUrl({
+                                  itemName: `DramaWin ${isCustomPublic ? 'Public' : 'Private'} VIP Lobby: ${customTitle.trim().slice(0, 60)}`,
+                                  amountUsd: selectedUsdPrice,
+                                  customId: `${playerUid}:vip_lobby_${isCustomPublic ? 'public' : 'private'}`,
+                                  itemNumber: isCustomPublic ? 'vip_lobby_public' : 'vip_lobby_private',
+                                });
+                                const inIframe = isInsideCrossOriginIframe();
+
+                                return (
+                                  <div className="rounded-xl bg-[#1A080E] border border-[#5C1D2E]/60 p-3.5 space-y-2.5 text-center">
+                                    <p className="text-[11px] font-semibold text-rose-100/90 leading-snug">
+                                      {inIframe
+                                        ? 'Embedded PayPal buttons are restricted in preview frames. Continue securely via PayPal in a new tab.'
+                                        : 'Inline PayPal buttons could not load here. Continue securely via Direct PayPal Checkout.'}
+                                    </p>
+                                    <a
+                                      href={directLobbyPayPalHref}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="w-full min-h-[44px] px-4 rounded-xl bg-[#FFC439] hover:bg-[#F5BA28] active:scale-[0.98] text-[#003087] text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 shadow-[0_6px_18px_rgba(255,196,57,0.28)] cursor-pointer transition"
+                                    >
+                                      <span>Pay ${selectedUsdPrice.toFixed(2)} USD with PayPal</span>
+                                      <ExternalLink className="w-4 h-4 shrink-0" />
+                                    </a>
+                                    <div className="flex flex-wrap items-center justify-center gap-3 pt-0.5">
+                                      <button
+                                        type="button"
+                                        onClick={handleRetryPayPal}
+                                        className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-300 hover:text-rose-200 underline underline-offset-4 cursor-pointer"
+                                      >
+                                        <RotateCcw className="w-3 h-3 shrink-0" />
+                                        <span>Retry Inline PayPal</span>
+                                      </button>
+                                      {typeof window !== 'undefined' &&
+                                        window.location.hostname !== 'watchdramawin.xyz' && (
+                                          <a
+                                            href={PUBLIC_APP_SHARE_ORIGIN}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-300 hover:text-white underline underline-offset-4"
+                                          >
+                                            <span>Open Live Site</span>
+                                            <ExternalLink className="w-3 h-3 shrink-0" />
+                                          </a>
+                                        )}
+                                    </div>
+                                  </div>
+                                );
+                              })()}
 
                               <div
                                 key={`lobby-paypal-${isCustomPublic ? 'pub' : 'priv'}-${paypalRetryKey}`}

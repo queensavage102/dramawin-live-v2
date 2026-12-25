@@ -87,6 +87,7 @@ interface SeriesFoldersSectionProps {
   isAdmin?: boolean;
   referralUserId?: string;
   sponsorAdUrl?: string;
+  embeddedAdHtml?: string;
   playerWeeklyCoins: number;
   playerTotalCoins: number;
   qualificationThreshold: number;
@@ -535,6 +536,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
   unlockedMovieIds = [],
   referralUserId,
   sponsorAdUrl,
+  embeddedAdHtml,
   playerWeeklyCoins,
   playerTotalCoins,
   qualificationThreshold,
@@ -2249,6 +2251,7 @@ export const SeriesFoldersSection: React.FC<SeriesFoldersSectionProps> = ({
           unlockedMovieIds={unlockedMovieIds}
           referralUserId={referralUserId}
           sponsorAdUrl={sponsorAdUrl}
+          embeddedAdHtml={embeddedAdHtml}
           playerWeeklyCoins={playerWeeklyCoins}
           playerTotalCoins={playerTotalCoins}
           qualificationThreshold={qualificationThreshold}
