@@ -1,23 +1,28 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   CheckCircle2,
   Clapperboard,
   Clock,
   Coins,
+  ExternalLink,
   Gamepad2,
   Grid2x2,
   Play,
   RotateCcw,
   Sparkles,
+  Star,
   Trophy,
   XCircle,
 } from 'lucide-react';
+import { resolveSponsorLink } from '../constants';
 import {
   BOOST_ARCADE_COOLDOWN_MS,
   BOOST_DAILY_GAME_COIN_CAP,
+  loadLocalAppConfig,
 } from '../utils/localState';
 
-export type ArcadeGameId = 'emoji-flip' | 'neon-sequence';
+export type ArcadeGameId = 'emoji-flip' | 'neon-sequence' | 'sky-dash';
 
 interface MemoryArcadeSectionProps {
   dailyGameCoins: number;
@@ -612,6 +617,818 @@ const NeonSequenceGame: React.FC<NeonSequenceGameProps> = ({
 };
 
 /* ============================================================================
+ * Game 3: Sky Dash (60fps Flappy-Style Pillar Runner — 8 Gates — +350 Coins)
+ * ========================================================================== */
+
+const SKY_CANVAS_W = 480;
+const SKY_CANVAS_H = 290;
+const SKY_PLAYER_X = 128;
+const SKY_PLAYER_R = 11;
+const SKY_GRAVITY = 960;
+const SKY_FLAP_VY = -310;
+const SKY_MAX_VY = 460;
+const SKY_PIPE_W = 44;
+const SKY_PIPE_GAP = 104;
+const SKY_PIPE_SPACING = 188;
+const SKY_BASE_SPEED = 148;
+const SKY_TARGET_GATES = 8;
+const SKY_REWARD_COINS = 350;
+const SKY_RETRY_AD_SECONDS = 10;
+const SKY_RETRY_AD_MS = SKY_RETRY_AD_SECONDS * 1000;
+
+interface SkyPipe {
+  x: number;
+  gapY: number;
+  passed: boolean;
+}
+
+interface SkySpark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  color: string;
+  size: number;
+}
+
+interface SkyDashGameProps {
+  canEarnCoins: boolean;
+  cooldownSecondsLeft: number;
+  dailyCapReached: boolean;
+  onWin: (baseCoins: number) => Promise<{ awarded: number; reason?: 'cooldown' | 'cap' }>;
+}
+
+const SkyDashGame: React.FC<SkyDashGameProps> = ({
+  canEarnCoins,
+  cooldownSecondsLeft,
+  dailyCapReached,
+  onWin,
+}) => {
+  const [phase, setPhase] = useState<'idle' | 'playing' | 'won' | 'lost'>('idle');
+  const [gatesPassed, setGatesPassed] = useState(0);
+  const [bestGates, setBestGates] = useState(0);
+  const [awardState, setAwardState] = useState<{
+    claiming: boolean;
+    awarded: number | null;
+    reason?: 'cooldown' | 'cap';
+  }>({ claiming: false, awarded: null });
+
+  // 10s timestamp-verified ad retry state on Game Over
+  const [adRetryActive, setAdRetryActive] = useState(false);
+  const [adSecondsLeft, setAdSecondsLeft] = useState(SKY_RETRY_AD_SECONDS);
+  const [adRetryWarning, setAdRetryWarning] = useState<string | null>(null);
+  const [adRetryUnlockedNotice, setAdRetryUnlockedNotice] = useState(false);
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const phaseRef = useRef<'idle' | 'playing' | 'won' | 'lost'>('idle');
+  const onWinRef = useRef(onWin);
+  const winClaimedRef = useRef(false);
+
+  // Mutable 60fps simulation state
+  const simRef = useRef<{
+    playerY: number;
+    playerVy: number;
+    pipes: SkyPipe[];
+    sparks: SkySpark[];
+    stars: Array<{ x: number; y: number; r: number; speed: number; alpha: number }>;
+    gatesCleared: number;
+    elapsed: number;
+    flashAlpha: number;
+  }>({
+    playerY: SKY_CANVAS_H * 0.48,
+    playerVy: 0,
+    pipes: [],
+    sparks: [],
+    stars: Array.from({ length: 34 }, (_, i) => ({
+      x: (i * 53) % SKY_CANVAS_W,
+      y: 18 + ((i * 71) % (SKY_CANVAS_H - 40)),
+      r: i % 4 === 0 ? 1.8 : 1.1,
+      speed: 14 + (i % 5) * 6,
+      alpha: 0.25 + (i % 4) * 0.16,
+    })),
+    gatesCleared: 0,
+    elapsed: 0,
+    flashAlpha: 0,
+  });
+
+  // Ad retry timestamp verification refs
+  const adClickedAtRef = useRef<number | null>(null);
+  const awayStartedAtRef = useRef<number | null>(null);
+  const accumulatedAwayMsRef = useRef(0);
+  const adRetryActiveRef = useRef(false);
+
+  useEffect(() => {
+    onWinRef.current = onWin;
+  }, [onWin]);
+
+  const spawnNextPipe = useCallback((xPos: number): SkyPipe => {
+    const minCenter = 24 + SKY_PIPE_GAP / 2 + 12;
+    const maxCenter = SKY_CANVAS_H - 24 - SKY_PIPE_GAP / 2 - 12;
+    const gapY = minCenter + Math.random() * (maxCenter - minCenter);
+    return { x: xPos, gapY, passed: false };
+  }, []);
+
+  const resetSimState = useCallback(
+    (nextPhase: 'idle' | 'playing') => {
+      phaseRef.current = nextPhase;
+      winClaimedRef.current = false;
+      simRef.current = {
+        ...simRef.current,
+        playerY: SKY_CANVAS_H * 0.48,
+        playerVy: nextPhase === 'playing' ? SKY_FLAP_VY : 0,
+        pipes: [
+          spawnNextPipe(SKY_CANVAS_W + 70),
+          spawnNextPipe(SKY_CANVAS_W + 70 + SKY_PIPE_SPACING),
+          spawnNextPipe(SKY_CANVAS_W + 70 + SKY_PIPE_SPACING * 2),
+        ],
+        sparks: [],
+        gatesCleared: 0,
+        elapsed: 0,
+        flashAlpha: 0,
+      };
+      setPhase(nextPhase);
+      setGatesPassed(0);
+      setAwardState({ claiming: false, awarded: null });
+    },
+    [spawnNextPipe]
+  );
+
+  // Initialize pipes on mount
+  useEffect(() => {
+    simRef.current.pipes = [
+      spawnNextPipe(SKY_CANVAS_W + 70),
+      spawnNextPipe(SKY_CANVAS_W + 70 + SKY_PIPE_SPACING),
+      spawnNextPipe(SKY_CANVAS_W + 70 + SKY_PIPE_SPACING * 2),
+    ];
+  }, [spawnNextPipe]);
+
+  const resetAdRetryTracking = useCallback(() => {
+    adRetryActiveRef.current = false;
+    adClickedAtRef.current = null;
+    awayStartedAtRef.current = null;
+    accumulatedAwayMsRef.current = 0;
+    setAdRetryActive(false);
+    setAdSecondsLeft(SKY_RETRY_AD_SECONDS);
+    setAdRetryWarning(null);
+    if (typeof document !== 'undefined') {
+      document.title = 'DramaWin';
+    }
+  }, []);
+
+  const unlockNextRoundAfterAd = useCallback(() => {
+    resetAdRetryTracking();
+    setAdRetryUnlockedNotice(true);
+    resetSimState('idle');
+    window.setTimeout(() => {
+      setAdRetryUnlockedNotice(false);
+    }, 3200);
+  }, [resetAdRetryTracking, resetSimState]);
+
+  // Trigger win reward once on 8/8 gates
+  useEffect(() => {
+    if (phase !== 'won' || winClaimedRef.current) return;
+    winClaimedRef.current = true;
+    setAwardState({ claiming: true, awarded: null });
+    void onWinRef
+      .current(SKY_REWARD_COINS)
+      .then((res) => {
+        setAwardState({ claiming: false, awarded: res.awarded, reason: res.reason });
+      })
+      .catch(() => {
+        setAwardState({ claiming: false, awarded: 0 });
+      });
+  }, [phase]);
+
+  // Timestamp-verified 10s ad retry listener (Date.now() on visibilitychange & focus)
+  useEffect(() => {
+    if (phase !== 'lost' || !adRetryActive) return;
+
+    const evaluateElapsed = (isReturning: boolean) => {
+      if (!adRetryActiveRef.current) return;
+      const now = Date.now();
+
+      if (typeof document !== 'undefined' && document.hidden) {
+        if (awayStartedAtRef.current === null) {
+          awayStartedAtRef.current = now;
+        }
+        const totalAway =
+          accumulatedAwayMsRef.current + Math.max(0, now - awayStartedAtRef.current);
+        const remaining = Math.max(0, SKY_RETRY_AD_SECONDS - Math.floor(totalAway / 1000));
+        setAdSecondsLeft(remaining);
+        document.title =
+          remaining > 0
+            ? `⏳ ${remaining}s left — DramaWin`
+            : '✅ Retry Unlocked! Return to DramaWin';
+        return;
+      }
+
+      if (awayStartedAtRef.current !== null) {
+        const sessionAway = Math.max(0, now - awayStartedAtRef.current);
+        awayStartedAtRef.current = null;
+        accumulatedAwayMsRef.current += sessionAway;
+      }
+
+      const totalVerifiedMs = accumulatedAwayMsRef.current;
+      if (totalVerifiedMs >= SKY_RETRY_AD_MS) {
+        unlockNextRoundAfterAd();
+        return;
+      }
+
+      if (isReturning) {
+        const elapsedSec = Math.floor(totalVerifiedMs / 1000);
+        const remaining = Math.max(1, SKY_RETRY_AD_SECONDS - elapsedSec);
+        setAdSecondsLeft(remaining);
+        setAdRetryWarning(
+          `Returned early (${elapsedSec}s/${SKY_RETRY_AD_SECONDS}s) — stay on the sponsor offer for ${SKY_RETRY_AD_SECONDS}s to unlock retry.`
+        );
+        if (typeof document !== 'undefined') {
+          document.title = 'DramaWin';
+        }
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (typeof document === 'undefined') return;
+      if (document.hidden) {
+        if (awayStartedAtRef.current === null) {
+          awayStartedAtRef.current = Date.now();
+        }
+        setAdRetryWarning(null);
+        evaluateElapsed(false);
+      } else {
+        evaluateElapsed(true);
+      }
+    };
+
+    const handleWindowBlur = () => {
+      if (!adRetryActiveRef.current) return;
+      if (awayStartedAtRef.current === null) {
+        awayStartedAtRef.current = Date.now();
+      }
+      setAdRetryWarning(null);
+    };
+
+    const handleWindowFocus = () => {
+      if (!adRetryActiveRef.current) return;
+      if (awayStartedAtRef.current !== null) {
+        evaluateElapsed(true);
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      if (!adRetryActiveRef.current) return;
+      if (awayStartedAtRef.current !== null) {
+        const total =
+          accumulatedAwayMsRef.current + Math.max(0, Date.now() - awayStartedAtRef.current);
+        const remaining = Math.max(0, SKY_RETRY_AD_SECONDS - Math.floor(total / 1000));
+        setAdSecondsLeft(remaining);
+        if (typeof document !== 'undefined') {
+          document.title =
+            remaining > 0
+              ? `⏳ ${remaining}s left — DramaWin`
+              : '✅ Retry Unlocked! Return to DramaWin';
+        }
+      }
+    }, 250);
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('blur', handleWindowBlur);
+    window.addEventListener('focus', handleWindowFocus);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('blur', handleWindowBlur);
+      window.removeEventListener('focus', handleWindowFocus);
+      if (typeof document !== 'undefined') {
+        document.title = 'DramaWin';
+      }
+    };
+  }, [phase, adRetryActive, unlockNextRoundAfterAd]);
+
+  const triggerFlap = useCallback(() => {
+    if (phaseRef.current === 'lost' || phaseRef.current === 'won') return;
+    setAdRetryUnlockedNotice(false);
+
+    if (phaseRef.current === 'idle') {
+      resetSimState('playing');
+    } else {
+      simRef.current.playerVy = SKY_FLAP_VY;
+    }
+
+    // Spawn golden flap sparks
+    const sparks = simRef.current.sparks;
+    for (let i = 0; i < 6; i += 1) {
+      sparks.push({
+        x: SKY_PLAYER_X - 6 + (Math.random() - 0.5) * 6,
+        y: simRef.current.playerY + 4 + (Math.random() - 0.5) * 6,
+        vx: -45 - Math.random() * 55,
+        vy: 35 + (Math.random() - 0.5) * 70,
+        life: 0.34,
+        maxLife: 0.34,
+        color: i % 2 === 0 ? '#FBBF24' : '#FDA4AF',
+        size: 1.8 + Math.random() * 1.6,
+      });
+    }
+  }, [resetSimState]);
+
+  // Keyboard support (Space / ArrowUp) while Sky Dash is active
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Space' || e.code === 'ArrowUp') {
+        if (phaseRef.current === 'idle' || phaseRef.current === 'playing') {
+          e.preventDefault();
+          triggerFlap();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [triggerFlap]);
+
+  // 60fps Canvas Render & Physics Loop
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = SKY_CANVAS_W * dpr;
+    canvas.height = SKY_CANVAS_H * dpr;
+
+    let rafId = 0;
+    let lastTime = performance.now();
+
+    const drawStarShape = (cx: number, cy: number, outerR: number, innerR: number, rot: number) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rot);
+      ctx.beginPath();
+      for (let i = 0; i < 10; i += 1) {
+        const angle = (Math.PI / 5) * i - Math.PI / 2;
+        const r = i % 2 === 0 ? outerR : innerR;
+        const px = Math.cos(angle) * r;
+        const py = Math.sin(angle) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.restore();
+    };
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.035, Math.max(0.004, (now - lastTime) / 1000));
+      lastTime = now;
+
+      const sim = simRef.current;
+      sim.elapsed += dt;
+      if (sim.flashAlpha > 0) {
+        sim.flashAlpha = Math.max(0, sim.flashAlpha - dt * 2.8);
+      }
+
+      // Scroll background stars smoothly in idle & playing
+      if (phaseRef.current === 'idle' || phaseRef.current === 'playing') {
+        for (const s of sim.stars) {
+          s.x -= s.speed * dt;
+          if (s.x < -2) {
+            s.x = SKY_CANVAS_W + 2;
+          }
+        }
+      }
+
+      if (phaseRef.current === 'idle') {
+        sim.playerY = SKY_CANVAS_H * 0.48 + Math.sin(sim.elapsed * 3.4) * 8;
+      } else if (phaseRef.current === 'playing') {
+        sim.playerVy = Math.min(SKY_MAX_VY, sim.playerVy + SKY_GRAVITY * dt);
+        sim.playerY += sim.playerVy * dt;
+
+        const speed = SKY_BASE_SPEED + Math.min(24, sim.gatesCleared * 3);
+
+        // Move & recycle pipes
+        for (const pipe of sim.pipes) {
+          pipe.x -= speed * dt;
+
+          if (!pipe.passed && pipe.x + SKY_PIPE_W < SKY_PLAYER_X - SKY_PLAYER_R) {
+            pipe.passed = true;
+            sim.gatesCleared += 1;
+            sim.flashAlpha = 0.35;
+            setGatesPassed(sim.gatesCleared);
+            setBestGates((prev) => Math.max(prev, sim.gatesCleared));
+
+            // Gate-cleared golden celebration burst
+            for (let i = 0; i < 10; i += 1) {
+              const ang = (Math.PI * 2 * i) / 10;
+              sim.sparks.push({
+                x: SKY_PLAYER_X + 8,
+                y: sim.playerY,
+                vx: Math.cos(ang) * (50 + Math.random() * 60),
+                vy: Math.sin(ang) * (50 + Math.random() * 60),
+                life: 0.48,
+                maxLife: 0.48,
+                color: i % 2 === 0 ? '#34D399' : '#FBBF24',
+                size: 2.3,
+              });
+            }
+
+            if (sim.gatesCleared >= SKY_TARGET_GATES) {
+              phaseRef.current = 'won';
+              setPhase('won');
+            }
+          }
+        }
+
+        const rightmostX = sim.pipes.reduce((maxX, p) => Math.max(maxX, p.x), 0);
+        for (let i = 0; i < sim.pipes.length; i += 1) {
+          if (sim.pipes[i].x + SKY_PIPE_W < -20) {
+            sim.pipes[i] = spawnNextPipe(rightmostX + SKY_PIPE_SPACING);
+          }
+        }
+
+        // Collision checks: ceiling (10px), floor (14px), and pillars
+        let crashed =
+          sim.playerY - SKY_PLAYER_R <= 10 || sim.playerY + SKY_PLAYER_R >= SKY_CANVAS_H - 14;
+
+        if (!crashed) {
+          for (const pipe of sim.pipes) {
+            const withinX =
+              SKY_PLAYER_X + SKY_PLAYER_R > pipe.x &&
+              SKY_PLAYER_X - SKY_PLAYER_R < pipe.x + SKY_PIPE_W;
+            if (withinX) {
+              const topPipeBottom = pipe.gapY - SKY_PIPE_GAP / 2;
+              const bottomPipeTop = pipe.gapY + SKY_PIPE_GAP / 2;
+              if (
+                sim.playerY - SKY_PLAYER_R < topPipeBottom ||
+                sim.playerY + SKY_PLAYER_R > bottomPipeTop
+              ) {
+                crashed = true;
+                break;
+              }
+            }
+          }
+        }
+
+        if (crashed) {
+          phaseRef.current = 'lost';
+          sim.flashAlpha = 0.7;
+          setBestGates((prev) => Math.max(prev, sim.gatesCleared));
+          setPhase('lost');
+          resetAdRetryTracking();
+        }
+      }
+
+      // Update sparks
+      for (let i = sim.sparks.length - 1; i >= 0; i -= 1) {
+        const sp = sim.sparks[i];
+        sp.x += sp.vx * dt;
+        sp.y += sp.vy * dt;
+        sp.life -= dt;
+        if (sp.life <= 0) {
+          sim.sparks.splice(i, 1);
+        }
+      }
+
+      // ---- Render Frame ----
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Deep dark crimson/obsidian sky gradient
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, SKY_CANVAS_H);
+      bgGrad.addColorStop(0, '#09060A');
+      bgGrad.addColorStop(0.55, '#16070E');
+      bgGrad.addColorStop(1, '#240A12');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, SKY_CANVAS_W, SKY_CANVAS_H);
+
+      // Subtle vertical parallax grid lines
+      ctx.strokeStyle = 'rgba(225, 29, 72, 0.06)';
+      ctx.lineWidth = 1;
+      const gridOffset = (sim.elapsed * 40) % 48;
+      for (let gx = -gridOffset; gx < SKY_CANVAS_W; gx += 48) {
+        ctx.beginPath();
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, SKY_CANVAS_H);
+        ctx.stroke();
+      }
+
+      // Stars
+      for (const s of sim.stars) {
+        ctx.fillStyle = `rgba(253, 164, 175, ${s.alpha})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Neon Red/Gold Pillar Gates
+      for (const pipe of sim.pipes) {
+        const topH = Math.max(0, pipe.gapY - SKY_PIPE_GAP / 2);
+        const botY = pipe.gapY + SKY_PIPE_GAP / 2;
+        const botH = Math.max(0, SKY_CANVAS_H - botY - 14);
+
+        const shaftGrad = ctx.createLinearGradient(pipe.x, 0, pipe.x + SKY_PIPE_W, 0);
+        shaftGrad.addColorStop(0, '#4C0519');
+        shaftGrad.addColorStop(0.45, '#E11D48');
+        shaftGrad.addColorStop(1, '#881337');
+
+        // Top Pillar
+        if (topH > 10) {
+          ctx.fillStyle = shaftGrad;
+          ctx.fillRect(pipe.x, 10, SKY_PIPE_W, topH - 10);
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(pipe.x + 0.5, 10, SKY_PIPE_W - 1, topH - 10);
+
+          // Gold lip cap
+          ctx.fillStyle = '#FBBF24';
+          ctx.fillRect(pipe.x - 3, topH - 8, SKY_PIPE_W + 6, 8);
+        }
+
+        // Bottom Pillar
+        if (botH > 0) {
+          ctx.fillStyle = shaftGrad;
+          ctx.fillRect(pipe.x, botY, SKY_PIPE_W, botH);
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(pipe.x + 0.5, botY, SKY_PIPE_W - 1, botH);
+
+          // Gold lip cap
+          ctx.fillStyle = '#FBBF24';
+          ctx.fillRect(pipe.x - 3, botY, SKY_PIPE_W + 6, 8);
+        }
+      }
+
+      // Top & Bottom Danger Rails
+      ctx.fillStyle = 'rgba(225, 29, 72, 0.25)';
+      ctx.fillRect(0, 0, SKY_CANVAS_W, 10);
+      ctx.fillRect(0, SKY_CANVAS_H - 14, SKY_CANVAS_W, 14);
+      ctx.fillStyle = '#E11D48';
+      ctx.fillRect(0, 9, SKY_CANVAS_W, 1.5);
+      ctx.fillStyle = '#FBBF24';
+      ctx.fillRect(0, SKY_CANVAS_H - 14, SKY_CANVAS_W, 2);
+
+      // Sparks
+      for (const sp of sim.sparks) {
+        const alpha = Math.max(0, sp.life / sp.maxLife);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = sp.color;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, sp.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // Glowing Golden Star / Bird Player
+      const tilt =
+        phaseRef.current === 'playing'
+          ? Math.max(-0.48, Math.min(0.65, sim.playerVy / 500))
+          : Math.sin(sim.elapsed * 3.4) * 0.08;
+
+      const glowGrad = ctx.createRadialGradient(
+        SKY_PLAYER_X,
+        sim.playerY,
+        2,
+        SKY_PLAYER_X,
+        sim.playerY,
+        26
+      );
+      glowGrad.addColorStop(0, 'rgba(253, 224, 71, 0.72)');
+      glowGrad.addColorStop(0.5, 'rgba(245, 158, 11, 0.24)');
+      glowGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      ctx.fillStyle = glowGrad;
+      ctx.beginPath();
+      ctx.arc(SKY_PLAYER_X, sim.playerY, 26, 0, Math.PI * 2);
+      ctx.fill();
+
+      drawStarShape(SKY_PLAYER_X, sim.playerY, 14, 6.8, tilt);
+      ctx.fillStyle = '#FBBF24';
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = '#FEF08A';
+      ctx.stroke();
+
+      drawStarShape(SKY_PLAYER_X, sim.playerY, 7.5, 3.6, tilt);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+
+      // Flash tint on gate clear or crash
+      if (sim.flashAlpha > 0) {
+        ctx.fillStyle =
+          phaseRef.current === 'lost'
+            ? `rgba(225, 29, 72, ${sim.flashAlpha * 0.45})`
+            : `rgba(52, 211, 153, ${sim.flashAlpha * 0.3})`;
+        ctx.fillRect(0, 0, SKY_CANVAS_W, SKY_CANVAS_H);
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [resetAdRetryTracking, spawnNextPipe]);
+
+  const handleWatchAdToRetryClick = () => {
+    const targetUrl = resolveSponsorLink(loadLocalAppConfig().sponsorAdUrl);
+    adClickedAtRef.current = Date.now();
+    awayStartedAtRef.current = Date.now();
+    adRetryActiveRef.current = true;
+    setAdRetryActive(true);
+    setAdRetryWarning(null);
+    setAdSecondsLeft(
+      Math.max(1, SKY_RETRY_AD_SECONDS - Math.floor(accumulatedAwayMsRef.current / 1000))
+    );
+
+    try {
+      const opened = window.open(targetUrl, '_blank', 'noopener,noreferrer');
+      if (!opened) {
+        setAdRetryWarning(
+          'Allow pop-ups or tap again to open the sponsor offer tab for 10s.'
+        );
+      }
+    } catch {
+      setAdRetryWarning('Unable to open sponsor tab automatically.');
+    }
+  };
+
+  return (
+    <div className="space-y-2.5">
+      {/* Status & Gate Progress Row */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num">
+        <div className="flex items-center gap-1.5 text-[#FDA4AF]">
+          <span className="font-semibold">
+            {gatesPassed}/{SKY_TARGET_GATES} Gates
+          </span>
+          <span aria-hidden="true" className="text-[#5C1D2E]">
+            ·
+          </span>
+          <span className={canEarnCoins ? 'text-rose-300 font-semibold' : 'text-zinc-400'}>
+            {canEarnCoins
+              ? `+${SKY_REWARD_COINS} Coins`
+              : dailyCapReached
+                ? 'Cap Reached'
+                : `Cooldown ${cooldownSecondsLeft}s`}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <div className="h-7 px-2 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 text-[#FBBF24] inline-flex items-center gap-1 font-bold text-[11px]">
+            <Trophy className="w-3 h-3" />
+            <span>Best {bestGates}/{SKY_TARGET_GATES}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* 60fps HTML5 Canvas Stage */}
+      <div className="relative w-full aspect-[16/10] max-h-[290px] rounded-xl overflow-hidden border border-[#5C1D2E]/60 bg-[#09060A] shadow-inner shadow-black/70 select-none">
+        <canvas
+          ref={canvasRef}
+          onPointerDown={(e) => {
+            if (phase === 'idle' || phase === 'playing') {
+              e.preventDefault();
+              triggerFlap();
+            }
+          }}
+          aria-label="Sky Dash game canvas — tap anywhere to flap"
+          className="w-full h-full block touch-none cursor-pointer"
+        />
+
+        {/* Live In-Game Gate Counter Badge */}
+        {phase === 'playing' && (
+          <div className="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-[#0D0B0E]/80 border border-[#5C1D2E]/60 text-xs font-mono-num font-extrabold text-amber-300 shadow-lg">
+            {gatesPassed} / {SKY_TARGET_GATES}
+          </div>
+        )}
+
+        {/* Idle Start Overlay (Tap anywhere on canvas to launch) */}
+        {phase === 'idle' && (
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-end pb-4 px-4 bg-gradient-to-t from-black/75 via-transparent to-transparent text-center">
+            {adRetryUnlockedNotice && (
+              <div className="mb-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[11px] font-bold">
+                10s Sponsor Ad Verified — Ready to Fly!
+              </div>
+            )}
+            <div className="px-3.5 py-2 rounded-xl bg-[#0D0B0E]/85 border border-[#E11D48]/50 backdrop-blur-sm">
+              <p className="text-xs font-bold text-white">
+                Tap Anywhere to Flap &amp; Fly
+              </p>
+              <p className="text-[11px] text-[#FDA4AF] mt-0.5">
+                Clear {SKY_TARGET_GATES} pillar gates to win +{SKY_REWARD_COINS} Coins
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Crashed! Game Over Overlay with 10s Ad-Gated Retry */}
+        {phase === 'lost' && (
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            className="absolute inset-0 bg-[#0D0B0E]/88 backdrop-blur-sm flex flex-col items-center justify-center p-4 text-center space-y-3"
+          >
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-300 text-[11px] font-bold">
+                <XCircle className="w-3.5 h-3.5" />
+                <span>Crashed!</span>
+              </div>
+              <h3 className="text-base font-display font-extrabold text-white">
+                Cleared {gatesPassed} of {SKY_TARGET_GATES} Gates
+              </h3>
+              <p className="text-[11px] text-zinc-300 max-w-xs mx-auto">
+                Watch the sponsor offer for {SKY_RETRY_AD_SECONDS}s to unlock your next flight.
+              </p>
+            </div>
+
+            {adRetryWarning && (
+              <div className="w-full max-w-xs rounded-lg bg-amber-500/15 border border-amber-400/40 px-2.5 py-1.5 text-[11px] text-amber-200 flex items-center gap-1.5 text-left">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+                <span>{adRetryWarning}</span>
+              </div>
+            )}
+
+            {adRetryActive && !adRetryWarning && (
+              <div className="w-full max-w-xs space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] font-mono-num text-[#FDA4AF]">
+                  <span>Verifying sponsor visit...</span>
+                  <span className="font-bold">{adSecondsLeft}s left</span>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-[#240A12] overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-[#E11D48] to-[#FBBF24] transition-all duration-200"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        ((SKY_RETRY_AD_SECONDS - adSecondsLeft) / SKY_RETRY_AD_SECONDS) * 100
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleWatchAdToRetryClick}
+              className="min-h-[40px] px-4 rounded-xl bg-gradient-to-r from-[#E11D48] to-[#BE123C] hover:brightness-110 active:scale-[0.98] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-lg shadow-[#E11D48]/30 transition cursor-pointer"
+            >
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {adRetryActive
+                  ? `Watch Ad to Retry (${adSecondsLeft}s left)`
+                  : `Watch Ad to Retry (${SKY_RETRY_AD_SECONDS}s)`}
+              </span>
+            </button>
+          </div>
+        )}
+
+        {/* Victory Overlay (8/8 Gates Cleared) */}
+        {phase === 'won' && (
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            className="absolute inset-0 bg-[#0D0B0E]/88 backdrop-blur-sm flex flex-col items-center justify-center p-4 text-center space-y-3"
+          >
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 flex items-center justify-center">
+              <Trophy className="w-5 h-5" />
+            </div>
+            <div className="space-y-0.5">
+              <h3 className="text-base font-display font-extrabold text-white">
+                {awardState.claiming
+                  ? '8/8 Gates Cleared! Crediting...'
+                  : awardState.awarded && awardState.awarded > 0
+                    ? `8/8 Cleared! +${awardState.awarded} Coins`
+                    : '8/8 Gates Cleared! (Practice)'}
+              </h3>
+              <p className="text-[11px] text-zinc-300">
+                {awardState.awarded && awardState.awarded > 0
+                  ? 'Added to your coin wallet.'
+                  : awardState.reason === 'cap'
+                    ? 'Daily arcade cap reached.'
+                    : '1m cooldown active.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                resetAdRetryTracking();
+                resetSimState('idle');
+              }}
+              className="min-h-[38px] px-4 rounded-xl bg-[#E11D48] hover:brightness-110 active:scale-[0.98] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-md shadow-[#E11D48]/30 transition cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Play Again</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      <p className="text-[11px] text-slate-400">
+        {phase === 'lost'
+          ? 'Complete the 10s sponsor ad check above to unlock your next run.'
+          : 'Tap anywhere on the Sky Dash canvas (or press Space) to flap through 8 gates.'}
+      </p>
+    </div>
+  );
+};
+
+/* ============================================================================
  * Main Memory Arcade Section Container
  * ========================================================================== */
 
@@ -684,7 +1501,7 @@ export const MemoryArcadeSection: React.FC<MemoryArcadeSectionProps> = ({
         <div
           role="tablist"
           aria-label="Choose Memory Arcade mini-game"
-          className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 shrink-0"
+          className="flex flex-wrap items-center gap-1 p-0.5 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 shrink-0 max-w-full"
         >
           <button
             type="button"
@@ -715,6 +1532,21 @@ export const MemoryArcadeSection: React.FC<MemoryArcadeSectionProps> = ({
             <Grid2x2 className="w-3 h-3 shrink-0" />
             <span>Neon +250</span>
           </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeGame === 'sky-dash'}
+            onClick={() => setActiveGame('sky-dash')}
+            className={`min-h-[32px] px-2.5 rounded-md text-[11px] font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-all cursor-pointer ${
+              activeGame === 'sky-dash'
+                ? 'bg-[#E11D48] text-white shadow-sm'
+                : 'text-zinc-300 hover:text-white'
+            }`}
+          >
+            <Star className="w-3 h-3 shrink-0" />
+            <span>Sky Dash +350</span>
+          </button>
         </div>
       </div>
 
@@ -726,19 +1558,26 @@ export const MemoryArcadeSection: React.FC<MemoryArcadeSectionProps> = ({
           dailyCapReached={dailyCapReached}
           onWin={(baseCoins) => onClaimArcadeWin('emoji-flip', baseCoins)}
         />
-      ) : (
+      ) : activeGame === 'neon-sequence' ? (
         <NeonSequenceGame
           canEarnCoins={canEarnCoins}
           cooldownSecondsLeft={cooldownSecondsLeft}
           dailyCapReached={dailyCapReached}
           onWin={(baseCoins) => onClaimArcadeWin('neon-sequence', baseCoins)}
         />
+      ) : (
+        <SkyDashGame
+          canEarnCoins={canEarnCoins}
+          cooldownSecondsLeft={cooldownSecondsLeft}
+          dailyCapReached={dailyCapReached}
+          onWin={(baseCoins) => onClaimArcadeWin('sky-dash', baseCoins)}
+        />
       )}
 
       <div className="pt-1 border-t border-[#5C1D2E]/40 flex items-center justify-between text-[11px] text-zinc-400 font-mono-num">
         <span className="inline-flex items-center gap-1">
           <Coins className="w-3 h-3 text-[#FDA4AF]" />
-          <span>Emoji Flip +300 · Neon Sequence +250</span>
+          <span>Emoji Flip +300 · Neon +250 · Sky Dash +350</span>
         </span>
         <span>1m cooldown</span>
       </div>
