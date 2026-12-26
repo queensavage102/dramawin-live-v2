@@ -13,7 +13,6 @@ import {
   Smartphone,
   Trophy,
   Tv,
-  Users,
   Zap,
 } from 'lucide-react';
 
@@ -25,7 +24,6 @@ interface TopHeaderProps {
   onOpenLeaderboard?: () => void;
   onOpenBoost?: () => void;
   onOpenArcadeGames?: () => void;
-  onOpenInviteShare?: () => void;
   onOpenSpinWheel?: () => void;
   onOpenWatchPartyLobby?: () => void;
   onOpenCreatorPortal?: () => void;
@@ -45,7 +43,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onOpenLeaderboard,
   onOpenBoost,
   onOpenArcadeGames,
-  onOpenInviteShare,
   onOpenSpinWheel,
   onOpenWatchPartyLobby,
   onOpenCreatorPortal,
@@ -222,18 +219,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             >
               <Gamepad2 className="w-4 h-4 text-[#FDA4AF] shrink-0" />
               <span className="truncate">🎮 Arcade Games</span>
-            </button>
-          )}
-
-          {onOpenInviteShare && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => runMenuAction(onOpenInviteShare)}
-              className="w-full px-3.5 py-1.5 text-left text-[13px] font-medium text-zinc-100 hover:bg-[#2E0D17] flex items-center gap-2.5 transition-colors cursor-pointer"
-            >
-              <Users className="w-4 h-4 text-[#FF6B00] shrink-0" />
-              <span className="truncate">🤝 Invite &amp; Share</span>
             </button>
           )}
 

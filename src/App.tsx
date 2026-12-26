@@ -17,7 +17,6 @@ import { AdminBoardPage } from './components/AdminBoardPage';
 import { type ArcadeGameId, MemoryArcadeSection } from './components/BoostMiniGames';
 import { BoostSponsorAdModal } from './components/BoostSponsorAdModal';
 import { BoostTab } from './components/BoostTab';
-import { InviteShareModal } from './components/InviteShareModal';
 import { BottomNavBar } from './components/BottomNavBar';
 import { BottomAdBanner } from './components/BottomAdBanner';
 import { CheckInVaultTab } from './components/CheckInVaultTab';
@@ -72,6 +71,7 @@ import {
   getTodayWeekdayKey,
   resolveSponsorLink,
   sanitizeExternalUrl,
+  sanitizeTiktokHandle,
   sanitizeWhatsappChannelUrl,
 } from './constants';
 import { CatalogProvider, useCatalog } from './context/CatalogContext';
@@ -113,6 +113,7 @@ import {
   updateLiveTickerConfig,
   updateMysteryAndRolloverConfig,
   updateSponsorAdUrl,
+  updateTiktokHandle,
   updateWhatsappChannelUrl,
 } from './services/dramawinService';
 import {
@@ -251,8 +252,10 @@ function isAdminPath(): boolean {
   const search = window.location.search.toLowerCase();
   return (
     path === '/admin' ||
+    path.startsWith('/admin/') ||
     path.endsWith('/admin') ||
     hash === '#/admin' ||
+    hash.startsWith('#/admin/') ||
     hash === '#admin' ||
     search.includes('route=admin') ||
     search.includes('page=admin') ||
@@ -275,6 +278,7 @@ function extractReferralIdFromLocation(): string | null {
     if (
       cleanPath &&
       cleanPath !== 'admin' &&
+      !cleanPath.toLowerCase().startsWith('admin/') &&
       !cleanPath.includes('.') &&
       /^[a-zA-Z0-9_\-]{6,128}$/.test(cleanPath)
     ) {
@@ -368,7 +372,6 @@ function DramaWinApp() {
   const [leaderboardModalOpen, setLeaderboardModalOpen] = useState(false);
   const [creatorPortalOpen, setCreatorPortalOpen] = useState(false);
   const [arcadeGamesModalOpen, setArcadeGamesModalOpen] = useState(false);
-  const [inviteShareModalOpen, setInviteShareModalOpen] = useState(false);
   const [installModalOpen, setInstallModalOpen] = useState(false);
   const [profileVersion, setProfileVersion] = useState(0);
   const {
@@ -603,6 +606,7 @@ function DramaWinApp() {
       ...base,
       sponsorAdUrl: resolveSponsorLink(base.sponsorAdUrl),
       whatsappChannelUrl: sanitizeWhatsappChannelUrl(base.whatsappChannelUrl),
+      tiktokHandle: sanitizeTiktokHandle(base.tiktokHandle),
     };
   }, [cloudAppConfig, localAppConfig]);
 
@@ -686,6 +690,17 @@ function DramaWinApp() {
     setIsAdminRoute(false);
   }, []);
 
+  const navigateToAdmin = useCallback(() => {
+    if (typeof window !== 'undefined' && !isAdminPath()) {
+      try {
+        window.history.pushState({}, '', '/admin');
+      } catch {
+        window.location.hash = '#/admin';
+      }
+    }
+    setIsAdminRoute(true);
+  }, []);
+
   const showToast = useCallback(
     (
       message: string,
@@ -740,6 +755,7 @@ function DramaWinApp() {
           ...cfg,
           sponsorAdUrl: resolveSponsorLink(cfg.sponsorAdUrl),
           whatsappChannelUrl: sanitizeWhatsappChannelUrl(cfg.whatsappChannelUrl),
+          tiktokHandle: sanitizeTiktokHandle(cfg.tiktokHandle),
         };
         setCloudAppConfig(normalized);
         setLocalAppConfig(saveLocalAppConfig(normalized));
@@ -1602,7 +1618,6 @@ function DramaWinApp() {
       leaderboardModalOpen ||
       creatorPortalOpen ||
       arcadeGamesModalOpen ||
-      inviteShareModalOpen ||
       hasCompletedWalkthrough()
     ) {
       return;
@@ -1623,7 +1638,6 @@ function DramaWinApp() {
     coinStoreOpen,
     creatorPortalOpen,
     giftVaultModalOpen,
-    inviteShareModalOpen,
     isAdminRoute,
     isHumanVerified,
     leaderboardModalOpen,
@@ -1658,8 +1672,7 @@ function DramaWinApp() {
       settingsModalOpen ||
       leaderboardModalOpen ||
       creatorPortalOpen ||
-      arcadeGamesModalOpen ||
-      inviteShareModalOpen;
+      arcadeGamesModalOpen;
 
     setSupportChatOpen(false);
     setCoinStoreOpen(false);
@@ -1672,7 +1685,6 @@ function DramaWinApp() {
     setLeaderboardModalOpen(false);
     setCreatorPortalOpen(false);
     setArcadeGamesModalOpen(false);
-    setInviteShareModalOpen(false);
 
     if (activeTab !== 'watch') {
       setActiveTab('watch');
@@ -1696,7 +1708,6 @@ function DramaWinApp() {
     coinStoreOpen,
     creatorPortalOpen,
     giftVaultModalOpen,
-    inviteShareModalOpen,
     leaderboardModalOpen,
     legalModalOpen,
     howItWorksOpen,
@@ -2255,15 +2266,16 @@ function DramaWinApp() {
     }
   }, [claimBoostReward, showToast]);
 
-  const handleFollowTiktok = useCallback(async (): Promise<void> => {
-    showToast(
-      `Opened DramaWin on TikTok! Share your invite link to earn +${REFERRAL_REWARD_COINS.toLocaleString()} Coins per verified friend.`,
-      undefined,
-      'neutral',
-      undefined,
-      3000
-    );
-  }, [showToast]);
+  const handleFollowTiktokBoost = useCallback(async (): Promise<void> => {
+    const res = await claimBoostReward('tiktok_follow', 500, {
+      oneTime: true,
+      title: 'Follow DramaWin on TikTok (+500 Coins)',
+      toastMessage: 'Followed DramaWin on TikTok! +500 Coins Credited!',
+    });
+    if (res.alreadyClaimed) {
+      showToast('TikTok +500 Coins bonus already claimed!', undefined, 'neutral', undefined, 2600);
+    }
+  }, [claimBoostReward, showToast]);
 
   const handleInviteLinkCopied = useCallback(
     async (_url: string): Promise<void> => {
@@ -3512,6 +3524,18 @@ function DramaWinApp() {
     }
   };
 
+  const handleUpdateTiktokHandle = async (newHandle: string) => {
+    const sanitized = sanitizeTiktokHandle(newHandle);
+    const nextCfg = saveLocalAppConfig({ ...appConfig, tiktokHandle: sanitized });
+    setLocalAppConfig(nextCfg);
+    setCloudAppConfig(nextCfg);
+
+    const activeUser = await ensureFirebaseAdminGrant();
+    if (activeUser) {
+      await updateTiktokHandle(sanitized, nextCfg);
+    }
+  };
+
   const handleUpdateEmbeddedAdHtml = async (html: string) => {
     const nextCfg = saveLocalAppConfig({ ...appConfig, embeddedAdHtml: html });
     setLocalAppConfig(nextCfg);
@@ -3727,6 +3751,7 @@ function DramaWinApp() {
         onUpdateSeriesPoster={updateSeriesPoster}
         onUpdateSponsorUrl={handleUpdateSponsorUrl}
         onUpdateWhatsappChannelUrl={handleUpdateWhatsappChannelUrl}
+        onUpdateTiktokHandle={handleUpdateTiktokHandle}
         onUpdateEmbeddedAdHtml={handleUpdateEmbeddedAdHtml}
         onUpdateLiveTicker={handleUpdateLiveTicker}
         onUpdateMysteryAndRollover={handleUpdateMysteryAndRollover}
@@ -3866,7 +3891,6 @@ function DramaWinApp() {
         onOpenLeaderboard={() => setLeaderboardModalOpen(true)}
         onOpenBoost={() => setActiveTab('boost')}
         onOpenArcadeGames={() => setArcadeGamesModalOpen(true)}
-        onOpenInviteShare={() => setInviteShareModalOpen(true)}
         onOpenSpinWheel={() => setSpinModalOpen(true)}
         onOpenWatchPartyLobby={() => handleOpenWatchPartyLobby()}
         onOpenCreatorPortal={() => setCreatorPortalOpen(true)}
@@ -3892,6 +3916,7 @@ function DramaWinApp() {
           }
           setInstallModalOpen(true);
         }}
+        onOpenAdmin={navigateToAdmin}
         onOpenSettings={() => setSettingsModalOpen(true)}
       />
 
@@ -4092,6 +4117,16 @@ function DramaWinApp() {
                 boostState.claimedTasks?.whatsapp_channel
             )}
             whatsappChannelUrl={appConfig.whatsappChannelUrl}
+            tiktokClaimed={Boolean(
+              privateProfile.claimedTasks?.tiktok_follow ||
+                boostState.claimedTasks?.tiktok_follow ||
+                boostState.tiktokClaimed
+            )}
+            tiktokHandle={appConfig.tiktokHandle}
+            referralUserId={referralUserId}
+            referralsJoinedCount={referralsJoinedCount}
+            onInviteLinkCopied={handleInviteLinkCopied}
+            onWhatsappShared={handleWhatsappShared}
             onOpenWatch5AdsModal={() => {
               const targetUrl = resolveSponsorLink(appConfig.sponsorAdUrl);
               let opened: Window | null = null;
@@ -4105,6 +4140,7 @@ function DramaWinApp() {
             }}
             onJoinTelegramChannel={handleJoinTelegramChannel}
             onFollowWhatsappChannel={handleFollowWhatsappChannel}
+            onFollowTiktok={handleFollowTiktokBoost}
             onOpenCoinStore={handleOpenCoinStoreStandalone}
           />
         )}
@@ -4646,25 +4682,6 @@ function DramaWinApp() {
           </div>
         </div>
       )}
-
-      {/* Full-Screen Invite & Share View (Opened via 3-dot menu) */}
-      <InviteShareModal
-        open={inviteShareModalOpen}
-        onClose={() => setInviteShareModalOpen(false)}
-        referralUserId={referralUserId}
-        referralsJoinedCount={referralsJoinedCount}
-        isFirstShareDone={Boolean(
-          privateProfile.claimedTasks?.first_share || boostState.claimedTasks?.first_share
-        )}
-        isTiktokDone={Boolean(
-          privateProfile.claimedTasks?.tiktok_follow ||
-            boostState.claimedTasks?.tiktok_follow ||
-            boostState.tiktokClaimed
-        )}
-        onInviteLinkCopied={handleInviteLinkCopied}
-        onWhatsappShared={handleWhatsappShared}
-        onFollowTiktok={handleFollowTiktok}
-      />
 
       {/* Full-Screen Creator Partner Portal View (Opened via 3-dot menu) */}
       {creatorPortalOpen && (

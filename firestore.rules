@@ -242,6 +242,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'sponsorAdUrl',
           'whatsappChannelUrl',
+          'tiktokHandle',
           'embeddedAdHtml',
           'poolPrizeZar',
           'rolloverAmountZar',
@@ -262,6 +263,7 @@ service cloud.firestore {
         ])
         && data.sponsorAdUrl is string && data.sponsorAdUrl.size() >= 8 && data.sponsorAdUrl.size() <= 500
         && (!('whatsappChannelUrl' in data) || (data.whatsappChannelUrl is string && data.whatsappChannelUrl.size() >= 8 && data.whatsappChannelUrl.size() <= 500))
+        && (!('tiktokHandle' in data) || (data.tiktokHandle is string && data.tiktokHandle.size() >= 2 && data.tiktokHandle.size() <= 64 && data.tiktokHandle.matches('^[a-zA-Z0-9._]+$')))
         && (!('embeddedAdHtml' in data) || (data.embeddedAdHtml is string && data.embeddedAdHtml.size() <= 8000))
         && data.poolPrizeZar is number && data.poolPrizeZar >= 0 && data.poolPrizeZar <= 1000000
         && (!('rolloverAmountZar' in data) || (data.rolloverAmountZar is number && data.rolloverAmountZar >= 0 && data.rolloverAmountZar <= 1000000))

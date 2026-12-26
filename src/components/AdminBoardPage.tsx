@@ -49,6 +49,7 @@ import {
   DEFAULT_LIVE_TICKER_NAMES,
   DEFAULT_POOL_PRIZE_ZAR,
   DEFAULT_REAL_AD_SCRIPT,
+  DEFAULT_TIKTOK_HANDLE,
   DEFAULT_VIDEO_START_SECONDS,
   DEFAULT_WHATSAPP_CHANNEL_URL,
   DRAMA_CATEGORIES,
@@ -68,6 +69,7 @@ import {
   resolveYouTubeAutoPosterUrl,
   sanitizeMediaUrl,
   sanitizePosterUrl,
+  sanitizeTiktokHandle,
   sanitizeWhatsappChannelUrl,
   toSeriesId,
 } from '../constants';
@@ -141,6 +143,7 @@ interface AdminBoardPageProps {
   onDeleteSection: (name: string, removeEpisodes?: boolean) => Promise<void>;
   onUpdateSponsorUrl: (newUrl: string) => Promise<void>;
   onUpdateWhatsappChannelUrl: (newUrl: string) => Promise<void>;
+  onUpdateTiktokHandle: (newHandle: string) => Promise<void>;
   onUpdateEmbeddedAdHtml: (html: string) => Promise<void>;
   onUpdateLiveTicker: (enabled: boolean, names: string[]) => Promise<void>;
   onUpdateMysteryAndRollover: (updates: {
@@ -351,6 +354,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
   onDeleteSection,
   onUpdateSponsorUrl,
   onUpdateWhatsappChannelUrl,
+  onUpdateTiktokHandle,
   onUpdateEmbeddedAdHtml,
   onUpdateLiveTicker,
   onUpdateMysteryAndRollover,
@@ -384,6 +388,11 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     sanitizeWhatsappChannelUrl(appConfig.whatsappChannelUrl)
   );
   const [savingWhatsappUrl, setSavingWhatsappUrl] = useState(false);
+
+  const [tiktokHandleInput, setTiktokHandleInput] = useState(() =>
+    sanitizeTiktokHandle(appConfig.tiktokHandle)
+  );
+  const [savingTiktokHandle, setSavingTiktokHandle] = useState(false);
 
   const [embeddedAdInput, setEmbeddedAdInput] = useState(appConfig.embeddedAdHtml || '');
   const [savingEmbed, setSavingEmbed] = useState(false);
@@ -719,6 +728,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
   useEffect(() => {
     setSponsorUrlInput(appConfig.sponsorAdUrl);
     setWhatsappChannelUrlInput(sanitizeWhatsappChannelUrl(appConfig.whatsappChannelUrl));
+    setTiktokHandleInput(sanitizeTiktokHandle(appConfig.tiktokHandle));
     setEmbeddedAdInput(appConfig.embeddedAdHtml || '');
     setPoolPrizeInput(String(appConfig.poolPrizeZar ?? 50));
     setRolloverInput(String(appConfig.rolloverAmountZar ?? 0));
@@ -732,6 +742,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
   }, [
     appConfig.sponsorAdUrl,
     appConfig.whatsappChannelUrl,
+    appConfig.tiktokHandle,
     appConfig.embeddedAdHtml,
     appConfig.r5WinnerUsername,
     appConfig.nextPickWinsR5,
@@ -1334,6 +1345,31 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       );
     } finally {
       setSavingWhatsappUrl(false);
+    }
+  };
+
+  const handleSaveTiktokHandle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingTiktokHandle(true);
+    setStatusMessage(null);
+    try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
+      const nextHandle = sanitizeTiktokHandle(tiktokHandleInput);
+      setTiktokHandleInput(nextHandle);
+      await onUpdateTiktokHandle(nextHandle);
+      showAdminToast(
+        firebaseUserEmail
+          ? 'Saved! TikTok Handle synced to Firebase for all visitors.'
+          : 'Saved! TikTok Handle updated locally (connect Google above to sync to Firebase).'
+      );
+    } catch (err) {
+      setStatusMessage(
+        err instanceof Error ? err.message : 'Failed to update TikTok Handle.'
+      );
+    } finally {
+      setSavingTiktokHandle(false);
     }
   };
 
@@ -4114,6 +4150,45 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
                     className="min-h-[44px] px-5 rounded-xl gold-gradient-bg text-[#FFFFFF] font-semibold text-xs sm:text-sm whitespace-nowrap shrink-0 hover:brightness-105 disabled:opacity-60 cursor-pointer"
                   >
                     {savingWhatsappUrl ? 'Saving...' : 'Update Link'}
+                  </button>
+                </form>
+              </div>
+
+              <div className="obsidian-card rounded-2xl p-5 space-y-3 lg:col-span-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Video className="w-4 h-4 text-[#E11D48]" />
+                    <h2 className="text-base font-display font-bold text-[#F1F5F9]">
+                      Site Settings · TikTok Handle
+                    </h2>
+                  </div>
+                  <span className="text-[11px] text-[#94A3B8]">Boost &amp; Earn (+500)</span>
+                </div>
+                <form
+                  onSubmit={handleSaveTiktokHandle}
+                  className="flex flex-col sm:flex-row gap-2.5"
+                >
+                  <div className="flex-1 min-w-0 flex items-center rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 focus-within:border-[#E11D48] overflow-hidden">
+                    <span className="pl-3.5 pr-1 text-xs sm:text-sm font-mono-num text-[#94A3B8] whitespace-nowrap select-none shrink-0">
+                      https://tiktok.com/@
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      maxLength={64}
+                      value={tiktokHandleInput}
+                      onChange={(e) => setTiktokHandleInput(e.target.value)}
+                      placeholder={DEFAULT_TIKTOK_HANDLE}
+                      aria-label="TikTok Handle"
+                      className="flex-1 min-w-0 min-h-[44px] pr-3.5 bg-transparent text-sm text-[#F1F5F9] focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={savingTiktokHandle}
+                    className="min-h-[44px] px-5 rounded-xl gold-gradient-bg text-[#FFFFFF] font-semibold text-xs sm:text-sm whitespace-nowrap shrink-0 hover:brightness-105 disabled:opacity-60 cursor-pointer"
+                  >
+                    {savingTiktokHandle ? 'Saving...' : 'Update Handle'}
                   </button>
                 </form>
               </div>

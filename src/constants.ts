@@ -21,6 +21,7 @@ export const MONETAG_LINK = hasFullUrlPath(ENV_MONETAG_DIRECT_LINK)
 export const MONETAG_AD_URL = MONETAG_LINK;
 export const DEFAULT_SPONSOR_URL = MONETAG_AD_URL;
 export const DEFAULT_WHATSAPP_CHANNEL_URL = 'https://whatsapp.com';
+export const DEFAULT_TIKTOK_HANDLE = 'faceless_creator_sa1';
 export const PUBLIC_APP_SHARE_ORIGIN = 'https://watchdramawin.xyz';
 export const PAYPAL_CLIENT_ID =
   'BAAGnEpDoMjGo6cuzqPP7DWiqEt_tepxcCSWVX6zU5E_0xQo_5W9HJN3U10DZ47P6Y9jhnYYfRzxWMnQk';
@@ -827,6 +828,25 @@ export function sanitizeWhatsappChannelUrl(raw?: string): string {
     // Fall back to default URL
   }
   return DEFAULT_WHATSAPP_CHANNEL_URL;
+}
+
+export function sanitizeTiktokHandle(raw?: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) {
+    return DEFAULT_TIKTOK_HANDLE;
+  }
+  const withoutDomain = trimmed
+    .replace(/^https?:\/\/(www\.)?tiktok\.com\/?@?/i, '')
+    .replace(/^(www\.)?tiktok\.com\/?@?/i, '')
+    .replace(/[/?#].*$/, '')
+    .replace(/^@+/, '')
+    .trim();
+  const cleaned = withoutDomain.replace(/[^a-zA-Z0-9._]/g, '').slice(0, 64);
+  return cleaned.length >= 2 ? cleaned : DEFAULT_TIKTOK_HANDLE;
+}
+
+export function buildTiktokProfileUrl(handle?: string): string {
+  return `https://tiktok.com/@${sanitizeTiktokHandle(handle)}`;
 }
 
 export function sanitizeMediaUrl(raw?: string): string {

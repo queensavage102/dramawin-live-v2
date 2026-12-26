@@ -6,6 +6,7 @@ import {
   DEFAULT_POOL_TARGET_COINS,
   DEFAULT_QUALIFICATION_THRESHOLD,
   DEFAULT_SPONSOR_URL,
+  DEFAULT_TIKTOK_HANDLE,
   DEFAULT_WHATSAPP_CHANNEL_URL,
   LEGACY_BROKEN_SERIES_NAMES,
   MYSTERY_CYCLE_BOXES,
@@ -26,6 +27,7 @@ import {
   sanitizeExternalUrl,
   sanitizeMediaUrl,
   sanitizePosterUrl,
+  sanitizeTiktokHandle,
   sanitizeWhatsappChannelUrl,
   syncLocalStorageCatalogMigration,
   toSeriesId,
@@ -58,6 +60,7 @@ const LOCAL_DELETED_IDS_KEY = 'dramawin_deleted_ids_v1';
 export const DEFAULT_LOCAL_APP_CONFIG: AppConfig = {
   sponsorAdUrl: DEFAULT_SPONSOR_URL,
   whatsappChannelUrl: DEFAULT_WHATSAPP_CHANNEL_URL,
+  tiktokHandle: DEFAULT_TIKTOK_HANDLE,
   embeddedAdHtml: '',
   poolPrizeZar: DEFAULT_POOL_PRIZE_ZAR,
   rolloverAmountZar: 0,
@@ -316,6 +319,11 @@ export function loadLocalAppConfig(): AppConfig {
   const normalizedWhatsapp = sanitizeWhatsappChannelUrl(merged.whatsappChannelUrl);
   if (merged.whatsappChannelUrl !== normalizedWhatsapp) {
     merged.whatsappChannelUrl = normalizedWhatsapp;
+    safeWriteJson(LOCAL_CONFIG_KEY, merged);
+  }
+  const normalizedTiktok = sanitizeTiktokHandle(merged.tiktokHandle);
+  if (merged.tiktokHandle !== normalizedTiktok) {
+    merged.tiktokHandle = normalizedTiktok;
     safeWriteJson(LOCAL_CONFIG_KEY, merged);
   }
   // Migrate legacy 500 coin threshold caches up to 500,000 coins

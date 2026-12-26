@@ -31,6 +31,7 @@ import {
   DEFAULT_POOL_TARGET_COINS,
   DEFAULT_QUALIFICATION_THRESHOLD,
   DEFAULT_SPONSOR_URL,
+  DEFAULT_TIKTOK_HANDLE,
   DEFAULT_VIDEO_START_SECONDS,
   DEFAULT_WHATSAPP_CHANNEL_URL,
   LEGACY_PLACEHOLDER_EPISODE_IDS,
@@ -51,6 +52,7 @@ import {
   normalizeSocialValue,
   sanitizeExternalUrl,
   sanitizePosterUrl,
+  sanitizeTiktokHandle,
   sanitizeWhatsappChannelUrl,
   toCreatorId,
   toSeriesId,
@@ -76,6 +78,7 @@ import { BoxOutcome } from '../components/MysteryVaultCard';
 export const DEFAULT_APP_CONFIG: AppConfig = {
   sponsorAdUrl: DEFAULT_SPONSOR_URL,
   whatsappChannelUrl: DEFAULT_WHATSAPP_CHANNEL_URL,
+  tiktokHandle: DEFAULT_TIKTOK_HANDLE,
   embeddedAdHtml: '',
   poolPrizeZar: DEFAULT_POOL_PRIZE_ZAR,
   rolloverAmountZar: 0,
@@ -286,6 +289,7 @@ export function subscribeAppConfig(
           ...DEFAULT_APP_CONFIG,
           ...data,
           whatsappChannelUrl: sanitizeWhatsappChannelUrl(data.whatsappChannelUrl),
+          tiktokHandle: sanitizeTiktokHandle(data.tiktokHandle),
         });
       } else {
         onData(DEFAULT_APP_CONFIG);
@@ -1935,6 +1939,7 @@ function buildFullConfigPayload(currentConfig: AppConfig, overrides: Partial<App
     whatsappChannelUrl: sanitizeWhatsappChannelUrl(
       overrides.whatsappChannelUrl ?? currentConfig.whatsappChannelUrl
     ).slice(0, 500),
+    tiktokHandle: sanitizeTiktokHandle(overrides.tiktokHandle ?? currentConfig.tiktokHandle),
     embeddedAdHtml: (overrides.embeddedAdHtml ?? currentConfig.embeddedAdHtml ?? '').slice(0, 8000),
     poolPrizeZar: overrides.poolPrizeZar ?? currentConfig.poolPrizeZar,
     rolloverAmountZar: overrides.rolloverAmountZar ?? currentConfig.rolloverAmountZar ?? 0,
@@ -2008,6 +2013,22 @@ export async function updateWhatsappChannelUrl(
     await setDoc(
       doc(db, 'appConfig', 'global'),
       buildFullConfigPayload(currentConfig, { whatsappChannelUrl: sanitized })
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'appConfig/global');
+  }
+}
+
+export async function updateTiktokHandle(
+  newHandle: string,
+  currentConfig: AppConfig
+): Promise<void> {
+  const sanitized = sanitizeTiktokHandle(newHandle);
+  try {
+    await ensureAdminFirebaseSession();
+    await setDoc(
+      doc(db, 'appConfig', 'global'),
+      buildFullConfigPayload(currentConfig, { tiktokHandle: sanitized })
     );
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'appConfig/global');
