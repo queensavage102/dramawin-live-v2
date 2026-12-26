@@ -134,7 +134,6 @@ import {
   joinWatchPartyRoom,
   leaveWatchPartyRoom,
   loadLocalUnlockedWatchPartyRoomIds,
-  loadRestorableWatchPartySession,
   markWatchPartyRoomUnlocked,
   normalizeRoomCode,
   parseDurationLabelToSeconds,
@@ -2532,9 +2531,6 @@ function DramaWinApp() {
       }
 
       enterWatchPartyRoomImmediate(room, role);
-      if (!options?.skipCoinStorePrompt && !isHost && !isSessionUnlocked) {
-        setCoinStoreOpen(true);
-      }
     },
     [enterWatchPartyRoomImmediate]
   );
@@ -2744,15 +2740,40 @@ function DramaWinApp() {
 
       const threshold = cfgNow.qualificationThreshold || DEFAULT_QUALIFICATION_THRESHOLD;
       if (cloudNow) {
+        const optimisticCoins = Math.max(0, playerNow.coins - safeCost);
+        const optimisticPlayer: LeaderboardPlayer = {
+          ...playerNow,
+          coins: optimisticCoins,
+        };
+        latestStateRef.current.currentPlayer = optimisticPlayer;
+        setCloudLeaderboard((prev) => {
+          const exists = prev.some((p) => p.uid === playerNow.uid);
+          return exists
+            ? prev.map((p) => (p.uid === playerNow.uid ? { ...p, coins: optimisticCoins } : p))
+            : [...prev, optimisticPlayer];
+        });
+
         try {
           const updatedCoins = await spendPlayerCoinsAtomic(playerNow.uid, safeCost, {
             category: 'watch-party',
             title: title.slice(0, 100),
           });
-          setCloudLeaderboard((prev) =>
-            prev.map((p) => (p.uid === playerNow.uid ? { ...p, coins: updatedCoins } : p))
-          );
+          const committedPlayer: LeaderboardPlayer = {
+            ...playerNow,
+            coins: updatedCoins,
+          };
+          latestStateRef.current.currentPlayer = committedPlayer;
+          setCloudLeaderboard((prev) => {
+            const exists = prev.some((p) => p.uid === playerNow.uid);
+            return exists
+              ? prev.map((p) => (p.uid === playerNow.uid ? { ...p, coins: updatedCoins } : p))
+              : [...prev, committedPlayer];
+          });
         } catch (err) {
+          latestStateRef.current.currentPlayer = playerNow;
+          setCloudLeaderboard((prev) =>
+            prev.map((p) => (p.uid === playerNow.uid ? { ...p, coins: playerNow.coins } : p))
+          );
           showToast(
             err instanceof Error ? err.message : 'Unable to spend Coins right now.',
             undefined,
@@ -2773,6 +2794,8 @@ function DramaWinApp() {
             title: title.slice(0, 100),
           },
         });
+        latestStateRef.current.currentPlayer = res.player;
+        latestStateRef.current.privateProfile = res.privateProfile;
         setGuestPlayer(res.player);
         setGuestPrivate(res.privateProfile);
         setLocalTransactions(res.transactions);
@@ -3002,60 +3025,49 @@ function DramaWinApp() {
     }
   }, [activeWatchPartyRoom, activeWatchPartyRole, firebaseUser?.uid]);
 
-  // Auto-join ?room=CODE invite link OR restore previously active Watch Party session directly into unified lobby
+  // Auto-join ONLY when an explicit ?room=CODE invite parameter is present in the URL;
+  // never pop up the Watch Party or Lobby Pass modal automatically on initial / load or refresh.
   useEffect(() => {
     if (isAdminRoute || !splashDone || autoJoinedPartyRef.current) return;
     autoJoinedPartyRef.current = true;
 
     const code = capturedPartyCodeRef.current;
-    if (code) {
-      void fetchWatchPartyRoom(code)
-        .then(async (room) => {
-          if (!room || !isWatchPartyRoomOpen(room)) {
-            showToast(
-              `Watch Lobby "${code}" was not found or has ended.`,
-              undefined,
-              'neutral',
-              undefined,
-              3200
-            );
-            return;
-          }
-          const isHost = isWatchPartyRoomHost(room);
-          if (!isHost) {
-            const capacityCheck = await isWatchPartyRoomFull(room);
-            if (capacityCheck.full) {
-              showToast(
-                `Watch Lobby "${room.roomId}" is full (${capacityCheck.viewerCount}/${capacityCheck.capacity} watching).`,
-                undefined,
-                'error',
-                undefined,
-                3500
-              );
-              return;
-            }
-          }
-          handleEnterWatchPartyRoom(room, isHost ? 'host' : 'guest');
-        })
-        .catch(() => {
-          showToast('Unable to load invited Watch Lobby right now.', undefined, 'error', undefined, 2800);
-        });
+    if (!code) {
+      void clearActiveWatchPartySessionState();
       return;
     }
 
-    // No ?room= param: check if user had an active Watch Party session saved before switching apps
-    void loadRestorableWatchPartySession()
-      .then(async (saved) => {
-        if (!saved || activeWatchPartyRoomRef.current) return;
-        const room = await fetchWatchPartyRoom(saved.roomId);
+    void fetchWatchPartyRoom(code)
+      .then(async (room) => {
         if (!room || !isWatchPartyRoomOpen(room)) {
-          await clearActiveWatchPartySessionState();
+          showToast(
+            `Watch Lobby "${code}" was not found or has ended.`,
+            undefined,
+            'neutral',
+            undefined,
+            3200
+          );
           return;
         }
-        const resolvedRole: 'host' | 'guest' = isWatchPartyRoomHost(room) ? 'host' : saved.role;
-        handleEnterWatchPartyRoom(room, resolvedRole, { skipCoinStorePrompt: true });
+        const isHost = isWatchPartyRoomHost(room);
+        if (!isHost) {
+          const capacityCheck = await isWatchPartyRoomFull(room);
+          if (capacityCheck.full) {
+            showToast(
+              `Watch Lobby "${room.roomId}" is full (${capacityCheck.viewerCount}/${capacityCheck.capacity} watching).`,
+              undefined,
+              'error',
+              undefined,
+              3500
+            );
+            return;
+          }
+        }
+        handleEnterWatchPartyRoom(room, isHost ? 'host' : 'guest');
       })
-      .catch(() => {});
+      .catch(() => {
+        showToast('Unable to load invited Watch Lobby right now.', undefined, 'error', undefined, 2800);
+      });
   }, [isAdminRoute, splashDone, handleEnterWatchPartyRoom, showToast]);
 
   // Entry gate (10s Sponsor Ad or 1,000 Coins) lives directly inside the unified Watch Party Lobby screen.
@@ -4313,13 +4325,31 @@ function DramaWinApp() {
               sessionStorage.setItem('dw_guest_unlocked_' + cleanId, 'true');
             } catch {}
           }
+          setCoinStoreOpen(false);
           setPendingWatchPartyGate(null);
           enterWatchPartyRoomImmediate(gate.room, gate.role);
+          showToast(
+            `Watch Room Unlocked! (-${WATCH_PARTY_ENTRY_COIN_COST.toLocaleString()} Coins)`,
+            undefined,
+            'gold',
+            undefined,
+            2600
+          );
           return true;
         }}
         onOpenCoinStore={() => setCoinStoreOpen(true)}
         onEarlyExit={(msg) => showToast(msg, undefined, 'error', undefined, 3000)}
-        onCancel={() => setPendingWatchPartyGate(null)}
+        onCancel={() => {
+          setPendingWatchPartyGate(null);
+          void clearActiveWatchPartySessionState();
+          if (typeof window !== 'undefined') {
+            try {
+              if (window.location.search.includes('room=')) {
+                window.history.replaceState(null, '', window.location.pathname || '/');
+              }
+            } catch {}
+          }
+        }}
       />
 
       {/* Full-Screen Terms & Privacy Page (Virtual Coins Disclaimer, Privacy Policy & Terms of Service) */}

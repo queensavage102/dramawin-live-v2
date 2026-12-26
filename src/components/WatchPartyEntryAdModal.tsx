@@ -67,6 +67,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
   } | null>(null);
 
   const onCompleteRef = useRef(onComplete);
+  const onEnterWithCoinsRef = useRef(onEnterWithCoins);
   const openRef = useRef(open);
   const roomCodeRef = useRef(roomCode);
   const cancelledRef = useRef(false);
@@ -82,6 +83,10 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
   useEffect(() => {
     onCompleteRef.current = onComplete;
   }, [onComplete]);
+
+  useEffect(() => {
+    onEnterWithCoinsRef.current = onEnterWithCoins;
+  }, [onEnterWithCoins]);
 
   useEffect(() => {
     openRef.current = open;
@@ -321,7 +326,9 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
     onCancel();
   };
 
-  const handleCoinEntryClick = async () => {
+  const handleCoinEntryClick = async (e?: React.MouseEvent) => {
+    e?.preventDefault();
+    e?.stopPropagation();
     if (spendingCoins || entering) return;
 
     if (!canAffordCoins) {
@@ -333,20 +340,27 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
       return;
     }
 
-    if (!onEnterWithCoins) return;
+    const enterFn = onEnterWithCoinsRef.current;
+    if (!enterFn) return;
     cancelledRef.current = true;
     resetCurrentAdTimer();
     setStatusNotice(null);
     setSpendingCoins(true);
     try {
-      const ok = await onEnterWithCoins();
+      const ok = await enterFn();
       if (!ok) {
         cancelledRef.current = false;
         setStatusNotice({
           tone: 'warning',
-          text: `Unable to spend ${entryCoinCost.toLocaleString()} Coins. Please top up in Coin Store.`,
+          text: `Unable to spend ${entryCoinCost.toLocaleString()} Coins right now. Please try again.`,
         });
       }
+    } catch {
+      cancelledRef.current = false;
+      setStatusNotice({
+        tone: 'warning',
+        text: `Unable to spend ${entryCoinCost.toLocaleString()} Coins right now. Please try again.`,
+      });
     } finally {
       setSpendingCoins(false);
     }
@@ -500,7 +514,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
               <button
                 type="button"
                 disabled={spendingCoins}
-                onClick={() => void handleCoinEntryClick()}
+                onClick={(e) => void handleCoinEntryClick(e)}
                 className={`flex-1 min-w-0 min-h-[46px] px-3.5 rounded-2xl border text-xs sm:text-sm font-black inline-flex items-center justify-between gap-2 transition cursor-pointer ${
                   canAffordCoins
                     ? 'bg-[#E11D48] hover:bg-[#BE123C] border-rose-300 text-[#FFFFFF] shadow-[0_8px_22px_rgba(225,29,72,0.35)] active:scale-[0.98]'
@@ -516,7 +530,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
                   <span className="truncate">
                     {spendingCoins
                       ? 'Unlocking...'
-                      : `Pay ${entryCoinCost.toLocaleString()} Coins (Instant)`}
+                      : `Pay ${entryCoinCost.toLocaleString()} Coins`}
                   </span>
                 </span>
                 <span className="font-mono-num text-[11px] opacity-90 shrink-0">
@@ -529,6 +543,7 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
                   type="button"
                   disabled={spendingCoins}
                   onClick={(e) => {
+                    e.preventDefault();
                     e.stopPropagation();
                     onOpenCoinStore();
                   }}
