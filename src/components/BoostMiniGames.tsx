@@ -696,6 +696,7 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
     gatesCleared: number;
     elapsed: number;
     flashAlpha: number;
+    flapTimer: number;
   }>({
     playerY: SKY_CANVAS_H * 0.48,
     playerVy: 0,
@@ -711,6 +712,7 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
     gatesCleared: 0,
     elapsed: 0,
     flashAlpha: 0,
+    flapTimer: 0,
   });
 
   // Ad retry timestamp verification refs
@@ -917,6 +919,7 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
     } else {
       simRef.current.playerVy = SKY_FLAP_VY;
     }
+    simRef.current.flapTimer = 0.24;
 
     // Spawn golden flap sparks
     const sparks = simRef.current.sparks;
@@ -962,20 +965,116 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
     let rafId = 0;
     let lastTime = performance.now();
 
-    const drawStarShape = (cx: number, cy: number, outerR: number, innerR: number, rot: number) => {
+    const drawBirdCharacter = (
+      cx: number,
+      cy: number,
+      tiltRad: number,
+      wingAngleRad: number
+    ) => {
       ctx.save();
       ctx.translate(cx, cy);
-      ctx.rotate(rot);
+      ctx.rotate(tiltRad);
+
+      // Tail feathers (crimson + gold)
       ctx.beginPath();
-      for (let i = 0; i < 10; i += 1) {
-        const angle = (Math.PI / 5) * i - Math.PI / 2;
-        const r = i % 2 === 0 ? outerR : innerR;
-        const px = Math.cos(angle) * r;
-        const py = Math.sin(angle) * r;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
+      ctx.moveTo(-10, -1);
+      ctx.lineTo(-20, -6.5);
+      ctx.lineTo(-16.5, -0.5);
+      ctx.lineTo(-20.5, 4.5);
+      ctx.lineTo(-10, 4);
       ctx.closePath();
+      ctx.fillStyle = '#E11D48';
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = '#FBBF24';
+      ctx.stroke();
+
+      // Cute top head crest feather
+      ctx.beginPath();
+      ctx.moveTo(-1, -9.5);
+      ctx.quadraticCurveTo(-5, -15, -9, -12.5);
+      ctx.quadraticCurveTo(-5.5, -9.5, -3.5, -8.5);
+      ctx.closePath();
+      ctx.fillStyle = '#E11D48';
+      ctx.fill();
+
+      // Rounded golden-crimson body
+      const bodyGrad = ctx.createLinearGradient(0, -11, 0, 11);
+      bodyGrad.addColorStop(0, '#FDE047');
+      bodyGrad.addColorStop(0.55, '#F59E0B');
+      bodyGrad.addColorStop(1, '#BE123C');
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 13.5, 10.5, 0, 0, Math.PI * 2);
+      ctx.fillStyle = bodyGrad;
+      ctx.fill();
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = '#FEF08A';
+      ctx.stroke();
+
+      // Warm breast highlight
+      ctx.beginPath();
+      ctx.ellipse(4, 3.8, 7.5, 4.5, -0.15, 0, Math.PI);
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.45)';
+      ctx.fill();
+
+      // Orange beak (upper + lower)
+      ctx.beginPath();
+      ctx.moveTo(11, -2.8);
+      ctx.lineTo(20, 0.5);
+      ctx.lineTo(11, 2.2);
+      ctx.closePath();
+      ctx.fillStyle = '#F97316';
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = '#FED7AA';
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(11, 1.8);
+      ctx.lineTo(17.5, 2.4);
+      ctx.lineTo(11, 4.6);
+      ctx.closePath();
+      ctx.fillStyle = '#EA580C';
+      ctx.fill();
+
+      // Cute expressive eye
+      ctx.beginPath();
+      ctx.arc(6.2, -3.1, 3.7, 0, Math.PI * 2);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      ctx.lineWidth = 0.8;
+      ctx.strokeStyle = '#4C0519';
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(7.3, -3.1, 2.0, 0, Math.PI * 2);
+      ctx.fillStyle = '#111827';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(8.0, -3.9, 0.85, 0, Math.PI * 2);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+
+      // Animated flapping wing (pivots from shoulder)
+      ctx.save();
+      ctx.translate(-2.5, 0.8);
+      ctx.rotate(wingAngleRad);
+      const wingGrad = ctx.createLinearGradient(0, -6, 0, 7);
+      wingGrad.addColorStop(0, '#FBBF24');
+      wingGrad.addColorStop(1, '#E11D48');
+      ctx.beginPath();
+      ctx.moveTo(4, -2);
+      ctx.quadraticCurveTo(-5, -7.5, -10.5, 0.5);
+      ctx.quadraticCurveTo(-5, 7, 4.5, 3);
+      ctx.closePath();
+      ctx.fillStyle = wingGrad;
+      ctx.fill();
+      ctx.lineWidth = 1.1;
+      ctx.strokeStyle = '#FEF08A';
+      ctx.stroke();
+      ctx.restore();
+
       ctx.restore();
     };
 
@@ -987,6 +1086,9 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
       sim.elapsed += dt;
       if (sim.flashAlpha > 0) {
         sim.flashAlpha = Math.max(0, sim.flashAlpha - dt * 2.8);
+      }
+      if (sim.flapTimer > 0) {
+        sim.flapTimer = Math.max(0, sim.flapTimer - dt);
       }
 
       // Scroll background stars smoothly in idle & playing
@@ -1178,11 +1280,18 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
       }
       ctx.globalAlpha = 1;
 
-      // Glowing Golden Star / Bird Player
+      // Animated Golden-Crimson Bird Player
       const tilt =
         phaseRef.current === 'playing'
           ? Math.max(-0.48, Math.min(0.65, sim.playerVy / 500))
           : Math.sin(sim.elapsed * 3.4) * 0.08;
+
+      const wingAngle =
+        sim.flapTimer > 0
+          ? -0.85 * Math.sin((sim.flapTimer / 0.24) * Math.PI)
+          : phaseRef.current === 'idle'
+            ? Math.sin(sim.elapsed * 9) * 0.3
+            : Math.sin(sim.elapsed * 14) * 0.16;
 
       const glowGrad = ctx.createRadialGradient(
         SKY_PLAYER_X,
@@ -1192,24 +1301,15 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
         sim.playerY,
         26
       );
-      glowGrad.addColorStop(0, 'rgba(253, 224, 71, 0.72)');
-      glowGrad.addColorStop(0.5, 'rgba(245, 158, 11, 0.24)');
-      glowGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      glowGrad.addColorStop(0, 'rgba(253, 224, 71, 0.65)');
+      glowGrad.addColorStop(0.5, 'rgba(225, 29, 72, 0.24)');
+      glowGrad.addColorStop(1, 'rgba(225, 29, 72, 0)');
       ctx.fillStyle = glowGrad;
       ctx.beginPath();
       ctx.arc(SKY_PLAYER_X, sim.playerY, 26, 0, Math.PI * 2);
       ctx.fill();
 
-      drawStarShape(SKY_PLAYER_X, sim.playerY, 14, 6.8, tilt);
-      ctx.fillStyle = '#FBBF24';
-      ctx.fill();
-      ctx.lineWidth = 1.6;
-      ctx.strokeStyle = '#FEF08A';
-      ctx.stroke();
-
-      drawStarShape(SKY_PLAYER_X, sim.playerY, 7.5, 3.6, tilt);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fill();
+      drawBirdCharacter(SKY_PLAYER_X, sim.playerY, tilt, wingAngle);
 
       // Flash tint on gate clear or crash
       if (sim.flashAlpha > 0) {
