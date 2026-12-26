@@ -208,9 +208,9 @@ const DramaEmojiFlipGame: React.FC<DramaEmojiFlipGameProps> = ({
   };
 
   return (
-    <div className="space-y-2.5">
+    <div className="flex-1 min-h-0 flex flex-col px-3 sm:px-5 py-3 gap-3 overflow-y-auto">
       {/* Status & 30s Timer Row */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num">
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num">
         <div className="flex items-center gap-1.5 text-[#FDA4AF]">
           <span className="font-semibold">
             {matchedPairs.length}/{EMOJI_PAIRS.length} Pairs
@@ -232,17 +232,17 @@ const DramaEmojiFlipGame: React.FC<DramaEmojiFlipGameProps> = ({
             type="button"
             onClick={resetRound}
             aria-label="Shuffle and reset Emoji Flip board"
-            className="h-7 px-2 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 text-zinc-300 hover:text-white hover:border-[#E11D48]/60 inline-flex items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer"
+            className="h-8 px-2.5 rounded-lg bg-[#1A080E] border border-[#5C1D2E]/50 text-zinc-300 hover:text-white hover:border-[#E11D48]/60 inline-flex items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3 h-3" />
             <span>Reset</span>
           </button>
 
           <div
-            className={`h-7 px-2 rounded-lg border inline-flex items-center gap-1 font-bold text-[11px] ${
+            className={`h-8 px-2.5 rounded-lg border inline-flex items-center gap-1 font-bold text-[11px] ${
               secondsLeft <= 8 && status === 'playing'
                 ? 'bg-rose-950/60 border-rose-500/60 text-rose-200'
-                : 'bg-[#0D0B0E] border-[#5C1D2E]/50 text-[#FDA4AF]'
+                : 'bg-[#1A080E] border-[#5C1D2E]/50 text-[#FDA4AF]'
             }`}
           >
             <Clock className="w-3 h-3" />
@@ -251,8 +251,8 @@ const DramaEmojiFlipGame: React.FC<DramaEmojiFlipGameProps> = ({
         </div>
       </div>
 
-      {/* 4x3 Card Match Grid (compact h-14) */}
-      <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+      {/* 4x3 Card Match Grid expanded to fill available height */}
+      <div className="flex-1 min-h-[260px] w-full max-w-2xl mx-auto grid grid-cols-4 grid-rows-3 gap-2 sm:gap-3">
         {deck.map((card, index) => {
           const isMatched = matchedPairs.includes(card.pairId);
           const isFaceUp = isMatched || flippedIndices.includes(index);
@@ -264,20 +264,20 @@ const DramaEmojiFlipGame: React.FC<DramaEmojiFlipGameProps> = ({
               disabled={status !== 'playing' || isFaceUp}
               onClick={() => handleCardTap(index)}
               aria-label={isFaceUp ? `${card.label} matched or flipped` : `Flip card ${index + 1}`}
-              className={`relative h-14 rounded-xl flex items-center justify-center transition-all duration-150 select-none cursor-pointer disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48] ${
+              className={`relative h-full min-h-[72px] rounded-2xl flex items-center justify-center transition-all duration-150 select-none cursor-pointer disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48] ${
                 isMatched
                   ? 'bg-emerald-500/20 border-2 border-emerald-400/75 shadow-[0_0_14px_rgba(16,185,129,0.28)] memory-card-matched-pop'
                   : isFaceUp
                     ? 'bg-gradient-to-br from-[#E11D48]/45 to-[#FF6B00]/40 border-2 border-[#E11D48] shadow-[0_0_14px_rgba(225,29,72,0.35)] scale-[1.02]'
-                    : 'bg-[#0D0B0E] border border-[#5C1D2E]/50 hover:border-[#E11D48]/70 hover:bg-[#2E0D17] active:scale-[0.97]'
+                    : 'bg-[#1A080E] border border-[#5C1D2E]/50 hover:border-[#E11D48]/70 hover:bg-[#2E0D17] active:scale-[0.97]'
               }`}
             >
               {isFaceUp ? (
-                <span className="text-xl sm:text-2xl leading-none" role="img" aria-label={card.label}>
+                <span className="text-3xl sm:text-4xl leading-none" role="img" aria-label={card.label}>
                   {card.emoji}
                 </span>
               ) : (
-                <Clapperboard className="w-4 h-4 text-[#FDA4AF]/60" />
+                <Clapperboard className="w-6 h-6 text-[#FDA4AF]/60" />
               )}
             </button>
           );
@@ -286,11 +286,11 @@ const DramaEmojiFlipGame: React.FC<DramaEmojiFlipGameProps> = ({
 
       {/* End-of-Round / Status Bar */}
       {status === 'playing' ? (
-        <p className="text-[11px] text-slate-400">
+        <p className="shrink-0 text-[11px] text-center text-slate-400">
           {timerStarted ? 'Match all 6 drama pairs before 30s expires.' : 'Tap any card to start the 30s timer.'}
         </p>
       ) : (
-        <div className="rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 p-2.5 flex items-center justify-between gap-2.5">
+        <div className="shrink-0 rounded-xl bg-[#1A080E] border border-[#5C1D2E]/50 p-2.5 flex items-center justify-between gap-2.5 max-w-2xl w-full mx-auto">
           <div className="flex items-center gap-2 min-w-0">
             {status === 'won' ? (
               <div className="w-8 h-8 rounded-lg bg-[#E11D48]/20 border border-[#E11D48]/40 text-[#FDA4AF] flex items-center justify-center shrink-0">
@@ -488,9 +488,9 @@ const NeonSequenceGame: React.FC<NeonSequenceGameProps> = ({
   };
 
   return (
-    <div className="space-y-2.5">
+    <div className="flex-1 min-h-0 flex flex-col px-3 sm:px-5 py-3 gap-3 overflow-y-auto">
       {/* Status & Step Progress */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num">
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num">
         <div className="flex items-center gap-1.5 text-[#FDA4AF]">
           <span className="font-semibold">
             {phase === 'showing'
@@ -514,15 +514,15 @@ const NeonSequenceGame: React.FC<NeonSequenceGameProps> = ({
         <button
           type="button"
           onClick={startSequenceRound}
-          className="h-7 px-2.5 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 text-[#FDA4AF] hover:text-white hover:border-[#E11D48]/70 inline-flex items-center gap-1 text-[11px] font-semibold transition-colors cursor-pointer"
+          className="h-8 px-2.5 rounded-lg bg-[#1A080E] border border-[#5C1D2E]/50 text-[#FDA4AF] hover:text-white hover:border-[#E11D48]/70 inline-flex items-center gap-1 text-[11px] font-semibold transition-colors cursor-pointer"
         >
           {phase === 'idle' ? <Play className="w-3 h-3" /> : <RotateCcw className="w-3 h-3" />}
           <span>{phase === 'idle' ? 'Start' : 'New Pattern'}</span>
         </button>
       </div>
 
-      {/* 4-Tile Indigo / Cyan / Violet / Emerald Grid (compact h-14) */}
-      <div className="grid grid-cols-2 gap-2 max-w-[300px] mx-auto">
+      {/* 4-Tile Indigo / Cyan / Violet / Emerald Grid expanded to fill available height */}
+      <div className="flex-1 min-h-[260px] w-full max-w-xl mx-auto grid grid-cols-2 grid-rows-2 gap-3 sm:gap-4">
         {NEON_TILES.map((tile) => {
           const isLit = litTile === tile.index;
           return (
@@ -532,7 +532,7 @@ const NeonSequenceGame: React.FC<NeonSequenceGameProps> = ({
               disabled={phase !== 'input'}
               onClick={() => handleTilePress(tile.index)}
               aria-label={`${tile.label} tile`}
-              className={`h-14 rounded-xl border-2 font-semibold text-xs tracking-wide flex items-center justify-center transition-all duration-150 cursor-pointer disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48] ${
+              className={`h-full min-h-[110px] rounded-2xl border-2 font-bold text-sm sm:text-base tracking-wide flex items-center justify-center transition-all duration-150 cursor-pointer disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48] ${
                 isLit ? tile.activeClass : tile.idleClass
               }`}
             >
@@ -544,7 +544,7 @@ const NeonSequenceGame: React.FC<NeonSequenceGameProps> = ({
 
       {/* Action / Outcome Prompt */}
       {phase === 'idle' && (
-        <div className="flex items-center justify-between gap-2 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 p-2.5">
+        <div className="shrink-0 w-full max-w-xl mx-auto flex items-center justify-between gap-2 rounded-xl bg-[#1A080E] border border-[#5C1D2E]/50 p-2.5">
           <p className="text-[11px] text-zinc-300 leading-snug">
             Watch the 4-tile sequence and repeat it in order.
           </p>
@@ -560,7 +560,7 @@ const NeonSequenceGame: React.FC<NeonSequenceGameProps> = ({
       )}
 
       {(phase === 'showing' || phase === 'input') && (
-        <div className="rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 px-3 py-2 text-[11px] text-center font-medium text-[#FDA4AF]">
+        <div className="shrink-0 w-full max-w-xl mx-auto rounded-xl bg-[#1A080E] border border-[#5C1D2E]/50 px-3 py-2 text-[11px] text-center font-medium text-[#FDA4AF]">
           {phase === 'showing'
             ? 'Watch carefully — memorizing 4-step pattern...'
             : `Your turn — tap tile ${stepIndex + 1} of ${SEQUENCE_LENGTH}`}
@@ -568,7 +568,7 @@ const NeonSequenceGame: React.FC<NeonSequenceGameProps> = ({
       )}
 
       {(phase === 'won' || phase === 'lost') && (
-        <div className="rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 p-2.5 flex items-center justify-between gap-2.5">
+        <div className="shrink-0 w-full max-w-xl mx-auto rounded-xl bg-[#1A080E] border border-[#5C1D2E]/50 p-2.5 flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 min-w-0">
             {phase === 'won' ? (
               <div className="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center shrink-0">
@@ -623,12 +623,12 @@ const NeonSequenceGame: React.FC<NeonSequenceGameProps> = ({
 const SKY_CANVAS_W = 480;
 const SKY_CANVAS_H = 290;
 const SKY_PLAYER_X = 128;
-const SKY_PLAYER_R = 11;
+const SKY_PLAYER_R = 13;
 const SKY_GRAVITY = 960;
 const SKY_FLAP_VY = -310;
 const SKY_MAX_VY = 460;
 const SKY_PIPE_W = 44;
-const SKY_PIPE_GAP = 104;
+const SKY_PIPE_GAP = 120;
 const SKY_PIPE_SPACING = 188;
 const SKY_BASE_SPEED = 148;
 const SKY_TARGET_GATES = 8;
@@ -682,12 +682,17 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
   const [adRetryUnlockedNotice, setAdRetryUnlockedNotice] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const phaseRef = useRef<'idle' | 'playing' | 'won' | 'lost'>('idle');
   const onWinRef = useRef(onWin);
   const winClaimedRef = useRef(false);
 
-  // Mutable 60fps simulation state
+  // Mutable 60fps simulation state (with responsive logical dimensions)
   const simRef = useRef<{
+    worldW: number;
+    worldH: number;
+    playerX: number;
+    viewScale: number;
     playerY: number;
     playerVy: number;
     pipes: SkyPipe[];
@@ -698,11 +703,15 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
     flashAlpha: number;
     flapTimer: number;
   }>({
+    worldW: SKY_CANVAS_W,
+    worldH: SKY_CANVAS_H,
+    playerX: SKY_PLAYER_X,
+    viewScale: 1,
     playerY: SKY_CANVAS_H * 0.48,
     playerVy: 0,
     pipes: [],
     sparks: [],
-    stars: Array.from({ length: 34 }, (_, i) => ({
+    stars: Array.from({ length: 42 }, (_, i) => ({
       x: (i * 53) % SKY_CANVAS_W,
       y: 18 + ((i * 71) % (SKY_CANVAS_H - 40)),
       r: i % 4 === 0 ? 1.8 : 1.1,
@@ -726,25 +735,35 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
   }, [onWin]);
 
   const spawnNextPipe = useCallback((xPos: number): SkyPipe => {
-    const minCenter = 24 + SKY_PIPE_GAP / 2 + 12;
-    const maxCenter = SKY_CANVAS_H - 24 - SKY_PIPE_GAP / 2 - 12;
+    const worldH = simRef.current.worldH;
+    const margin = Math.max(18, Math.min(34, worldH * 0.08));
+    const minCenter = 10 + SKY_PIPE_GAP / 2 + margin;
+    const maxCenter = Math.max(minCenter + 10, worldH - 14 - SKY_PIPE_GAP / 2 - margin);
     const gapY = minCenter + Math.random() * (maxCenter - minCenter);
     return { x: xPos, gapY, passed: false };
   }, []);
+
+  const buildInitialPipes = useCallback(
+    (worldW: number): SkyPipe[] => {
+      const startX = worldW + 70;
+      const count = Math.max(3, Math.ceil((worldW + SKY_PIPE_SPACING * 2) / SKY_PIPE_SPACING));
+      return Array.from({ length: count }, (_, idx) =>
+        spawnNextPipe(startX + idx * SKY_PIPE_SPACING)
+      );
+    },
+    [spawnNextPipe]
+  );
 
   const resetSimState = useCallback(
     (nextPhase: 'idle' | 'playing') => {
       phaseRef.current = nextPhase;
       winClaimedRef.current = false;
+      const { worldW, worldH } = simRef.current;
       simRef.current = {
         ...simRef.current,
-        playerY: SKY_CANVAS_H * 0.48,
+        playerY: worldH * 0.48,
         playerVy: nextPhase === 'playing' ? SKY_FLAP_VY : 0,
-        pipes: [
-          spawnNextPipe(SKY_CANVAS_W + 70),
-          spawnNextPipe(SKY_CANVAS_W + 70 + SKY_PIPE_SPACING),
-          spawnNextPipe(SKY_CANVAS_W + 70 + SKY_PIPE_SPACING * 2),
-        ],
+        pipes: buildInitialPipes(worldW),
         sparks: [],
         gatesCleared: 0,
         elapsed: 0,
@@ -754,17 +773,13 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
       setGatesPassed(0);
       setAwardState({ claiming: false, awarded: null });
     },
-    [spawnNextPipe]
+    [buildInitialPipes]
   );
 
   // Initialize pipes on mount
   useEffect(() => {
-    simRef.current.pipes = [
-      spawnNextPipe(SKY_CANVAS_W + 70),
-      spawnNextPipe(SKY_CANVAS_W + 70 + SKY_PIPE_SPACING),
-      spawnNextPipe(SKY_CANVAS_W + 70 + SKY_PIPE_SPACING * 2),
-    ];
-  }, [spawnNextPipe]);
+    simRef.current.pipes = buildInitialPipes(simRef.current.worldW);
+  }, [buildInitialPipes]);
 
   const resetAdRetryTracking = useCallback(() => {
     adRetryActiveRef.current = false;
@@ -817,12 +832,13 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
         }
         const totalAway =
           accumulatedAwayMsRef.current + Math.max(0, now - awayStartedAtRef.current);
-        const remaining = Math.max(0, SKY_RETRY_AD_SECONDS - Math.floor(totalAway / 1000));
+        if (totalAway >= SKY_RETRY_AD_MS) {
+          unlockNextRoundAfterAd();
+          return;
+        }
+        const remaining = Math.max(1, Math.ceil((SKY_RETRY_AD_MS - totalAway) / 1000));
         setAdSecondsLeft(remaining);
-        document.title =
-          remaining > 0
-            ? `⏳ ${remaining}s left — DramaWin`
-            : '✅ Retry Unlocked! Return to DramaWin';
+        document.title = `⏳ ${remaining}s left — DramaWin`;
         return;
       }
 
@@ -884,16 +900,20 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
       if (awayStartedAtRef.current !== null) {
         const total =
           accumulatedAwayMsRef.current + Math.max(0, Date.now() - awayStartedAtRef.current);
-        const remaining = Math.max(0, SKY_RETRY_AD_SECONDS - Math.floor(total / 1000));
+        if (total >= SKY_RETRY_AD_MS) {
+          unlockNextRoundAfterAd();
+          return;
+        }
+        const remaining = Math.max(
+          1,
+          Math.ceil((SKY_RETRY_AD_MS - total) / 1000)
+        );
         setAdSecondsLeft(remaining);
         if (typeof document !== 'undefined') {
-          document.title =
-            remaining > 0
-              ? `⏳ ${remaining}s left — DramaWin`
-              : '✅ Retry Unlocked! Return to DramaWin';
+          document.title = `⏳ ${remaining}s left — DramaWin`;
         }
       }
-    }, 250);
+    }, 200);
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('blur', handleWindowBlur);
@@ -925,7 +945,7 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
     const sparks = simRef.current.sparks;
     for (let i = 0; i < 6; i += 1) {
       sparks.push({
-        x: SKY_PLAYER_X - 6 + (Math.random() - 0.5) * 6,
+        x: simRef.current.playerX - 6 + (Math.random() - 0.5) * 6,
         y: simRef.current.playerY + 4 + (Math.random() - 0.5) * 6,
         vx: -45 - Math.random() * 55,
         vy: 35 + (Math.random() - 0.5) * 70,
@@ -951,16 +971,51 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [triggerFlap]);
 
-  // 60fps Canvas Render & Physics Loop
+  // 60fps Canvas Render & Physics Loop (dynamically sized to full container height/width)
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    const stage = stageRef.current;
+    if (!canvas || !stage) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = SKY_CANVAS_W * dpr;
-    canvas.height = SKY_CANVAS_H * dpr;
+
+    const syncCanvasSize = () => {
+      const rect = stage.getBoundingClientRect();
+      const width = Math.max(240, Math.round(rect.width));
+      const height = Math.max(260, Math.round(rect.height));
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+
+      // Keep bird & pillars large and undistorted on both tall mobile & wide desktop screens
+      const viewScale = Math.min(1.55, Math.max(0.9, Math.min(width / 360, height / 350)));
+      const worldW = width / viewScale;
+      const worldH = height / viewScale;
+      const playerX = Math.max(76, Math.min(160, Math.round(worldW * 0.27)));
+
+      const sim = simRef.current;
+      const prevH = sim.worldH || worldH;
+      sim.worldW = worldW;
+      sim.worldH = worldH;
+      sim.viewScale = viewScale;
+      sim.playerX = playerX;
+      if (phaseRef.current === 'idle') {
+        sim.playerY = worldH * 0.48;
+      } else {
+        sim.playerY = Math.max(24, Math.min(worldH - 28, sim.playerY * (worldH / prevH)));
+      }
+      // Spread stars cleanly across new canvas dimensions
+      sim.stars = sim.stars.map((st, idx) => ({
+        ...st,
+        x: ((idx * 73) % Math.max(1, Math.floor(worldW))),
+        y: 16 + ((idx * 97) % Math.max(1, Math.floor(worldH - 36))),
+      }));
+    };
+
+    syncCanvasSize();
+    const resizeObserver = new ResizeObserver(syncCanvasSize);
+    resizeObserver.observe(stage);
 
     let rafId = 0;
     let lastTime = performance.now();
@@ -974,6 +1029,7 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(tiltRad);
+      ctx.scale(1.5, 1.5);
 
       // Tail feathers (crimson + gold)
       ctx.beginPath();
@@ -1083,6 +1139,11 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
       lastTime = now;
 
       const sim = simRef.current;
+      const worldW = sim.worldW;
+      const worldH = sim.worldH;
+      const playerX = sim.playerX;
+      const totalScale = dpr * sim.viewScale;
+
       sim.elapsed += dt;
       if (sim.flashAlpha > 0) {
         sim.flashAlpha = Math.max(0, sim.flashAlpha - dt * 2.8);
@@ -1096,13 +1157,13 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
         for (const s of sim.stars) {
           s.x -= s.speed * dt;
           if (s.x < -2) {
-            s.x = SKY_CANVAS_W + 2;
+            s.x = worldW + 2;
           }
         }
       }
 
       if (phaseRef.current === 'idle') {
-        sim.playerY = SKY_CANVAS_H * 0.48 + Math.sin(sim.elapsed * 3.4) * 8;
+        sim.playerY = worldH * 0.48 + Math.sin(sim.elapsed * 3.4) * 8;
       } else if (phaseRef.current === 'playing') {
         sim.playerVy = Math.min(SKY_MAX_VY, sim.playerVy + SKY_GRAVITY * dt);
         sim.playerY += sim.playerVy * dt;
@@ -1113,7 +1174,7 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
         for (const pipe of sim.pipes) {
           pipe.x -= speed * dt;
 
-          if (!pipe.passed && pipe.x + SKY_PIPE_W < SKY_PLAYER_X - SKY_PLAYER_R) {
+          if (!pipe.passed && pipe.x + SKY_PIPE_W < playerX - SKY_PLAYER_R) {
             pipe.passed = true;
             sim.gatesCleared += 1;
             sim.flashAlpha = 0.35;
@@ -1124,7 +1185,7 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
             for (let i = 0; i < 10; i += 1) {
               const ang = (Math.PI * 2 * i) / 10;
               sim.sparks.push({
-                x: SKY_PLAYER_X + 8,
+                x: playerX + 8,
                 y: sim.playerY,
                 vx: Math.cos(ang) * (50 + Math.random() * 60),
                 vy: Math.sin(ang) * (50 + Math.random() * 60),
@@ -1142,7 +1203,7 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
           }
         }
 
-        const rightmostX = sim.pipes.reduce((maxX, p) => Math.max(maxX, p.x), 0);
+        const rightmostX = sim.pipes.reduce((maxX, p) => Math.max(maxX, p.x), worldW * 0.5);
         for (let i = 0; i < sim.pipes.length; i += 1) {
           if (sim.pipes[i].x + SKY_PIPE_W < -20) {
             sim.pipes[i] = spawnNextPipe(rightmostX + SKY_PIPE_SPACING);
@@ -1151,13 +1212,13 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
 
         // Collision checks: ceiling (10px), floor (14px), and pillars
         let crashed =
-          sim.playerY - SKY_PLAYER_R <= 10 || sim.playerY + SKY_PLAYER_R >= SKY_CANVAS_H - 14;
+          sim.playerY - SKY_PLAYER_R <= 10 || sim.playerY + SKY_PLAYER_R >= worldH - 14;
 
         if (!crashed) {
           for (const pipe of sim.pipes) {
             const withinX =
-              SKY_PLAYER_X + SKY_PLAYER_R > pipe.x &&
-              SKY_PLAYER_X - SKY_PLAYER_R < pipe.x + SKY_PIPE_W;
+              playerX + SKY_PLAYER_R > pipe.x &&
+              playerX - SKY_PLAYER_R < pipe.x + SKY_PIPE_W;
             if (withinX) {
               const topPipeBottom = pipe.gapY - SKY_PIPE_GAP / 2;
               const bottomPipeTop = pipe.gapY + SKY_PIPE_GAP / 2;
@@ -1193,24 +1254,24 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
       }
 
       // ---- Render Frame ----
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(totalScale, 0, 0, totalScale, 0, 0);
 
       // Deep dark crimson/obsidian sky gradient
-      const bgGrad = ctx.createLinearGradient(0, 0, 0, SKY_CANVAS_H);
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, worldH);
       bgGrad.addColorStop(0, '#09060A');
       bgGrad.addColorStop(0.55, '#16070E');
       bgGrad.addColorStop(1, '#240A12');
       ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, SKY_CANVAS_W, SKY_CANVAS_H);
+      ctx.fillRect(0, 0, worldW, worldH);
 
       // Subtle vertical parallax grid lines
       ctx.strokeStyle = 'rgba(225, 29, 72, 0.06)';
       ctx.lineWidth = 1;
       const gridOffset = (sim.elapsed * 40) % 48;
-      for (let gx = -gridOffset; gx < SKY_CANVAS_W; gx += 48) {
+      for (let gx = -gridOffset; gx < worldW; gx += 48) {
         ctx.beginPath();
         ctx.moveTo(gx, 0);
-        ctx.lineTo(gx, SKY_CANVAS_H);
+        ctx.lineTo(gx, worldH);
         ctx.stroke();
       }
 
@@ -1226,7 +1287,7 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
       for (const pipe of sim.pipes) {
         const topH = Math.max(0, pipe.gapY - SKY_PIPE_GAP / 2);
         const botY = pipe.gapY + SKY_PIPE_GAP / 2;
-        const botH = Math.max(0, SKY_CANVAS_H - botY - 14);
+        const botH = Math.max(0, worldH - botY - 14);
 
         const shaftGrad = ctx.createLinearGradient(pipe.x, 0, pipe.x + SKY_PIPE_W, 0);
         shaftGrad.addColorStop(0, '#4C0519');
@@ -1262,12 +1323,12 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
 
       // Top & Bottom Danger Rails
       ctx.fillStyle = 'rgba(225, 29, 72, 0.25)';
-      ctx.fillRect(0, 0, SKY_CANVAS_W, 10);
-      ctx.fillRect(0, SKY_CANVAS_H - 14, SKY_CANVAS_W, 14);
+      ctx.fillRect(0, 0, worldW, 10);
+      ctx.fillRect(0, worldH - 14, worldW, 14);
       ctx.fillStyle = '#E11D48';
-      ctx.fillRect(0, 9, SKY_CANVAS_W, 1.5);
+      ctx.fillRect(0, 9, worldW, 1.5);
       ctx.fillStyle = '#FBBF24';
-      ctx.fillRect(0, SKY_CANVAS_H - 14, SKY_CANVAS_W, 2);
+      ctx.fillRect(0, worldH - 14, worldW, 2);
 
       // Sparks
       for (const sp of sim.sparks) {
@@ -1294,22 +1355,22 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
             : Math.sin(sim.elapsed * 14) * 0.16;
 
       const glowGrad = ctx.createRadialGradient(
-        SKY_PLAYER_X,
+        playerX,
         sim.playerY,
-        2,
-        SKY_PLAYER_X,
+        3,
+        playerX,
         sim.playerY,
-        26
+        38
       );
       glowGrad.addColorStop(0, 'rgba(253, 224, 71, 0.65)');
       glowGrad.addColorStop(0.5, 'rgba(225, 29, 72, 0.24)');
       glowGrad.addColorStop(1, 'rgba(225, 29, 72, 0)');
       ctx.fillStyle = glowGrad;
       ctx.beginPath();
-      ctx.arc(SKY_PLAYER_X, sim.playerY, 26, 0, Math.PI * 2);
+      ctx.arc(playerX, sim.playerY, 38, 0, Math.PI * 2);
       ctx.fill();
 
-      drawBirdCharacter(SKY_PLAYER_X, sim.playerY, tilt, wingAngle);
+      drawBirdCharacter(playerX, sim.playerY, tilt, wingAngle);
 
       // Flash tint on gate clear or crash
       if (sim.flashAlpha > 0) {
@@ -1317,14 +1378,17 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
           phaseRef.current === 'lost'
             ? `rgba(225, 29, 72, ${sim.flashAlpha * 0.45})`
             : `rgba(52, 211, 153, ${sim.flashAlpha * 0.3})`;
-        ctx.fillRect(0, 0, SKY_CANVAS_W, SKY_CANVAS_H);
+        ctx.fillRect(0, 0, worldW, worldH);
       }
 
       rafId = window.requestAnimationFrame(tick);
     };
 
     rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      resizeObserver.disconnect();
+    };
   }, [resetAdRetryTracking, spawnNextPipe]);
 
   const handleWatchAdToRetryClick = () => {
@@ -1351,9 +1415,9 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
   };
 
   return (
-    <div className="space-y-2.5">
+    <div className="flex-1 min-h-0 flex flex-col">
       {/* Status & Gate Progress Row */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num">
+      <div className="shrink-0 px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num">
         <div className="flex items-center gap-1.5 text-[#FDA4AF]">
           <span className="font-semibold">
             {gatesPassed}/{SKY_TARGET_GATES} Gates
@@ -1371,15 +1435,18 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5">
-          <div className="h-7 px-2 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 text-[#FBBF24] inline-flex items-center gap-1 font-bold text-[11px]">
+          <div className="h-7 px-2 rounded-lg bg-[#1A080E] border border-[#5C1D2E]/50 text-[#FBBF24] inline-flex items-center gap-1 font-bold text-[11px]">
             <Trophy className="w-3 h-3" />
             <span>Best {bestGates}/{SKY_TARGET_GATES}</span>
           </div>
         </div>
       </div>
 
-      {/* 60fps HTML5 Canvas Stage */}
-      <div className="relative w-full aspect-[16/10] max-h-[290px] rounded-xl overflow-hidden border border-[#5C1D2E]/60 bg-[#09060A] shadow-inner shadow-black/70 select-none">
+      {/* Full-Height Edge-to-Edge 60fps HTML5 Canvas Stage */}
+      <div
+        ref={stageRef}
+        className="relative flex-1 min-h-[300px] w-full overflow-hidden border-y border-[#5C1D2E]/50 bg-[#09060A] select-none"
+      >
         <canvas
           ref={canvasRef}
           onPointerDown={(e) => {
@@ -1394,7 +1461,7 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
 
         {/* Live In-Game Gate Counter Badge */}
         {phase === 'playing' && (
-          <div className="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-[#0D0B0E]/80 border border-[#5C1D2E]/60 text-xs font-mono-num font-extrabold text-amber-300 shadow-lg">
+          <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 px-3.5 py-1 rounded-full bg-[#0D0B0E]/80 border border-[#5C1D2E]/60 text-sm font-mono-num font-extrabold text-amber-300 shadow-lg">
             {gatesPassed} / {SKY_TARGET_GATES}
           </div>
         )}
@@ -1519,7 +1586,7 @@ const SkyDashGame: React.FC<SkyDashGameProps> = ({
         )}
       </div>
 
-      <p className="text-[11px] text-slate-400">
+      <p className="shrink-0 px-3 sm:px-5 py-2 text-[11px] text-center text-slate-400">
         {phase === 'lost'
           ? 'Complete the 10s sponsor ad check above to unlock your next run.'
           : 'Tap anywhere on the Sky Dash canvas (or press Space) to flap through 8 gates.'}
@@ -1566,22 +1633,22 @@ export const MemoryArcadeSection: React.FC<MemoryArcadeSectionProps> = ({
   return (
     <section
       aria-labelledby="memory-arcade-heading"
-      className="rounded-2xl bg-[#240A12] border border-[#5C1D2E]/50 p-3.5 space-y-3 shadow-xl shadow-black/40"
+      className="flex-1 min-h-0 w-full flex flex-col bg-[#12060A]"
     >
       {/* Compact Header + Segmented Game Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-[#E11D48]/15 border border-[#5C1D2E]/50 text-[#FDA4AF] flex items-center justify-center shrink-0">
-            <Gamepad2 className="w-4 h-4" />
+      <div className="shrink-0 px-3 sm:px-5 py-2.5 border-b border-[#5C1D2E]/40 bg-[#1A080E]/70 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 rounded-lg bg-[#E11D48]/15 border border-[#5C1D2E]/50 text-[#FDA4AF] flex items-center justify-center shrink-0">
+            <Gamepad2 className="w-3.5 h-3.5" />
           </div>
           <div className="min-w-0">
             <h2
               id="memory-arcade-heading"
-              className="text-sm font-display font-bold text-white leading-tight"
+              className="text-xs sm:text-sm font-display font-bold text-white leading-tight"
             >
               Memory Arcade
             </h2>
-            <div className="text-[11px] text-zinc-400 font-mono-num flex items-center gap-1.5">
+            <div className="text-[10px] sm:text-[11px] text-zinc-400 font-mono-num flex items-center gap-1.5">
               <span>
                 {dailyGameCoins.toLocaleString()}/{BOOST_DAILY_GAME_COIN_CAP.toLocaleString()}
               </span>
@@ -1601,7 +1668,7 @@ export const MemoryArcadeSection: React.FC<MemoryArcadeSectionProps> = ({
         <div
           role="tablist"
           aria-label="Choose Memory Arcade mini-game"
-          className="flex flex-wrap items-center gap-1 p-0.5 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 shrink-0 max-w-full"
+          className="flex items-center gap-1 p-0.5 rounded-lg bg-[#0D0B0E] border border-[#5C1D2E]/50 shrink-0 max-w-full overflow-x-auto"
         >
           <button
             type="button"
@@ -1651,30 +1718,32 @@ export const MemoryArcadeSection: React.FC<MemoryArcadeSectionProps> = ({
       </div>
 
       {/* Active Mini-Game Surface */}
-      {activeGame === 'emoji-flip' ? (
-        <DramaEmojiFlipGame
-          canEarnCoins={canEarnCoins}
-          cooldownSecondsLeft={cooldownSecondsLeft}
-          dailyCapReached={dailyCapReached}
-          onWin={(baseCoins) => onClaimArcadeWin('emoji-flip', baseCoins)}
-        />
-      ) : activeGame === 'neon-sequence' ? (
-        <NeonSequenceGame
-          canEarnCoins={canEarnCoins}
-          cooldownSecondsLeft={cooldownSecondsLeft}
-          dailyCapReached={dailyCapReached}
-          onWin={(baseCoins) => onClaimArcadeWin('neon-sequence', baseCoins)}
-        />
-      ) : (
-        <SkyDashGame
-          canEarnCoins={canEarnCoins}
-          cooldownSecondsLeft={cooldownSecondsLeft}
-          dailyCapReached={dailyCapReached}
-          onWin={(baseCoins) => onClaimArcadeWin('sky-dash', baseCoins)}
-        />
-      )}
+      <div className="flex-1 min-h-0 w-full flex flex-col overflow-hidden">
+        {activeGame === 'emoji-flip' ? (
+          <DramaEmojiFlipGame
+            canEarnCoins={canEarnCoins}
+            cooldownSecondsLeft={cooldownSecondsLeft}
+            dailyCapReached={dailyCapReached}
+            onWin={(baseCoins) => onClaimArcadeWin('emoji-flip', baseCoins)}
+          />
+        ) : activeGame === 'neon-sequence' ? (
+          <NeonSequenceGame
+            canEarnCoins={canEarnCoins}
+            cooldownSecondsLeft={cooldownSecondsLeft}
+            dailyCapReached={dailyCapReached}
+            onWin={(baseCoins) => onClaimArcadeWin('neon-sequence', baseCoins)}
+          />
+        ) : (
+          <SkyDashGame
+            canEarnCoins={canEarnCoins}
+            cooldownSecondsLeft={cooldownSecondsLeft}
+            dailyCapReached={dailyCapReached}
+            onWin={(baseCoins) => onClaimArcadeWin('sky-dash', baseCoins)}
+          />
+        )}
+      </div>
 
-      <div className="pt-1 border-t border-[#5C1D2E]/40 flex items-center justify-between text-[11px] text-zinc-400 font-mono-num">
+      <div className="shrink-0 px-3 sm:px-5 py-2 border-t border-[#5C1D2E]/40 bg-[#1A080E]/50 flex items-center justify-between text-[11px] text-zinc-400 font-mono-num">
         <span className="inline-flex items-center gap-1">
           <Coins className="w-3 h-3 text-[#FDA4AF]" />
           <span>Emoji Flip +300 · Neon +250 · Sky Dash +350</span>

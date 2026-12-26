@@ -4647,15 +4647,15 @@ function DramaWinApp() {
           role="dialog"
           aria-modal="true"
           aria-label="Arcade Games"
-          className="fixed inset-0 z-50 w-full min-h-screen overflow-y-auto bg-[#12060A] flex flex-col pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
+          className="fixed inset-0 z-50 w-screen h-[100dvh] overflow-hidden bg-[#12060A] flex flex-col pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
         >
-          <header className="sticky top-0 z-20 px-4 sm:px-6 py-3.5 border-b border-[#5C1D2E]/50 bg-[#1A080E]/95 backdrop-blur-md flex items-center justify-between gap-3 shrink-0">
+          <header className="px-3 sm:px-5 py-2.5 border-b border-[#5C1D2E]/50 bg-[#1A080E]/95 backdrop-blur-md flex items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#E11D48] to-[#FF6B00] text-white flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#E11D48] to-[#FF6B00] text-white flex items-center justify-center shrink-0">
                 <Gamepad2 className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <h2 className="text-base font-display font-bold text-white leading-tight truncate">
+                <h2 className="text-sm sm:text-base font-display font-bold text-white leading-tight truncate">
                   Arcade Games
                 </h2>
                 <p className="text-[11px] text-[#FDA4AF]/80 truncate">
@@ -4667,13 +4667,13 @@ function DramaWinApp() {
               type="button"
               onClick={() => setArcadeGamesModalOpen(false)}
               aria-label="Close Arcade Games"
-              className="min-h-[38px] px-3.5 rounded-xl bg-[#2E0D17] hover:bg-[#3A111D] border border-[#5C1D2E]/50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition"
+              className="min-h-[36px] px-3 rounded-lg bg-[#2E0D17] hover:bg-[#3A111D] border border-[#5C1D2E]/50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition"
             >
               <X className="w-4 h-4" />
               <span>Close</span>
             </button>
           </header>
-          <div className="flex-1 w-full max-w-2xl mx-auto px-4 py-5 pb-10">
+          <div className="flex-1 min-h-0 w-full flex flex-col overflow-hidden">
             <MemoryArcadeSection
               dailyGameCoins={boostState.dailyGameCoins}
               arcadeLastWinAt={boostState.arcadeLastWinAt}
