@@ -72,6 +72,7 @@ import {
   getTodayWeekdayKey,
   resolveSponsorLink,
   sanitizeExternalUrl,
+  sanitizeWhatsappChannelUrl,
 } from './constants';
 import { CatalogProvider, useCatalog } from './context/CatalogContext';
 import { auth, googleProvider } from './firebase';
@@ -112,6 +113,7 @@ import {
   updateLiveTickerConfig,
   updateMysteryAndRolloverConfig,
   updateSponsorAdUrl,
+  updateWhatsappChannelUrl,
 } from './services/dramawinService';
 import {
   clearActiveWatchPartySessionState,
@@ -601,6 +603,7 @@ function DramaWinApp() {
     return {
       ...base,
       sponsorAdUrl: resolveSponsorLink(base.sponsorAdUrl),
+      whatsappChannelUrl: sanitizeWhatsappChannelUrl(base.whatsappChannelUrl),
     };
   }, [cloudAppConfig, localAppConfig]);
 
@@ -673,17 +676,6 @@ function DramaWinApp() {
     };
   }, []);
 
-  const navigateToAdmin = useCallback(() => {
-    if (typeof window !== 'undefined' && !isAdminPath()) {
-      try {
-        window.history.pushState({}, '', '/admin');
-      } catch {
-        window.location.hash = '#/admin';
-      }
-    }
-    setIsAdminRoute(true);
-  }, []);
-
   const navigateToApp = useCallback(() => {
     if (typeof window !== 'undefined' && isAdminPath()) {
       try {
@@ -748,6 +740,7 @@ function DramaWinApp() {
         const normalized: AppConfig = {
           ...cfg,
           sponsorAdUrl: resolveSponsorLink(cfg.sponsorAdUrl),
+          whatsappChannelUrl: sanitizeWhatsappChannelUrl(cfg.whatsappChannelUrl),
         };
         setCloudAppConfig(normalized);
         setLocalAppConfig(saveLocalAppConfig(normalized));
@@ -2252,6 +2245,17 @@ function DramaWinApp() {
     }
   }, [claimBoostReward, showToast]);
 
+  const handleFollowWhatsappChannel = useCallback(async (): Promise<void> => {
+    const res = await claimBoostReward('whatsapp_channel', 500, {
+      oneTime: true,
+      title: 'Follow DramaWin WhatsApp Channel (+500 Coins)',
+      toastMessage: 'Followed DramaWin on WhatsApp! +500 Coins Credited!',
+    });
+    if (res.alreadyClaimed) {
+      showToast('WhatsApp Channel +500 Coins bonus already claimed!', undefined, 'neutral', undefined, 2600);
+    }
+  }, [claimBoostReward, showToast]);
+
   const handleFollowTiktok = useCallback(async (): Promise<void> => {
     showToast(
       `Opened DramaWin on TikTok! Share your invite link to earn +${REFERRAL_REWARD_COINS.toLocaleString()} Coins per verified friend.`,
@@ -3484,6 +3488,18 @@ function DramaWinApp() {
     }
   };
 
+  const handleUpdateWhatsappChannelUrl = async (newUrl: string) => {
+    const sanitized = sanitizeWhatsappChannelUrl(newUrl);
+    const nextCfg = saveLocalAppConfig({ ...appConfig, whatsappChannelUrl: sanitized });
+    setLocalAppConfig(nextCfg);
+    setCloudAppConfig(nextCfg);
+
+    const activeUser = await ensureFirebaseAdminGrant();
+    if (activeUser) {
+      await updateWhatsappChannelUrl(sanitized, nextCfg);
+    }
+  };
+
   const handleUpdateEmbeddedAdHtml = async (html: string) => {
     const nextCfg = saveLocalAppConfig({ ...appConfig, embeddedAdHtml: html });
     setLocalAppConfig(nextCfg);
@@ -3698,6 +3714,7 @@ function DramaWinApp() {
         onDeleteSection={deleteSection}
         onUpdateSeriesPoster={updateSeriesPoster}
         onUpdateSponsorUrl={handleUpdateSponsorUrl}
+        onUpdateWhatsappChannelUrl={handleUpdateWhatsappChannelUrl}
         onUpdateEmbeddedAdHtml={handleUpdateEmbeddedAdHtml}
         onUpdateLiveTicker={handleUpdateLiveTicker}
         onUpdateMysteryAndRollover={handleUpdateMysteryAndRollover}
@@ -3864,7 +3881,6 @@ function DramaWinApp() {
           setInstallModalOpen(true);
         }}
         onOpenSettings={() => setSettingsModalOpen(true)}
-        onOpenAdmin={navigateToAdmin}
       />
 
       {/* Bright Animated Floating Coin Earned Toast / Daily Streak Reminder / Warning (Hidden in Watch Party) */}
@@ -4059,6 +4075,11 @@ function DramaWinApp() {
                 boostState.claimedTasks?.tg_join ||
                 boostState.telegramClaimed
             )}
+            whatsappChannelClaimed={Boolean(
+              privateProfile.claimedTasks?.whatsapp_channel ||
+                boostState.claimedTasks?.whatsapp_channel
+            )}
+            whatsappChannelUrl={appConfig.whatsappChannelUrl}
             onOpenWatch5AdsModal={() => {
               const targetUrl = resolveSponsorLink(appConfig.sponsorAdUrl);
               let opened: Window | null = null;
@@ -4071,10 +4092,8 @@ function DramaWinApp() {
               setBoostAdModalOpen(true);
             }}
             onJoinTelegramChannel={handleJoinTelegramChannel}
+            onFollowWhatsappChannel={handleFollowWhatsappChannel}
             onOpenCoinStore={handleOpenCoinStoreStandalone}
-            trackingId={playerTrackingId}
-            playerName={currentPlayer.username}
-            onSeriesRequestReward={handleSeriesRequestReward}
           />
         )}
 
@@ -4542,7 +4561,12 @@ function DramaWinApp() {
         playerName={currentPlayer.username}
         onUpdatePlayerName={handleUpdatePlayerName}
         onProfileUpdated={() => setProfileVersion((v) => v + 1)}
-        onOpenAdmin={navigateToAdmin}
+        seriesRequestBonusClaimed={Boolean(
+          boostState.seriesRequestBonusClaimed ||
+            boostState.claimedTasks?.series_request ||
+            privateProfile.claimedTasks?.series_request
+        )}
+        onSeriesRequestReward={handleSeriesRequestReward}
       />
 
       {/* Install App / Add to Home Screen Modal (iOS & Android) */}

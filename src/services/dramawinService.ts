@@ -32,6 +32,7 @@ import {
   DEFAULT_QUALIFICATION_THRESHOLD,
   DEFAULT_SPONSOR_URL,
   DEFAULT_VIDEO_START_SECONDS,
+  DEFAULT_WHATSAPP_CHANNEL_URL,
   LEGACY_PLACEHOLDER_EPISODE_IDS,
   MYSTERY_ENTRY_COST,
   R3_BOOST_ZAR,
@@ -50,6 +51,7 @@ import {
   normalizeSocialValue,
   sanitizeExternalUrl,
   sanitizePosterUrl,
+  sanitizeWhatsappChannelUrl,
   toCreatorId,
   toSeriesId,
 } from '../constants';
@@ -73,6 +75,7 @@ import { BoxOutcome } from '../components/MysteryVaultCard';
 
 export const DEFAULT_APP_CONFIG: AppConfig = {
   sponsorAdUrl: DEFAULT_SPONSOR_URL,
+  whatsappChannelUrl: DEFAULT_WHATSAPP_CHANNEL_URL,
   embeddedAdHtml: '',
   poolPrizeZar: DEFAULT_POOL_PRIZE_ZAR,
   rolloverAmountZar: 0,
@@ -278,9 +281,11 @@ export function subscribeAppConfig(
     doc(db, 'appConfig', 'global'),
     (snapshot) => {
       if (snapshot.exists()) {
+        const data = snapshot.data() as Partial<AppConfig>;
         onData({
           ...DEFAULT_APP_CONFIG,
-          ...(snapshot.data() as Partial<AppConfig>),
+          ...data,
+          whatsappChannelUrl: sanitizeWhatsappChannelUrl(data.whatsappChannelUrl),
         });
       } else {
         onData(DEFAULT_APP_CONFIG);
@@ -1927,6 +1932,9 @@ function sanitizeTickerNames(names?: string[]): string[] {
 function buildFullConfigPayload(currentConfig: AppConfig, overrides: Partial<AppConfig>) {
   return {
     sponsorAdUrl: overrides.sponsorAdUrl ?? currentConfig.sponsorAdUrl,
+    whatsappChannelUrl: sanitizeWhatsappChannelUrl(
+      overrides.whatsappChannelUrl ?? currentConfig.whatsappChannelUrl
+    ).slice(0, 500),
     embeddedAdHtml: (overrides.embeddedAdHtml ?? currentConfig.embeddedAdHtml ?? '').slice(0, 8000),
     poolPrizeZar: overrides.poolPrizeZar ?? currentConfig.poolPrizeZar,
     rolloverAmountZar: overrides.rolloverAmountZar ?? currentConfig.rolloverAmountZar ?? 0,
@@ -1984,6 +1992,22 @@ export async function updateSponsorAdUrl(newUrl: string, currentConfig: AppConfi
     await setDoc(
       doc(db, 'appConfig', 'global'),
       buildFullConfigPayload(currentConfig, { sponsorAdUrl: sanitized })
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'appConfig/global');
+  }
+}
+
+export async function updateWhatsappChannelUrl(
+  newUrl: string,
+  currentConfig: AppConfig
+): Promise<void> {
+  const sanitized = sanitizeWhatsappChannelUrl(newUrl).slice(0, 500);
+  try {
+    await ensureAdminFirebaseSession();
+    await setDoc(
+      doc(db, 'appConfig', 'global'),
+      buildFullConfigPayload(currentConfig, { whatsappChannelUrl: sanitized })
     );
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'appConfig/global');

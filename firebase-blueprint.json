@@ -247,6 +247,7 @@
       "type": "object",
       "properties": {
         "sponsorAdUrl": { "type": "string", "minLength": 8, "maxLength": 500 },
+        "whatsappChannelUrl": { "type": "string", "minLength": 8, "maxLength": 500, "description": "Editable WhatsApp Channel URL opened by the Boost & Earn Follow WhatsApp Channel button." },
         "embeddedAdHtml": { "type": "string", "maxLength": 8000 },
         "poolPrizeZar": { "type": "number" },
         "rolloverAmountZar": { "type": "number" },

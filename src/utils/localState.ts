@@ -6,6 +6,7 @@ import {
   DEFAULT_POOL_TARGET_COINS,
   DEFAULT_QUALIFICATION_THRESHOLD,
   DEFAULT_SPONSOR_URL,
+  DEFAULT_WHATSAPP_CHANNEL_URL,
   LEGACY_BROKEN_SERIES_NAMES,
   MYSTERY_CYCLE_BOXES,
   MYSTERY_ENTRY_COST,
@@ -25,6 +26,7 @@ import {
   sanitizeExternalUrl,
   sanitizeMediaUrl,
   sanitizePosterUrl,
+  sanitizeWhatsappChannelUrl,
   syncLocalStorageCatalogMigration,
   toSeriesId,
 } from '../constants';
@@ -55,6 +57,7 @@ const LOCAL_DELETED_IDS_KEY = 'dramawin_deleted_ids_v1';
 
 export const DEFAULT_LOCAL_APP_CONFIG: AppConfig = {
   sponsorAdUrl: DEFAULT_SPONSOR_URL,
+  whatsappChannelUrl: DEFAULT_WHATSAPP_CHANNEL_URL,
   embeddedAdHtml: '',
   poolPrizeZar: DEFAULT_POOL_PRIZE_ZAR,
   rolloverAmountZar: 0,
@@ -308,6 +311,11 @@ export function loadLocalAppConfig(): AppConfig {
   };
   if (isLegacyOrBareSponsorUrl(merged.sponsorAdUrl)) {
     merged.sponsorAdUrl = DEFAULT_SPONSOR_URL;
+    safeWriteJson(LOCAL_CONFIG_KEY, merged);
+  }
+  const normalizedWhatsapp = sanitizeWhatsappChannelUrl(merged.whatsappChannelUrl);
+  if (merged.whatsappChannelUrl !== normalizedWhatsapp) {
+    merged.whatsappChannelUrl = normalizedWhatsapp;
     safeWriteJson(LOCAL_CONFIG_KEY, merged);
   }
   // Migrate legacy 500 coin threshold caches up to 500,000 coins

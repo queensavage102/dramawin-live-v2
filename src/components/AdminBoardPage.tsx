@@ -31,6 +31,7 @@ import {
   Loader2,
   Users,
   BarChart3,
+  MessageCircle,
 } from 'lucide-react';
 import { AdminTrafficInsightsPanel } from './AdminTrafficInsightsPanel';
 import {
@@ -49,6 +50,7 @@ import {
   DEFAULT_POOL_PRIZE_ZAR,
   DEFAULT_REAL_AD_SCRIPT,
   DEFAULT_VIDEO_START_SECONDS,
+  DEFAULT_WHATSAPP_CHANNEL_URL,
   DRAMA_CATEGORIES,
   MYSTERY_CYCLE_BOXES,
   describeVideoSourceLabel,
@@ -66,6 +68,7 @@ import {
   resolveYouTubeAutoPosterUrl,
   sanitizeMediaUrl,
   sanitizePosterUrl,
+  sanitizeWhatsappChannelUrl,
   toSeriesId,
 } from '../constants';
 import {
@@ -137,6 +140,7 @@ interface AdminBoardPageProps {
   onRenameSection: (oldName: string, newName: string) => Promise<void>;
   onDeleteSection: (name: string, removeEpisodes?: boolean) => Promise<void>;
   onUpdateSponsorUrl: (newUrl: string) => Promise<void>;
+  onUpdateWhatsappChannelUrl: (newUrl: string) => Promise<void>;
   onUpdateEmbeddedAdHtml: (html: string) => Promise<void>;
   onUpdateLiveTicker: (enabled: boolean, names: string[]) => Promise<void>;
   onUpdateMysteryAndRollover: (updates: {
@@ -346,6 +350,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
   onRenameSection,
   onDeleteSection,
   onUpdateSponsorUrl,
+  onUpdateWhatsappChannelUrl,
   onUpdateEmbeddedAdHtml,
   onUpdateLiveTicker,
   onUpdateMysteryAndRollover,
@@ -374,6 +379,11 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
 
   const [sponsorUrlInput, setSponsorUrlInput] = useState(appConfig.sponsorAdUrl);
   const [savingUrl, setSavingUrl] = useState(false);
+
+  const [whatsappChannelUrlInput, setWhatsappChannelUrlInput] = useState(() =>
+    sanitizeWhatsappChannelUrl(appConfig.whatsappChannelUrl)
+  );
+  const [savingWhatsappUrl, setSavingWhatsappUrl] = useState(false);
 
   const [embeddedAdInput, setEmbeddedAdInput] = useState(appConfig.embeddedAdHtml || '');
   const [savingEmbed, setSavingEmbed] = useState(false);
@@ -708,6 +718,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
 
   useEffect(() => {
     setSponsorUrlInput(appConfig.sponsorAdUrl);
+    setWhatsappChannelUrlInput(sanitizeWhatsappChannelUrl(appConfig.whatsappChannelUrl));
     setEmbeddedAdInput(appConfig.embeddedAdHtml || '');
     setPoolPrizeInput(String(appConfig.poolPrizeZar ?? 50));
     setRolloverInput(String(appConfig.rolloverAmountZar ?? 0));
@@ -720,6 +731,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
     );
   }, [
     appConfig.sponsorAdUrl,
+    appConfig.whatsappChannelUrl,
     appConfig.embeddedAdHtml,
     appConfig.r5WinnerUsername,
     appConfig.nextPickWinsR5,
@@ -1297,6 +1309,31 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
       setStatusMessage(err instanceof Error ? err.message : 'Failed to update Sponsor Ad URL.');
     } finally {
       setSavingUrl(false);
+    }
+  };
+
+  const handleSaveWhatsappChannelUrl = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingWhatsappUrl(true);
+    setStatusMessage(null);
+    try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
+      const nextUrl = sanitizeWhatsappChannelUrl(whatsappChannelUrlInput);
+      setWhatsappChannelUrlInput(nextUrl);
+      await onUpdateWhatsappChannelUrl(nextUrl);
+      showAdminToast(
+        firebaseUserEmail
+          ? 'Saved! WhatsApp Channel URL synced to Firebase for all visitors.'
+          : 'Saved! WhatsApp Channel URL updated locally (connect Google above to sync to Firebase).'
+      );
+    } catch (err) {
+      setStatusMessage(
+        err instanceof Error ? err.message : 'Failed to update WhatsApp Channel URL.'
+      );
+    } finally {
+      setSavingWhatsappUrl(false);
     }
   };
 
@@ -4020,7 +4057,7 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
               </div>
             </section>
 
-            {/* 3. Sponsor URL & Embedded Ad Slot */}
+            {/* 3. Site Settings: Sponsor URL, WhatsApp Channel URL & Embedded Ad Slot */}
             <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               <div className="obsidian-card rounded-2xl p-5 space-y-3">
                 <div className="flex items-center gap-2">
@@ -4049,6 +4086,39 @@ export const AdminBoardPage: React.FC<AdminBoardPageProps> = ({
               </div>
 
               <div className="obsidian-card rounded-2xl p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <MessageCircle className="w-4 h-4 text-[#E11D48]" />
+                    <h2 className="text-base font-display font-bold text-[#F1F5F9]">
+                      Site Settings · WhatsApp Channel URL
+                    </h2>
+                  </div>
+                  <span className="text-[11px] text-[#94A3B8]">Boost &amp; Earn (+500)</span>
+                </div>
+                <form
+                  onSubmit={handleSaveWhatsappChannelUrl}
+                  className="flex flex-col sm:flex-row gap-2.5"
+                >
+                  <input
+                    type="url"
+                    required
+                    value={whatsappChannelUrlInput}
+                    onChange={(e) => setWhatsappChannelUrlInput(e.target.value)}
+                    placeholder={DEFAULT_WHATSAPP_CHANNEL_URL}
+                    aria-label="WhatsApp Channel URL"
+                    className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E11D48]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingWhatsappUrl}
+                    className="min-h-[44px] px-5 rounded-xl gold-gradient-bg text-[#FFFFFF] font-semibold text-xs sm:text-sm whitespace-nowrap shrink-0 hover:brightness-105 disabled:opacity-60 cursor-pointer"
+                  >
+                    {savingWhatsappUrl ? 'Saving...' : 'Update Link'}
+                  </button>
+                </form>
+              </div>
+
+              <div className="obsidian-card rounded-2xl p-5 space-y-3 lg:col-span-2">
                 <div className="flex items-center gap-2">
                   <Code2 className="w-4 h-4 text-[#E11D48]" />
                   <h2 className="text-base font-display font-bold text-[#F1F5F9]">

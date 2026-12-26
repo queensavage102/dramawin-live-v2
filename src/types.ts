@@ -133,6 +133,7 @@ export interface CreatorFollowRecord {
 
 export interface AppConfig {
   sponsorAdUrl: string;
+  whatsappChannelUrl?: string;
   embeddedAdHtml?: string;
   poolPrizeZar: number;
   rolloverAmountZar?: number;

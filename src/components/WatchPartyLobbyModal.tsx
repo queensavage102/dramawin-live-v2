@@ -31,8 +31,10 @@ import {
   WATCH_PARTY_PUBLIC_CAPACITY,
   buildWatchPartyInviteLink,
   describeVideoSourceLabel,
+  getCanonicalVideoKey,
   getEffectiveEpisodeNumber,
   getEpisodeSeriesId,
+  normalizeSeriesGroupingKey,
   resolveVideoSource,
   sanitizeCustomStreamUrl,
 } from '../constants';
@@ -450,11 +452,32 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
 
   const allPlayableEpisodes = useMemo(() => {
     const map = new Map<string, DramaEpisode>();
+    const seenSeriesEpNums = new Set<string>();
+    const seenSeriesTitles = new Set<string>();
+    const seenVideoKeys = new Set<string>();
+
     const tryAdd = (ep: DramaEpisode | null | undefined) => {
       if (!ep?.id || map.has(ep.id)) return;
       if (!isEnglishCatalogTitle(ep.title, ep.category)) return;
       const rawUrl = (ep.videoUrl || ep.youtubeUrl || '').trim();
       if (!rawUrl || resolveVideoSource(rawUrl).kind === 'empty') return;
+
+      const seriesKey = normalizeSeriesGroupingKey(ep.series, ep.seriesId);
+      const epNum = getEffectiveEpisodeNumber(ep, 0);
+      const seriesEpKey = epNum > 0 ? `${seriesKey}::ep::${epNum}` : '';
+      const cleanTitleKey = `${seriesKey}::title::${sanitizeVideoTitle(ep.title)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim()}`;
+      const videoKey = getCanonicalVideoKey(rawUrl);
+
+      if (seriesEpKey && seenSeriesEpNums.has(seriesEpKey)) return;
+      if (cleanTitleKey && seenSeriesTitles.has(cleanTitleKey)) return;
+      if (videoKey && seenVideoKeys.has(videoKey)) return;
+
+      if (seriesEpKey) seenSeriesEpNums.add(seriesEpKey);
+      if (cleanTitleKey) seenSeriesTitles.add(cleanTitleKey);
+      if (videoKey) seenVideoKeys.add(videoKey);
       map.set(ep.id, ep);
     };
 
@@ -467,7 +490,20 @@ export const WatchPartyLobbyModal: React.FC<WatchPartyLobbyModalProps> = ({
   }, [initialEpisode, episodes]);
 
   const lobbyMovies = useMemo(() => {
-    return episodes.filter((ep) => ep.isLobbyMovie === true);
+    const seen = new Set<string>();
+    const seenVideo = new Set<string>();
+    return episodes.filter((ep) => {
+      if (ep.isLobbyMovie !== true) return false;
+      const vKey = getCanonicalVideoKey(ep.videoUrl || ep.youtubeUrl);
+      const tKey = sanitizeVideoTitle(ep.title).toLowerCase().trim();
+      if (seen.has(ep.id) || (tKey && seen.has(tKey)) || (vKey && seenVideo.has(vKey))) {
+        return false;
+      }
+      seen.add(ep.id);
+      if (tKey) seen.add(tKey);
+      if (vKey) seenVideo.add(vKey);
+      return true;
+    });
   }, [episodes]);
 
   const { filteredEpisodes, seriesCountMap, episodeLabelMap } = useMemo(() => {

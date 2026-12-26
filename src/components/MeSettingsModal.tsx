@@ -3,12 +3,13 @@ import {
   Camera,
   Check,
   Copy,
+  Film,
   Hash,
   Info,
   Loader2,
   Pencil,
+  Send,
   Settings,
-  Shield,
   Upload,
   User,
   X,
@@ -23,6 +24,9 @@ import {
   saveLocalProfileExtras,
 } from '../utils/profileExtras';
 
+const SERIES_REQUEST_WEB3FORMS_ENDPOINT = 'https://api.web3forms.com/submit';
+const SERIES_REQUEST_ACCESS_KEY = '1cf6a6bd-bbe1-44ae-94ca-5ee93136033e';
+
 interface MeSettingsModalProps {
   open: boolean;
   onClose: () => void;
@@ -30,7 +34,8 @@ interface MeSettingsModalProps {
   playerName: string;
   onUpdatePlayerName: (newName: string) => Promise<void>;
   onProfileUpdated?: () => void;
-  onOpenAdmin?: () => void;
+  seriesRequestBonusClaimed?: boolean;
+  onSeriesRequestReward?: () => Promise<boolean>;
 }
 
 export const MeSettingsModal: React.FC<MeSettingsModalProps> = ({
@@ -40,7 +45,8 @@ export const MeSettingsModal: React.FC<MeSettingsModalProps> = ({
   playerName,
   onUpdatePlayerName,
   onProfileUpdated,
-  onOpenAdmin,
+  seriesRequestBonusClaimed = false,
+  onSeriesRequestReward,
 }) => {
   const [copiedId, setCopiedId] = useState(false);
   const [profileExtras, setProfileExtras] = useState<LocalProfileExtras>(() =>
@@ -53,8 +59,22 @@ export const MeSettingsModal: React.FC<MeSettingsModalProps> = ({
   const [savingName, setSavingName] = useState(false);
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [savedFlash, setSavedFlash] = useState(false);
+  const [photoSavedToast, setPhotoSavedToast] = useState(false);
+  const [requestTitle, setRequestTitle] = useState('');
+  const [submittingRequest, setSubmittingRequest] = useState(false);
+  const [requestError, setRequestError] = useState<string | null>(null);
+  const [requestStatusMsg, setRequestStatusMsg] = useState<string | null>(null);
 
   const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
+  const photoSavedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (photoSavedTimerRef.current !== null) {
+        window.clearTimeout(photoSavedTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -65,6 +85,9 @@ export const MeSettingsModal: React.FC<MeSettingsModalProps> = ({
     setEditingField(null);
     setAvatarPickerOpen(false);
     setInlineError(null);
+    setPhotoSavedToast(false);
+    setRequestError(null);
+    setRequestStatusMsg(null);
   }, [open, trackingId, playerName]);
 
   useEffect(() => {
@@ -102,6 +125,17 @@ export const MeSettingsModal: React.FC<MeSettingsModalProps> = ({
     onProfileUpdated?.();
   };
 
+  const triggerPhotoSavedToast = () => {
+    if (photoSavedTimerRef.current !== null) {
+      window.clearTimeout(photoSavedTimerRef.current);
+    }
+    setPhotoSavedToast(true);
+    photoSavedTimerRef.current = window.setTimeout(() => {
+      setPhotoSavedToast(false);
+      photoSavedTimerRef.current = null;
+    }, 3000);
+  };
+
   const handleSelectAvatarPreset = (presetId: string) => {
     const next: LocalProfileExtras = {
       ...profileExtras,
@@ -112,6 +146,7 @@ export const MeSettingsModal: React.FC<MeSettingsModalProps> = ({
     saveLocalProfileExtras(trackingId, next);
     setAvatarPickerOpen(false);
     triggerSavedFlash();
+    triggerPhotoSavedToast();
   };
 
   const handleCustomAvatarFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -133,6 +168,7 @@ export const MeSettingsModal: React.FC<MeSettingsModalProps> = ({
       saveLocalProfileExtras(trackingId, next);
       setAvatarPickerOpen(false);
       triggerSavedFlash();
+      triggerPhotoSavedToast();
     } catch {
       setInlineError('Could not load that image. Please try another photo.');
     }
@@ -199,6 +235,60 @@ export const MeSettingsModal: React.FC<MeSettingsModalProps> = ({
     }
   };
 
+  const handleSubmitSeriesRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRequestError(null);
+    setRequestStatusMsg(null);
+    const cleanedTitle = requestTitle.trim();
+    if (cleanedTitle.length < 2) {
+      setRequestError('Please type a drama, anime, or series title.');
+      return;
+    }
+
+    setSubmittingRequest(true);
+    try {
+      const response = await fetch(SERIES_REQUEST_WEB3FORMS_ENDPOINT, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          access_key: SERIES_REQUEST_ACCESS_KEY,
+          subject: 'New DramaWin Series Request',
+          from_name: 'DramaWin App',
+          message: [
+            `Requested Series / Movie Title: ${cleanedTitle}`,
+            `Player Tracking ID: ${trackingId}`,
+            `Player Name: ${playerName || 'Player'}`,
+          ].join('\n'),
+        }),
+      });
+
+      const payload = (await response.json().catch(() => null)) as {
+        success?: boolean;
+        message?: string;
+      } | null;
+
+      if (!response.ok || (payload && payload.success === false)) {
+        throw new Error(payload?.message || `HTTP ${response.status}`);
+      }
+
+      setRequestTitle('');
+      const awarded = onSeriesRequestReward ? await onSeriesRequestReward() : false;
+      setRequestStatusMsg(
+        awarded
+          ? 'Request sent! +250 Coins added to your wallet.'
+          : 'Request sent! Thanks for another suggestion.'
+      );
+      window.setTimeout(() => setRequestStatusMsg(null), 4000);
+    } catch {
+      setRequestError('Could not send your request right now. Please try again.');
+    } finally {
+      setSubmittingRequest(false);
+    }
+  };
+
   return (
     <div
       role="dialog"
@@ -253,7 +343,7 @@ export const MeSettingsModal: React.FC<MeSettingsModalProps> = ({
 
       {/* Full-screen Scrollable Settings Body */}
       <div className="w-full max-w-2xl mx-auto px-4 py-5 pb-10 space-y-4">
-        {/* 1. WhatsApp-Style Profile Editor */}
+        {/* 1. Profile Editor & Player Tracking ID */}
         <section
           aria-label="Profile Editor"
           className="rounded-2xl overflow-hidden border border-[#5C1D2E]/50 bg-[#240A12] shadow-xl shadow-black/40"
@@ -292,6 +382,15 @@ export const MeSettingsModal: React.FC<MeSettingsModalProps> = ({
             <p className="text-[11px] text-zinc-400">
               Tap the camera icon to choose an avatar or upload a photo
             </p>
+            {photoSavedToast && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-950/95 border border-emerald-400/60 text-xs font-bold text-emerald-200 shadow-lg shadow-emerald-950/50"
+              >
+                <span>✓ Profile photo saved</span>
+              </div>
+            )}
           </div>
 
           {/* Inline Avatar Picker Grid + Upload */}
@@ -349,7 +448,7 @@ export const MeSettingsModal: React.FC<MeSettingsModalProps> = ({
             </div>
           )}
 
-          {/* WhatsApp-Style Rows: Name, About/Bio, Player Tracking ID */}
+          {/* Rows: Name, About/Bio, Player Tracking ID */}
           <div className="divide-y divide-[#5C1D2E]/40 border-t border-[#5C1D2E]/40">
             {/* Name Row */}
             <div className="px-4 py-3 flex items-start gap-3">
@@ -503,35 +602,87 @@ export const MeSettingsModal: React.FC<MeSettingsModalProps> = ({
                 )}
               </button>
             </div>
-
-            {/* Admin Portal Row (Direct access to /admin) */}
-            {onOpenAdmin && (
-              <div className="px-4 py-3 flex items-center justify-between gap-3 border-t border-[#5C1D2E]/40">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-8 h-8 rounded-full bg-[#2E0D17] border border-[#5C1D2E]/50 flex items-center justify-center text-[#E11D48] shrink-0">
-                    <Shield className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-white truncate">Admin Portal</p>
-                    <p className="text-[11px] text-zinc-400 truncate">Manage episodes, series &amp; catalog</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenAdmin();
-                  }}
-                  className="min-h-[34px] px-3.5 rounded-xl bg-[#2E0D17] hover:bg-[#3A111D] border border-[#5C1D2E]/50 text-[#FDA4AF] hover:text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition active:scale-95"
-                >
-                  <span>Open /admin</span>
-                </button>
-              </div>
-            )}
           </div>
         </section>
 
-        {/* 2. Get the DramaWin App (iOS & Android Install Widget) */}
+        {/* 2. Request a Series / Movie (+250 Coins) */}
+        {onSeriesRequestReward && (
+          <section
+            aria-labelledby="settings-request-series-heading"
+            className="rounded-2xl p-4 border border-[#5C1D2E]/50 bg-gradient-to-br from-[#2E0D17] via-[#240A12] to-[#1C070E] space-y-2.5 shadow-xl shadow-black/40"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-[#E11D48]/15 border border-[#5C1D2E]/50 text-[#FDA4AF] flex items-center justify-center shrink-0">
+                  <Film className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3
+                    id="settings-request-series-heading"
+                    className="text-xs sm:text-sm font-display font-bold text-white leading-tight"
+                  >
+                    Request a Series / Movie
+                  </h3>
+                  <p className="text-[11px] text-zinc-400">
+                    Tell us what show to add next
+                  </p>
+                </div>
+              </div>
+
+              {seriesRequestBonusClaimed ? (
+                <span className="inline-flex items-center gap-1 text-[10px] font-mono-num font-bold text-emerald-300 bg-emerald-950/40 border border-emerald-500/40 px-2 py-0.5 rounded-full whitespace-nowrap">
+                  <Check className="w-3 h-3" />
+                  <span>+250 Claimed</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-[10px] font-mono-num font-extrabold text-[#FDA4AF] bg-[#E11D48]/20 border border-[#5C1D2E]/50 px-2 py-0.5 rounded-full whitespace-nowrap">
+                  +250 Coins · 1st Request
+                </span>
+              )}
+            </div>
+
+            <form
+              onSubmit={(e) => void handleSubmitSeriesRequest(e)}
+              className="flex flex-col sm:flex-row gap-2"
+            >
+              <input
+                type="text"
+                value={requestTitle}
+                onChange={(e) => setRequestTitle(e.target.value)}
+                maxLength={120}
+                placeholder="Type a drama, anime, or series title..."
+                aria-label="Series or movie title request"
+                className="flex-1 min-h-[40px] px-3 rounded-xl bg-[#0D0B0E] border border-[#5C1D2E]/50 focus:border-[#E11D48] text-xs text-white placeholder:text-zinc-500 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={submittingRequest}
+                className="min-h-[40px] px-4 rounded-xl bg-[#E11D48] hover:brightness-110 active:scale-[0.98] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
+              >
+                {submittingRequest ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Sending...</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Submit</span>
+                  </>
+                )}
+              </button>
+            </form>
+
+            {requestError && (
+              <p className="text-[11px] text-rose-400 font-medium">{requestError}</p>
+            )}
+            {requestStatusMsg && (
+              <p className="text-[11px] text-emerald-300 font-medium">{requestStatusMsg}</p>
+            )}
+          </section>
+        )}
+
+        {/* 3. Get the DramaWin App (iOS & Android Install Widget) */}
         <SettingsInstallAppCard />
       </div>
     </div>

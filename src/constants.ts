@@ -20,6 +20,7 @@ export const MONETAG_LINK = hasFullUrlPath(ENV_MONETAG_DIRECT_LINK)
   : FALLBACK_MONETAG_DIRECT_LINK;
 export const MONETAG_AD_URL = MONETAG_LINK;
 export const DEFAULT_SPONSOR_URL = MONETAG_AD_URL;
+export const DEFAULT_WHATSAPP_CHANNEL_URL = 'https://whatsapp.com';
 export const PUBLIC_APP_SHARE_ORIGIN = 'https://watchdramawin.xyz';
 export const PAYPAL_CLIENT_ID =
   'BAAGnEpDoMjGo6cuzqPP7DWiqEt_tepxcCSWVX6zU5E_0xQo_5W9HJN3U10DZ47P6Y9jhnYYfRzxWMnQk';
@@ -806,6 +807,26 @@ export function sanitizeExternalUrl(raw: string): string {
     return isLegacyOrBareSponsorUrl(trimmed) ? MONETAG_LINK : trimmed;
   }
   return `https://${trimmed}`;
+}
+
+export function sanitizeWhatsappChannelUrl(raw?: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed || trimmed === '#') {
+    return DEFAULT_WHATSAPP_CHANNEL_URL;
+  }
+  let candidate = trimmed;
+  if (!/^https?:\/\//i.test(candidate)) {
+    candidate = `https://${candidate.replace(/^\/+/, '')}`;
+  }
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return candidate.slice(0, 500);
+    }
+  } catch {
+    // Fall back to default URL
+  }
+  return DEFAULT_WHATSAPP_CHANNEL_URL;
 }
 
 export function sanitizeMediaUrl(raw?: string): string {

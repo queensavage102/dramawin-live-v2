@@ -241,6 +241,7 @@ service cloud.firestore {
       return data.keys().hasAll(['sponsorAdUrl', 'poolPrizeZar', 'poolTargetCoins', 'qualificationThreshold', 'episodesSeeded', 'isPublic', 'updatedAt'])
         && data.keys().hasOnly([
           'sponsorAdUrl',
+          'whatsappChannelUrl',
           'embeddedAdHtml',
           'poolPrizeZar',
           'rolloverAmountZar',
@@ -260,6 +261,7 @@ service cloud.firestore {
           'updatedAt'
         ])
         && data.sponsorAdUrl is string && data.sponsorAdUrl.size() >= 8 && data.sponsorAdUrl.size() <= 500
+        && (!('whatsappChannelUrl' in data) || (data.whatsappChannelUrl is string && data.whatsappChannelUrl.size() >= 8 && data.whatsappChannelUrl.size() <= 500))
         && (!('embeddedAdHtml' in data) || (data.embeddedAdHtml is string && data.embeddedAdHtml.size() <= 8000))
         && data.poolPrizeZar is number && data.poolPrizeZar >= 0 && data.poolPrizeZar <= 1000000
         && (!('rolloverAmountZar' in data) || (data.rolloverAmountZar is number && data.rolloverAmountZar >= 0 && data.rolloverAmountZar <= 1000000))
