@@ -30,6 +30,7 @@ export const BoostSponsorAdModal: React.FC<BoostSponsorAdModalProps> = ({
   onAbortEarly,
 }) => {
   const [timeLeft, setTimeLeft] = useState(SPONSOR_AD_DURATION_SECONDS);
+  const [progressPct, setProgressPct] = useState(0);
   const [completing, setCompleting] = useState(false);
   const [isWaitingForReturn, setIsWaitingForReturn] = useState(false);
   const [leftTabConfirmed, setLeftTabConfirmed] = useState(false);
@@ -56,6 +57,7 @@ export const BoostSponsorAdModal: React.FC<BoostSponsorAdModalProps> = ({
     offerStartTimestampRef.current = null;
     setIsWaitingForReturn(false);
     setLeftTabConfirmed(false);
+    setProgressPct(0);
     setTimeLeft(SPONSOR_AD_DURATION_SECONDS);
   }, []);
 
@@ -77,11 +79,42 @@ export const BoostSponsorAdModal: React.FC<BoostSponsorAdModalProps> = ({
     setIsWaitingForReturn(false);
     setLeftTabConfirmed(false);
     setCheatGateMessage(null);
+    setProgressPct(100);
     setTimeLeft(0);
     setCompleting(true);
     void Promise.resolve(onCompleteRef.current()).finally(() => {
       setCompleting(false);
     });
+  }, []);
+
+  const syncTimestampProgress = useCallback(() => {
+    if (
+      settledRef.current ||
+      !isAwayOnOfferRef.current ||
+      offerStartTimestampRef.current === null
+    ) {
+      return 0;
+    }
+
+    const elapsedMs = Math.max(0, Date.now() - offerStartTimestampRef.current);
+    const secondsAway = Math.floor(elapsedMs / 1000);
+    const remaining = Math.max(0, SPONSOR_AD_DURATION_SECONDS - secondsAway);
+    const pct = leftTabRef.current
+      ? Math.min(100, Math.max(0, (elapsedMs / (SPONSOR_AD_DURATION_SECONDS * 1000)) * 100))
+      : 0;
+
+    setTimeLeft(remaining);
+    setProgressPct(pct);
+
+    if (typeof document !== 'undefined' && leftTabRef.current) {
+      if (remaining > 0) {
+        document.title = `⏳ ${remaining}s left — DramaWin`;
+      } else {
+        document.title = `✅ 20s Done! Return to DramaWin`;
+      }
+    }
+
+    return elapsedMs;
   }, []);
 
   const evaluateReturnToTab = useCallback(() => {
@@ -91,26 +124,29 @@ export const BoostSponsorAdModal: React.FC<BoostSponsorAdModalProps> = ({
     if (!leftTabRef.current) return;
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
 
-    const secondsAway = Math.max(
-      0,
-      Math.floor((Date.now() - offerStartTimestampRef.current) / 1000)
-    );
+    const elapsedMs = Math.max(0, Date.now() - offerStartTimestampRef.current);
+    const secondsAway = Math.floor(elapsedMs / 1000);
+
+    if (elapsedMs >= SPONSOR_AD_DURATION_SECONDS * 1000) {
+      setProgressPct(100);
+      setTimeLeft(0);
+      triggerVerifiedCompletion();
+      return;
+    }
 
     isAwayOnOfferRef.current = false;
     leftTabRef.current = false;
     offerStartTimestampRef.current = null;
     setIsWaitingForReturn(false);
     setLeftTabConfirmed(false);
-
-    if (secondsAway < SPONSOR_AD_DURATION_SECONDS) {
-      setTimeLeft(SPONSOR_AD_DURATION_SECONDS);
-      setCheatGateMessage(
-        `Cheat Gate: You closed the sponsor ad after ${secondsAway}s. Stay on the ad for a full 20s to earn credit.`
-      );
-      return;
+    setProgressPct(0);
+    setTimeLeft(SPONSOR_AD_DURATION_SECONDS);
+    if (typeof document !== 'undefined') {
+      document.title = 'DramaWin';
     }
-
-    triggerVerifiedCompletion();
+    setCheatGateMessage(
+      `Cheat Gate: You closed the sponsor ad after ${secondsAway}s. Stay on the ad for a full 20s to earn credit.`
+    );
   }, [triggerVerifiedCompletion]);
 
   const markTabLeft = useCallback(() => {
@@ -120,7 +156,8 @@ export const BoostSponsorAdModal: React.FC<BoostSponsorAdModalProps> = ({
       leftTabRef.current = true;
       setLeftTabConfirmed(true);
     }
-  }, []);
+    syncTimestampProgress();
+  }, [syncTimestampProgress]);
 
   useEffect(() => {
     if (!open) {
@@ -144,7 +181,7 @@ export const BoostSponsorAdModal: React.FC<BoostSponsorAdModalProps> = ({
       leftTabRef.current = alreadyHidden;
       setLeftTabConfirmed(alreadyHidden);
       setIsWaitingForReturn(true);
-      setTimeLeft(SPONSOR_AD_DURATION_SECONDS);
+      syncTimestampProgress();
     } else {
       resetOfferTracking();
     }
@@ -154,6 +191,7 @@ export const BoostSponsorAdModal: React.FC<BoostSponsorAdModalProps> = ({
       if (document.hidden || document.visibilityState === 'hidden') {
         markTabLeft();
       } else if (document.visibilityState === 'visible') {
+        syncTimestampProgress();
         evaluateReturnToTab();
       }
     };
@@ -163,33 +201,14 @@ export const BoostSponsorAdModal: React.FC<BoostSponsorAdModalProps> = ({
     };
 
     const handleWindowFocus = () => {
+      syncTimestampProgress();
       evaluateReturnToTab();
     };
 
-    // Display live remaining seconds and update browser tab title while away on partner ad;
+    // Display live remaining seconds & smooth timestamp progress while away on partner ad;
     // NEVER auto-complete passively while the user stays on DramaWin.
     const intervalId = window.setInterval(() => {
-      if (
-        settledRef.current ||
-        !isAwayOnOfferRef.current ||
-        offerStartTimestampRef.current === null
-      ) {
-        return;
-      }
-      const secondsAway = Math.max(
-        0,
-        Math.floor((Date.now() - offerStartTimestampRef.current) / 1000)
-      );
-      const remaining = Math.max(0, SPONSOR_AD_DURATION_SECONDS - secondsAway);
-      setTimeLeft(remaining);
-
-      if (typeof document !== 'undefined') {
-        if (remaining > 0) {
-          document.title = `⏳ ${remaining}s left — DramaWin`;
-        } else {
-          document.title = `✅ 20s Done! Return to DramaWin`;
-        }
-      }
+      syncTimestampProgress();
     }, 250);
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -207,22 +226,14 @@ export const BoostSponsorAdModal: React.FC<BoostSponsorAdModalProps> = ({
       window.removeEventListener('focus', handleWindowFocus);
       window.removeEventListener('pageshow', handleWindowFocus);
     };
-  }, [open, offerLaunchedAt, markTabLeft, evaluateReturnToTab, resetOfferTracking]);
+  }, [open, offerLaunchedAt, markTabLeft, evaluateReturnToTab, resetOfferTracking, syncTimestampProgress]);
 
   if (!open) return null;
 
   const activePartnerUrl = resolveSponsorLink(sponsorUrl);
-  const progressPct =
-    isWaitingForReturn && leftTabConfirmed && !cheatGateMessage
-      ? Math.min(
-          100,
-          Math.max(
-            0,
-            ((SPONSOR_AD_DURATION_SECONDS - timeLeft) / SPONSOR_AD_DURATION_SECONDS) * 100
-          )
-        )
-      : 0;
-  const nextStepNumber = Math.min(5, Math.max(1, adWatchCount + 1));
+  const completedCount = Math.min(5, Math.max(0, Math.floor(adWatchCount)));
+  const nextStepNumber = Math.min(5, completedCount + 1);
+  const displayProgressPct = cheatGateMessage ? 0 : completing ? 100 : progressPct;
 
   const handlePartnerOfferClick = () => {
     if (settledRef.current) return;
@@ -237,6 +248,7 @@ export const BoostSponsorAdModal: React.FC<BoostSponsorAdModalProps> = ({
     setCheatGateMessage(null);
     setLeftTabConfirmed(false);
     setIsWaitingForReturn(true);
+    setProgressPct(0);
     setTimeLeft(SPONSOR_AD_DURATION_SECONDS);
   };
 
@@ -293,6 +305,30 @@ export const BoostSponsorAdModal: React.FC<BoostSponsorAdModalProps> = ({
         />
 
         <div className="relative w-full max-w-sm rounded-2xl bg-gradient-to-b from-[#2E0D17] to-[#240A12] border border-[#5C1D2E]/50 p-5 text-center space-y-4 shadow-2xl shadow-black/70 my-auto">
+          {/* 5-Step Ad Progress Badges (Ad 1 to Ad 5) */}
+          <div className="grid grid-cols-5 gap-1.5" aria-label="Watch 5 Ads step progress">
+            {[0, 1, 2, 3, 4].map((idx) => {
+              const isCompleted = idx < completedCount;
+              const isActive = idx === completedCount;
+              return (
+                <div
+                  key={idx}
+                  aria-current={isActive ? 'step' : undefined}
+                  className={`rounded-lg py-1.5 px-1 border text-[10px] font-extrabold font-mono-num flex items-center justify-center gap-0.5 transition-all ${
+                    isCompleted
+                      ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
+                      : isActive
+                        ? 'bg-gradient-to-r from-[#E11D48] to-[#FF6B00] border-[#FDA4AF]/80 text-white shadow-md shadow-[#E11D48]/30'
+                        : 'bg-[#16070B] border-[#5C1D2E]/45 text-zinc-400'
+                  }`}
+                >
+                  <span>Ad {idx + 1}</span>
+                  {isCompleted ? <span aria-hidden="true">✓</span> : null}
+                </div>
+              );
+            })}
+          </div>
+
           <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-[#E11D48] to-[#BE123C] text-white flex items-center justify-center shadow-lg shadow-[#E11D48]/30">
             <Zap className="w-8 h-8" />
           </div>
@@ -327,15 +363,15 @@ export const BoostSponsorAdModal: React.FC<BoostSponsorAdModalProps> = ({
             </div>
             <div
               role="progressbar"
-              aria-valuenow={Math.round(progressPct)}
+              aria-valuenow={Math.round(displayProgressPct)}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-label="20 second sponsor ad progress"
               className="w-full h-2.5 bg-white/15 rounded-full overflow-hidden"
             >
               <div
-                className="h-full bg-gradient-to-r from-cyan-400 to-[#FF6B00] rounded-full transition-all duration-300 ease-linear"
-                style={{ width: `${progressPct}%` }}
+                className="h-full bg-gradient-to-r from-cyan-400 to-[#FF6B00] rounded-full transition-all duration-200 ease-linear"
+                style={{ width: `${displayProgressPct}%` }}
               />
             </div>
             <div className="text-[11px] text-slate-400 leading-snug">

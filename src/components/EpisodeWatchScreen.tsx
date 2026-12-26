@@ -1460,7 +1460,9 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
           clearStallPill();
           postYouTubeCommand(iframeRef.current, 'pauseVideo');
           onPlayingChangeRef.current?.(false);
-          onVideoEndedRef.current?.();
+          const ytDur = getYouTubePlayerDuration(ytPlayerRef.current) || knownDurationRef.current;
+          const ytTime = getYouTubePlayerTime(ytPlayerRef.current) ?? savedTimeRef.current;
+          onVideoEndedRef.current?.(ytTime || ytDur, ytDur);
         }
       };
 
@@ -1593,7 +1595,9 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
             clearStallPill();
             player.pauseVideo?.();
             onPlayingChangeRef.current?.(false);
-            onVideoEndedRef.current?.();
+            const finalDur = getYouTubePlayerDuration(player) || knownDurationRef.current;
+            const finalTime = getYouTubePlayerTime(player) ?? knownDurationRef.current;
+            onVideoEndedRef.current?.(finalTime || finalDur, finalDur);
           }
         },
         onError: (code) => {
@@ -2166,6 +2170,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
             ? e.currentTarget.duration
             : knownDurationRef.current;
         if (
+          !inWatchParty &&
           e?.currentTarget &&
           (!Number.isFinite(liveDur) || liveDur <= 2 || liveTime < liveDur - 0.5)
         ) {
@@ -2177,7 +2182,7 @@ const WatchVideoStage: React.FC<WatchVideoStageProps> = React.memo(
         onPlayingChangeRef.current?.(false);
         onVideoEndedRef.current?.(liveTime, liveDur);
       },
-      [clearRecoveryTimers, clearStallPill]
+      [clearRecoveryTimers, clearStallPill, inWatchParty]
     );
 
     const iframeClassName = fitMode
@@ -3163,7 +3168,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     }
   }, [inWatchParty, initialPartyTimeline.isEnded]);
 
-  const handleSliceBoundaryReached = useCallback((liveTime?: number, liveDur?: number) => {
+  const handleSliceBoundaryReached = useCallback((liveTime?: number, liveDur?: number, fromNativeEnded = false) => {
     if (effectiveArchiveLocked) return;
     if (
       nextEpUnlockOpenRef.current ||
@@ -3191,9 +3196,11 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         typeof liveDur === 'number' && Number.isFinite(liveDur) && liveDur > 0
           ? liveDur
           : durationSec;
-      const wpDecision = evaluateEpisodeCompletion(rawWpTime, rawWpDur);
-      if (wpDecision === 'ignore_premature') {
-        return;
+      if (!fromNativeEnded) {
+        const wpDecision = evaluateEpisodeCompletion(rawWpTime, rawWpDur);
+        if (wpDecision === 'ignore_premature') {
+          return;
+        }
       }
 
       lastWatchPartyAdvanceAtRef.current = nowMs;
@@ -3206,25 +3213,35 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
         const vKey = getCanonicalVideoKey(e.videoUrl || e.youtubeUrl);
         return Boolean(activeVKey && vKey && vKey === activeVKey);
       });
-      const hasNextSeriesEpisode = wpCurIdx >= 0 && wpCurIdx + 1 < wpUniqueQueue.length;
-      wpNextEpisodeAfterRewardRef.current = hasNextSeriesEpisode
-        ? wpUniqueQueue[wpCurIdx + 1]
-        : null;
-
-      if (!inWatchParty && !isPaidCustomRoom && wpDecision === 'show_banner') {
-        setUserPaused(true);
-        userPausedRef.current = true;
-        isVideoPlayingRef.current = false;
-        nextEpUnlockOpenRef.current = true;
-        setNextEpUnlockOpen(true);
-        return;
+      let nextSeriesEpisode: DramaEpisode | null = null;
+      if (wpCurIdx >= 0 && wpCurIdx + 1 < wpUniqueQueue.length) {
+        nextSeriesEpisode = wpUniqueQueue[wpCurIdx + 1];
+      } else if (wpCurIdx < 0 && watchPartyQueueNextEpisode && watchPartyQueueNextEpisode.id !== episode.id) {
+        nextSeriesEpisode = watchPartyQueueNextEpisode;
+      } else if (
+        wpCurIdx < 0 &&
+        resolvedNextEpisode &&
+        resolvedNextEpisode.id !== episode.id &&
+        normalizeSeriesGroupingKey(resolvedNextEpisode.series, resolvedNextEpisode.seriesId) ===
+          normalizeSeriesGroupingKey(episode.series, episode.seriesId)
+      ) {
+        nextSeriesEpisode = resolvedNextEpisode;
       }
 
-      if (hasNextSeriesEpisode) {
-        const nextEp = wpUniqueQueue[wpCurIdx + 1];
+      wpNextEpisodeAfterRewardRef.current = nextSeriesEpisode;
+
+      if (nextSeriesEpisode) {
         setUserPaused(false);
         userPausedRef.current = false;
         isVideoPlayingRef.current = true;
+        setGuestLocalPaused(false);
+        setLocalPartyEpisodeOverride(nextSeriesEpisode);
+        replayIgnoreUntilRef.current = nowMs + 1500;
+        currentTimeSecRef.current = 0;
+        setCurrentTimeSec(0);
+        setDurationSec(0);
+        setSeekRequest({ time: 0, nonce: nowMs, force: true });
+
         if (watchPartyRole === 'host') {
           const roomId = watchPartyRoomRef.current?.roomId;
           const recordedDur =
@@ -3237,19 +3254,8 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
             void updateWatchPartyEpisodeDuration(roomId, episode.id, recordedDur);
           }
           if (onSwitchWatchPartyEpisode) {
-            void handleHostRequestSwitchEpisode(nextEp);
-          } else {
-            setLocalPartyEpisodeOverride(nextEp);
-            currentTimeSecRef.current = 0;
-            setCurrentTimeSec(0);
-            setSeekRequest({ time: 0, nonce: nowMs, force: true });
+            void handleHostRequestSwitchEpisode(nextSeriesEpisode);
           }
-        } else {
-          setLocalPartyEpisodeOverride(nextEp);
-          replayIgnoreUntilRef.current = nowMs + 1500;
-          setCurrentTimeSec(0);
-          currentTimeSecRef.current = 0;
-          setSeekRequest({ time: 0, nonce: nowMs, force: true });
         }
         return;
       }
@@ -3319,10 +3325,12 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
     effectiveArchiveLocked,
     markEpisodeFullyCompleted,
     inWatchParty,
-    isPaidCustomRoom,
     watchPartyRole,
     wpUniqueQueue,
+    watchPartyQueueNextEpisode,
     episode.id,
+    episode.series,
+    episode.seriesId,
     episode.videoUrl,
     episode.youtubeUrl,
     durationSec,
@@ -3596,7 +3604,7 @@ export const EpisodeWatchScreen: React.FC<EpisodeWatchScreenProps> = ({
   ]);
 
   const handleVideoEnded = useCallback((liveTime?: number, liveDur?: number) => {
-    handleSliceBoundaryReachedRef.current(liveTime, liveDur);
+    handleSliceBoundaryReachedRef.current(liveTime, liveDur, true);
   }, []);
 
   const handleStageTimeUpdate = useCallback(

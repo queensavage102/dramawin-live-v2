@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   Check,
   Copy,
-  Loader2,
   MessageCircle,
   Share2,
   Users,
@@ -32,14 +31,11 @@ export const InviteShareModal: React.FC<InviteShareModalProps> = ({
   onClose,
   referralUserId = '',
   referralsJoinedCount = 0,
-  isFirstShareDone = false,
-  isTiktokDone = false,
   onInviteLinkCopied,
   onWhatsappShared,
   onFollowTiktok,
 }) => {
   const [copiedInvite, setCopiedInvite] = useState(false);
-  const [claimingTiktok, setClaimingTiktok] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -84,11 +80,7 @@ export const InviteShareModal: React.FC<InviteShareModalProps> = ({
   };
 
   const handleFollowTiktokClick = () => {
-    if (isTiktokDone || claimingTiktok) return;
-    setClaimingTiktok(true);
-    void Promise.resolve(onFollowTiktok()).finally(() => {
-      setClaimingTiktok(false);
-    });
+    void Promise.resolve(onFollowTiktok());
   };
 
   return (
@@ -144,14 +136,14 @@ export const InviteShareModal: React.FC<InviteShareModalProps> = ({
           </div>
         </section>
 
-        {/* Personal Referral Link Card (Copy +300 neatly beside URL input, never overlapping) */}
+        {/* Personal Referral Link Card */}
         <section className="rounded-2xl bg-[#240A12] border border-[#5C1D2E]/50 p-4 space-y-3 shadow-lg shadow-black/40">
           <div>
             <h3 className="text-sm font-display font-bold text-white">
               Your Invite Link
             </h3>
             <p className="text-xs text-zinc-400 mt-0.5">
-              Share your link to earn bonus coins when friends join.
+              +{REFERRAL_REWARD_COINS.toLocaleString()} Coins credit automatically once a new visitor lands on DramaWin using your link.
             </p>
           </div>
 
@@ -175,16 +167,21 @@ export const InviteShareModal: React.FC<InviteShareModalProps> = ({
               ) : (
                 <Copy className="w-3.5 h-3.5" />
               )}
-              <span>{copiedInvite ? 'Copied' : isFirstShareDone ? 'Copy' : 'Copy +300'}</span>
+              <span>{copiedInvite ? 'Copied' : 'Copy Link'}</span>
             </button>
           </div>
         </section>
 
         {/* Social Share Actions */}
         <section className="rounded-2xl bg-[#240A12] border border-[#5C1D2E]/50 p-4 space-y-3 shadow-lg shadow-black/40">
-          <h3 className="text-sm font-display font-bold text-white">
-            Quick Share &amp; Follow
-          </h3>
+          <div>
+            <h3 className="text-sm font-display font-bold text-white">
+              Quick Share &amp; Follow
+            </h3>
+            <p className="text-[11px] text-zinc-400 mt-0.5">
+              Share your personal invite link — rewards trigger only on verified new friend visits.
+            </p>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <a
               href={whatsappShareHref}
@@ -193,18 +190,10 @@ export const InviteShareModal: React.FC<InviteShareModalProps> = ({
               onClick={() => {
                 void onWhatsappShared();
               }}
-              className={`min-h-[44px] px-3.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-                isFirstShareDone
-                  ? 'bg-[#2E0D17] border border-emerald-500/40 text-emerald-300 hover:border-emerald-400/70'
-                  : 'bg-[#E11D48] hover:brightness-110 active:scale-[0.98] text-white shadow-md shadow-[#E11D48]/25'
-              }`}
+              className="min-h-[44px] px-3.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap bg-[#E11D48] hover:brightness-110 active:scale-[0.98] text-white shadow-md shadow-[#E11D48]/25"
             >
-              {isFirstShareDone ? (
-                <Check className="w-4 h-4 shrink-0 text-emerald-300" />
-              ) : (
-                <MessageCircle className="w-4 h-4 shrink-0" />
-              )}
-              <span>WhatsApp (+300)</span>
+              <MessageCircle className="w-4 h-4 shrink-0" />
+              <span>Share on WhatsApp</span>
             </a>
 
             <a
@@ -212,20 +201,10 @@ export const InviteShareModal: React.FC<InviteShareModalProps> = ({
               target="_blank"
               rel="noopener noreferrer"
               onClick={handleFollowTiktokClick}
-              className={`min-h-[44px] px-3.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-                isTiktokDone
-                  ? 'bg-[#0D0B0E] border border-emerald-500/40 text-emerald-300 hover:border-emerald-400/70'
-                  : 'bg-[#2E0D17] border border-[#5C1D2E]/50 hover:border-[#E11D48] text-white active:scale-[0.98]'
-              }`}
+              className="min-h-[44px] px-3.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap bg-[#2E0D17] border border-[#5C1D2E]/50 hover:border-[#E11D48] text-white active:scale-[0.98]"
             >
-              {claimingTiktok ? (
-                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-              ) : isTiktokDone ? (
-                <Check className="w-4 h-4 shrink-0" />
-              ) : (
-                <Share2 className="w-4 h-4 shrink-0 text-[#FDA4AF]" />
-              )}
-              <span>{claimingTiktok ? 'Crediting...' : isTiktokDone ? 'TikTok Claimed' : 'TikTok (+500)'}</span>
+              <Share2 className="w-4 h-4 shrink-0 text-[#FDA4AF]" />
+              <span>Follow on TikTok</span>
             </a>
           </div>
         </section>

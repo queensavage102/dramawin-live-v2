@@ -494,36 +494,50 @@ export const WatchPartyEntryAdModal: React.FC<WatchPartyEntryAdModalProps> = ({
             </div>
           )}
 
-          {/* Option A: Pay Coins */}
+          {/* Option A: Pay Coins (separate handler from explicit Buy Coins button) */}
           {onEnterWithCoins && !entering && (
-            <button
-              type="button"
-              disabled={spendingCoins}
-              onClick={() => void handleCoinEntryClick()}
-              className={`w-full min-h-[46px] px-4 rounded-2xl border text-xs sm:text-sm font-black inline-flex items-center justify-between gap-2 transition cursor-pointer ${
-                canAffordCoins
-                  ? 'bg-[#E11D48] hover:bg-[#BE123C] border-rose-300 text-[#FFFFFF] shadow-[0_8px_22px_rgba(225,29,72,0.35)] active:scale-[0.98]'
-                  : 'bg-rose-400/10 hover:bg-rose-400/20 border-rose-400/45 text-[#FDA4AF]'
-              }`}
-            >
-              <span className="inline-flex items-center gap-2 min-w-0 truncate">
-                {spendingCoins ? (
-                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                ) : (
-                  <Coins className="w-4 h-4 shrink-0" />
-                )}
-                <span className="truncate">
-                  {spendingCoins
-                    ? 'Unlocking...'
-                    : `Pay ${entryCoinCost.toLocaleString()} Coins (Instant)`}
+            <div className="flex items-stretch gap-2">
+              <button
+                type="button"
+                disabled={spendingCoins}
+                onClick={() => void handleCoinEntryClick()}
+                className={`flex-1 min-w-0 min-h-[46px] px-3.5 rounded-2xl border text-xs sm:text-sm font-black inline-flex items-center justify-between gap-2 transition cursor-pointer ${
+                  canAffordCoins
+                    ? 'bg-[#E11D48] hover:bg-[#BE123C] border-rose-300 text-[#FFFFFF] shadow-[0_8px_22px_rgba(225,29,72,0.35)] active:scale-[0.98]'
+                    : 'bg-rose-400/10 hover:bg-rose-400/20 border-rose-400/45 text-[#FDA4AF]'
+                }`}
+              >
+                <span className="inline-flex items-center gap-2 min-w-0 truncate">
+                  {spendingCoins ? (
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  ) : (
+                    <Coins className="w-4 h-4 shrink-0" />
+                  )}
+                  <span className="truncate">
+                    {spendingCoins
+                      ? 'Unlocking...'
+                      : `Pay ${entryCoinCost.toLocaleString()} Coins (Instant)`}
+                  </span>
                 </span>
-              </span>
-              <span className="font-mono-num text-[11px] opacity-90 shrink-0">
-                {canAffordCoins
-                  ? `Bal: ${playerCoins.toLocaleString()}`
-                  : 'Buy Coins'}
-              </span>
-            </button>
+                <span className="font-mono-num text-[11px] opacity-90 shrink-0">
+                  Bal: {playerCoins.toLocaleString()}
+                </span>
+              </button>
+
+              {onOpenCoinStore && (
+                <button
+                  type="button"
+                  disabled={spendingCoins}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenCoinStore();
+                  }}
+                  className="shrink-0 min-h-[46px] px-3.5 rounded-2xl bg-[#2E0D17] hover:bg-[#3A111D] border border-[#5C1D2E]/70 text-[#FDA4AF] hover:text-white text-xs font-extrabold whitespace-nowrap transition cursor-pointer disabled:opacity-50"
+                >
+                  Buy Coins
+                </button>
+              )}
+            </div>
           )}
 
           {/* Option B: Watch 1 Sponsor Ad (20s) */}

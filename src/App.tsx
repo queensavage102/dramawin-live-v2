@@ -2253,52 +2253,37 @@ function DramaWinApp() {
   }, [claimBoostReward, showToast]);
 
   const handleFollowTiktok = useCallback(async (): Promise<void> => {
-    const res = await claimBoostReward('tiktok_follow', 500, {
-      oneTime: true,
-      title: 'Follow @faceless_creator_sa on TikTok (+500 Coins)',
-      toastMessage: 'Followed @faceless_creator_sa on TikTok! +500 Coins Credited!',
-    });
-    if (res.alreadyClaimed) {
-      showToast('TikTok +500 Coins bonus already claimed!', undefined, 'neutral', undefined, 2600);
-    }
-  }, [claimBoostReward, showToast]);
+    showToast(
+      `Opened DramaWin on TikTok! Share your invite link to earn +${REFERRAL_REWARD_COINS.toLocaleString()} Coins per verified friend.`,
+      undefined,
+      'neutral',
+      undefined,
+      3000
+    );
+  }, [showToast]);
 
   const handleInviteLinkCopied = useCallback(
     async (_url: string): Promise<void> => {
-      const res = await claimBoostReward('first_share', 300, {
-        oneTime: true,
-        title: 'First Invite Share Bonus (+300 Coins)',
-        toastMessage: 'Invite link copied! +300 Coins First Share Bonus Credited!',
-      });
-      if (res.alreadyClaimed) {
-        showToast(
-          `Personal invite link copied! +${REFERRAL_REWARD_COINS.toLocaleString()} Coins credit when a friend visits via your link.`,
-          undefined,
-          'gold',
-          undefined,
-          3200
-        );
-      }
-    },
-    [claimBoostReward, showToast]
-  );
-
-  const handleWhatsappShared = useCallback(async (): Promise<void> => {
-    const res = await claimBoostReward('first_share', 300, {
-      oneTime: true,
-      title: 'First Invite Share Bonus (+300 Coins)',
-      toastMessage: '+300 Coins First Share Bonus Credited! +1,000 more when a friend joins!',
-    });
-    if (res.alreadyClaimed) {
       showToast(
-        `Opened WhatsApp! +${REFERRAL_REWARD_COINS.toLocaleString()} Coins credit automatically when a friend joins via your link.`,
+        `Personal invite link copied! +${REFERRAL_REWARD_COINS.toLocaleString()} Coins credit automatically when a new friend joins via your link.`,
         undefined,
-        'neutral',
+        'gold',
         undefined,
         3200
       );
-    }
-  }, [claimBoostReward, showToast]);
+    },
+    [showToast]
+  );
+
+  const handleWhatsappShared = useCallback(async (): Promise<void> => {
+    showToast(
+      `Opened WhatsApp! +${REFERRAL_REWARD_COINS.toLocaleString()} Coins credit automatically when a new friend joins via your link.`,
+      undefined,
+      'neutral',
+      undefined,
+      3200
+    );
+  }, [showToast]);
 
   const handleSeriesRequestReward = useCallback(async (): Promise<boolean> => {
     const uid = latestStateRef.current.currentPlayer.uid;
@@ -2693,13 +2678,36 @@ function DramaWinApp() {
     async (episode: DramaEpisode): Promise<void> => {
       const room = activeWatchPartyRoomRef.current;
       if (!room || activeWatchPartyRoleRef.current !== 'host') return;
-      await switchWatchPartyEpisode(room.roomId, episode);
+      const ytId = extractYouTubeId(episode.videoUrl || episode.youtubeUrl || '') || '';
+      const nowMs = Date.now();
+      setActiveWatchPartyRoom((prev) =>
+        prev && prev.roomId === room.roomId
+          ? {
+              ...prev,
+              episodeId: episode.id,
+              episodeTitle: episode.title,
+              videoUrl: episode.videoUrl || episode.youtubeUrl || prev.videoUrl,
+              youtubeId: ytId || prev.youtubeId,
+              youtubeVideoId: ytId || prev.youtubeVideoId,
+              status: 'playing',
+              isPlaying: true,
+              currentTime: 0,
+              basePosition: 0,
+              playbackUpdatedAtMs: nowMs,
+            }
+          : prev
+      );
+      try {
+        await switchWatchPartyEpisode(room.roomId, episode);
+      } catch {
+        // Ignore transient sync failures after optimistic local transition
+      }
       showToast(
-        `Switched Watch Party to "${episode.title}"!`,
+        `Now Playing: "${episode.title}"`,
         undefined,
         'gold',
         undefined,
-        3000
+        2800
       );
     },
     [showToast]
@@ -2733,10 +2741,13 @@ function DramaWinApp() {
       const threshold = cfgNow.qualificationThreshold || DEFAULT_QUALIFICATION_THRESHOLD;
       if (cloudNow) {
         try {
-          await spendPlayerCoinsAtomic(playerNow.uid, safeCost, {
+          const updatedCoins = await spendPlayerCoinsAtomic(playerNow.uid, safeCost, {
             category: 'watch-party',
             title: title.slice(0, 100),
           });
+          setCloudLeaderboard((prev) =>
+            prev.map((p) => (p.uid === playerNow.uid ? { ...p, coins: updatedCoins } : p))
+          );
         } catch (err) {
           showToast(
             err instanceof Error ? err.message : 'Unable to spend Coins right now.',
