@@ -234,7 +234,7 @@ export interface PrizeWinRecord {
   createdAtMs?: number;
 }
 
-export type WatchPartyEmoji = '😂' | '😱' | '❤️' | '🔥' | '👑';
+export type WatchPartyEmoji = '❤️' | '🔥' | '😂' | '😱' | '👏' | '👑';
 
 export type CustomWatchPartyPaymentMethod = 'promo' | 'coins' | 'paypal';
 

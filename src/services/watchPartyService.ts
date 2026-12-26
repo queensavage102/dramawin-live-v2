@@ -2505,7 +2505,7 @@ export function subscribeWatchPartyMessages(
               ...data,
             };
           })
-          .sort((a, b) => getTimestampMillis(a.createdAt, 0) - getTimestampMillis(b.createdAt, 0));
+          .sort((a, b) => getTimestampMillis(a.createdAt, Date.now()) - getTimestampMillis(b.createdAt, Date.now()));
         onData(messages.slice(-40));
       },
       (err) => {
@@ -2515,11 +2515,18 @@ export function subscribeWatchPartyMessages(
     );
   };
 
-  if (roomCollectionCache.has(cleanCode)) {
-    startWithCollection(resolveWatchPartyCollectionSync(cleanCode));
-  } else {
-    void resolveWatchPartyCollection(cleanCode).then(startWithCollection);
-  }
+  const bootSubscription = async () => {
+    if (!auth.currentUser?.uid) {
+      await ensureWatchPartyAuth().catch(() => null);
+    }
+    if (!active) return;
+    const colName = roomCollectionCache.has(cleanCode)
+      ? resolveWatchPartyCollectionSync(cleanCode)
+      : await resolveWatchPartyCollection(cleanCode);
+    startWithCollection(colName);
+  };
+
+  void bootSubscription();
 
   return () => {
     active = false;
@@ -2527,7 +2534,7 @@ export function subscribeWatchPartyMessages(
   };
 }
 
-const VALID_REACTION_EMOJIS: WatchPartyEmoji[] = ['😂', '😱', '❤️', '🔥', '👑'];
+const VALID_REACTION_EMOJIS: WatchPartyEmoji[] = ['❤️', '🔥', '😂', '😱', '👏', '👑'];
 
 export async function sendWatchPartyReaction(
   roomId: string,
@@ -2601,7 +2608,7 @@ export function subscribeWatchPartyReactions(
               ...data,
             };
           })
-          .sort((a, b) => getTimestampMillis(a.createdAt, 0) - getTimestampMillis(b.createdAt, 0));
+          .sort((a, b) => getTimestampMillis(a.createdAt, Date.now()) - getTimestampMillis(b.createdAt, Date.now()));
         onData(reactions.slice(-40));
       },
       (err) => {
@@ -2611,11 +2618,18 @@ export function subscribeWatchPartyReactions(
     );
   };
 
-  if (roomCollectionCache.has(cleanCode)) {
-    startWithCollection(resolveWatchPartyCollectionSync(cleanCode));
-  } else {
-    void resolveWatchPartyCollection(cleanCode).then(startWithCollection);
-  }
+  const bootSubscription = async () => {
+    if (!auth.currentUser?.uid) {
+      await ensureWatchPartyAuth().catch(() => null);
+    }
+    if (!active) return;
+    const colName = roomCollectionCache.has(cleanCode)
+      ? resolveWatchPartyCollectionSync(cleanCode)
+      : await resolveWatchPartyCollection(cleanCode);
+    startWithCollection(colName);
+  };
+
+  void bootSubscription();
 
   return () => {
     active = false;

@@ -12,6 +12,8 @@ import {
   resolveVideoSource,
 } from '../constants';
 import {
+  getWatchPartyClientUid,
+  seedWatchPartyRoomCache,
   sendWatchPartyMessage,
   sendWatchPartyReaction,
   subscribeWatchPartyMessages,
@@ -30,7 +32,7 @@ import {
   sanitizeVideoTitle,
 } from '../utils/modernCatalog';
 
-const LOBBY_FREE_EMOJIS: WatchPartyEmoji[] = ['😂', '😱', '❤️', '🔥', '👑'];
+const LOBBY_FREE_EMOJIS: WatchPartyEmoji[] = ['❤️', '🔥', '😂', '😱', '👏'];
 const CHAT_BUBBLE_LIFETIME_MS = 5050;
 
 interface FloatingBurstReaction {
@@ -72,25 +74,32 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
   const [floatingChatPills, setFloatingChatPills] = useState<FloatingChatPill[]>([]);
   const [floatingBursts, setFloatingBursts] = useState<FloatingBurstReaction[]>([]);
   const [chatInput, setChatInput] = useState('');
-  const [sendingChat, setSendingChat] = useState(false);
-  const [sendingEmoji, setSendingEmoji] = useState(false);
 
   const [switcherGenre, setSwitcherGenre] = useState<ModernGenre>('All');
   const [switcherSearch, setSwitcherSearch] = useState('');
 
   const seenReactionIdsRef = useRef<Set<string>>(new Set());
   const initialReactionSnapDoneRef = useRef(false);
+  const pendingLocalReactionsRef = useRef<Array<{ emoji: string; expiresAtMs: number }>>([]);
   const seenMessageIdsRef = useRef<Set<string>>(new Set());
   const initialMessageSnapDoneRef = useRef(false);
+  const pendingLocalMessagesRef = useRef<Array<{ text: string; expiresAtMs: number }>>([]);
   const chatInputRef = useRef<HTMLInputElement | null>(null);
   const pillTimersRef = useRef<number[]>([]);
   const reactionTimersRef = useRef<number[]>([]);
 
   useEffect(() => {
+    seedWatchPartyRoomCache(room);
+  }, [room]);
+
+  useEffect(() => {
+    seedWatchPartyRoomCache(room);
     seenReactionIdsRef.current.clear();
     initialReactionSnapDoneRef.current = false;
+    pendingLocalReactionsRef.current = [];
     seenMessageIdsRef.current.clear();
     initialMessageSnapDoneRef.current = false;
+    pendingLocalMessagesRef.current = [];
     setFloatingChatPills([]);
     setFloatingBursts([]);
 
@@ -98,6 +107,10 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
       room.roomId,
       (list) => {
         const nowMs = Date.now();
+        const myUid = getWatchPartyClientUid();
+        pendingLocalMessagesRef.current = pendingLocalMessagesRef.current.filter(
+          (entry) => entry.expiresAtMs > nowMs
+        );
         const freshlyArrived: FloatingChatPill[] = [];
 
         if (!initialMessageSnapDoneRef.current) {
@@ -109,6 +122,15 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
           list.forEach((m) => {
             if (seenMessageIdsRef.current.has(m.id)) return;
             seenMessageIdsRef.current.add(m.id);
+            if (m.uid === myUid || m.username === username) {
+              const matchIdx = pendingLocalMessagesRef.current.findIndex(
+                (entry) => entry.text === m.text
+              );
+              if (matchIdx >= 0) {
+                pendingLocalMessagesRef.current.splice(matchIdx, 1);
+                return;
+              }
+            }
             freshlyArrived.push({ localKey: `${m.id}_${nowMs}`, message: m });
           });
         }
@@ -132,6 +154,11 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
     const unsubReactions = subscribeWatchPartyReactions(
       room.roomId,
       (list) => {
+        const nowMs = Date.now();
+        const myUid = getWatchPartyClientUid();
+        pendingLocalReactionsRef.current = pendingLocalReactionsRef.current.filter(
+          (entry) => entry.expiresAtMs > nowMs
+        );
         if (!initialReactionSnapDoneRef.current) {
           list.forEach((rx) => seenReactionIdsRef.current.add(rx.id));
           initialReactionSnapDoneRef.current = true;
@@ -141,8 +168,17 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
         list.forEach((rx) => {
           if (seenReactionIdsRef.current.has(rx.id)) return;
           seenReactionIdsRef.current.add(rx.id);
+          if (rx.uid === myUid || rx.username === username) {
+            const matchIdx = pendingLocalReactionsRef.current.findIndex(
+              (entry) => entry.emoji === rx.emoji
+            );
+            if (matchIdx >= 0) {
+              pendingLocalReactionsRef.current.splice(matchIdx, 1);
+              return;
+            }
+          }
           newlyAdded.push({
-            localKey: `${rx.id}_${Date.now()}`,
+            localKey: `${rx.id}_${nowMs}_${Math.random().toString(36).slice(2, 6)}`,
             emoji: rx.emoji,
             username: rx.username,
             isSuper: rx.isSuper,
@@ -175,7 +211,7 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
       reactionTimersRef.current.forEach((id) => window.clearTimeout(id));
       reactionTimersRef.current = [];
     };
-  }, [room.roomId]);
+  }, [room.roomId, username]);
 
   const { switcherCatalog, switcherSeriesCountMap } = useMemo(() => {
     const map = new Map<string, DramaEpisode>();
@@ -242,18 +278,62 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
     };
   }, [episodes, switcherGenre, switcherSearch, room.seriesId, room.seriesTitle]);
 
+  const spawnLocalChatPill = (cleanText: string) => {
+    const nowMs = Date.now();
+    const localKey = `local_msg_${nowMs}_${Math.random().toString(36).slice(2, 6)}`;
+    const myUid = getWatchPartyClientUid();
+    pendingLocalMessagesRef.current.push({ text: cleanText, expiresAtMs: nowMs + 8000 });
+    const pill: FloatingChatPill = {
+      localKey,
+      message: {
+        id: localKey,
+        roomId: room.roomId,
+        uid: role === 'host' ? room.hostUid : myUid,
+        username: username || 'Player',
+        text: cleanText,
+        isSuper: false,
+        superCost: 0,
+      },
+    };
+    setFloatingChatPills((prev) => [...prev, pill].slice(-4));
+    const timerId = window.setTimeout(() => {
+      setFloatingChatPills((prev) => prev.filter((item) => item.localKey !== localKey));
+    }, CHAT_BUBBLE_LIFETIME_MS);
+    pillTimersRef.current.push(timerId);
+  };
+
+  const spawnLocalReactionBurst = (emoji: WatchPartyEmoji) => {
+    const nowMs = Date.now();
+    const localKey = `local_rx_${nowMs}_${Math.random().toString(36).slice(2, 7)}`;
+    pendingLocalReactionsRef.current.push({ emoji, expiresAtMs: nowMs + 8000 });
+    const burst: FloatingBurstReaction = {
+      localKey,
+      emoji,
+      username: username || 'Player',
+      isSuper: false,
+      superCost: 0,
+      rightPx: 14 + Math.round(Math.random() * 52),
+    };
+    setFloatingBursts((prev) => [...prev, burst].slice(-20));
+    const timerId = window.setTimeout(() => {
+      setFloatingBursts((prev) => prev.filter((b) => b.localKey !== localKey));
+    }, 2700);
+    reactionTimersRef.current.push(timerId);
+  };
+
   const handleSendChat = async (e?: React.FormEvent) => {
     e?.preventDefault();
     const rawValue = chatInput || chatInputRef.current?.value || '';
     const clean = rawValue.trim();
-    if (!clean || sendingChat) return;
+    if (!clean) return;
 
     setChatInput('');
     if (chatInputRef.current) {
       chatInputRef.current.value = '';
     }
 
-    setSendingChat(true);
+    spawnLocalChatPill(clean);
+
     try {
       await sendWatchPartyMessage(room.roomId, {
         username,
@@ -261,27 +341,18 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
         isSuper: false,
       });
     } catch {
-      onNotify?.('Unable to send message right now.', 'error');
-    } finally {
-      setSendingChat(false);
+      onNotify?.('Message shown locally — reconnecting live sync.', 'neutral');
     }
   };
 
-  const handleFreeReaction = async (emoji: WatchPartyEmoji) => {
-    if (sendingEmoji) return;
-    setSendingEmoji(true);
-    try {
-      await sendWatchPartyReaction(room.roomId, {
-        username,
-        emoji,
-        isSuper: false,
-        superCost: 0,
-      });
-    } catch {
-      onNotify?.('Unable to send reaction right now.', 'error');
-    } finally {
-      setSendingEmoji(false);
-    }
+  const handleFreeReaction = (emoji: WatchPartyEmoji) => {
+    spawnLocalReactionBurst(emoji);
+    void sendWatchPartyReaction(room.roomId, {
+      username,
+      emoji,
+      isSuper: false,
+      superCost: 0,
+    }).catch(() => {});
   };
 
   return (
@@ -290,15 +361,15 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
       {floatingChatPills.length > 0 && (
         <div
           aria-live="polite"
-          className="pointer-events-none absolute bottom-[max(7.75rem,calc(env(safe-area-inset-bottom)+7.25rem))] left-3 sm:left-4 z-25 max-w-[min(76vw,340px)] flex flex-col items-start gap-1.5"
+          className="pointer-events-none absolute bottom-[max(7.1rem,calc(env(safe-area-inset-bottom)+6.75rem))] left-3 sm:left-4 z-25 max-w-[min(76vw,340px)] flex flex-col items-start gap-1.5"
         >
           {floatingChatPills.slice(-4).map(({ localKey, message }) => (
             <div
               key={localKey}
-              className={`watch-party-chat-pill bg-black/55 backdrop-blur-md rounded-full px-3 py-1.5 text-xs leading-snug shadow-[0_4px_16px_rgba(0,0,0,0.45)] border max-w-full ${
+              className={`watch-party-chat-pill bg-black/50 backdrop-blur-md rounded-full px-3 py-1.5 text-xs leading-snug shadow-[0_4px_16px_rgba(0,0,0,0.45)] border max-w-full ${
                 message.isSuper
                   ? 'border-[#E11D48]/65 text-[#FFF8E7]'
-                  : 'border-[#5C1D2E]/50 text-white'
+                  : 'border-white/20 text-white'
               }`}
             >
               <span
@@ -324,7 +395,7 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
           burst.isSuper ? (
             <div
               key={burst.localKey}
-              className="watch-party-vip-float absolute bottom-[max(7.75rem,calc(env(safe-area-inset-bottom)+7.25rem))] flex flex-col items-end gap-1"
+              className="watch-party-vip-float absolute bottom-[max(7.1rem,calc(env(safe-area-inset-bottom)+6.75rem))] flex flex-col items-end gap-1"
               style={{ right: `${burst.rightPx}px` }}
             >
               <span className="text-5xl sm:text-6xl drop-shadow-[0_0_24px_rgba(225,29,72,0.95)]">
@@ -337,7 +408,7 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
           ) : (
             <div
               key={burst.localKey}
-              className="watch-party-float absolute bottom-[max(7.5rem,calc(env(safe-area-inset-bottom)+7rem))] flex flex-col items-center"
+              className="watch-party-float absolute bottom-[max(7rem,calc(env(safe-area-inset-bottom)+6.6rem))] flex flex-col items-center"
               style={{ right: `${burst.rightPx}px` }}
             >
               <span className="text-3xl sm:text-4xl drop-shadow-[0_4px_14px_rgba(0,0,0,0.9)]">
@@ -348,12 +419,12 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
         )}
       </div>
 
-      {/* 3. Compact Translucent Floating Input Bar + Right Emoji Tap Buttons (No Bulky Bottom Panels) */}
+      {/* 3. Compact Translucent Floating Input Bar + Right Quick-Tap Emoji Buttons (❤️, 🔥, 😂, 😱, 👏) */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="cinema-bottom-vignette pointer-events-none absolute inset-x-0 bottom-0 z-30 px-3 sm:px-4 pt-14 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+        className="cinema-bottom-vignette pointer-events-none absolute inset-x-0 bottom-0 z-30 px-2.5 sm:px-4 pt-14 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
       >
-        <div className="pointer-events-auto flex items-center gap-2">
+        <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
           <form
             onSubmit={(e) => void handleSendChat(e)}
             className="flex-1 min-w-0 flex items-center gap-1.5"
@@ -366,14 +437,13 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
               onChange={(e) => setChatInput(e.target.value)}
               placeholder="Say something..."
               aria-label="Say something in Watch Party chat"
-              className="flex-1 min-w-0 h-10 px-3.5 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-xs text-white placeholder:text-white/65 focus:outline-none focus:border-[#E11D48]"
+              className="flex-1 min-w-0 h-9 sm:h-10 px-3 sm:px-3.5 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-xs text-white placeholder:text-white/70 focus:outline-none focus:border-[#E11D48]"
             />
             {chatInput.trim().length > 0 && (
               <button
                 type="submit"
-                disabled={sendingChat}
                 aria-label="Send chat message"
-                className="h-10 w-10 rounded-full gold-gradient-bg text-[#FFFFFF] flex items-center justify-center shrink-0 cursor-pointer shadow-md active:scale-95 transition"
+                className="h-9 w-9 sm:h-10 sm:w-10 rounded-full gold-gradient-bg text-[#FFFFFF] flex items-center justify-center shrink-0 cursor-pointer shadow-md active:scale-95 transition"
               >
                 <Send className="w-4 h-4" />
               </button>
@@ -385,10 +455,9 @@ export const WatchPartyOverlay: React.FC<WatchPartyOverlayProps> = ({
               <button
                 key={emoji}
                 type="button"
-                disabled={sendingEmoji}
-                onClick={() => void handleFreeReaction(emoji)}
+                onClick={() => handleFreeReaction(emoji)}
                 aria-label={`React with ${emoji}`}
-                className="h-9 w-9 sm:h-10 sm:w-10 rounded-full bg-black/45 hover:bg-black/65 backdrop-blur-md border border-[#5C1D2E]/50 text-base flex items-center justify-center active:scale-90 cursor-pointer transition shrink-0"
+                className="h-8 w-8 sm:h-9 sm:w-9 rounded-full bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/20 text-sm sm:text-base flex items-center justify-center active:scale-90 cursor-pointer transition shrink-0 shadow-[0_2px_8px_rgba(0,0,0,0.45)]"
               >
                 {emoji}
               </button>
